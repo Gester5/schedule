@@ -49,7 +49,6 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
-
         <ImageView
             android:layout_width="match_parent"
             android:layout_height="1dp"
@@ -69,49 +68,53 @@
             android:id="@+id/row0"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="1dp"
-            android:paddingBottom="1dp"
+            android:orientation="vertical"
+            android:paddingTop="2dp"
             android:visibility="gone">
-            <TextView
-                android:id="@+id/n0"
-                android:layout_width="18dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#FFB454"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/s0"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="60dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#F2F4FA"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/r0"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="6dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:includeFontPadding="false"
-                android:maxWidth="100dp"
-                android:singleLine="true"
-                android:textColor="#7FD6C2"
-                android:textSize="11sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/n0"
+                    android:layout_width="18dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textColor="#FFB454"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/s0"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:minWidth="60dp"
+                    android:singleLine="true"
+                    android:textColor="#F2F4FA"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/r0"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="6dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:maxWidth="160dp"
+                    android:singleLine="true"
+                    android:textColor="#7FD6C2"
+                    android:textSize="11sp" />
+            </LinearLayout>
             <TextView
                 android:id="@+id/t0"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
+                android:layout_marginLeft="18dp"
                 android:fontFamily="sans-serif"
                 android:includeFontPadding="false"
                 android:singleLine="true"
@@ -123,49 +126,53 @@
             android:id="@+id/row1"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="1dp"
-            android:paddingBottom="1dp"
+            android:orientation="vertical"
+            android:paddingTop="2dp"
             android:visibility="gone">
-            <TextView
-                android:id="@+id/n1"
-                android:layout_width="18dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#FFB454"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/s1"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="60dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#F2F4FA"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/r1"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="6dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:includeFontPadding="false"
-                android:maxWidth="100dp"
-                android:singleLine="true"
-                android:textColor="#7FD6C2"
-                android:textSize="11sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/n1"
+                    android:layout_width="18dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textColor="#FFB454"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/s1"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:minWidth="60dp"
+                    android:singleLine="true"
+                    android:textColor="#F2F4FA"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/r1"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="6dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:maxWidth="160dp"
+                    android:singleLine="true"
+                    android:textColor="#7FD6C2"
+                    android:textSize="11sp" />
+            </LinearLayout>
             <TextView
                 android:id="@+id/t1"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
+                android:layout_marginLeft="18dp"
                 android:fontFamily="sans-serif"
                 android:includeFontPadding="false"
                 android:singleLine="true"
@@ -177,49 +184,53 @@
             android:id="@+id/row2"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="1dp"
-            android:paddingBottom="1dp"
+            android:orientation="vertical"
+            android:paddingTop="2dp"
             android:visibility="gone">
-            <TextView
-                android:id="@+id/n2"
-                android:layout_width="18dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#FFB454"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/s2"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="60dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#F2F4FA"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/r2"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="6dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:includeFontPadding="false"
-                android:maxWidth="100dp"
-                android:singleLine="true"
-                android:textColor="#7FD6C2"
-                android:textSize="11sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/n2"
+                    android:layout_width="18dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textColor="#FFB454"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/s2"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:minWidth="60dp"
+                    android:singleLine="true"
+                    android:textColor="#F2F4FA"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/r2"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="6dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:maxWidth="160dp"
+                    android:singleLine="true"
+                    android:textColor="#7FD6C2"
+                    android:textSize="11sp" />
+            </LinearLayout>
             <TextView
                 android:id="@+id/t2"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
+                android:layout_marginLeft="18dp"
                 android:fontFamily="sans-serif"
                 android:includeFontPadding="false"
                 android:singleLine="true"
@@ -231,49 +242,53 @@
             android:id="@+id/row3"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="1dp"
-            android:paddingBottom="1dp"
+            android:orientation="vertical"
+            android:paddingTop="2dp"
             android:visibility="gone">
-            <TextView
-                android:id="@+id/n3"
-                android:layout_width="18dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#FFB454"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/s3"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="60dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#F2F4FA"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/r3"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="6dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:includeFontPadding="false"
-                android:maxWidth="100dp"
-                android:singleLine="true"
-                android:textColor="#7FD6C2"
-                android:textSize="11sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/n3"
+                    android:layout_width="18dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textColor="#FFB454"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/s3"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:minWidth="60dp"
+                    android:singleLine="true"
+                    android:textColor="#F2F4FA"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/r3"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="6dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:maxWidth="160dp"
+                    android:singleLine="true"
+                    android:textColor="#7FD6C2"
+                    android:textSize="11sp" />
+            </LinearLayout>
             <TextView
                 android:id="@+id/t3"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
+                android:layout_marginLeft="18dp"
                 android:fontFamily="sans-serif"
                 android:includeFontPadding="false"
                 android:singleLine="true"
@@ -285,49 +300,53 @@
             android:id="@+id/row4"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="1dp"
-            android:paddingBottom="1dp"
+            android:orientation="vertical"
+            android:paddingTop="2dp"
             android:visibility="gone">
-            <TextView
-                android:id="@+id/n4"
-                android:layout_width="18dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#FFB454"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/s4"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="60dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#F2F4FA"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/r4"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="6dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:includeFontPadding="false"
-                android:maxWidth="100dp"
-                android:singleLine="true"
-                android:textColor="#7FD6C2"
-                android:textSize="11sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/n4"
+                    android:layout_width="18dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textColor="#FFB454"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/s4"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:minWidth="60dp"
+                    android:singleLine="true"
+                    android:textColor="#F2F4FA"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/r4"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="6dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:maxWidth="160dp"
+                    android:singleLine="true"
+                    android:textColor="#7FD6C2"
+                    android:textSize="11sp" />
+            </LinearLayout>
             <TextView
                 android:id="@+id/t4"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
+                android:layout_marginLeft="18dp"
                 android:fontFamily="sans-serif"
                 android:includeFontPadding="false"
                 android:singleLine="true"
@@ -339,49 +358,53 @@
             android:id="@+id/row5"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="1dp"
-            android:paddingBottom="1dp"
+            android:orientation="vertical"
+            android:paddingTop="2dp"
             android:visibility="gone">
-            <TextView
-                android:id="@+id/n5"
-                android:layout_width="18dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#FFB454"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/s5"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="60dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#F2F4FA"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/r5"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="6dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:includeFontPadding="false"
-                android:maxWidth="100dp"
-                android:singleLine="true"
-                android:textColor="#7FD6C2"
-                android:textSize="11sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/n5"
+                    android:layout_width="18dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textColor="#FFB454"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/s5"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:minWidth="60dp"
+                    android:singleLine="true"
+                    android:textColor="#F2F4FA"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/r5"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="6dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:maxWidth="160dp"
+                    android:singleLine="true"
+                    android:textColor="#7FD6C2"
+                    android:textSize="11sp" />
+            </LinearLayout>
             <TextView
                 android:id="@+id/t5"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
+                android:layout_marginLeft="18dp"
                 android:fontFamily="sans-serif"
                 android:includeFontPadding="false"
                 android:singleLine="true"
@@ -393,49 +416,53 @@
             android:id="@+id/row6"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="1dp"
-            android:paddingBottom="1dp"
+            android:orientation="vertical"
+            android:paddingTop="2dp"
             android:visibility="gone">
-            <TextView
-                android:id="@+id/n6"
-                android:layout_width="18dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#FFB454"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/s6"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="60dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#F2F4FA"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/r6"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="6dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:includeFontPadding="false"
-                android:maxWidth="100dp"
-                android:singleLine="true"
-                android:textColor="#7FD6C2"
-                android:textSize="11sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/n6"
+                    android:layout_width="18dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textColor="#FFB454"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/s6"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:minWidth="60dp"
+                    android:singleLine="true"
+                    android:textColor="#F2F4FA"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/r6"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="6dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:maxWidth="160dp"
+                    android:singleLine="true"
+                    android:textColor="#7FD6C2"
+                    android:textSize="11sp" />
+            </LinearLayout>
             <TextView
                 android:id="@+id/t6"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
+                android:layout_marginLeft="18dp"
                 android:fontFamily="sans-serif"
                 android:includeFontPadding="false"
                 android:singleLine="true"
@@ -447,49 +474,53 @@
             android:id="@+id/row7"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="1dp"
-            android:paddingBottom="1dp"
+            android:orientation="vertical"
+            android:paddingTop="2dp"
             android:visibility="gone">
-            <TextView
-                android:id="@+id/n7"
-                android:layout_width="18dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#FFB454"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/s7"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:minWidth="60dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="false"
-                android:singleLine="true"
-                android:textColor="#F2F4FA"
-                android:textSize="12sp" />
-            <TextView
-                android:id="@+id/r7"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="6dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:includeFontPadding="false"
-                android:maxWidth="100dp"
-                android:singleLine="true"
-                android:textColor="#7FD6C2"
-                android:textSize="11sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/n7"
+                    android:layout_width="18dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textColor="#FFB454"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/s7"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:minWidth="60dp"
+                    android:singleLine="true"
+                    android:textColor="#F2F4FA"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/r7"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="6dp"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:maxWidth="160dp"
+                    android:singleLine="true"
+                    android:textColor="#7FD6C2"
+                    android:textSize="11sp" />
+            </LinearLayout>
             <TextView
                 android:id="@+id/t7"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
+                android:layout_marginLeft="18dp"
                 android:fontFamily="sans-serif"
                 android:includeFontPadding="false"
                 android:singleLine="true"
