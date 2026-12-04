@@ -205,13 +205,45 @@
                 android:id="@+id/status_progress"
                 style="@android:style/Widget.ProgressBar.Horizontal"
                 android:layout_width="match_parent"
-                android:layout_height="4dp"
+                android:layout_height="5dp"
                 android:layout_marginTop="6dp"
                 android:indeterminate="false"
                 android:max="1000"
                 android:progress="0"
                 android:progressDrawable="@drawable/progress"
                 android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/status_time_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/status_elapsed"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textColor="@color/muted"
+                    android:textSize="10.5sp" />
+
+                <TextView
+                    android:id="@+id/status_remaining"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="6dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textColor="@color/accent"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Список пар (прокручивается, если не влезает) -->
