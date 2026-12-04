@@ -10,8 +10,13 @@
 //    (В поле Parameter можно указать конкретную группу, например 285.)
 
 const DATA_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json";
+const VERSION_URL = "https://github.com/Gester5/schedule/releases/latest/download/version.json";
+const SCRIPT_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.js";
+const SCRIPT_FALLBACK_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/ios/schedule-chkpz.js";
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
+const SCRIPT_VERSION = "2.3";
+const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000; // автопроверка кода виджета раз в 12 часов
 
 const MONTHS = [
   "января", "февраля", "марта", "апреля", "мая", "июня",
@@ -44,20 +49,89 @@ const fm = FileManager.local();
 const CACHE_PATH = fm.joinPath(fm.documentsDirectory(), "schedule_chkpz_cache.json");
 const CFG_PATH = fm.joinPath(fm.documentsDirectory(), "schedule_chkpz_cfg.json");
 
-function loadSavedGroup() {
+function loadCfg() {
   try {
     if (fm.fileExists(CFG_PATH)) {
       const cfg = JSON.parse(fm.readString(CFG_PATH));
-      if (cfg && cfg.group) return String(cfg.group);
+      if (cfg && typeof cfg === "object") return cfg;
     }
   } catch (_) {}
-  return DEFAULT_GROUP;
+  return {};
+}
+
+function saveCfg(patch) {
+  try {
+    const next = Object.assign(loadCfg(), patch);
+    fm.writeString(CFG_PATH, JSON.stringify(next));
+  } catch (_) {}
+}
+
+function loadSavedGroup() {
+  const cfg = loadCfg();
+  return cfg.group ? String(cfg.group) : DEFAULT_GROUP;
 }
 
 function saveGroup(g) {
+  saveCfg({ group: String(g) });
+}
+
+function compareSemver(a, b) {
+  const pa = String(a || "").replace(/^v/, "").split(".").map(n => parseInt(n, 10) || 0);
+  const pb = String(b || "").replace(/^v/, "").split(".").map(n => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] || 0, vb = pb[i] || 0;
+    if (va !== vb) return va - vb;
+  }
+  return 0;
+}
+
+function scriptFileManager() {
   try {
-    fm.writeString(CFG_PATH, JSON.stringify({ group: String(g) }));
+    const ic = FileManager.iCloud();
+    if (ic.fileExists(module.filename)) return ic;
   } catch (_) {}
+  return FileManager.local();
+}
+
+/** Автопроверка и обновление кода самого виджета в Scriptable. */
+async function checkSelfUpdate(force) {
+  try {
+    const cfg = loadCfg();
+    const now = Date.now();
+    if (!force && cfg.updTs && now - cfg.updTs < UPDATE_INTERVAL_MS) {
+      return { status: "skip" };
+    }
+    saveCfg({ updTs: now });
+
+    const req = new Request(VERSION_URL);
+    req.timeoutInterval = 8;
+    const info = JSON.parse(await req.loadString());
+    const latest = String(info.versionName || "").replace(/^v/, "");
+    if (!latest || compareSemver(latest, SCRIPT_VERSION) <= 0) {
+      return { status: "latest", version: SCRIPT_VERSION };
+    }
+
+    let code = null;
+    for (const url of [SCRIPT_URL, SCRIPT_FALLBACK_URL]) {
+      try {
+        const r = new Request(url);
+        r.timeoutInterval = 12;
+        const txt = await r.loadString();
+        if (txt && txt.includes("SCRIPT_VERSION") && txt.includes("Script.complete()")) {
+          code = txt;
+          break;
+        }
+      } catch (_) {}
+    }
+    if (!code) return { status: "error" };
+
+    const sfm = scriptFileManager();
+    sfm.writeString(module.filename, code);
+    return { status: "updated", version: latest };
+  } catch (_) {
+    return { status: "error" };
+  }
 }
 
 async function fetchData() {
@@ -598,15 +672,20 @@ const { data } = await fetchData();
 if (config.runsInWidget) {
   const view = resolveView(data, group);
   Script.setWidget(buildWidget(view, config.widgetFamily || "medium"));
+  await checkSelfUpdate(false);
   Script.complete();
 } else {
+  const autoUpd = await checkSelfUpdate(false);
   const alert = new Alert();
-  alert.title = `Расписание ЧКПЗ · ${group}`;
-  alert.message = "Выберите действие:";
+  alert.title = `Расписание ЧКПЗ · ${group} (v${SCRIPT_VERSION})`;
+  alert.message = autoUpd.status === "updated"
+    ? `Виджет автоматически обновлён до v${autoUpd.version}!`
+    : "Выберите действие:";
   alert.addAction("Сменить группу");
   alert.addAction("Превью среднего виджета (4×2)");
   alert.addAction("Превью большого виджета (4×4)");
   alert.addAction("Открыть веб-приложение");
+  alert.addAction("Проверить обновление виджета");
   alert.addCancelAction("Закрыть");
   const idx = await alert.presentSheet();
 
@@ -624,6 +703,17 @@ if (config.runsInWidget) {
     await buildWidget(resolveView(data, group), "large").presentLarge();
   } else if (idx === 3) {
     Safari.open(`${PWA_URL}?group=${encodeURIComponent(group)}`);
+  } else if (idx === 4) {
+    const res = await checkSelfUpdate(true);
+    const info = new Alert();
+    info.title = "Обновление виджета";
+    info.message = res.status === "updated"
+      ? `Обновлено до v${res.version}! Запустите скрипт ещё раз или обновите виджет.`
+      : res.status === "latest"
+        ? `Установлена последняя версия (v${SCRIPT_VERSION}).`
+        : "Не удалось проверить обновления (проверьте интернет).";
+    info.addAction("ОК");
+    await info.presentAlert();
   }
   Script.complete();
 }
