@@ -8,11 +8,8 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Typeface
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.StyleSpan
-import android.util.TypedValue
+import android.graphics.Color
+import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
 import java.time.LocalDateTime
@@ -31,8 +28,21 @@ class ScheduleWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            ACTION_REDRAW,
-            Intent.ACTION_BOOT_COMPLETED -> draw(context)
+            ACTION_REDRAW -> draw(context)
+            Intent.ACTION_BOOT_COMPLETED -> {
+                FetchJobService.schedule(context)
+                draw(context)
+            }
+            ACTION_PREV -> {
+                Repo.navigate(context, -1); draw(context)
+            }
+            ACTION_NEXT -> {
+                Repo.navigate(context, +1); draw(context)
+            }
+            ACTION_TODAY -> {
+                Repo.select(context, null); draw(context)
+            }
+            ACTION_REFRESH -> refresh(context, goAsync())
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED -> doUpdate(context, goAsync())
@@ -52,34 +62,54 @@ class ScheduleWidget : AppWidgetProvider() {
         }.start()
     }
 
+    /** Кнопка «обновить»: подсвечиваем иконку, качаем, перерисовываем. */
+    private fun refresh(context: Context, pending: BroadcastReceiver.PendingResult) {
+        draw(context, note = "Обновляю расписание…", loading = true)
+        Thread {
+            val ok = try { Repo.fetch(context) } catch (_: Exception) { false }
+            try {
+                draw(context, note = if (ok) null else "Нет сети · показаны сохранённые данные")
+            } finally {
+                pending.finish()
+            }
+        }.start()
+    }
+
     companion object {
         const val ACTION_REDRAW = "ru.kchkpz.schedule.REDRAW"
+        const val ACTION_PREV = "ru.kchkpz.schedule.PREV"
+        const val ACTION_NEXT = "ru.kchkpz.schedule.NEXT"
+        const val ACTION_TODAY = "ru.kchkpz.schedule.TODAY"
+        const val ACTION_REFRESH = "ru.kchkpz.schedule.REFRESH"
 
-        private val ROWS = intArrayOf(
-            R.id.row0, R.id.row1, R.id.row2, R.id.row3,
-            R.id.row4, R.id.row5, R.id.row6, R.id.row7
-        )
-        private val NUMS = intArrayOf(
-            R.id.n0, R.id.n1, R.id.n2, R.id.n3, R.id.n4, R.id.n5, R.id.n6, R.id.n7
-        )
-        private val SUBJ = intArrayOf(
-            R.id.s0, R.id.s1, R.id.s2, R.id.s3, R.id.s4, R.id.s5, R.id.s6, R.id.s7
-        )
-        private val INFO = intArrayOf(
-            R.id.r0, R.id.r1, R.id.r2, R.id.r3, R.id.r4, R.id.r5, R.id.r6, R.id.r7
-        )
-        private val TIMES = intArrayOf(
-            R.id.t0, R.id.t1, R.id.t2, R.id.t3, R.id.t4, R.id.t5, R.id.t6, R.id.t7
-        )
+        private val ACCENT = Color.parseColor("#38BDF8")
+        private val TEXT_2 = Color.parseColor("#CBD5E1")
 
-        private fun styled(text: String, bold: Boolean): CharSequence {
-            if (!bold || text.isEmpty()) return text
-            val sp = SpannableString(text)
-            sp.setSpan(StyleSpan(Typeface.BOLD), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            return sp
+        private fun broadcast(context: Context, action: String, code: Int): PendingIntent =
+            PendingIntent.getBroadcast(
+                context, code,
+                Intent(context, ScheduleWidget::class.java).setAction(action),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+
+        private fun openApp(context: Context, dateIso: String? = null): PendingIntent {
+            val intent = Intent(context, MainActivity::class.java)
+            if (dateIso != null) intent.putExtra("date", dateIso)
+            return PendingIntent.getActivity(
+                context, 0, intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
         }
 
-        fun draw(context: Context) {
+        fun statusIcon(kind: StatusKind): Int = when (kind) {
+            StatusKind.NOW -> R.drawable.ic_clock
+            StatusKind.BREAK -> R.drawable.ic_coffee
+            StatusKind.BEFORE -> R.drawable.ic_clock
+            StatusKind.DAY -> R.drawable.ic_calendar
+            StatusKind.DONE -> R.drawable.ic_check
+        }
+
+        fun draw(context: Context, note: String? = null, loading: Boolean = false) {
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
             if (ids.isEmpty()) return
@@ -87,72 +117,110 @@ class ScheduleWidget : AppWidgetProvider() {
             val v = try {
                 Repo.view(context)
             } catch (e: Exception) {
-                DayView("Расписание", "", null, emptyList(), "Ошибка чтения данных", null)
+                DayView(
+                    null, "Расписание", "", null, emptyList(), emptyList(),
+                    null, "Ошибка чтения данных", null
+                )
             }
 
-            val views = RemoteViews(context.packageName, R.layout.widget)
-            views.setTextViewText(R.id.head_day, v.weekday)
-            val dateLine = (if (v.relative != null) v.relative + " · " else "") + v.date
-            views.setTextViewText(R.id.head_date, dateLine)
+            val bgAlpha = (Repo.bgAlpha(context) * 255 / 100).coerceIn(85, 255)
+            val dateIso = v.date?.toString()
 
-            val shown = v.lessons.take(8)
-            val (big, small) = when {
-                shown.size <= 3 -> 13f to 11f
-                shown.size == 4 -> 12f to 10.5f
-                shown.size == 5 -> 11f to 10f
-                shown.size == 6 -> 10.5f to 9.5f
-                else -> 9.5f to 9f
-            }
-            for (i in ROWS.indices) {
-                if (i < shown.size) {
-                    val l = shown[i]
-                    val info = listOf(l.room, l.teacher).filter { it.isNotBlank() }.joinToString(" · ")
-                    views.setViewVisibility(ROWS[i], View.VISIBLE)
-                    val bold = i == v.current
-                    views.setTextViewText(NUMS[i], styled(l.n.toString(), bold))
-                    views.setTextViewText(SUBJ[i], styled(l.subject, bold))
-                    views.setTextViewText(INFO[i], styled(info, bold))
-                    views.setTextViewText(TIMES[i], styled(l.times.joinToString("  ·  "), bold))
-                    views.setViewVisibility(TIMES[i], if (l.times.isEmpty()) View.GONE else View.VISIBLE)
-                    views.setTextViewTextSize(NUMS[i], TypedValue.COMPLEX_UNIT_SP, big)
-                    views.setTextViewTextSize(SUBJ[i], TypedValue.COMPLEX_UNIT_SP, big)
-                    views.setTextViewTextSize(INFO[i], TypedValue.COMPLEX_UNIT_SP, small)
-                    views.setTextViewTextSize(TIMES[i], TypedValue.COMPLEX_UNIT_SP, small)
+            for (id in ids) {
+                val views = RemoteViews(context.packageName, R.layout.widget)
+                views.setInt(R.id.bg_fill, "setImageAlpha", bgAlpha)
+
+                // шапка
+                views.setTextViewText(R.id.head_day, v.weekday)
+                views.setTextViewText(R.id.head_date, v.dateText)
+                if (v.relative != null) {
+                    views.setViewVisibility(R.id.head_rel, View.VISIBLE)
+                    views.setTextViewText(R.id.head_rel, v.relative)
                 } else {
-                    views.setViewVisibility(ROWS[i], View.GONE)
+                    views.setViewVisibility(R.id.head_rel, View.GONE)
                 }
-            }
-            if (v.message != null) {
-                views.setViewVisibility(R.id.msg, View.VISIBLE)
-                views.setTextViewText(R.id.msg, v.message)
-            } else {
-                views.setViewVisibility(R.id.msg, View.GONE)
-            }
 
-            val open = PendingIntent.getActivity(
-                context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
-            )
-            views.setOnClickPendingIntent(R.id.widget_root, open)
-            mgr.updateAppWidget(ids, views)
+                // кнопки навигации и обновления
+                views.setInt(R.id.btn_prev, "setImageAlpha", if (v.prevDate != null) 255 else 70)
+                views.setInt(R.id.btn_next, "setImageAlpha", if (v.nextDate != null) 255 else 70)
+                views.setInt(R.id.btn_refresh, "setColorFilter", if (loading) ACCENT else TEXT_2)
+                views.setOnClickPendingIntent(R.id.btn_prev, broadcast(context, ACTION_PREV, 11))
+                views.setOnClickPendingIntent(R.id.btn_next, broadcast(context, ACTION_NEXT, 12))
+                views.setOnClickPendingIntent(R.id.btn_refresh, broadcast(context, ACTION_REFRESH, 13))
+                views.setOnClickPendingIntent(
+                    R.id.head_box,
+                    if (v.isAuto) openApp(context, dateIso) else broadcast(context, ACTION_TODAY, 14)
+                )
+
+                // строка состояния
+                val st = v.status
+                if (note != null || st != null) {
+                    views.setViewVisibility(R.id.status_box, View.VISIBLE)
+                    if (note != null) {
+                        views.setImageViewResource(R.id.status_icon, R.drawable.ic_refresh)
+                        views.setTextViewText(R.id.status_text, note)
+                        views.setTextViewText(R.id.status_right, "")
+                        views.setViewVisibility(R.id.status_progress, View.GONE)
+                    } else if (st != null) {
+                        views.setImageViewResource(R.id.status_icon, statusIcon(st.kind))
+                        views.setTextViewText(R.id.status_text, st.text)
+                        views.setTextViewText(R.id.status_right, st.right)
+                        if (st.progress >= 0) {
+                            views.setViewVisibility(R.id.status_progress, View.VISIBLE)
+                            views.setProgressBar(R.id.status_progress, 1000, st.progress, false)
+                        } else {
+                            views.setViewVisibility(R.id.status_progress, View.GONE)
+                        }
+                    }
+                } else {
+                    views.setViewVisibility(R.id.status_box, View.GONE)
+                }
+                views.setOnClickPendingIntent(R.id.status_box, openApp(context, dateIso))
+
+                // список пар
+                if (v.lessons.isEmpty()) {
+                    views.setViewVisibility(R.id.list, View.GONE)
+                    views.setViewVisibility(R.id.empty, View.VISIBLE)
+                    views.setTextViewText(R.id.empty_text, v.message ?: "Пар нет")
+                    views.setOnClickPendingIntent(R.id.empty, openApp(context, dateIso))
+                } else {
+                    views.setViewVisibility(R.id.list, View.VISIBLE)
+                    views.setViewVisibility(R.id.empty, View.GONE)
+                }
+
+                val svcIntent = Intent(context, WidgetService::class.java).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                    data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
+                }
+                @Suppress("DEPRECATION")
+                views.setRemoteAdapter(R.id.list, svcIntent)
+                views.setPendingIntentTemplate(
+                    R.id.list,
+                    PendingIntent.getActivity(
+                        context, 1, Intent(context, MainActivity::class.java),
+                        PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    )
+                )
+
+                mgr.updateAppWidget(id, views)
+            }
+            @Suppress("DEPRECATION")
+            mgr.notifyAppWidgetViewDataChanged(ids, R.id.list)
 
             scheduleRedraw(context, v.redrawAt)
         }
 
-        /** Перерисовать виджет сразу после конца последней пары (чтобы показать завтра). */
+        /** Перерисовать виджет в нужный момент (граница пары, полночь, тик прогресса). */
         private fun scheduleRedraw(context: Context, at: LocalDateTime?) {
             try {
                 val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                val pi = PendingIntent.getBroadcast(
-                    context, 1,
-                    Intent(context, ScheduleWidget::class.java).setAction(ACTION_REDRAW),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                )
+                val pi = broadcast(context, ACTION_REDRAW, 1)
                 am.cancel(pi)
                 if (at != null) {
                     val ms = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                    if (ms > System.currentTimeMillis()) {
-                        am.setAndAllowWhileIdle(AlarmManager.RTC, ms, pi)
-                    }
+                    am.setAndAllowWhileIdle(
+                        AlarmManager.RTC, ms.coerceAtLeast(System.currentTimeMillis() + 1000), pi
+                    )
                 }
             } catch (_: Exception) {
             }

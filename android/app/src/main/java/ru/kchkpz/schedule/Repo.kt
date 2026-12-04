@@ -4,6 +4,8 @@ import android.content.Context
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -14,23 +16,55 @@ data class Lesson(
     val room: String,
     val teacher: String,
     val times: List<String>
-)
+) {
+    /** Половинки пары как пары времени (начало, конец). */
+    val halves: List<Pair<LocalTime, LocalTime>> by lazy {
+        times.mapNotNull { t ->
+            val p = t.split('–', '-')
+            if (p.size != 2) return@mapNotNull null
+            val a = Repo.parseTime(p[0]) ?: return@mapNotNull null
+            val b = Repo.parseTime(p[1]) ?: return@mapNotNull null
+            a to b
+        }
+    }
+    val start: LocalTime? get() = halves.firstOrNull()?.first
+    val end: LocalTime? get() = halves.lastOrNull()?.second
+}
+
+data class Day(val date: LocalDate, val lessons: List<Lesson>)
+
+data class BellSlot(val n: Int, val times: List<String>, val breakAfter: String? = null)
+
+enum class LessonState { PAST, NOW, NEXT, LATER }
+
+enum class StatusKind { NOW, BREAK, BEFORE, DAY, DONE }
+
+/** Строка состояния: текст слева, акцент справа, прогресс 0..1000 (или -1 = скрыть). */
+data class Status(val kind: StatusKind, val text: String, val right: String, val progress: Int = -1)
 
 data class DayView(
+    val date: LocalDate?,
     val weekday: String,
-    val date: String,
+    val dateText: String,
     val relative: String?,
     val lessons: List<Lesson>,
+    val states: List<LessonState>,
+    val status: Status?,
     val message: String?,
     val redrawAt: LocalDateTime?,
-    val current: Int = -1 // индекс идущей сейчас пары, -1 = нет
+    val isAuto: Boolean = true,
+    val isSample: Boolean = false,
+    val prevDate: LocalDate? = null,
+    val nextDate: LocalDate? = null,
+    val navDates: List<LocalDate> = emptyList()
 )
-
-private data class DayData(val date: LocalDate, val lessons: List<Lesson>)
 
 object Repo {
     const val DEFAULT_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json"
     private const val PREFS = "schedule"
+
+    /** Сколько живёт ручной выбор дня в виджете, потом виджет сам возвращается к «сейчас». */
+    const val SELECTION_TTL_MS = 5L * 60 * 1000
 
     private val MONTHS = arrayOf(
         "января", "февраля", "марта", "апреля", "мая", "июня",
@@ -39,11 +73,64 @@ object Repo {
     private val WEEKDAYS = arrayOf(
         "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"
     )
+    private val WEEKDAYS_SHORT = arrayOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+
+    val BELLS_REGULAR = listOf(
+        BellSlot(1, listOf("8:30–9:15", "9:20–10:05")),
+        BellSlot(2, listOf("10:25–11:10", "11:15–12:00"), "Большая перемена · 30 мин"),
+        BellSlot(3, listOf("12:30–13:15", "13:20–14:05")),
+        BellSlot(4, listOf("14:15–15:00", "15:05–15:50")),
+        BellSlot(5, listOf("16:00–16:45", "16:50–17:35")),
+        BellSlot(6, listOf("17:40–18:25", "18:30–19:15"))
+    )
+
+    val BELLS_TUESDAY = listOf(
+        BellSlot(0, listOf("8:30–9:15", "9:20–10:05")),
+        BellSlot(1, listOf("10:15–11:15")),
+        BellSlot(2, listOf("11:25–12:25"), "Большая перемена · 40 мин"),
+        BellSlot(3, listOf("13:05–14:05")),
+        BellSlot(4, listOf("14:15–15:15")),
+        BellSlot(5, listOf("15:25–16:25")),
+        BellSlot(6, listOf("16:35–17:35"))
+    )
+
+    val BELLS_SHORT = listOf(
+        BellSlot(1, listOf("8:30–9:00", "9:05–9:35")),
+        BellSlot(2, listOf("9:40–10:10", "10:15–10:45"), "Большая перемена · 40 мин"),
+        BellSlot(3, listOf("11:25–11:55", "12:00–12:30")),
+        BellSlot(4, listOf("12:35–13:05", "13:10–13:40")),
+        BellSlot(5, listOf("13:45–14:15", "14:20–14:50")),
+        BellSlot(6, listOf("14:55–15:25", "15:30–16:00"))
+    )
+
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, 0)
 
     fun url(c: Context): String {
-        val u = c.getSharedPreferences(PREFS, 0).getString("url", "") ?: ""
+        val u = prefs(c).getString("url", "") ?: ""
         return if (u.isBlank()) DEFAULT_URL else u
     }
+
+    // ---------- настройки оформления виджета ----------
+
+    /** Прозрачность фона виджета в процентах: 35 (стекло) .. 100 (глубокий неон). */
+    fun bgAlpha(c: Context): Int = prefs(c).getInt("bg_alpha", 92).coerceIn(35, 100)
+    fun setBgAlpha(c: Context, pct: Int) {
+        prefs(c).edit().putInt("bg_alpha", pct.coerceIn(35, 100)).apply()
+    }
+
+    /** Размер шрифта в виджете: 0 = компактный, 1 = обычный, 2 = крупный. */
+    fun textScale(c: Context): Int = prefs(c).getInt("text_scale", 1).coerceIn(0, 2)
+    fun setTextScale(c: Context, scale: Int) {
+        prefs(c).edit().putInt("text_scale", scale.coerceIn(0, 2)).apply()
+    }
+
+    /** Показывать ли фамилию преподавателя в карточках виджета. */
+    fun showTeacher(c: Context): Boolean = prefs(c).getBoolean("show_teacher", true)
+    fun setShowTeacher(c: Context, show: Boolean) {
+        prefs(c).edit().putBoolean("show_teacher", show).apply()
+    }
+
+    // ---------- сеть и кэш ----------
 
     /** Скачивает schedule.json (там все дни разом) и кладёт в кэш. true = успех. */
     fun fetch(c: Context): Boolean {
@@ -54,8 +141,8 @@ object Repo {
         try {
             if (conn.responseCode != 200) return false
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            JSONObject(body) // проверка, что это JSON
-            c.getSharedPreferences(PREFS, 0).edit()
+            JSONObject(body).getJSONArray("days") // проверка формата
+            prefs(c).edit()
                 .putString("json", body)
                 .putLong("ts", System.currentTimeMillis())
                 .apply()
@@ -65,20 +152,51 @@ object Repo {
         }
     }
 
-    fun updatedAt(c: Context): Long = c.getSharedPreferences(PREFS, 0).getLong("ts", 0L)
+    fun updatedAt(c: Context): Long = prefs(c).getLong("ts", 0L)
 
     fun daysCount(c: Context): Int = try {
-        val json = c.getSharedPreferences(PREFS, 0).getString("json", null)
-        if (json == null) 0 else JSONObject(json).getJSONArray("days").length()
+        loadDays(c)?.size ?: 0
     } catch (e: Exception) {
         0
     }
 
-    private fun dateText(d: LocalDate) = "${d.dayOfMonth} ${MONTHS[d.monthValue - 1]} ${d.year}"
+    // ---------- выбор дня в виджете (стрелки ‹ ›) ----------
 
-    private fun weekdayName(d: LocalDate) = WEEKDAYS[d.dayOfWeek.value - 1]
+    fun selected(c: Context): LocalDate? {
+        val p = prefs(c)
+        val s = p.getString("sel_date", null) ?: return null
+        val ts = p.getLong("sel_ts", 0L)
+        if (System.currentTimeMillis() - ts > SELECTION_TTL_MS) return null
+        return try { LocalDate.parse(s) } catch (e: Exception) { null }
+    }
 
-    private fun parseTime(s: String): LocalTime? {
+    fun selectionExpiresAt(c: Context): Long? {
+        if (selected(c) == null) return null
+        return prefs(c).getLong("sel_ts", 0L) + SELECTION_TTL_MS
+    }
+
+    fun select(c: Context, date: LocalDate?) {
+        val e = prefs(c).edit()
+        if (date == null) e.remove("sel_date").remove("sel_ts")
+        else e.putString("sel_date", date.toString()).putLong("sel_ts", System.currentTimeMillis())
+        e.apply()
+    }
+
+    /** Листает дни в виджете: delta = -1 назад, +1 вперёд. */
+    fun navigate(c: Context, delta: Int) {
+        val v = view(c)
+        val target = if (delta < 0) v.prevDate else v.nextDate
+        if (target == null) {
+            select(c, v.date.takeIf { !v.isAuto })
+            return
+        }
+        val auto = view(c, selection = null).date
+        select(c, if (target == auto) null else target)
+    }
+
+    // ---------- разбор данных и тестовый набор ----------
+
+    fun parseTime(s: String): LocalTime? {
         val p = s.trim().split(':')
         if (p.size != 2) return null
         return try {
@@ -88,77 +206,248 @@ object Repo {
         }
     }
 
-    /** Начало первой и конец последней части пары (по расписанию звонков). */
-    private fun span(l: Lesson): Pair<LocalTime, LocalTime>? {
-        if (l.times.isEmpty()) return null
-        val start = parseTime(l.times.first().substringBefore('–').substringBefore('-')) ?: return null
-        val end = parseTime(l.times.last().substringAfterLast('–').substringAfterLast('-')) ?: return null
-        return Pair(start, end)
+    fun fmt(t: LocalTime?): String = if (t == null) "" else "${t.hour}:%02d".format(t.minute)
+
+    fun weekdayName(d: LocalDate) = WEEKDAYS[d.dayOfWeek.value - 1]
+
+    fun weekdayShort(d: LocalDate) = WEEKDAYS_SHORT[d.dayOfWeek.value - 1]
+
+    fun dateText(d: LocalDate, today: LocalDate = LocalDate.now()): String {
+        val base = "${d.dayOfMonth} ${MONTHS[d.monthValue - 1]}"
+        return if (d.year != today.year) "$base ${d.year}" else base
     }
 
-    /**
-     * Что показывать сейчас: сегодняшний день, пока не закончилась последняя пара,
-     * потом ближайший следующий день, где есть пары.
-     */
-    fun view(c: Context, now: LocalDateTime = LocalDateTime.now()): DayView {
-        val today = now.toLocalDate()
-        fun empty(msg: String) =
-            DayView(weekdayName(today), dateText(today), null, emptyList(), msg, null)
+    fun relative(d: LocalDate, today: LocalDate): String? = when (d) {
+        today -> "сегодня"
+        today.plusDays(1) -> "завтра"
+        today.plusDays(2) -> "послезавтра"
+        else -> null
+    }
 
-        val json = c.getSharedPreferences(PREFS, 0).getString("json", null)
-            ?: return empty("Нет данных. Откройте приложение и нажмите «Обновить сейчас»")
+    fun pairsWord(n: Int): String {
+        val m10 = n % 10
+        val m100 = n % 100
+        return when {
+            m10 == 1 && m100 != 11 -> "пара"
+            m10 in 2..4 && m100 !in 12..14 -> "пары"
+            else -> "пар"
+        }
+    }
 
+    private fun bellsForDate(d: LocalDate): Map<Int, List<String>> = when (d.dayOfWeek) {
+        DayOfWeek.TUESDAY -> BELLS_TUESDAY.associate { it.n to it.times }
+        DayOfWeek.SATURDAY -> BELLS_SHORT.associate { it.n to it.times }
+        else -> BELLS_REGULAR.associate { it.n to it.times }
+    }
+
+    /** Реалистичный стартовый набор пар группы 182 (показывается, пока нет кэша с сервера). */
+    fun sampleDays(today: LocalDate = LocalDate.now()): List<Day> {
+        val templates = listOf(
+            listOf(
+                Triple(1, "Физика", "206" to "Иванова Е.В."),
+                Triple(2, "Математика", "205" to "Павлюкова Н.А."),
+                Triple(3, "Литература", "303" to "Макина О.В.")
+            ),
+            listOf(
+                Triple(1, "Обществознание", "206" to "Кравченко Л.А."),
+                Triple(2, "Физическая культура", "спорт.зал" to "Чернова В.Н."),
+                Triple(3, "Иностранный язык", "305" to "Кондрашова И.В.")
+            ),
+            listOf(
+                Triple(1, "История", "302" to "Петухов М.Ю."),
+                Triple(2, "Русский язык", "303" to "Макина О.В."),
+                Triple(3, "Введение в спец.", "203" to "Хабирова Н.Ф."),
+                Triple(4, "Химия", "208" to "Регель Р.А.")
+            )
+        )
+        val out = ArrayList<Day>()
+        var d = today
+        var idx = 0
+        while (out.size < 3) {
+            if (d.dayOfWeek != DayOfWeek.SUNDAY) {
+                val bells = bellsForDate(d)
+                val tpl = templates[idx % templates.size]
+                val lessons = tpl.map { (n, subj, extra) ->
+                    Lesson(n, subj, extra.first, extra.second, bells[n] ?: emptyList())
+                }
+                out.add(Day(d, lessons))
+                idx++
+            }
+            d = d.plusDays(1)
+        }
+        return out
+    }
+
+    /** Все дни из кэша (по возрастанию даты) или null, если кэша нет. */
+    fun loadDays(c: Context): List<Day>? {
+        val json = prefs(c).getString("json", null) ?: return null
         val arr = JSONObject(json).getJSONArray("days")
-        val days = ArrayList<DayData>()
+        val days = ArrayList<Day>()
         for (i in 0 until arr.length()) {
             val d = arr.getJSONObject(i)
             val ls = d.getJSONArray("lessons")
             val out = ArrayList<Lesson>()
             for (j in 0 until ls.length()) {
                 val l = ls.getJSONObject(j)
-                val t = l.getJSONArray("times")
-                val times = (0 until t.length()).map { t.getString(it).replace('-', '–') }
+                val t = l.optJSONArray("times")
+                val times = if (t == null) emptyList()
+                else (0 until t.length()).map { t.getString(it).replace('-', '–') }
                 out.add(
                     Lesson(
                         l.getInt("n"),
-                        l.getString("subject"),
+                        l.optString("subject", ""),
                         l.optString("room", ""),
                         l.optString("teacher", ""),
                         times
                     )
                 )
             }
-            days.add(DayData(LocalDate.parse(d.getString("date")), out))
+            out.sortBy { it.n }
+            days.add(Day(LocalDate.parse(d.getString("date")), out))
         }
         days.sortBy { it.date }
+        return days
+    }
 
-        for (d in days) {
-            if (d.date.isBefore(today) || d.lessons.isEmpty()) continue
-            if (d.date == today) {
-                val nowT = now.toLocalTime()
-                val spans = d.lessons.map { span(it) }
-                var dayEnd: LocalTime? = null
-                for (sp in spans) {
-                    if (sp == null) continue
-                    val e = sp.second
-                    if (dayEnd == null || e.isAfter(dayEnd)) dayEnd = e
-                }
-                if (dayEnd != null && !nowT.isBefore(dayEnd)) continue // пары кончились
-                var cur = -1
-                var next: LocalTime? = null
-                for ((i, sp) in spans.withIndex()) {
-                    if (sp == null) continue
-                    if (!nowT.isBefore(sp.first) && nowT.isBefore(sp.second)) cur = i
-                    for (b in listOf(sp.first, sp.second)) {
-                        if (b.isAfter(nowT) && (next == null || b.isBefore(next))) next = b
-                    }
-                }
-                val redraw = next?.atDate(today)?.plusSeconds(15)
-                return DayView(weekdayName(d.date), dateText(d.date), null, d.lessons, null, redraw, cur)
+    private fun dayEnd(d: Day): LocalTime? = d.lessons.mapNotNull { it.end }.maxOrNull()
+
+    private fun ended(d: Day, t: LocalTime): Boolean {
+        val e = dayEnd(d) ?: return false
+        return !t.isBefore(e)
+    }
+
+    private fun states(d: Day, now: LocalDateTime): List<LessonState> {
+        val today = now.toLocalDate()
+        if (d.date.isAfter(today)) return d.lessons.map { LessonState.LATER }
+        if (d.date.isBefore(today)) return d.lessons.map { LessonState.PAST }
+        val t = now.toLocalTime()
+        val raw = d.lessons.map { l ->
+            val s = l.start
+            val e = l.end
+            when {
+                s == null || e == null -> LessonState.LATER
+                !t.isBefore(e) -> LessonState.PAST
+                !t.isBefore(s) -> LessonState.NOW
+                else -> LessonState.LATER
             }
-            val rel = if (d.date == today.plusDays(1)) "завтра" else null
-            return DayView(weekdayName(d.date), dateText(d.date), rel, d.lessons, null, null)
         }
-        return empty("Ближайшего расписания пока нет")
+        if (raw.contains(LessonState.NOW)) return raw
+        val i = raw.indexOfFirst { it == LessonState.LATER }
+        return if (i < 0) raw else raw.mapIndexed { k, s -> if (k == i) LessonState.NEXT else s }
+    }
+
+    private fun status(d: Day, st: List<LessonState>, now: LocalDateTime, sample: Boolean): Status {
+        if (sample) {
+            val count = d.lessons.size
+            return Status(StatusKind.DAY, "Пример · $count ${pairsWord(count)}", "обновите")
+        }
+        val count = d.lessons.size
+        val first = d.lessons.mapNotNull { it.start }.minOrNull()
+        val last = dayEnd(d)
+        if (d.date != now.toLocalDate()) {
+            val range = if (first != null && last != null) " · ${fmt(first)}–${fmt(last)}" else ""
+            return Status(StatusKind.DAY, "$count ${pairsWord(count)}$range", "")
+        }
+        val t = now.toLocalTime()
+        val cur = st.indexOf(LessonState.NOW)
+        if (cur >= 0) {
+            val l = d.lessons[cur]
+            val s = l.start!!
+            val e = l.end!!
+            val total = Duration.between(s, e).seconds.coerceAtLeast(1)
+            val done = Duration.between(s, t).seconds.coerceIn(0, total)
+            val p = (done * 1000 / total).toInt()
+            val inHalf = l.halves.any { !t.isBefore(it.first) && t.isBefore(it.second) }
+            return if (inHalf) {
+                Status(StatusKind.NOW, "Идёт ${l.n}-я пара", "до ${fmt(e)}", p)
+            } else {
+                val next = l.halves.firstOrNull { it.first.isAfter(t) }?.first
+                Status(StatusKind.BREAK, "Перерыв · ${l.n}-я пара", "с ${fmt(next)}", p)
+            }
+        }
+        val nx = st.indexOf(LessonState.NEXT)
+        if (nx >= 0) {
+            val l = d.lessons[nx]
+            return if (st.none { it == LessonState.PAST }) {
+                Status(StatusKind.BEFORE, "Начало в ${fmt(l.start)}", "$count ${pairsWord(count)}")
+            } else {
+                Status(StatusKind.BREAK, "Перемена", "${l.n}-я в ${fmt(l.start)}")
+            }
+        }
+        return Status(StatusKind.DONE, "Пары на сегодня закончились", "")
+    }
+
+    /** Когда перерисовать виджет: граница пары, тик прогресса, полночь или конец ручного выбора. */
+    private fun redrawAt(days: List<Day>, now: LocalDateTime, selExpires: Long?): LocalDateTime {
+        val today = now.toLocalDate()
+        val t = now.toLocalTime()
+        val list = ArrayList<LocalDateTime>()
+        list.add(today.plusDays(1).atStartOfDay().plusSeconds(30))
+        val d = days.firstOrNull { it.date == today && it.lessons.isNotEmpty() }
+        if (d != null) {
+            val bounds = d.lessons.flatMap { l -> l.halves.flatMap { listOf(it.first, it.second) } }
+            bounds.filter { it.isAfter(t) }.minOrNull()?.let { list.add(it.atDate(today).plusSeconds(5)) }
+            val first = d.lessons.mapNotNull { it.start }.minOrNull()
+            val last = dayEnd(d)
+            if (first != null && last != null && !t.isBefore(first) && t.isBefore(last)) {
+                list.add(now.plusMinutes(5)) // прогресс-бар идущей пары
+            }
+        }
+        if (selExpires != null) {
+            list.add(
+                LocalDateTime.ofInstant(
+                    java.time.Instant.ofEpochMilli(selExpires + 1000),
+                    java.time.ZoneId.systemDefault()
+                )
+            )
+        }
+        return list.min()
+    }
+
+    /**
+     * Что показывать. Без выбора: сегодняшний день, пока не закончилась последняя пара,
+     * потом ближайший следующий день с парами. С выбором — выбранный день.
+     * Если кэш ещё пуст — показываем реалистичный пример, пока не загрузятся данные.
+     */
+    fun view(
+        c: Context,
+        now: LocalDateTime = LocalDateTime.now(),
+        selection: LocalDate? = selected(c)
+    ): DayView {
+        val today = now.toLocalDate()
+        fun empty(msg: String, redraw: LocalDateTime?) = DayView(
+            null, weekdayName(today), dateText(today, today), "сегодня",
+            emptyList(), emptyList(), null, msg, redraw
+        )
+
+        val cached = loadDays(c)
+        val sample = cached == null
+        val days = cached ?: sampleDays(today)
+        val redraw = redrawAt(days, now, if (selection != null) selectionExpiresAt(c) else null)
+
+        val nav = days.filter { !it.date.isBefore(today) && it.lessons.isNotEmpty() }
+        val auto = nav.firstOrNull { it.date != today || !ended(it, now.toLocalTime()) }
+            ?: nav.firstOrNull()
+        val shown = selection?.let { s -> nav.firstOrNull { it.date == s } } ?: auto
+            ?: return empty("Ближайшего расписания пока нет", redraw)
+
+        val idx = nav.indexOf(shown)
+        val st = states(shown, now)
+        return DayView(
+            date = shown.date,
+            weekday = weekdayName(shown.date),
+            dateText = dateText(shown.date, today),
+            relative = relative(shown.date, today),
+            lessons = shown.lessons,
+            states = st,
+            status = status(shown, st, now, sample),
+            message = null,
+            redrawAt = redraw,
+            isAuto = shown.date == auto?.date,
+            isSample = sample,
+            prevDate = nav.getOrNull(idx - 1)?.date,
+            nextDate = nav.getOrNull(idx + 1)?.date,
+            navDates = nav.map { it.date }
+        )
     }
 }
