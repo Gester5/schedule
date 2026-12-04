@@ -1,1 +1,833 @@
-<!-- init -->
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0F172A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Расписание">
+<title>Расписание ЧКПЗ · ЮУрГУ</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='28' fill='%230F172A'/%3E%3Crect x='24' y='28' width='72' height='68' rx='14' fill='%2338BDF8' fill-opacity='.14' stroke='%2338BDF8' stroke-width='6'/%3E%3Cpath d='M42 18v18M78 18v18M24 50h72' stroke='%2338BDF8' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M44 68h8M68 68h8M44 82h8M68 82h8' stroke='%23F1F5F9' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0F172A;
+    --bg2: #0B1120;
+    --card: rgba(30, 41, 59, 0.78);
+    --card-solid: #1E293B;
+    --border: rgba(255, 255, 255, 0.10);
+    --border-soft: rgba(255, 255, 255, 0.06);
+    --accent: #38BDF8;
+    --accent2: #818CF8;
+    --accent-lt: #BAE6FD;
+    --text: #F1F5F9;
+    --text2: #CBD5E1;
+    --muted: #94A3B8;
+    --dim: #64748B;
+    --faded: #475569;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    background:
+      radial-gradient(480px 320px at 95% 0%, rgba(56, 189, 248, 0.16), transparent 65%),
+      radial-gradient(420px 320px at 5% 95%, rgba(129, 140, 248, 0.12), transparent 65%),
+      linear-gradient(180deg, #0F172A 0%, #0B1120 100%);
+    background-attachment: fixed;
+  }
+  .app {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: calc(16px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom));
+  }
+
+  /* Header */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    margin-bottom: 14px;
+  }
+  .title-row { display: flex; align-items: center; gap: 9px; }
+  .title { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+  .grp-btn {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    color: var(--accent);
+    font: 600 13px/1 inherit;
+    padding: 5px 9px 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: transform .14s ease, background .18s ease;
+  }
+  .grp-btn:hover { background: rgba(56, 189, 248, 0.22); }
+  .grp-btn:active { transform: scale(.95); }
+  .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .icon-btn {
+    width: 42px; height: 42px; border-radius: 13px;
+    display: grid; place-items: center;
+    background: rgba(30, 41, 59, 0.72);
+    border: 1px solid var(--border);
+    color: var(--accent);
+    cursor: pointer;
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    transition: transform .14s ease, border-color .18s ease, background .18s ease;
+  }
+  .icon-btn:hover { border-color: rgba(56, 189, 248, 0.4); background: rgba(30, 41, 59, 0.95); }
+  .icon-btn:active { transform: scale(.94); }
+  .spin { animation: spin .85s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Segmented tabs */
+  .seg {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+    background: rgba(30, 41, 59, 0.72);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 4px;
+    margin-bottom: 14px;
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  }
+  .seg button {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    height: 38px; border: 0; border-radius: 12px;
+    background: transparent; color: var(--muted);
+    font: 600 13px/1 inherit; cursor: pointer;
+    transition: background .2s ease, color .2s ease, transform .12s ease;
+  }
+  .seg button.on {
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    color: var(--bg);
+    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.25);
+  }
+  .seg button:active { transform: scale(.97); }
+
+  /* Fade-up animation */
+  .pane { animation: fadeUp .22s ease both; }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Banner */
+  .banner {
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(30, 41, 59, 0.6);
+    border: 1px solid var(--border);
+    border-radius: 14px; padding: 9px 12px;
+    font-size: 12px; color: var(--text2);
+    margin-bottom: 12px;
+  }
+
+  /* Day chips */
+  .days {
+    display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px;
+    scrollbar-width: none;
+  }
+  .days::-webkit-scrollbar { display: none; }
+  .day-chip {
+    flex: 0 0 56px; height: 64px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    border-radius: 16px; border: 1px solid var(--border-soft);
+    background: rgba(30, 41, 59, 0.68);
+    color: var(--text); cursor: pointer;
+    transition: transform .14s ease, border-color .18s ease, background .18s ease;
+  }
+  .day-chip:hover { border-color: rgba(56, 189, 248, 0.35); }
+  .day-chip:active { transform: scale(.95); }
+  .day-chip .wd { font-size: 11px; font-weight: 500; color: var(--muted); line-height: 1; }
+  .day-chip .dn { font-size: 18px; font-weight: 700; line-height: 1.05; }
+  .day-chip .dot { width: 14px; height: 2px; border-radius: 2px; background: var(--accent); margin-top: 2px; }
+  .day-chip.on {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-color: transparent; color: var(--bg);
+    box-shadow: 0 6px 18px rgba(56, 189, 248, 0.25);
+  }
+  .day-chip.on .wd { color: rgba(15, 23, 42, 0.78); }
+  .day-chip.on .dot { background: var(--bg); }
+
+  /* Day header */
+  .day-head {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+  }
+  .day-head .h { font-size: 20px; font-weight: 600; }
+  .day-head .d { font-size: 14px; color: var(--muted); }
+  .pill {
+    margin-left: auto;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    color: var(--accent);
+    font-size: 11px; font-weight: 600;
+    padding: 4px 10px; border-radius: 999px;
+  }
+
+  /* Status card */
+  .status-card {
+    background: var(--card-solid);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  }
+  .status-row { display: flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 500; }
+  .status-right { margin-left: auto; color: var(--accent); font-weight: 700; font-size: 13px; }
+  .pbar {
+    height: 5px; border-radius: 99px; background: rgba(255, 255, 255, 0.10);
+    margin-top: 10px; overflow: hidden;
+  }
+  .pbar > i {
+    display: block; height: 100%; border-radius: 99px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    transition: width .4s ease;
+  }
+
+  /* Lesson cards */
+  .cards { display: flex; flex-direction: column; gap: 10px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 12px;
+    cursor: pointer;
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+    transition: transform .14s ease, border-color .2s ease, background .2s ease;
+  }
+  .card:hover { border-color: rgba(56, 189, 248, 0.35); }
+  .card:active { transform: scale(.985); }
+  .card.now {
+    background: linear-gradient(90deg, rgba(56, 189, 248, 0.18), rgba(129, 140, 248, 0.08)), #1E293B;
+    border-color: rgba(56, 189, 248, 0.55);
+    box-shadow: 0 8px 24px rgba(56, 189, 248, 0.16);
+  }
+  .card.next { border-color: rgba(56, 189, 248, 0.32); }
+  .card.past { opacity: .55; }
+  .card-top { display: flex; align-items: center; gap: 12px; }
+  .badge {
+    width: 36px; height: 36px; flex: 0 0 36px;
+    display: grid; place-items: center;
+    border-radius: 11px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--accent); font-size: 15px; font-weight: 700;
+  }
+  .card.now .badge {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-color: transparent; color: var(--bg);
+  }
+  .card-body { flex: 1; min-width: 0; }
+  .card-title-row { display: flex; align-items: center; gap: 8px; }
+  .subj { font-size: 15px; font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .room {
+    display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 10px; padding: 3px 8px;
+    font-size: 11.5px; font-weight: 600; color: var(--text2);
+  }
+  .meta {
+    display: flex; align-items: center; gap: 5px;
+    margin-top: 6px; font-size: 12px; color: var(--muted);
+  }
+  .card.now .meta { color: var(--accent-lt); }
+  .chev { margin-left: auto; color: var(--dim); transition: transform .2s ease; }
+  .card.open .chev { transform: rotate(180deg); }
+  .teacher {
+    display: flex; align-items: center; gap: 5px;
+    margin-top: 4px; font-size: 12px; color: var(--muted);
+  }
+  .details {
+    display: none;
+    margin-top: 10px; padding: 10px 0 2px 48px;
+    border-top: 1px solid var(--border);
+    font-size: 12px; color: var(--text2);
+  }
+  .card.open .details { display: block; animation: fadeUp .18s ease; }
+  .details .st { font-weight: 600; color: var(--accent); margin-bottom: 4px; }
+  .details div + div { margin-top: 3px; }
+
+  /* Bells */
+  .sub-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+  .sub-seg button {
+    border: 1px solid var(--border-soft); border-radius: 14px;
+    background: rgba(30, 41, 59, 0.68); color: var(--text2);
+    font: 600 13px/1 inherit; padding: 10px 8px; cursor: pointer;
+    transition: transform .12s ease, background .18s ease;
+  }
+  .sub-seg button.on {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-color: transparent; color: var(--bg);
+  }
+  .bell-card {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 11px 13px; margin-bottom: 6px;
+  }
+  .bell-times { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .bell-pill {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 10px; padding: 5px 10px; font-size: 13.5px; font-weight: 600;
+  }
+  .bell-mini { font-size: 11px; color: var(--dim); }
+  .brk {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    border-radius: 14px; padding: 6px 12px; margin-bottom: 8px;
+    font-size: 11.5px; font-weight: 600;
+    background: rgba(30, 41, 59, 0.55); border: 1px solid var(--border-soft); color: var(--muted);
+  }
+  .brk.big {
+    background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.28);
+    color: var(--accent); font-size: 12px; padding: 7px 12px;
+  }
+
+  /* Setup / iOS tab */
+  .panel {
+    background: var(--card-solid); border: 1px solid var(--border);
+    border-radius: 18px; padding: 16px; margin-bottom: 14px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  }
+  .panel h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .panel p, .panel li { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text2); }
+  .panel ol { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+  .btn-primary {
+    width: 100%; margin-top: 12px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    border: 0; border-radius: 14px; padding: 13px 16px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    color: var(--bg); font: 700 14.5px/1 inherit; cursor: pointer;
+    text-decoration: none;
+    box-shadow: 0 6px 20px rgba(56, 189, 248, 0.26);
+    transition: transform .14s ease, filter .18s ease;
+  }
+  .btn-primary:hover { filter: brightness(1.06); }
+  .btn-primary:active { transform: scale(.98); }
+  .btn-ghost {
+    width: 100%; margin-top: 8px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    border: 1px solid var(--border); border-radius: 14px; padding: 11px 16px;
+    background: rgba(15, 23, 42, 0.65);
+    color: var(--text); font: 600 13.5px/1 inherit; cursor: pointer;
+    text-decoration: none;
+    transition: transform .14s ease, border-color .18s ease;
+  }
+  .btn-ghost:hover { border-color: rgba(56, 189, 248, 0.4); }
+  .btn-ghost:active { transform: scale(.98); }
+
+  /* Modal */
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(2, 6, 23, 0.72);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; padding: 18px;
+  }
+  .modal-bg.open { display: flex; animation: fadeUp .16s ease; }
+  .modal {
+    width: 100%; max-width: 400px; max-height: 78vh;
+    display: flex; flex-direction: column;
+    background: linear-gradient(180deg, #111C33, #0B1120);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 24px; padding: 18px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .modal-head h2 { margin: 0; font-size: 18px; }
+  .modal-scroll { overflow-y: auto; padding-right: 2px; }
+  .course-lbl { font-size: 12px; font-weight: 600; color: var(--accent); margin: 10px 0 6px; }
+  .grp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .grp-cell {
+    border: 1px solid var(--border-soft); border-radius: 13px;
+    background: rgba(30, 41, 59, 0.7); color: var(--text);
+    font: 600 14px/1 inherit; padding: 11px 4px; cursor: pointer;
+    transition: transform .12s ease, border-color .15s ease;
+  }
+  .grp-cell:hover { border-color: rgba(56, 189, 248, 0.45); }
+  .grp-cell.on {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-color: transparent; color: var(--bg); font-weight: 700;
+  }
+
+  .empty {
+    text-align: center; padding: 32px 18px;
+    background: var(--card-solid); border: 1px solid var(--border);
+    border-radius: 18px; color: var(--muted); font-size: 14px;
+  }
+  .foot { text-align: center; font-size: 11.5px; color: var(--dim); margin-top: 14px; }
+  svg.ic { width: 1em; height: 1em; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div>
+      <div class="title-row">
+        <h1 class="title">Расписание</h1>
+        <button class="grp-btn" id="btnGroup" aria-label="Выбрать группу">
+          <span id="grpLabel">182</span>
+          <svg class="ic" style="font-size:13px" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+      </div>
+      <div class="sub" id="topSub">Колледж ЮУрГУ · ЧКПЗ</div>
+    </div>
+    <button class="icon-btn" id="btnRefresh" aria-label="Обновить расписание">
+      <svg class="ic" id="icRefresh" style="font-size:19px" viewBox="0 0 24 24">
+        <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>
+        <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="seg" role="tablist">
+    <button class="on" data-tab="0">
+      <svg class="ic" style="font-size:15px" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      Пары
+    </button>
+    <button data-tab="1">
+      <svg class="ic" style="font-size:15px" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+      Звонки
+    </button>
+    <button data-tab="2">
+      <svg class="ic" style="font-size:15px" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+      Виджет
+    </button>
+  </div>
+
+  <div id="host"></div>
+</div>
+
+<div class="modal-bg" id="modalBg">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2>Выберите группу</h2>
+      <span id="grpCount" style="font-size:12px;color:var(--muted)"></span>
+    </div>
+    <div class="modal-scroll" id="modalList"></div>
+  </div>
+</div>
+
+<script>
+const DATA_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json";
+const IOS_SCRIPT_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/ios/schedule-chkpz.js";
+const APK_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk";
+
+const MONTHS = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+const WDAYS = ["Воскресенье","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"];
+const WSHORT = ["Вс","Пн","Вт","Ср","Чт","Пт","Сб"];
+
+const BELLS = [
+  {
+    name: "Обычные", sub: "Пн, Ср, Чт, Пт · по 45 мин",
+    slots: [
+      { n: 1, t: ["8:30–9:15", "9:20–10:05"], brk: "Перемена · 20 мин" },
+      { n: 2, t: ["10:25–11:10", "11:15–12:00"], brk: "Большая перемена · 30 мин", big: true },
+      { n: 3, t: ["12:30–13:15", "13:20–14:05"], brk: "Перемена · 10 мин" },
+      { n: 4, t: ["14:15–15:00", "15:05–15:50"], brk: "Перемена · 10 мин" },
+      { n: 5, t: ["16:00–16:45", "16:50–17:35"], brk: "Перемена · 5 мин" },
+      { n: 6, t: ["17:40–18:25", "18:30–19:15"] }
+    ]
+  },
+  {
+    name: "Вторник", sub: "Сокращённые · 60 мин",
+    slots: [
+      { n: 0, t: ["8:30–9:15", "9:20–10:05"], brk: "Перемена · 10 мин" },
+      { n: 1, t: ["10:15–11:15"], brk: "Перемена · 10 мин" },
+      { n: 2, t: ["11:25–12:25"], brk: "Большая перемена · 40 мин", big: true },
+      { n: 3, t: ["13:05–14:05"], brk: "Перемена · 10 мин" },
+      { n: 4, t: ["14:15–15:15"], brk: "Перемена · 10 мин" },
+      { n: 5, t: ["15:25–16:25"], brk: "Перемена · 10 мин" },
+      { n: 6, t: ["16:35–17:35"] }
+    ]
+  },
+  {
+    name: "Суббота", sub: "Сокращённые · по 30 мин",
+    slots: [
+      { n: 1, t: ["8:30–9:00", "9:05–9:35"], brk: "Перемена · 5 мин" },
+      { n: 2, t: ["9:40–10:10", "10:15–10:45"], brk: "Большая перемена · 40 мин", big: true },
+      { n: 3, t: ["11:25–11:55", "12:00–12:30"], brk: "Перемена · 5 мин" },
+      { n: 4, t: ["12:35–13:05", "13:10–13:40"], brk: "Перемена · 5 мин" },
+      { n: 5, t: ["13:45–14:15", "14:20–14:50"], brk: "Перемена · 5 мин" },
+      { n: 6, t: ["14:55–15:25", "15:30–16:00"] }
+    ]
+  }
+];
+
+const IC = {
+  clock: `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`,
+  calendar: `<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
+  pin: `<svg class="ic" viewBox="0 0 24 24"><path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>`,
+  user: `<svg class="ic" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+  coffee: `<svg class="ic" viewBox="0 0 24 24"><path d="M10 2v2M14 2v2M6 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/></svg>`,
+  check: `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`,
+  chev: `<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>`,
+  copy: `<svg class="ic" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+  dl: `<svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>`,
+  spark: `<svg class="ic" viewBox="0 0 24 24"><path d="m12 3 1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"/></svg>`
+};
+
+const qsGroup = new URLSearchParams(location.search).get("group");
+let state = {
+  tab: 0,
+  group: qsGroup || localStorage.getItem("chkpz_group") || "182",
+  selectedDate: null,
+  bellTab: ({ 2: 1, 6: 2 })[new Date().getDay()] ?? 0,
+  openLesson: null,
+  data: null,
+  warn: null,
+  updatedAt: Number(localStorage.getItem("chkpz_ts") || 0)
+};
+if (qsGroup) localStorage.setItem("chkpz_group", qsGroup);
+try { state.data = JSON.parse(localStorage.getItem("chkpz_json") || "null"); } catch (_) {}
+
+function iso(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function parseIso(s) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
+function parseMin(s) { const p = String(s).trim().split(":"); return p.length === 2 ? +p[0] * 60 + +p[1] : null; }
+function fmtMin(m) { return m == null ? "" : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; }
+function halves(l) {
+  return (l.times || []).map(t => {
+    const p = String(t).split(/[–-]/);
+    if (p.length !== 2) return null;
+    const a = parseMin(p[0]), b = parseMin(p[1]);
+    return (a != null && b != null) ? [a, b] : null;
+  }).filter(Boolean);
+}
+function pairsWord(n) {
+  const m10 = n % 10, m100 = n % 100;
+  return (m10 === 1 && m100 !== 11) ? "пара" : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? "пары" : "пар";
+}
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+function getDays() {
+  if (!state.data) return null;
+  const g = state.data.groups && state.data.groups[state.group];
+  if (g) return g;
+  if (state.group === (state.data.group || "182") && state.data.days) return state.data.days;
+  if (state.data.groups) {
+    const first = Object.keys(state.data.groups).sort()[0];
+    return first ? state.data.groups[first] : null;
+  }
+  return state.data.days || null;
+}
+
+function getGroups() {
+  if (state.data && state.data.groups) return Object.keys(state.data.groups).sort();
+  return [state.group];
+}
+
+function updateHeader() {
+  document.getElementById("grpLabel").textContent = state.group;
+  const days = getDays();
+  const sub = document.getElementById("topSub");
+  if (!state.updatedAt || !days) {
+    sub.textContent = "Колледж ЮУрГУ · ЧКПЗ · загрузка…";
+  } else {
+    const d = new Date(state.updatedAt);
+    const t = `${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+    sub.textContent = `ЮУрГУ · ЧКПЗ · ${days.length} дн. · ${t}`;
+  }
+}
+
+async function fetchSchedule() {
+  const ic = document.getElementById("icRefresh");
+  ic.classList.add("spin");
+  try {
+    const res = await fetch(DATA_URL + "?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    const json = await res.json();
+    if (!json.groups && !json.days) throw new Error("format");
+    state.data = json;
+    state.updatedAt = Date.now();
+    state.warn = null;
+    localStorage.setItem("chkpz_json", JSON.stringify(json));
+    localStorage.setItem("chkpz_ts", String(state.updatedAt));
+  } catch (_) {
+    state.warn = state.data ? "Нет сети · показаны сохранённые данные" : "Нет подключения к сети";
+  } finally {
+    ic.classList.remove("spin");
+    updateHeader();
+    render();
+  }
+}
+
+function renderSchedule() {
+  const now = new Date();
+  const todayIso = iso(now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const raw = getDays() || [];
+  const nav = raw.filter(d => d.date >= todayIso && d.lessons && d.lessons.length > 0)
+                 .sort((a, b) => a.date.localeCompare(b.date));
+
+  let auto = nav.find(d => {
+    if (d.date !== todayIso) return true;
+    const ends = d.lessons.map(l => { const h = halves(l); return h.length ? h[h.length - 1][1] : null; }).filter(x => x != null);
+    return !ends.length || nowMin < Math.max(...ends);
+  }) || nav[0];
+
+  const shown = (state.selectedDate && nav.find(d => d.date === state.selectedDate)) || auto;
+  let html = `<div class="pane">`;
+  if (state.warn) html += `<div class="banner"><span style="color:var(--accent)">${IC.spark}</span><span>${esc(state.warn)}</span></div>`;
+
+  if (nav.length) {
+    html += `<div class="days" id="daysRow">`;
+    for (const d of nav) {
+      const dt = parseIso(d.date);
+      const on = shown && d.date === shown.date;
+      const isToday = d.date === todayIso;
+      html += `<button class="day-chip${on ? " on" : ""}" data-date="${d.date}">
+        <span class="wd">${WSHORT[dt.getDay()]}</span>
+        <span class="dn">${dt.getDate()}</span>
+        ${isToday ? '<span class="dot"></span>' : ""}
+      </button>`;
+    }
+    html += `</div>`;
+  }
+
+  if (!shown) {
+    html += `<div class="empty">${IC.spark}<div style="margin-top:8px">${state.data ? "Ближайшего расписания пока нет" : "Загружаем расписание…"}</div></div></div>`;
+    return html;
+  }
+
+  const dt = parseIso(shown.date);
+  const diff = Math.round((dt - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+  const rel = diff === 0 ? "сегодня" : diff === 1 ? "завтра" : diff === 2 ? "послезавтра" : null;
+  const lessons = [...shown.lessons].sort((a, b) => a.n - b.n);
+
+  let states = lessons.map(() => "LATER");
+  if (diff === 0) {
+    states = lessons.map(l => {
+      const h = halves(l);
+      if (!h.length) return "LATER";
+      if (nowMin >= h[h.length - 1][1]) return "PAST";
+      if (nowMin >= h[0][0]) return "NOW";
+      return "LATER";
+    });
+    if (!states.includes("NOW")) {
+      const ni = states.indexOf("LATER");
+      if (ni >= 0) states[ni] = "NEXT";
+    }
+  }
+
+  // Status
+  let stIcon = IC.calendar, stText = "", stRight = "", stProg = -1;
+  const starts = lessons.map(l => { const h = halves(l); return h.length ? h[0][0] : null; }).filter(x => x != null);
+  const ends = lessons.map(l => { const h = halves(l); return h.length ? h[h.length - 1][1] : null; }).filter(x => x != null);
+  if (diff !== 0) {
+    const rng = starts.length && ends.length ? ` · ${fmtMin(Math.min(...starts))}–${fmtMin(Math.max(...ends))}` : "";
+    stText = `${lessons.length} ${pairsWord(lessons.length)}${rng}`;
+  } else {
+    const ci = states.indexOf("NOW");
+    if (ci >= 0) {
+      const l = lessons[ci], h = halves(l);
+      const s = h[0][0], e = h[h.length - 1][1];
+      stProg = Math.max(0, Math.min(100, ((nowMin - s) / Math.max(1, e - s)) * 100));
+      const inH = h.some(([a, b]) => nowMin >= a && nowMin < b);
+      if (inH) { stIcon = IC.clock; stText = `Идёт ${l.n}-я пара`; stRight = `до ${fmtMin(e)}`; }
+      else {
+        const nx = h.find(([a]) => a > nowMin);
+        stIcon = IC.coffee; stText = `Перерыв · ${l.n}-я пара`; stRight = nx ? `с ${fmtMin(nx[0])}` : "";
+      }
+    } else {
+      const ni = states.indexOf("NEXT");
+      if (ni >= 0) {
+        const l = lessons[ni], h = halves(l), s = h.length ? h[0][0] : null;
+        if (!states.includes("PAST")) { stIcon = IC.clock; stText = `Начало в ${fmtMin(s)}`; stRight = `${lessons.length} ${pairsWord(lessons.length)}`; }
+        else { stIcon = IC.coffee; stText = "Перемена"; stRight = `${l.n}-я в ${fmtMin(s)}`; }
+      } else { stIcon = IC.check; stText = "Пары на сегодня закончились"; }
+    }
+  }
+
+  html += `<div class="day-head">
+    <span class="h">${WDAYS[dt.getDay()]}</span>
+    <span class="d">· ${dt.getDate()} ${MONTHS[dt.getMonth()]}</span>
+    ${rel ? `<span class="pill">${rel}</span>` : ""}
+  </div>`;
+
+  html += `<div class="status-card">
+    <div class="status-row">
+      <span style="color:var(--accent);font-size:16px;display:flex">${stIcon}</span>
+      <span>${esc(stText)}</span>
+      ${stRight ? `<span class="status-right">${esc(stRight)}</span>` : ""}
+    </div>
+    ${stProg >= 0 ? `<div class="pbar"><i style="width:${stProg.toFixed(1)}%"></i></div>` : ""}
+  </div>`;
+
+  html += `<div class="cards">`;
+  lessons.forEach((l, i) => {
+    const st = states[i];
+    const cls = st === "NOW" ? " now" : st === "NEXT" ? " next" : st === "PAST" ? " past" : "";
+    const open = state.openLesson === l.n ? " open" : "";
+    const times = (l.times || []).map(x => x.replace(/-/g, "–"));
+    const stLbl = { NOW: "Идёт прямо сейчас", NEXT: "Следующая пара", PAST: "Пара завершена", LATER: "Запланирована" }[st];
+    html += `<div class="card${cls}${open}" data-lesson="${l.n}">
+      <div class="card-top">
+        <div class="badge">${l.n}</div>
+        <div class="card-body">
+          <div class="card-title-row">
+            <div class="subj">${esc(l.subject)}</div>
+            ${l.room ? `<span class="room"><span style="color:var(--accent);display:flex">${IC.pin}</span>${esc(l.room)}</span>` : ""}
+          </div>
+          <div class="meta">
+            ${times.length ? `<span style="display:flex;color:${st==="NOW"||st==="NEXT"?"var(--accent)":"var(--muted)"}">${IC.clock}</span><span>${esc(times.join(" · "))}</span>` : ""}
+            <span class="chev" style="display:flex">${IC.chev}</span>
+          </div>
+          ${l.teacher ? `<div class="teacher"><span style="display:flex;color:var(--dim)">${IC.user}</span><span>${esc(l.teacher)}</span></div>` : ""}
+        </div>
+      </div>
+      <div class="details">
+        <div class="st">${stLbl}</div>
+        ${times.map((t, k) => `<div>${times.length > 1 ? `${k + 1}-я половина` : "Занятие целиком"}: ${esc(t)}</div>`).join("")}
+      </div>
+    </div>`;
+  });
+  html += `</div><div class="foot">Тап по паре открывает подробности · группа ${esc(state.group)}</div></div>`;
+  return html;
+}
+
+function renderBells() {
+  const b = BELLS[state.bellTab];
+  let html = `<div class="pane"><div class="sub-seg">`;
+  BELLS.forEach((g, i) => {
+    html += `<button class="${i === state.bellTab ? "on" : ""}" data-bell="${i}">${g.name}</button>`;
+  });
+  html += `</div><div style="font-size:12.5px;color:var(--muted);margin-bottom:12px">${b.sub}</div>`;
+  for (const s of b.slots) {
+    html += `<div class="bell-card">
+      <div class="badge" style="width:34px;height:34px;flex:0 0 34px;font-size:14px">${s.n}</div>
+      <div class="bell-times">
+        ${s.t.map((tm, i) => `${i > 0 ? '<span class="bell-mini">5м</span>' : ""}<span class="bell-pill">${tm}</span>`).join("")}
+      </div>
+    </div>`;
+    if (s.brk) {
+      html += `<div class="brk${s.big ? " big" : ""}">${s.big ? IC.coffee : IC.clock}<span>${s.brk}</span></div>`;
+    }
+  }
+  html += `</div>`;
+  return html;
+}
+
+function renderWidgetTab() {
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  return `<div class="pane">
+    <div class="panel">
+      <h3><span style="color:var(--accent);display:flex">${IC.spark}</span> Виджет на главный экран iPhone</h3>
+      <p>На iOS виджет работает бесплатно и без ПК через официальное приложение <b>Scriptable</b> из App Store (поддерживаются все 29 групп, размеры 2×2, 4×2, 4×4 и экран блокировки).</p>
+      <ol>
+        <li>Установите бесплатное приложение <b>Scriptable</b> из App Store.</li>
+        <li>Нажмите кнопку ниже — скрипт виджета скопируется в буфер обмена.</li>
+        <li>Откройте Scriptable → нажмите <b>+</b> → вставьте код → назовите <b>«Расписание ЧКПЗ»</b> и запустите 1 раз, чтобы выбрать группу.</li>
+        <li>На экране «Домой» добавьте виджет <b>Scriptable</b> (средний или большой) → удерживайте его → <b>Изменить виджет</b> → выберите скрипт.</li>
+      </ol>
+      <button class="btn-primary" id="btnCopyIos">${IC.copy}<span id="copyLbl">Скопировать скрипт для Scriptable</span></button>
+      <a class="btn-ghost" href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Открыть Scriptable в App Store</a>
+    </div>
+
+    <div class="panel">
+      <h3><span style="color:var(--accent);display:flex">${IC.calendar}</span> Как приложение на iPhone (без App Store)</h3>
+      <p>${isStandalone
+        ? "Отлично! Вы уже открыли расписание как отдельное приложение с экрана «Домой»."
+        : "Откройте эту страницу в <b>Safari</b> → нажмите кнопку <b>«Поделиться»</b> (квадрат со стрелкой вверх) → <b>«На экран „Домой“»</b>. Появится иконка с полноэкранным приложением и офлайн-кэшем."}</p>
+    </div>
+
+    <div class="panel">
+      <h3><span style="color:var(--accent);display:flex">${IC.dl}</span> Приложение и виджет для Android</h3>
+      <p>Для Android доступно нативное приложение с интерактивным виджетом (переключение дней стрелками, ползунки прозрачности и шрифта).</p>
+      <a class="btn-primary" href="${APK_URL}">${IC.dl}<span>Скачать APK для Android</span></a>
+    </div>
+  </div>`;
+}
+
+function render() {
+  const host = document.getElementById("host");
+  host.innerHTML = state.tab === 0 ? renderSchedule() : state.tab === 1 ? renderBells() : renderWidgetTab();
+
+  host.querySelectorAll("[data-date]").forEach(el => el.addEventListener("click", () => {
+    state.selectedDate = el.dataset.date;
+    state.openLesson = null;
+    render();
+  }));
+  host.querySelectorAll("[data-lesson]").forEach(el => el.addEventListener("click", () => {
+    const n = Number(el.dataset.lesson);
+    state.openLesson = state.openLesson === n ? null : n;
+    el.classList.toggle("open");
+  }));
+  host.querySelectorAll("[data-bell]").forEach(el => el.addEventListener("click", () => {
+    state.bellTab = Number(el.dataset.bell);
+    render();
+  }));
+  const activeDay = host.querySelector(".day-chip.on");
+  if (activeDay) activeDay.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+
+  const copyBtn = document.getElementById("btnCopyIos");
+  if (copyBtn) copyBtn.addEventListener("click", async () => {
+    const lbl = document.getElementById("copyLbl");
+    lbl.textContent = "Загружаю скрипт…";
+    try {
+      const code = await (await fetch(IOS_SCRIPT_URL + "?t=" + Date.now())).text();
+      await navigator.clipboard.writeText(code);
+      lbl.textContent = "Скопировано! Вставьте в Scriptable";
+    } catch (_) {
+      window.open(IOS_SCRIPT_URL, "_blank");
+      lbl.textContent = "Скрипт открыт в новой вкладке";
+    }
+    setTimeout(() => { if (lbl) lbl.textContent = "Скопировать скрипт для Scriptable"; }, 3000);
+  });
+}
+
+// Group modal
+function openGroupModal() {
+  const groups = getGroups();
+  document.getElementById("grpCount").textContent = `${groups.length} шт.`;
+  const byCourse = {};
+  for (const g of groups) {
+    const c = /^\d/.test(g) ? `${g[0]} курс` : "Другие";
+    (byCourse[c] ||= []).push(g);
+  }
+  let html = "";
+  for (const [course, list] of Object.entries(byCourse)) {
+    html += `<div class="course-lbl">${course}</div><div class="grp-grid">`;
+    for (const g of list) {
+      html += `<button class="grp-cell${g === state.group ? " on" : ""}" data-g="${esc(g)}">${esc(g)}</button>`;
+    }
+    html += `</div>`;
+  }
+  const box = document.getElementById("modalList");
+  box.innerHTML = html;
+  box.querySelectorAll("[data-g]").forEach(b => b.addEventListener("click", () => {
+    state.group = b.dataset.g;
+    state.selectedDate = null;
+    state.openLesson = null;
+    localStorage.setItem("chkpz_group", state.group);
+    document.getElementById("modalBg").classList.remove("open");
+    updateHeader();
+    render();
+  }));
+  document.getElementById("modalBg").classList.add("open");
+}
+
+document.getElementById("btnGroup").addEventListener("click", openGroupModal);
+document.getElementById("modalBg").addEventListener("click", e => {
+  if (e.target.id === "modalBg") e.target.classList.remove("open");
+});
+document.getElementById("btnRefresh").addEventListener("click", fetchSchedule);
+document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
+  const t = Number(b.dataset.tab);
+  if (state.tab === t) return;
+  state.tab = t;
+  document.querySelectorAll(".seg button").forEach(x => x.classList.toggle("on", Number(x.dataset.tab) === t));
+  render();
+}));
+
+updateHeader();
+render();
+fetchSchedule();
+setInterval(() => { if (state.tab === 0) render(); }, 30000);
+</script>
+</body>
+</html>
