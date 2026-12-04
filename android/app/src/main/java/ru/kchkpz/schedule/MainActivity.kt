@@ -35,6 +35,7 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.NumberPicker
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -155,6 +156,7 @@ class MainActivity : Activity() {
 
         Updater.cleanupOldApk(this)
         Notifier.scheduleNextReminder(this)
+        Notifier.scheduleAllCustomReminders(this)
         refreshNow()
         if (Updater.shouldAutoCheck(this)) {
             checkForUpdates(silent = true)
@@ -1456,14 +1458,6 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
             }
             s.times.forEachIndexed { idx, slotTime ->
-                if (idx > 0) {
-                    timesRow.addView(TextView(this).apply {
-                        text = "5м"
-                        textSize = 11f
-                        setTextColor(pal.dim)
-                        setPadding(dp(6), 0, dp(6), 0)
-                    })
-                }
                 timesRow.addView(TextView(this).apply {
                     text = slotTime
                     textSize = 13.5f
@@ -1471,7 +1465,9 @@ class MainActivity : Activity() {
                     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                     background = pal.box(pal.badgeBg, pal.border, 10f, density)
                     setPadding(dp(9), dp(5), dp(9), dp(5))
-                })
+                }, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { if (idx > 0) leftMargin = dp(8) })
             }
             card.addView(timesRow, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 leftMargin = dp(12)
@@ -1560,41 +1556,6 @@ class MainActivity : Activity() {
             elevation = dp(3).toFloat()
         }
 
-        // Выбор группы
-        val grpRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            isClickable = true
-            isFocusable = true
-            setPadding(0, dp(2), 0, dp(4))
-        }
-        grpRow.addView(TextView(this).apply {
-            text = "Учебная группа"
-            textSize = 14f
-            setTextColor(pal.text)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        val grpPill = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = pal.pillBg(density)
-            setPadding(dp(10), dp(5), dp(8), dp(5))
-        }
-        grpPill.addView(TextView(this).apply {
-            text = Repo.group(this@MainActivity)
-            textSize = 13f
-            setTextColor(pal.accent)
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        })
-        grpPill.addView(iconView(R.drawable.ic_chevron_right, 13, pal.accent).apply {
-            setPadding(dp(3), 0, 0, 0)
-        })
-        grpRow.addView(grpPill)
-        attachPressScale(grpRow)
-        grpRow.setOnClickListener { showGroupPicker() }
-        panel.addView(grpRow, lpMatchWrap(bottom = dp(14)))
-        panel.addView(hairline(), lpMatchWrap(bottom = dp(14)))
-
         // Тёмная / Светлая тема
         panel.addView(TextView(this).apply {
             text = "Тема оформления"
@@ -1636,17 +1597,17 @@ class MainActivity : Activity() {
         }
         panel.addView(modeRow, lpMatchWrap(bottom = dp(14)))
 
-        // Выбор акцентного цвета (4 круга)
-        val accRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        accRow.addView(TextView(this).apply {
+        // Выбор акцентного цвета (5 пресетов включая красный + кнопка своей палитры)
+        panel.addView(TextView(this).apply {
             text = "Акцентный цвет"
             textSize = 14f
             setTextColor(pal.text)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
+        }, lpMatchWrap(bottom = dp(10)))
+
+        val swatchesRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         Theme.ACCENTS.forEachIndexed { i, spec ->
             val on = i == pal.accentIdx
             val swatch = FrameLayout(this).apply {
@@ -1670,11 +1631,54 @@ class MainActivity : Activity() {
                     ScheduleWidget.draw(this)
                 }
             }
-            accRow.addView(swatch, LinearLayout.LayoutParams(dp(28), dp(28)).apply {
-                leftMargin = dp(8)
+            swatchesRow.addView(swatch, LinearLayout.LayoutParams(dp(32), dp(32)).apply {
+                rightMargin = dp(10)
             })
         }
-        panel.addView(accRow, lpMatchWrap(bottom = dp(14)))
+        // Кнопка кастомной палитры цветов
+        val isCustom = pal.accentIdx == -1
+        val customBtn = FrameLayout(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                if (isCustom) intArrayOf(pal.accentRaw, pal.accent2)
+                else intArrayOf(
+                    Color.parseColor("#EF4444"),
+                    Color.parseColor("#F59E0B"),
+                    Color.parseColor("#10B981"),
+                    Color.parseColor("#38BDF8"),
+                    Color.parseColor("#A855F7")
+                )
+            ).apply {
+                shape = GradientDrawable.OVAL
+                if (isCustom) setStroke(dp(3), pal.text)
+            }
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Свой цвет (палитра)"
+            addView(iconView(R.drawable.ic_plus, 15, if (isCustom) pal.onAccent else Color.WHITE).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
+            })
+        }
+        attachPressScale(customBtn)
+        customBtn.setOnClickListener { showCustomColorDialog() }
+        swatchesRow.addView(customBtn, LinearLayout.LayoutParams(dp(32), dp(32)))
+
+        swatchesRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val palLbl = TextView(this).apply {
+            text = "Палитра"
+            textSize = 12f
+            setTextColor(pal.accent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.pillBg(density)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            isClickable = true
+            isFocusable = true
+        }
+        attachPressScale(palLbl)
+        palLbl.setOnClickListener { showCustomColorDialog() }
+        swatchesRow.addView(palLbl)
+
+        panel.addView(swatchesRow, lpMatchWrap(bottom = dp(14)))
         panel.addView(hairline(), lpMatchWrap(bottom = dp(14)))
 
         // Плотность фона виджета
@@ -1788,9 +1792,372 @@ class MainActivity : Activity() {
                     if (idx < mins.lastIndex) rightMargin = dp(8)
                 })
             }
-            box.addView(row, lpMatchWrap())
+            box.addView(row, lpMatchWrap(bottom = dp(12)))
         }
+
+        // Раздел своих напоминаний со скролл-выбором времени и дня
+        box.addView(hairline(), lpMatchWrap(top = if (remindOn) 0 else dp(12), bottom = dp(12)))
+
+        val customList = Repo.customReminders(this)
+        val today = LocalDate.now()
+        for (r in customList) {
+            val rRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = pal.box(pal.badgeBg, pal.borderSoft, 12f, density)
+                setPadding(dp(11), dp(8), dp(8), dp(8))
+            }
+            val timeBadge = TextView(this).apply {
+                text = "%02d:%02d".format(r.hour, r.minute)
+                textSize = 14f
+                setTextColor(pal.accent)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            }
+            rRow.addView(timeBadge)
+
+            val infoCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val dayLabel = if (r.daily) "Каждый день" else {
+                val d = try { LocalDate.parse(r.dateIso) } catch (_: Exception) { null }
+                if (d == null) r.dateIso else Repo.relative(d, today)?.replaceFirstChar { it.uppercase() }
+                    ?: "${Repo.weekdayShort(d)}, ${d.dayOfMonth}.${"%02d".format(d.monthValue)}"
+            }
+            infoCol.addView(TextView(this).apply {
+                text = r.label.ifBlank { dayLabel }
+                textSize = 13f
+                setTextColor(pal.text)
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            if (r.label.isNotBlank()) {
+                infoCol.addView(TextView(this).apply {
+                    text = dayLabel
+                    textSize = 11f
+                    setTextColor(pal.muted)
+                })
+            }
+            rRow.addView(infoCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = dp(10)
+                rightMargin = dp(6)
+            })
+
+            val delBtn = FrameLayout(this).apply {
+                background = pal.ripple(pal.box(Color.TRANSPARENT, 0, 8f, density))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Удалить напоминание"
+                addView(iconView(R.drawable.ic_trash, 15, pal.muted).apply {
+                    layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
+                })
+            }
+            delBtn.setOnClickListener {
+                Notifier.cancelCustomReminder(this, r.id)
+                Repo.deleteCustomReminder(this, r.id)
+                renderCurrentTab(animate = false)
+            }
+            rRow.addView(delBtn, LinearLayout.LayoutParams(dp(30), dp(30)))
+            box.addView(rRow, lpMatchWrap(bottom = dp(8)))
+        }
+
+        val addRemBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = pal.ripple(pal.nextCardBg(density))
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            isClickable = true
+            isFocusable = true
+        }
+        addRemBtn.addView(iconView(R.drawable.ic_plus, 16, pal.accent))
+        addRemBtn.addView(TextView(this).apply {
+            text = "Своё напоминание (время и день)"
+            textSize = 13.5f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(7), 0, 0, 0)
+        })
+        attachPressScale(addRemBtn)
+        addRemBtn.setOnClickListener { showReminderPickerDialog() }
+        box.addView(addRemBtn, lpMatchWrap())
         return box
+    }
+
+    /** Диалог кастомной палитры цветов (2D HSV-спектр + красные и неоновые оттенки). */
+    private fun showCustomColorDialog() {
+        val (dialog, card) = makeModalDialog(0.84f)
+        var picked = pal.accentRaw
+
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topRow.addView(TextView(this).apply {
+            text = "Палитра акцента"
+            textSize = 18f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val hexBadge = TextView(this).apply {
+            text = String.format("#%06X", 0xFFFFFF and picked)
+            textSize = 12f
+            setTextColor(if (Palette.luminance(picked) > 0.42f) Color.parseColor("#0F172A") else Color.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+        }
+        fun updatePreview(c: Int) {
+            picked = c
+            val spec = Theme.fromCustomColor(c)
+            hexBadge.text = String.format("#%06X", 0xFFFFFF and c)
+            hexBadge.setTextColor(if (Palette.luminance(c) > 0.42f) Color.parseColor("#0F172A") else Color.WHITE)
+            hexBadge.background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(spec.primary, spec.secondary)
+            ).apply { cornerRadius = 99f * density }
+        }
+        updatePreview(picked)
+        topRow.addView(hexBadge)
+        card.addView(topRow, lpMatchWrap(bottom = dp(10)))
+
+        val picker = ColorPickerView(this, picked).apply {
+            onColorChanged = { c -> updatePreview(c) }
+        }
+        card.addView(picker, lpMatchWrap(bottom = dp(10)))
+
+        // Быстрые оттенки (красные, алые, розовые, мятные, синие)
+        val quickHex = listOf("#EF4444", "#DC2626", "#F43F5E", "#FB7185", "#EC4899", "#F97316", "#10B981", "#06B6D4")
+        val quickRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        for (h in quickHex) {
+            val col = Color.parseColor(h)
+            val dot = View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(col)
+                    setStroke(dp(1), pal.border)
+                }
+                isClickable = true
+                isFocusable = true
+            }
+            attachPressScale(dot)
+            dot.setOnClickListener {
+                picker.setColor(col)
+                updatePreview(col)
+            }
+            quickRow.addView(dot, LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+                leftMargin = dp(4); rightMargin = dp(4)
+            })
+        }
+        card.addView(quickRow, lpMatchWrap(bottom = dp(14)))
+
+        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val cancel = TextView(this).apply {
+            text = "Отмена"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(pal.muted)
+            background = pal.box(pal.surface, pal.border, 13f, density)
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            isClickable = true
+            isFocusable = true
+        }
+        cancel.setOnClickListener { dialog.dismiss() }
+        val apply = TextView(this).apply {
+            text = "Применить"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(pal.onAccent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.grad(13f, density)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            isClickable = true
+            isFocusable = true
+        }
+        attachPressScale(apply)
+        apply.setOnClickListener {
+            Repo.setCustomAccent(this, picked)
+            dialog.dismiss()
+            applyChromeTheme()
+            renderCurrentTab(animate = false)
+            ScheduleWidget.draw(this)
+        }
+        btns.addView(cancel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
+        btns.addView(apply, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f))
+        card.addView(btns, lpMatchWrap())
+        dialog.show()
+    }
+
+    /** Диалог напоминания: слева скролл-колёсики часов и минут, справа скролл-колёсико дня. */
+    private fun showReminderPickerDialog() {
+        val (dialog, card) = makeModalDialog(0.84f)
+        val now = java.time.LocalDateTime.now().plusMinutes(10)
+        val today = LocalDate.now()
+
+        card.addView(TextView(this).apply {
+            text = "Новое напоминание"
+            textSize = 18f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }, lpMatchWrap(bottom = dp(10)))
+
+        // Подписи над колёсиками
+        val labelsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        labelsRow.addView(TextView(this).apply {
+            text = "Часы"
+            textSize = 11.5f
+            gravity = Gravity.CENTER
+            setTextColor(pal.muted)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f))
+        labelsRow.addView(View(this), LinearLayout.LayoutParams(dp(14), 1))
+        labelsRow.addView(TextView(this).apply {
+            text = "Минуты"
+            textSize = 11.5f
+            gravity = Gravity.CENTER
+            setTextColor(pal.muted)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f))
+        labelsRow.addView(View(this), LinearLayout.LayoutParams(dp(12), 1))
+        labelsRow.addView(TextView(this).apply {
+            text = "День"
+            textSize = 11.5f
+            gravity = Gravity.CENTER
+            setTextColor(pal.accent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.7f))
+        card.addView(labelsRow, lpMatchWrap(bottom = dp(6)))
+
+        // Подготовка списка из 30 ближайших дней для правого колёсика
+        val dates = (0 until 30).map { today.plusDays(it.toLong()) }
+        val dayNames = dates.map { d ->
+            when (d) {
+                today -> "Сегодня"
+                today.plusDays(1) -> "Завтра"
+                else -> "${Repo.weekdayShort(d)}, ${d.dayOfMonth} ${Repo.dateText(d, today).substringAfter(' ').take(3)}"
+            }
+        }.toTypedArray()
+
+        fun makeWheel(minV: Int, maxV: Int, initV: Int, labels: Array<String>? = null): NumberPicker =
+            NumberPicker(this).apply {
+                minValue = minV
+                maxValue = maxV
+                value = initV.coerceIn(minV, maxV)
+                wrapSelectorWheel = true
+                descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
+                if (labels != null) displayedValues = labels
+                else setFormatter { "%02d".format(it) }
+                if (Build.VERSION.SDK_INT >= 29) {
+                    textColor = pal.text
+                    textSize = (if (labels != null) 15.5f else 19f) * density
+                    selectionDividerHeight = dp(1)
+                } else {
+                    for (i in 0 until childCount) {
+                        (getChildAt(i) as? EditText)?.setTextColor(pal.text)
+                    }
+                }
+            }
+
+        val npHour = makeWheel(0, 23, now.hour)
+        val npMin = makeWheel(0, 59, now.minute)
+        val npDay = makeWheel(0, dayNames.lastIndex, if (now.toLocalDate() != today) 1 else 0, dayNames).apply {
+            wrapSelectorWheel = false
+        }
+
+        // Рамка с подсветкой центральной строки выбора
+        val wheelsBox = FrameLayout(this).apply {
+            background = pal.box(pal.surface, pal.border, 16f, density)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+        }
+        val highlightBand = View(this).apply {
+            background = pal.box(pal.accentAlpha(0x1E), pal.accentAlpha(0x45), 10f, density)
+        }
+        wheelsBox.addView(highlightBand, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(42), Gravity.CENTER_VERTICAL
+        ))
+
+        val wheelsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        wheelsRow.addView(npHour, LinearLayout.LayoutParams(0, dp(164), 0.9f))
+        wheelsRow.addView(TextView(this).apply {
+            text = ":"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(pal.accent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }, LinearLayout.LayoutParams(dp(14), ViewGroup.LayoutParams.WRAP_CONTENT))
+        wheelsRow.addView(npMin, LinearLayout.LayoutParams(0, dp(164), 0.9f))
+        wheelsRow.addView(View(this).apply {
+            setBackgroundColor(pal.divider)
+        }, LinearLayout.LayoutParams(dp(1), dp(110)).apply {
+            leftMargin = dp(6); rightMargin = dp(6)
+        })
+        wheelsRow.addView(npDay, LinearLayout.LayoutParams(0, dp(164), 1.7f))
+        wheelsBox.addView(wheelsRow)
+        card.addView(wheelsBox, lpMatchWrap(bottom = dp(12)))
+
+        var repeatDaily = false
+        card.addView(switchRow("Повторять каждый день", false) { on ->
+            repeatDaily = on
+            npDay.alpha = if (on) 0.35f else 1f
+            npDay.isEnabled = !on
+        }, lpMatchWrap(bottom = dp(10)))
+
+        val labelEdit = EditText(this).apply {
+            hint = "Подпись (например: выйти из дома, сменка…)"
+            textSize = 14f
+            setTextColor(pal.text)
+            setHintTextColor(pal.dim)
+            isSingleLine = true
+            background = pal.box(pal.surface, pal.border, 13f, density)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        card.addView(labelEdit, lpMatchWrap(bottom = dp(14)))
+
+        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val cancel = TextView(this).apply {
+            text = "Отмена"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(pal.muted)
+            background = pal.box(pal.surface, pal.border, 13f, density)
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            isClickable = true
+            isFocusable = true
+        }
+        cancel.setOnClickListener { dialog.dismiss() }
+
+        val save = TextView(this).apply {
+            text = "Сохранить"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(pal.onAccent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.grad(13f, density)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            isClickable = true
+            isFocusable = true
+        }
+        attachPressScale(save)
+        save.setOnClickListener {
+            val h = npHour.value
+            val m = npMin.value
+            val chosenDate = dates[npDay.value]
+            if (!repeatDaily && chosenDate.atTime(h, m).isBefore(java.time.LocalDateTime.now().plusSeconds(5))) {
+                Toast.makeText(this, "Выберите будущее время или другой день", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            ensureNotificationPermission()
+            Repo.addCustomReminder(this, h, m, if (repeatDaily) "" else chosenDate.toString(), repeatDaily, labelEdit.text.toString())
+            Notifier.scheduleAllCustomReminders(this)
+            val whenLbl = if (repeatDaily) "каждый день" else dayNames[npDay.value].lowercase()
+            Toast.makeText(this, "Напоминание на %02d:%02d ($whenLbl)".format(h, m), Toast.LENGTH_SHORT).show()
+            dialog.dismiss()
+            renderCurrentTab(animate = false)
+        }
+        btns.addView(cancel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
+        btns.addView(save, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f))
+        card.addView(btns, lpMatchWrap())
+        dialog.show()
     }
 
     private fun buildUpdatesPanel(): View {

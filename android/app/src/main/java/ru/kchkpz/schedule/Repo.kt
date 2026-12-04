@@ -42,6 +42,15 @@ data class SearchHit(
     val isPast: Boolean
 )
 
+data class CustomReminder(
+    val id: Int,
+    val hour: Int,
+    val minute: Int,
+    val dateIso: String, // YYYY-MM-DD (пусто, если daily = true)
+    val daily: Boolean,
+    val label: String
+)
+
 data class BellSlot(
     val n: Int,
     val times: List<String>,
@@ -184,13 +193,73 @@ object Repo {
         prefs(c).edit().putBoolean("light_theme", light).apply()
     }
 
-    /** Индекс акцентной палитры: 0=Небесный, 1=Изумрудный, 2=Фиолетовый, 3=Янтарный. */
-    fun accentIdx(c: Context): Int = prefs(c).getInt("accent_idx", 0).coerceIn(0, 3)
+    /** Индекс акцентной палитры: 0..4 пресеты (4=Красный), -1 = свой цвет. */
+    fun accentIdx(c: Context): Int = prefs(c).getInt("accent_idx", 0).coerceIn(-1, 4)
     fun setAccentIdx(c: Context, idx: Int) {
-        prefs(c).edit().putInt("accent_idx", idx.coerceIn(0, 3)).apply()
+        prefs(c).edit().putInt("accent_idx", idx.coerceIn(-1, 4)).apply()
     }
 
-    // ---------- уведомления ----------
+    /** Пользовательский цвет акцента (ARGB Int). */
+    fun customAccent(c: Context): Int = prefs(c).getInt("custom_accent", 0xFFF43F5E.toInt())
+    fun setCustomAccent(c: Context, color: Int) {
+        prefs(c).edit().putInt("custom_accent", color).putInt("accent_idx", -1).apply()
+    }
+
+    // ---------- уведомления и свои напоминания ----------
+
+    fun customReminders(c: Context): List<CustomReminder> {
+        val raw = prefs(c).getString("custom_reminders", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val out = ArrayList<CustomReminder>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                out.add(
+                    CustomReminder(
+                        id = o.getInt("id"),
+                        hour = o.getInt("h"),
+                        minute = o.getInt("m"),
+                        dateIso = o.optString("d", ""),
+                        daily = o.optBoolean("daily", false),
+                        label = o.optString("label", "")
+                    )
+                )
+            }
+            out.sortWith(compareBy<CustomReminder>({ !it.daily }, { it.dateIso }, { it.hour }, { it.minute }))
+            out
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveCustomReminders(c: Context, list: List<CustomReminder>) {
+        val arr = JSONArray()
+        for (r in list) {
+            arr.put(JSONObject().apply {
+                put("id", r.id)
+                put("h", r.hour)
+                put("m", r.minute)
+                put("d", r.dateIso)
+                put("daily", r.daily)
+                put("label", r.label)
+            })
+        }
+        prefs(c).edit().putString("custom_reminders", arr.toString()).apply()
+    }
+
+    fun addCustomReminder(c: Context, hour: Int, minute: Int, dateIso: String, daily: Boolean, label: String): CustomReminder {
+        val list = customReminders(c).toMutableList()
+        val id = ((System.currentTimeMillis() % 100000L).toInt()).coerceAtLeast(1)
+        val item = CustomReminder(id, hour.coerceIn(0, 23), minute.coerceIn(0, 59), dateIso, daily, label.trim())
+        list.add(item)
+        saveCustomReminders(c, list)
+        return item
+    }
+
+    fun deleteCustomReminder(c: Context, id: Int) {
+        val list = customReminders(c).filter { it.id != id }
+        saveCustomReminders(c, list)
+    }
 
     fun notifyChanges(c: Context): Boolean = prefs(c).getBoolean("notify_changes", true)
     fun setNotifyChanges(c: Context, on: Boolean) {

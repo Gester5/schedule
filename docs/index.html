@@ -438,7 +438,8 @@ const ACCENTS = [
   { name: "Небесный",   p: "#38BDF8", s: "#818CF8", lt: "#BAE6FD", ltxt: "#0284C7", rgb: "56,189,248" },
   { name: "Изумрудный", p: "#34D399", s: "#2DD4BF", lt: "#A7F3D0", ltxt: "#059669", rgb: "52,211,153" },
   { name: "Фиолетовый", p: "#A78BFA", s: "#F472B6", lt: "#DDD6FE", ltxt: "#7C3AED", rgb: "167,139,250" },
-  { name: "Янтарный",   p: "#FBBF24", s: "#FB923C", lt: "#FDE68A", ltxt: "#D97706", rgb: "251,191,36" }
+  { name: "Янтарный",   p: "#FBBF24", s: "#FB923C", lt: "#FDE68A", ltxt: "#D97706", rgb: "251,191,36" },
+  { name: "Красный",    p: "#F43F5E", s: "#FB7185", lt: "#FECDD3", ltxt: "#E11D48", rgb: "244,63,94" }
 ];
 
 const MONTHS = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
@@ -510,13 +511,31 @@ let state = {
   warn: null,
   updatedAt: Number(localStorage.getItem("chkpz_ts") || 0),
   light: localStorage.getItem("chkpz_light") === "1",
-  accent: Math.max(0, Math.min(3, Number(localStorage.getItem("chkpz_accent") || 0)))
+  accent: Math.max(-1, Math.min(4, Number(localStorage.getItem("chkpz_accent") ?? 0))),
+  customColor: localStorage.getItem("chkpz_custom_color") || "#EF4444"
 };
 if (qsGroup) localStorage.setItem("chkpz_group", qsGroup);
 try { state.data = JSON.parse(localStorage.getItem("chkpz_json") || "null"); } catch (_) {}
 
+function hexToRgb(hex) {
+  const v = parseInt(hex.replace("#", ""), 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
+function customAccentObj(hex) {
+  const [r, g, b] = hexToRgb(hex);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  const dk = n => Math.max(0, Math.round(n * 0.78));
+  const lt = n => Math.min(255, Math.round(n + (255 - n) * 0.45));
+  const toH = (a, c, d) => "#" + [a, c, d].map(x => x.toString(16).padStart(2, "0")).join("");
+  return {
+    p: hex, s: toH(Math.min(255, r + 24), Math.max(0, g - 10), Math.min(255, b + 28)),
+    lt: toH(lt(r), lt(g), lt(b)), ltxt: lum > 0.55 ? toH(dk(r), dk(g), dk(b)) : hex,
+    rgb: `${r},${g},${b}`, on: lum > 0.42 ? "#0F172A" : "#FFFFFF"
+  };
+}
+
 function applyTheme() {
-  const a = ACCENTS[state.accent] || ACCENTS[0];
+  const a = state.accent === -1 ? customAccentObj(state.customColor) : (ACCENTS[state.accent] || ACCENTS[0]);
   document.body.classList.toggle("light", state.light);
   const r = document.documentElement.style;
   r.setProperty("--accent", state.light ? a.ltxt : a.p);
@@ -525,6 +544,7 @@ function applyTheme() {
   r.setProperty("--accent-lt", state.light ? a.ltxt : a.lt);
   r.setProperty("--accent-soft", `rgba(${a.rgb}, ${state.light ? 0.14 : 0.16})`);
   r.setProperty("--accent-bdr", `rgba(${a.rgb}, ${state.light ? 0.42 : 0.34})`);
+  r.setProperty("--on-accent", a.on || "#0F172A");
   document.getElementById("metaTheme").setAttribute("content", state.light ? "#F1F5F9" : "#0F172A");
 }
 
@@ -789,7 +809,7 @@ function renderBells() {
     html += `<div class="bell-card">
       <div class="badge" style="width:34px;height:34px;flex:0 0 34px;font-size:14px">${s.n}</div>
       <div class="bell-times">
-        ${s.t.map((tm, i) => `${i > 0 ? '<span class="bell-mini">5м</span>' : ""}<span class="bell-pill">${tm}</span>`).join("")}
+        ${s.t.map(tm => `<span class="bell-pill">${tm}</span>`).join("")}
       </div>
     </div>`;
     if (s.brk) html += `<div class="brk${s.big ? " big" : ""}">${s.big ? IC.coffee : IC.clock}<span>${s.brk}</span></div>`;
@@ -808,9 +828,12 @@ function renderWidgetTab() {
         <button class="mode-btn${state.light ? " on" : ""}" data-light="1">${IC.sun} Светлая</button>
       </div>
       <div class="acc-row">
-        <span style="font-size:13.5px;color:var(--text2)">Акцентный цвет</span>
-        <div class="swatches">
+        <span style="font-size:13.5px;color:var(--text2)">Акцент</span>
+        <div class="swatches" style="align-items:center">
           ${ACCENTS.map((a, i) => `<button class="swatch${i === state.accent ? " on" : ""}" data-acc="${i}" title="${a.name}" style="background:linear-gradient(135deg,${a.p},${a.s})"></button>`).join("")}
+          <label class="swatch${state.accent === -1 ? " on" : ""}" title="Свой цвет" style="display:grid;place-items:center;background:${state.accent === -1 ? state.customColor : "conic-gradient(#EF4444,#F59E0B,#10B981,#38BDF8,#A855F7,#EF4444)"};overflow:hidden;position:relative">
+            <input type="color" id="customColorInp" value="${state.customColor}" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%">
+          </label>
         </div>
       </div>
     </div>
@@ -833,7 +856,7 @@ function renderWidgetTab() {
       <p>${isStandalone
         ? "Вы уже открыли расписание как отдельное приложение с экрана «Домой»."
         : "На iPhone откройте эту страницу в <b>Safari → Поделиться → На экран «Домой»</b>. Для Android доступно нативное приложение с виджетом и уведомлениями:"}</p>
-      <a class="btn-primary" href="${APK_URL}">${IC.dl}<span>Скачать APK для Android (v3.0)</span></a>
+      <a class="btn-primary" href="${APK_URL}">${IC.dl}<span>Скачать APK для Android</span></a>
     </div>
   </div>`;
 }
@@ -900,6 +923,15 @@ function render() {
     localStorage.setItem("chkpz_accent", String(state.accent));
     applyTheme(); render();
   }));
+  const colInp = document.getElementById("customColorInp");
+  if (colInp) colInp.addEventListener("input", e => {
+    state.customColor = e.target.value;
+    state.accent = -1;
+    localStorage.setItem("chkpz_custom_color", state.customColor);
+    localStorage.setItem("chkpz_accent", "-1");
+    applyTheme();
+  });
+  if (colInp) colInp.addEventListener("change", () => render());
 
   const shareBtn = document.getElementById("btnShare");
   if (shareBtn) shareBtn.addEventListener("click", shareCurrentDay);

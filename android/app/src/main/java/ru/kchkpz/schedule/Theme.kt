@@ -26,7 +26,8 @@ data class AccentSpec(
 
 data class Palette(
     val light: Boolean,
-    val accentIdx: Int,
+    val accentIdx: Int, // 0..4 пресеты, -1 = свой цвет
+    val widgetBucket: Int, // 0..4 ближайший пресет для XML-рамок виджета
     val spec: AccentSpec
 ) {
     val bg: Int = if (light) Color.parseColor("#F1F5F9") else Color.parseColor("#0F172A")
@@ -42,7 +43,7 @@ data class Palette(
     val accentRaw: Int = spec.primary
     val accent2: Int = spec.secondary
     val accentTime: Int = if (light) spec.lightModeText else spec.softTextDark
-    val onAccent: Int = Color.parseColor("#0F172A")
+    val onAccent: Int = if (luminance(spec.primary) > 0.42f) Color.parseColor("#0F172A") else Color.WHITE
 
     val text: Int = if (light) Color.parseColor("#0F172A") else Color.parseColor("#F1F5F9")
     val text2: Int = if (light) Color.parseColor("#334155") else Color.parseColor("#CBD5E1")
@@ -65,44 +66,50 @@ data class Palette(
     val btnIconRes: Int get() = if (light) R.drawable.btn_icon_light else R.drawable.btn_icon
 
     val cardNowRes: Int
-        get() = if (light) when (accentIdx) {
+        get() = if (light) when (widgetBucket) {
             1 -> R.drawable.card_now_light_1
             2 -> R.drawable.card_now_light_2
             3 -> R.drawable.card_now_light_3
+            4 -> R.drawable.card_now_light_4
             else -> R.drawable.card_now_light_0
-        } else when (accentIdx) {
+        } else when (widgetBucket) {
             1 -> R.drawable.card_now_1
             2 -> R.drawable.card_now_2
             3 -> R.drawable.card_now_3
+            4 -> R.drawable.card_now_4
             else -> R.drawable.card_now_0
         }
 
     val cardNextRes: Int
-        get() = if (light) when (accentIdx) {
+        get() = if (light) when (widgetBucket) {
             1 -> R.drawable.card_next_light_1
             2 -> R.drawable.card_next_light_2
             3 -> R.drawable.card_next_light_3
+            4 -> R.drawable.card_next_light_4
             else -> R.drawable.card_next_light_0
-        } else when (accentIdx) {
+        } else when (widgetBucket) {
             1 -> R.drawable.card_next_1
             2 -> R.drawable.card_next_2
             3 -> R.drawable.card_next_3
+            4 -> R.drawable.card_next_4
             else -> R.drawable.card_next_0
         }
 
     val badgeNowRes: Int
-        get() = when (accentIdx) {
+        get() = when (widgetBucket) {
             1 -> R.drawable.badge_now_1
             2 -> R.drawable.badge_now_2
             3 -> R.drawable.badge_now_3
+            4 -> R.drawable.badge_now_4
             else -> R.drawable.badge_now_0
         }
 
     val pillAccentRes: Int
-        get() = when (accentIdx) {
+        get() = when (widgetBucket) {
             1 -> R.drawable.pill_accent_1
             2 -> R.drawable.pill_accent_2
             3 -> R.drawable.pill_accent_3
+            4 -> R.drawable.pill_accent_4
             else -> R.drawable.pill_accent_0
         }
 
@@ -161,7 +168,6 @@ data class Palette(
         setStroke((3 * d).toInt(), if (light) Color.WHITE else Color.parseColor("#F1F5F9"))
     }
 
-    /** Градиентная полоска прогресса для RemoteViews (работает одинаково на Android 8..15). */
     fun progressBitmap(progress0to1000: Int, wPx: Int = 360, hPx: Int = 10): Bitmap {
         val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -178,6 +184,11 @@ data class Palette(
         }
         return bmp
     }
+
+    companion object {
+        fun luminance(color: Int): Float =
+            (0.299f * Color.red(color) + 0.587f * Color.green(color) + 0.114f * Color.blue(color)) / 255f
+    }
 }
 
 object Theme {
@@ -185,11 +196,43 @@ object Theme {
         AccentSpec("Небесный", Color.parseColor("#38BDF8"), Color.parseColor("#818CF8"), Color.parseColor("#0284C7"), Color.parseColor("#BAE6FD")),
         AccentSpec("Изумрудный", Color.parseColor("#34D399"), Color.parseColor("#2DD4BF"), Color.parseColor("#059669"), Color.parseColor("#A7F3D0")),
         AccentSpec("Фиолетовый", Color.parseColor("#A78BFA"), Color.parseColor("#F472B6"), Color.parseColor("#7C3AED"), Color.parseColor("#DDD6FE")),
-        AccentSpec("Янтарный", Color.parseColor("#FBBF24"), Color.parseColor("#FB923C"), Color.parseColor("#D97706"), Color.parseColor("#FDE68A"))
+        AccentSpec("Янтарный", Color.parseColor("#FBBF24"), Color.parseColor("#FB923C"), Color.parseColor("#D97706"), Color.parseColor("#FDE68A")),
+        AccentSpec("Красный", Color.parseColor("#F43F5E"), Color.parseColor("#FB7185"), Color.parseColor("#E11D48"), Color.parseColor("#FECDD3"))
     )
 
+    /** Строит гармоничный градиент и оттенки из произвольного цвета. */
+    fun fromCustomColor(color: Int): AccentSpec {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color, hsv)
+        val h2 = (hsv[0] + 24f) % 360f
+        val secondary = Color.HSVToColor(floatArrayOf(h2, (hsv[1] * 0.92f).coerceIn(0.2f, 1f), (hsv[2] * 0.96f).coerceIn(0.35f, 1f)))
+        val lightTxt = Color.HSVToColor(floatArrayOf(hsv[0], hsv[1].coerceAtLeast(0.65f), hsv[2].coerceAtMost(0.72f)))
+        val softDark = Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 0.45f).coerceIn(0.15f, 0.55f), 0.98f))
+        return AccentSpec("Свой цвет", color, secondary, lightTxt, softDark)
+    }
+
+    /** Подбирает ближайший из 5 базовых оттенков для XML-рамок виджета. */
+    fun nearestBucket(color: Int): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color, hsv)
+        val h = hsv[0]
+        return when {
+            h < 18f || h >= 325f -> 4 // Красный / малиновый
+            h < 68f -> 3              // Янтарный / оранжевый / жёлтый
+            h < 172f -> 1             // Изумрудный / зелёный / бирюзовый
+            h < 252f -> 0             // Небесный / синий
+            else -> 2                 // Фиолетовый / розовый
+        }
+    }
+
     fun current(c: Context): Palette {
-        val idx = Repo.accentIdx(c).coerceIn(0, ACCENTS.lastIndex)
-        return Palette(Repo.lightTheme(c), idx, ACCENTS[idx])
+        val light = Repo.lightTheme(c)
+        val idx = Repo.accentIdx(c)
+        if (idx == -1) {
+            val custom = Repo.customAccent(c)
+            return Palette(light, -1, nearestBucket(custom), fromCustomColor(custom))
+        }
+        val safe = idx.coerceIn(0, ACCENTS.lastIndex)
+        return Palette(light, safe, safe, ACCENTS[safe])
     }
 }

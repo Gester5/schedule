@@ -15,20 +15,27 @@ const SCRIPT_URL = "https://github.com/Gester5/schedule/releases/latest/download
 const SCRIPT_FALLBACK_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/ios/schedule-chkpz.js";
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "3.0";
+const SCRIPT_VERSION = "3.1";
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000; // автопроверка кода виджета раз в 12 часов
 
 const ACCENTS = [
   { name: "Небесный",   p: "#38BDF8", s: "#818CF8", lt: "#BAE6FD", ltxt: "#0284C7" },
   { name: "Изумрудный", p: "#34D399", s: "#2DD4BF", lt: "#A7F3D0", ltxt: "#059669" },
   { name: "Фиолетовый", p: "#A78BFA", s: "#F472B6", lt: "#DDD6FE", ltxt: "#7C3AED" },
-  { name: "Янтарный",   p: "#FBBF24", s: "#FB923C", lt: "#FDE68A", ltxt: "#D97706" }
+  { name: "Янтарный",   p: "#FBBF24", s: "#FB923C", lt: "#FDE68A", ltxt: "#D97706" },
+  { name: "Красный",    p: "#F43F5E", s: "#FB7185", lt: "#FECDD3", ltxt: "#E11D48" },
+  { name: "Алый",       p: "#EF4444", s: "#F97316", lt: "#FECACA", ltxt: "#DC2626" }
 ];
 
 function makePalette(cfg) {
   const light = !!cfg.light;
-  const idx = Math.max(0, Math.min(ACCENTS.length - 1, Number(cfg.accent) || 0));
-  const a = ACCENTS[idx];
+  const idx = cfg.accent === -1 ? -1 : Math.max(0, Math.min(ACCENTS.length - 1, Number(cfg.accent) || 0));
+  let a;
+  if (idx === -1 && cfg.customHex && /^#[0-9A-Fa-f]{6}$/.test(cfg.customHex)) {
+    a = { name: cfg.customHex, p: cfg.customHex, s: cfg.customHex, lt: cfg.customHex, ltxt: cfg.customHex };
+  } else {
+    a = ACCENTS[idx < 0 ? 0 : idx];
+  }
   const accHex = light ? a.ltxt : a.p;
   return {
     light, idx, spec: a,
@@ -684,13 +691,27 @@ async function pickStyleInteractive() {
   const cfg = loadCfg();
   const a = new Alert();
   a.title = "Оформление виджета";
-  a.message = `Сейчас: ${cfg.light ? "Светлая" : "Тёмная"} · ${ACCENTS[cfg.accent || 0].name}`;
+  const curName = cfg.accent === -1 && cfg.customHex ? cfg.customHex : (ACCENTS[cfg.accent || 0] || ACCENTS[0]).name;
+  a.message = `Сейчас: ${cfg.light ? "Светлая" : "Тёмная"} · ${curName}`;
   a.addAction(cfg.light ? "Включить тёмную тему" : "Включить светлую тему");
   ACCENTS.forEach(x => a.addAction(`Акцент: ${x.name}`));
+  a.addAction("Свой цвет (HEX, например #EF4444)");
   a.addCancelAction("Отмена");
   const idx = await a.presentSheet();
   if (idx === 0) saveCfg({ light: !cfg.light });
   else if (idx >= 1 && idx <= ACCENTS.length) saveCfg({ accent: idx - 1 });
+  else if (idx === ACCENTS.length + 1) {
+    const inp = new Alert();
+    inp.title = "Свой цвет (HEX)";
+    inp.addTextField("#EF4444", cfg.customHex || "#EF4444");
+    inp.addAction("Применить");
+    inp.addCancelAction("Отмена");
+    if (await inp.presentAlert() === 0) {
+      let hex = (inp.textFieldValue(0) || "").trim();
+      if (!hex.startsWith("#")) hex = "#" + hex;
+      if (/^#[0-9A-Fa-f]{6}$/.test(hex)) saveCfg({ accent: -1, customHex: hex.toUpperCase() });
+    }
+  }
 }
 
 // ---------- точка входа ----------

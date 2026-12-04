@@ -20,6 +20,7 @@ object Notifier {
     private const val CH_REMIND = "lesson_reminders"
 
     const val ACTION_REMIND = "ru.kchkpz.schedule.REMIND"
+    const val ACTION_CUSTOM_REMIND = "ru.kchkpz.schedule.CUSTOM_REMIND"
 
     fun hasPermission(c: Context): Boolean {
         if (Build.VERSION.SDK_INT < 33) return true
@@ -175,6 +176,87 @@ object Notifier {
         } catch (_: Exception) {
         } finally {
             scheduleNextReminder(c)
+        }
+    }
+
+    /** Планирует все пользовательские напоминания (часы/минуты/день). */
+    fun scheduleAllCustomReminders(c: Context, now: LocalDateTime = LocalDateTime.now()) {
+        val am = try { c.getSystemService(Context.ALARM_SERVICE) as AlarmManager } catch (_: Exception) { return }
+        val list = Repo.customReminders(c)
+        for (r in list) {
+            val reqCode = 500 + (r.id % 400)
+            val fireAt: LocalDateTime? = if (r.daily) {
+                val cand = now.toLocalDate().atTime(r.hour, r.minute)
+                if (cand.isAfter(now.plusSeconds(5))) cand else cand.plusDays(1)
+            } else {
+                val d = try { LocalDate.parse(r.dateIso) } catch (_: Exception) { null }
+                val cand = d?.atTime(r.hour, r.minute)
+                if (cand != null && cand.isAfter(now.plusSeconds(5))) cand else null
+            }
+            val intent = Intent(c, ScheduleWidget::class.java).apply {
+                action = ACTION_CUSTOM_REMIND
+                putExtra("rem_id", r.id)
+                putExtra("rem_label", r.label)
+                putExtra("rem_time", "%02d:%02d".format(r.hour, r.minute))
+                putExtra("rem_daily", r.daily)
+                putExtra("rem_date", r.dateIso)
+            }
+            val pi = PendingIntent.getBroadcast(
+                c, reqCode, intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            am.cancel(pi)
+            if (fireAt != null) {
+                val ms = fireAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
+            }
+        }
+    }
+
+    fun cancelCustomReminder(c: Context, id: Int) {
+        try {
+            val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val reqCode = 500 + (id % 400)
+            val pi = PendingIntent.getBroadcast(
+                c, reqCode,
+                Intent(c, ScheduleWidget::class.java).setAction(ACTION_CUSTOM_REMIND),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE
+            )
+            if (pi != null) am.cancel(pi)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun handleCustomRemindBroadcast(c: Context, intent: Intent) {
+        val id = intent.getIntExtra("rem_id", -1)
+        val label = intent.getStringExtra("rem_label") ?: ""
+        val time = intent.getStringExtra("rem_time") ?: ""
+        val daily = intent.getBooleanExtra("rem_daily", false)
+        val dateIso = intent.getStringExtra("rem_date") ?: ""
+        try {
+            if (hasPermission(c)) {
+                val nm = ensureChannels(c)
+                val open = PendingIntent.getActivity(
+                    c, 103,
+                    Intent(c, MainActivity::class.java).apply { if (dateIso.isNotBlank()) putExtra("date", dateIso) },
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                val title = if (time.isNotEmpty()) "Напоминание · $time" else "Напоминание"
+                val text = label.ifBlank { "Проверьте расписание группы ${Repo.group(c)}" }
+                val n = Notification.Builder(c, CH_REMIND)
+                    .setSmallIcon(R.drawable.ic_bell)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setStyle(Notification.BigTextStyle().bigText(text))
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .build()
+                nm.notify(3000 + (id % 500), n)
+            }
+        } catch (_: Exception) {
+        } finally {
+            if (!daily && id > 0) Repo.deleteCustomReminder(c, id)
+            scheduleAllCustomReminders(c)
         }
     }
 }

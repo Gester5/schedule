@@ -19,6 +19,7 @@ class ScheduleWidget : AppWidgetProvider() {
     override fun onEnabled(context: Context) {
         FetchJobService.schedule(context)
         Notifier.scheduleNextReminder(context)
+        Notifier.scheduleAllCustomReminders(context)
     }
 
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
@@ -30,9 +31,11 @@ class ScheduleWidget : AppWidgetProvider() {
         when (intent.action) {
             ACTION_REDRAW -> draw(context)
             Notifier.ACTION_REMIND -> Notifier.handleRemindBroadcast(context, intent)
+            Notifier.ACTION_CUSTOM_REMIND -> Notifier.handleCustomRemindBroadcast(context, intent)
             Intent.ACTION_BOOT_COMPLETED -> {
                 FetchJobService.schedule(context)
                 Notifier.scheduleNextReminder(context)
+                Notifier.scheduleAllCustomReminders(context)
                 draw(context)
             }
             ACTION_PREV -> {
