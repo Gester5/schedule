@@ -8,7 +8,6 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
@@ -19,6 +18,7 @@ class ScheduleWidget : AppWidgetProvider() {
 
     override fun onEnabled(context: Context) {
         FetchJobService.schedule(context)
+        Notifier.scheduleNextReminder(context)
     }
 
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
@@ -29,8 +29,10 @@ class ScheduleWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ACTION_REDRAW -> draw(context)
+            Notifier.ACTION_REMIND -> Notifier.handleRemindBroadcast(context, intent)
             Intent.ACTION_BOOT_COMPLETED -> {
                 FetchJobService.schedule(context)
+                Notifier.scheduleNextReminder(context)
                 draw(context)
             }
             ACTION_PREV -> {
@@ -51,10 +53,13 @@ class ScheduleWidget : AppWidgetProvider() {
     }
 
     private fun doUpdate(context: Context, pending: BroadcastReceiver.PendingResult) {
-        draw(context) // сразу показываем кэш
+        draw(context)
         Thread {
             try {
-                if (Repo.fetch(context)) draw(context)
+                if (Repo.fetch(context, notifyIfChanged = true)) {
+                    draw(context)
+                    Notifier.scheduleNextReminder(context)
+                }
             } catch (_: Exception) {
             } finally {
                 pending.finish()
@@ -62,12 +67,12 @@ class ScheduleWidget : AppWidgetProvider() {
         }.start()
     }
 
-    /** Кнопка «обновить»: подсвечиваем иконку, качаем, перерисовываем. */
     private fun refresh(context: Context, pending: BroadcastReceiver.PendingResult) {
         draw(context, note = "Обновляю расписание…", loading = true)
         Thread {
-            val ok = try { Repo.fetch(context) } catch (_: Exception) { false }
+            val ok = try { Repo.fetch(context, notifyIfChanged = true) } catch (_: Exception) { false }
             try {
+                if (ok) Notifier.scheduleNextReminder(context)
                 draw(context, note = if (ok) null else "Нет сети · показаны сохранённые данные")
             } finally {
                 pending.finish()
@@ -81,9 +86,6 @@ class ScheduleWidget : AppWidgetProvider() {
         const val ACTION_NEXT = "ru.kchkpz.schedule.NEXT"
         const val ACTION_TODAY = "ru.kchkpz.schedule.TODAY"
         const val ACTION_REFRESH = "ru.kchkpz.schedule.REFRESH"
-
-        private val ACCENT = Color.parseColor("#38BDF8")
-        private val TEXT_2 = Color.parseColor("#CBD5E1")
 
         private fun broadcast(context: Context, action: String, code: Int): PendingIntent =
             PendingIntent.getBroadcast(
@@ -116,35 +118,52 @@ class ScheduleWidget : AppWidgetProvider() {
 
             val v = try {
                 Repo.view(context)
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 DayView(
                     null, "Расписание", "", null, emptyList(), emptyList(),
                     null, "Ошибка чтения данных", null
                 )
             }
 
+            val pal = Theme.current(context)
             val bgAlpha = (Repo.bgAlpha(context) * 255 / 100).coerceIn(85, 255)
             val dateIso = v.date?.toString()
+            val progBmp = if (note == null && v.status != null && v.status.progress >= 0) {
+                pal.progressBitmap(v.status.progress)
+            } else null
 
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget)
+                views.setImageViewResource(R.id.bg_fill, pal.widgetBgRes)
                 views.setInt(R.id.bg_fill, "setImageAlpha", bgAlpha)
+                views.setImageViewResource(R.id.bg_border, pal.widgetBorderRes)
 
                 // шапка
                 views.setTextViewText(R.id.head_day, v.weekday)
+                views.setTextColor(R.id.head_day, pal.text)
                 views.setTextViewText(R.id.head_group, v.group)
+                views.setTextColor(R.id.head_group, pal.muted)
+                views.setInt(R.id.head_group, "setBackgroundResource", pal.badgeBgRes)
                 views.setTextViewText(R.id.head_date, v.dateText)
+                views.setTextColor(R.id.head_date, pal.muted)
                 if (v.relative != null) {
                     views.setViewVisibility(R.id.head_rel, View.VISIBLE)
                     views.setTextViewText(R.id.head_rel, v.relative)
+                    views.setTextColor(R.id.head_rel, pal.accent)
+                    views.setInt(R.id.head_rel, "setBackgroundResource", pal.pillAccentRes)
                 } else {
                     views.setViewVisibility(R.id.head_rel, View.GONE)
                 }
 
-                // кнопки навигации и обновления
+                // кнопки
+                views.setInt(R.id.btn_prev, "setBackgroundResource", pal.btnIconRes)
+                views.setInt(R.id.btn_next, "setBackgroundResource", pal.btnIconRes)
+                views.setInt(R.id.btn_refresh, "setBackgroundResource", pal.btnIconRes)
+                views.setInt(R.id.btn_prev, "setColorFilter", pal.text2)
+                views.setInt(R.id.btn_next, "setColorFilter", pal.text2)
                 views.setInt(R.id.btn_prev, "setImageAlpha", if (v.prevDate != null) 255 else 70)
                 views.setInt(R.id.btn_next, "setImageAlpha", if (v.nextDate != null) 255 else 70)
-                views.setInt(R.id.btn_refresh, "setColorFilter", if (loading) ACCENT else TEXT_2)
+                views.setInt(R.id.btn_refresh, "setColorFilter", if (loading) pal.accent else pal.text2)
                 views.setOnClickPendingIntent(R.id.btn_prev, broadcast(context, ACTION_PREV, 11))
                 views.setOnClickPendingIntent(R.id.btn_next, broadcast(context, ACTION_NEXT, 12))
                 views.setOnClickPendingIntent(R.id.btn_refresh, broadcast(context, ACTION_REFRESH, 13))
@@ -155,6 +174,13 @@ class ScheduleWidget : AppWidgetProvider() {
 
                 // строка состояния
                 val st = v.status
+                views.setInt(R.id.status_box, "setBackgroundResource", pal.statusBgRes)
+                views.setInt(R.id.status_icon, "setColorFilter", pal.accent)
+                views.setTextColor(R.id.status_text, pal.text2)
+                views.setTextColor(R.id.status_right, pal.accent)
+                views.setTextColor(R.id.status_elapsed, pal.muted)
+                views.setTextColor(R.id.status_remaining, pal.accent)
+
                 if (note != null || st != null) {
                     views.setViewVisibility(R.id.status_box, View.VISIBLE)
                     if (note != null) {
@@ -167,9 +193,9 @@ class ScheduleWidget : AppWidgetProvider() {
                         views.setImageViewResource(R.id.status_icon, statusIcon(st.kind))
                         views.setTextViewText(R.id.status_text, st.text)
                         views.setTextViewText(R.id.status_right, st.right)
-                        if (st.progress >= 0) {
+                        if (progBmp != null) {
                             views.setViewVisibility(R.id.status_progress, View.VISIBLE)
-                            views.setProgressBar(R.id.status_progress, 1000, st.progress, false)
+                            views.setImageViewBitmap(R.id.status_progress, progBmp)
                             if (st.elapsed.isNotEmpty() || st.remaining.isNotEmpty()) {
                                 views.setViewVisibility(R.id.status_time_row, View.VISIBLE)
                                 views.setTextViewText(R.id.status_elapsed, st.elapsed)
@@ -192,6 +218,7 @@ class ScheduleWidget : AppWidgetProvider() {
                     views.setViewVisibility(R.id.list, View.GONE)
                     views.setViewVisibility(R.id.empty, View.VISIBLE)
                     views.setTextViewText(R.id.empty_text, v.message ?: "Пар нет")
+                    views.setTextColor(R.id.empty_text, pal.muted)
                     views.setOnClickPendingIntent(R.id.empty, openApp(context, dateIso))
                 } else {
                     views.setViewVisibility(R.id.list, View.VISIBLE)
@@ -218,9 +245,9 @@ class ScheduleWidget : AppWidgetProvider() {
             mgr.notifyAppWidgetViewDataChanged(ids, R.id.list)
 
             scheduleRedraw(context, v.redrawAt)
+            Notifier.scheduleNextReminder(context)
         }
 
-        /** Перерисовать виджет в нужный момент (граница пары, полночь, тик прогресса). */
         private fun scheduleRedraw(context: Context, at: LocalDateTime?) {
             try {
                 val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager

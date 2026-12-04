@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0F172A">
+<meta name="theme-color" id="metaTheme" content="#0F172A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Расписание">
@@ -15,16 +15,39 @@
     --bg2: #0B1120;
     --card: rgba(30, 41, 59, 0.78);
     --card-solid: #1E293B;
+    --badge-bg: #0F172A;
     --border: rgba(255, 255, 255, 0.10);
     --border-soft: rgba(255, 255, 255, 0.06);
     --accent: #38BDF8;
+    --accent-raw: #38BDF8;
     --accent2: #818CF8;
     --accent-lt: #BAE6FD;
+    --accent-soft: rgba(56, 189, 248, 0.15);
+    --accent-bdr: rgba(56, 189, 248, 0.34);
+    --on-accent: #0F172A;
     --text: #F1F5F9;
     --text2: #CBD5E1;
     --muted: #94A3B8;
     --dim: #64748B;
     --faded: #475569;
+    --track: rgba(255, 255, 255, 0.12);
+    --modal-bg: linear-gradient(180deg, #111C33, #0B1120);
+  }
+  body.light {
+    --bg: #F1F5F9;
+    --bg2: #E2E8F0;
+    --card: rgba(255, 255, 255, 0.90);
+    --card-solid: #FFFFFF;
+    --badge-bg: #F1F5F9;
+    --border: rgba(15, 23, 42, 0.10);
+    --border-soft: rgba(15, 23, 42, 0.06);
+    --text: #0F172A;
+    --text2: #334155;
+    --muted: #64748B;
+    --dim: #94A3B8;
+    --faded: #CBD5E1;
+    --track: rgba(15, 23, 42, 0.10);
+    --modal-bg: linear-gradient(180deg, #FFFFFF, #F8FAFC);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -36,9 +59,8 @@
   }
   body {
     background:
-      radial-gradient(480px 320px at 95% 0%, rgba(56, 189, 248, 0.16), transparent 65%),
-      radial-gradient(420px 320px at 5% 95%, rgba(129, 140, 248, 0.12), transparent 65%),
-      linear-gradient(180deg, #0F172A 0%, #0B1120 100%);
+      radial-gradient(480px 320px at 95% 0%, var(--accent-soft), transparent 65%),
+      linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
     background-attachment: fixed;
   }
   .app {
@@ -47,50 +69,38 @@
     padding: calc(16px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom));
   }
 
-  /* Header */
-  .topbar {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    margin-bottom: 14px;
-  }
-  .title-row { display: flex; align-items: center; gap: 9px; }
-  .title { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+  .top-actions { display: flex; gap: 8px; }
+  .title-row { display: flex; align-items: center; gap: 8px; }
+  .title { font-size: 23px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
   .grp-btn {
     display: inline-flex; align-items: center; gap: 4px;
-    background: rgba(56, 189, 248, 0.14);
-    border: 1px solid rgba(56, 189, 248, 0.28);
-    color: var(--accent);
-    font: 600 13px/1 inherit;
-    padding: 5px 9px 5px 11px;
-    border-radius: 999px;
-    cursor: pointer;
-    transition: transform .14s ease, background .18s ease;
+    background: var(--accent-soft); border: 1px solid var(--accent-bdr);
+    color: var(--accent); font: 600 13px/1 inherit;
+    padding: 5px 9px 5px 11px; border-radius: 999px; cursor: pointer;
+    transition: transform .14s ease;
   }
-  .grp-btn:hover { background: rgba(56, 189, 248, 0.22); }
   .grp-btn:active { transform: scale(.95); }
   .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
   .icon-btn {
-    width: 42px; height: 42px; border-radius: 13px;
+    width: 40px; height: 40px; border-radius: 13px;
     display: grid; place-items: center;
-    background: rgba(30, 41, 59, 0.72);
-    border: 1px solid var(--border);
-    color: var(--accent);
-    cursor: pointer;
+    background: var(--card); border: 1px solid var(--border);
+    color: var(--accent); cursor: pointer;
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    transition: transform .14s ease, border-color .18s ease, background .18s ease;
+    transition: transform .14s ease, border-color .18s ease;
   }
-  .icon-btn:hover { border-color: rgba(56, 189, 248, 0.4); background: rgba(30, 41, 59, 0.95); }
+  .icon-btn.muted { color: var(--text2); }
+  .icon-btn:hover { border-color: var(--accent-bdr); }
   .icon-btn:active { transform: scale(.94); }
+  .icon-btn.sm { width: 32px; height: 32px; border-radius: 10px; }
   .spin { animation: spin .85s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  /* Segmented tabs */
   .seg {
     display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
-    background: rgba(30, 41, 59, 0.72);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 4px;
-    margin-bottom: 14px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 4px; margin-bottom: 14px;
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   }
   .seg button {
@@ -101,272 +111,239 @@
     transition: background .2s ease, color .2s ease, transform .12s ease;
   }
   .seg button.on {
-    background: linear-gradient(90deg, var(--accent), var(--accent2));
-    color: var(--bg);
-    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.25);
+    background: linear-gradient(90deg, var(--accent-raw), var(--accent2));
+    color: var(--on-accent);
   }
   .seg button:active { transform: scale(.97); }
 
-  /* Fade-up animation */
-  .pane { animation: fadeUp .22s ease both; }
-  @keyframes fadeUp {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
+  .pane { animation: fadeUp .2s ease both; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
-  /* Banner */
   .banner {
     display: flex; align-items: center; gap: 8px;
-    background: rgba(30, 41, 59, 0.6);
-    border: 1px solid var(--border);
-    border-radius: 14px; padding: 9px 12px;
-    font-size: 12px; color: var(--text2);
-    margin-bottom: 12px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 9px 12px; font-size: 12px; color: var(--text2); margin-bottom: 12px;
   }
 
-  /* Day chips */
-  .days {
-    display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px;
-    scrollbar-width: none;
-  }
+  .days { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; scrollbar-width: none; }
   .days::-webkit-scrollbar { display: none; }
   .day-chip {
     flex: 0 0 56px; height: 64px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
     border-radius: 16px; border: 1px solid var(--border-soft);
-    background: rgba(30, 41, 59, 0.68);
-    color: var(--text); cursor: pointer;
-    transition: transform .14s ease, border-color .18s ease, background .18s ease;
+    background: var(--card); color: var(--text); cursor: pointer;
+    transition: transform .14s ease, border-color .18s ease;
   }
-  .day-chip:hover { border-color: rgba(56, 189, 248, 0.35); }
+  .day-chip:hover { border-color: var(--accent-bdr); }
   .day-chip:active { transform: scale(.95); }
   .day-chip .wd { font-size: 11px; font-weight: 500; color: var(--muted); line-height: 1; }
   .day-chip .dn { font-size: 18px; font-weight: 700; line-height: 1.05; }
   .day-chip .dot { width: 14px; height: 2px; border-radius: 2px; background: var(--accent); margin-top: 2px; }
   .day-chip.on {
-    background: linear-gradient(135deg, var(--accent), var(--accent2));
-    border-color: transparent; color: var(--bg);
-    box-shadow: 0 6px 18px rgba(56, 189, 248, 0.25);
+    background: linear-gradient(135deg, var(--accent-raw), var(--accent2));
+    border-color: transparent; color: var(--on-accent);
   }
   .day-chip.on .wd { color: rgba(15, 23, 42, 0.78); }
-  .day-chip.on .dot { background: var(--bg); }
+  .day-chip.on .dot { background: var(--on-accent); }
 
-  /* Day header */
-  .day-head {
-    display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
-  }
+  .day-head { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; }
   .day-head .h { font-size: 20px; font-weight: 600; }
   .day-head .d { font-size: 14px; color: var(--muted); }
+  .day-head .right { margin-left: auto; display: flex; align-items: center; gap: 7px; }
   .pill {
-    margin-left: auto;
-    background: rgba(56, 189, 248, 0.14);
-    border: 1px solid rgba(56, 189, 248, 0.28);
-    color: var(--accent);
-    font-size: 11px; font-weight: 600;
+    background: var(--accent-soft); border: 1px solid var(--accent-bdr);
+    color: var(--accent); font-size: 11px; font-weight: 600;
     padding: 4px 10px; border-radius: 999px;
   }
 
-  /* Status card */
   .status-card {
-    background: var(--card-solid);
-    border: 1px solid var(--border);
-    border-radius: 18px;
-    padding: 12px 14px;
-    margin-bottom: 12px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+    background: var(--card-solid); border: 1px solid var(--border);
+    border-radius: 18px; padding: 12px 14px; margin-bottom: 12px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
   }
   .status-row { display: flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 500; }
   .status-right { margin-left: auto; color: var(--accent); font-weight: 700; font-size: 13px; }
-  .pbar {
-    flex: 1; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.11);
-    overflow: hidden; min-width: 48px;
-  }
+  .pbar { flex: 1; height: 6px; border-radius: 99px; background: var(--track); overflow: hidden; min-width: 48px; }
   .pbar > i {
     display: block; height: 100%; border-radius: 99px;
-    background: linear-gradient(90deg, var(--accent), var(--accent2));
-    box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+    background: linear-gradient(90deg, var(--accent-raw), var(--accent2));
     transition: width .4s ease;
   }
-  .prog-strip {
-    display: flex; align-items: center; gap: 9px; margin-top: 10px;
-  }
+  .prog-strip { display: flex; align-items: center; gap: 9px; margin-top: 10px; }
   .prog-el { font-size: 11.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
   .prog-rem { font-size: 11.5px; font-weight: 700; color: var(--accent); white-space: nowrap; }
-  .card-prog {
-    margin-top: 10px; padding-top: 9px;
-    border-top: 1px solid var(--border);
-  }
+  .card-prog { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--border); }
   .card-prog .prog-strip { margin-top: 0; }
 
-  /* Lesson cards */
   .cards { display: flex; flex-direction: column; gap: 10px; }
   .card {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 12px;
-    cursor: pointer;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 12px; cursor: pointer;
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
-    transition: transform .14s ease, border-color .2s ease, background .2s ease;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.10);
+    transition: transform .14s ease, border-color .2s ease;
   }
-  .card:hover { border-color: rgba(56, 189, 248, 0.35); }
+  .card:hover { border-color: var(--accent-bdr); }
   .card:active { transform: scale(.985); }
   .card.now {
-    background: linear-gradient(90deg, rgba(56, 189, 248, 0.18), rgba(129, 140, 248, 0.08)), #1E293B;
-    border-color: rgba(56, 189, 248, 0.55);
-    box-shadow: 0 8px 24px rgba(56, 189, 248, 0.16);
+    background: linear-gradient(90deg, var(--accent-soft), transparent), var(--card-solid);
+    border-color: var(--accent);
   }
-  .card.next { border-color: rgba(56, 189, 248, 0.32); }
+  .card.next { border-color: var(--accent-bdr); }
   .card.past { opacity: .55; }
   .card-top { display: flex; align-items: center; gap: 12px; }
   .badge {
     width: 36px; height: 36px; flex: 0 0 36px;
-    display: grid; place-items: center;
-    border-radius: 11px;
-    background: var(--bg);
-    border: 1px solid var(--border);
+    display: grid; place-items: center; border-radius: 11px;
+    background: var(--badge-bg); border: 1px solid var(--border);
     color: var(--accent); font-size: 15px; font-weight: 700;
   }
-  .card.now .badge {
-    background: linear-gradient(135deg, var(--accent), var(--accent2));
-    border-color: transparent; color: var(--bg);
-  }
+  .card.now .badge { background: linear-gradient(135deg, var(--accent-raw), var(--accent2)); border-color: transparent; color: var(--on-accent); }
   .card-body { flex: 1; min-width: 0; }
   .card-title-row { display: flex; align-items: center; gap: 8px; }
   .subj { font-size: 15px; font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .room {
     display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
-    background: var(--bg); border: 1px solid var(--border);
-    border-radius: 10px; padding: 3px 8px;
-    font-size: 11.5px; font-weight: 600; color: var(--text2);
+    background: var(--badge-bg); border: 1px solid var(--border);
+    border-radius: 10px; padding: 3px 8px; font-size: 11.5px; font-weight: 600; color: var(--text2);
   }
-  .meta {
-    display: flex; align-items: center; gap: 5px;
-    margin-top: 6px; font-size: 12px; color: var(--muted);
-  }
+  .meta { display: flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 12px; color: var(--muted); }
   .card.now .meta { color: var(--accent-lt); }
   .chev { margin-left: auto; color: var(--dim); transition: transform .2s ease; }
   .card.open .chev { transform: rotate(180deg); }
-  .teacher {
-    display: flex; align-items: center; gap: 5px;
-    margin-top: 4px; font-size: 12px; color: var(--muted);
+  .teacher { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 12px; color: var(--muted); }
+  .note-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    margin-top: 6px; padding: 4px 9px; border-radius: 999px;
+    background: var(--accent-soft); border: 1px solid var(--accent-bdr);
+    color: var(--accent); font-size: 11.5px; font-weight: 500; max-width: 100%;
   }
+  .note-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .details {
-    display: none;
-    margin-top: 10px; padding: 10px 0 2px 48px;
-    border-top: 1px solid var(--border);
-    font-size: 12px; color: var(--text2);
+    display: none; margin-top: 10px; padding: 10px 0 2px 48px;
+    border-top: 1px solid var(--border); font-size: 12px; color: var(--text2);
   }
   .card.open .details { display: block; animation: fadeUp .18s ease; }
   .details .st { font-weight: 600; color: var(--accent); margin-bottom: 4px; }
   .details div + div { margin-top: 3px; }
+  .note-btn {
+    display: inline-flex; align-items: center; gap: 6px; margin-top: 9px;
+    padding: 6px 11px; border-radius: 10px;
+    background: var(--badge-bg); border: 1px solid var(--border);
+    color: var(--text); font: 600 12px/1 inherit; cursor: pointer;
+  }
 
-  /* Bells */
   .sub-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
   .sub-seg button {
     border: 1px solid var(--border-soft); border-radius: 14px;
-    background: rgba(30, 41, 59, 0.68); color: var(--text2);
+    background: var(--card); color: var(--text2);
     font: 600 13px/1 inherit; padding: 10px 8px; cursor: pointer;
-    transition: transform .12s ease, background .18s ease;
   }
-  .sub-seg button.on {
-    background: linear-gradient(135deg, var(--accent), var(--accent2));
-    border-color: transparent; color: var(--bg);
-  }
+  .sub-seg button.on { background: linear-gradient(135deg, var(--accent-raw), var(--accent2)); border-color: transparent; color: var(--on-accent); }
   .bell-card {
     display: flex; align-items: center; gap: 12px;
     background: var(--card); border: 1px solid var(--border);
     border-radius: 16px; padding: 11px 13px; margin-bottom: 6px;
   }
   .bell-times { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-  .bell-pill {
-    background: var(--bg); border: 1px solid var(--border);
-    border-radius: 10px; padding: 5px 10px; font-size: 13.5px; font-weight: 600;
-  }
+  .bell-pill { background: var(--badge-bg); border: 1px solid var(--border); border-radius: 10px; padding: 5px 10px; font-size: 13.5px; font-weight: 600; }
   .bell-mini { font-size: 11px; color: var(--dim); }
   .brk {
     display: flex; align-items: center; justify-content: center; gap: 6px;
     border-radius: 14px; padding: 6px 12px; margin-bottom: 8px;
     font-size: 11.5px; font-weight: 600;
-    background: rgba(30, 41, 59, 0.55); border: 1px solid var(--border-soft); color: var(--muted);
+    background: var(--card); border: 1px solid var(--border-soft); color: var(--muted);
   }
-  .brk.big {
-    background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.28);
-    color: var(--accent); font-size: 12px; padding: 7px 12px;
-  }
+  .brk.big { background: var(--accent-soft); border-color: var(--accent-bdr); color: var(--accent); font-size: 12px; padding: 7px 12px; }
 
-  /* Setup / iOS tab */
   .panel {
     background: var(--card-solid); border: 1px solid var(--border);
     border-radius: 18px; padding: 16px; margin-bottom: 14px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
   }
-  .panel h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .panel h3 { margin: 0 0 10px; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
   .panel p, .panel li { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text2); }
   .panel ol { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+  .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .mode-btn {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 9px 10px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--badge-bg); color: var(--text2); font: 600 13px/1 inherit; cursor: pointer;
+  }
+  .mode-btn.on { background: linear-gradient(90deg, var(--accent-raw), var(--accent2)); border-color: transparent; color: var(--on-accent); }
+  .acc-row { display: flex; align-items: center; justify-content: space-between; }
+  .swatches { display: flex; gap: 8px; }
+  .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform .12s ease; }
+  .swatch.on { border-color: var(--text); transform: scale(1.1); }
   .btn-primary {
     width: 100%; margin-top: 12px;
     display: flex; align-items: center; justify-content: center; gap: 8px;
     border: 0; border-radius: 14px; padding: 13px 16px;
-    background: linear-gradient(90deg, var(--accent), var(--accent2));
-    color: var(--bg); font: 700 14.5px/1 inherit; cursor: pointer;
-    text-decoration: none;
-    box-shadow: 0 6px 20px rgba(56, 189, 248, 0.26);
-    transition: transform .14s ease, filter .18s ease;
+    background: linear-gradient(90deg, var(--accent-raw), var(--accent2));
+    color: var(--on-accent); font: 700 14.5px/1 inherit; cursor: pointer; text-decoration: none;
   }
-  .btn-primary:hover { filter: brightness(1.06); }
-  .btn-primary:active { transform: scale(.98); }
   .btn-ghost {
     width: 100%; margin-top: 8px;
     display: flex; align-items: center; justify-content: center; gap: 8px;
     border: 1px solid var(--border); border-radius: 14px; padding: 11px 16px;
-    background: rgba(15, 23, 42, 0.65);
-    color: var(--text); font: 600 13.5px/1 inherit; cursor: pointer;
-    text-decoration: none;
-    transition: transform .14s ease, border-color .18s ease;
+    background: var(--badge-bg); color: var(--text); font: 600 13.5px/1 inherit; cursor: pointer; text-decoration: none;
   }
-  .btn-ghost:hover { border-color: rgba(56, 189, 248, 0.4); }
-  .btn-ghost:active { transform: scale(.98); }
 
-  /* Modal */
   .modal-bg {
     position: fixed; inset: 0; z-index: 50;
     background: rgba(2, 6, 23, 0.72);
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    display: none; align-items: center; justify-content: center; padding: 18px;
+    display: none; align-items: center; justify-content: center; padding: 16px;
   }
   .modal-bg.open { display: flex; animation: fadeUp .16s ease; }
   .modal {
-    width: 100%; max-width: 400px; max-height: 78vh;
+    width: 100%; max-width: 420px; max-height: 82vh;
     display: flex; flex-direction: column;
-    background: linear-gradient(180deg, #111C33, #0B1120);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 24px; padding: 18px;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    background: var(--modal-bg); border: 1px solid var(--border);
+    border-radius: 24px; padding: 18px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
   }
-  .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-  .modal-head h2 { margin: 0; font-size: 18px; }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 8px; }
+  .modal-head h2 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; }
   .modal-scroll { overflow-y: auto; padding-right: 2px; }
   .course-lbl { font-size: 12px; font-weight: 600; color: var(--accent); margin: 10px 0 6px; }
   .grp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
   .grp-cell {
     border: 1px solid var(--border-soft); border-radius: 13px;
-    background: rgba(30, 41, 59, 0.7); color: var(--text);
-    font: 600 14px/1 inherit; padding: 11px 4px; cursor: pointer;
-    transition: transform .12s ease, border-color .15s ease;
+    background: var(--card); color: var(--text); font: 600 14px/1 inherit; padding: 11px 4px; cursor: pointer;
   }
-  .grp-cell:hover { border-color: rgba(56, 189, 248, 0.45); }
-  .grp-cell.on {
-    background: linear-gradient(135deg, var(--accent), var(--accent2));
-    border-color: transparent; color: var(--bg); font-weight: 700;
-  }
+  .grp-cell.on { background: linear-gradient(135deg, var(--accent-raw), var(--accent2)); border-color: transparent; color: var(--on-accent); font-weight: 700; }
 
-  .empty {
-    text-align: center; padding: 32px 18px;
-    background: var(--card-solid); border: 1px solid var(--border);
-    border-radius: 18px; color: var(--muted); font-size: 14px;
+  .search-input, .note-area {
+    width: 100%; border: 1px solid var(--border); border-radius: 14px;
+    background: var(--card-solid); color: var(--text);
+    font: 500 14px/1.4 inherit; padding: 11px 13px; outline: none;
   }
+  .search-input:focus, .note-area:focus { border-color: var(--accent); }
+  .q-chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 10px; scrollbar-width: none; }
+  .q-chips::-webkit-scrollbar { display: none; }
+  .q-chip {
+    flex-shrink: 0; border: 1px solid var(--accent-bdr); border-radius: 999px;
+    background: var(--accent-soft); color: var(--accent);
+    font: 600 12px/1 inherit; padding: 6px 10px; cursor: pointer;
+  }
+  .hit {
+    background: var(--card); border: 1px solid var(--border-soft);
+    border-radius: 13px; padding: 9px 11px; margin-bottom: 6px;
+  }
+  .hit.now { border-color: var(--accent); background: linear-gradient(90deg, var(--accent-soft), transparent), var(--card-solid); }
+  .hit-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; font-weight: 600; }
+  .hit-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+    background: var(--card-solid); border: 1px solid var(--accent-bdr); color: var(--text);
+    padding: 10px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 90;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .empty { text-align: center; padding: 32px 18px; background: var(--card-solid); border: 1px solid var(--border); border-radius: 18px; color: var(--muted); font-size: 14px; }
   .foot { text-align: center; font-size: 11.5px; color: var(--dim); margin-top: 14px; }
   svg.ic { width: 1em; height: 1em; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 </style>
@@ -384,12 +361,17 @@
       </div>
       <div class="sub" id="topSub">Колледж ЮУрГУ · ЧКПЗ</div>
     </div>
-    <button class="icon-btn" id="btnRefresh" aria-label="Обновить расписание">
-      <svg class="ic" id="icRefresh" style="font-size:19px" viewBox="0 0 24 24">
-        <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>
-        <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>
-      </svg>
-    </button>
+    <div class="top-actions">
+      <button class="icon-btn muted" id="btnSearch" aria-label="Поиск преподавателя">
+        <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      </button>
+      <button class="icon-btn" id="btnRefresh" aria-label="Обновить расписание">
+        <svg class="ic" id="icRefresh" style="font-size:18px" viewBox="0 0 24 24">
+          <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>
+          <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>
+        </svg>
+      </button>
+    </div>
   </div>
 
   <div class="seg" role="tablist">
@@ -410,6 +392,7 @@
   <div id="host"></div>
 </div>
 
+<!-- Модальное окно групп -->
 <div class="modal-bg" id="modalBg">
   <div class="modal" role="dialog" aria-modal="true">
     <div class="modal-head">
@@ -420,10 +403,43 @@
   </div>
 </div>
 
+<!-- Модальное окно поиска преподавателя / кабинета -->
+<div class="modal-bg" id="searchBg">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2><span style="color:var(--accent);display:flex"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span> Где преподаватель?</h2>
+    </div>
+    <input class="search-input" id="searchInput" type="search" placeholder="Фамилия, кабинет (206) или предмет…">
+    <div class="q-chips" id="searchChips"></div>
+    <div class="modal-scroll" id="searchResults" style="max-height:52vh"></div>
+  </div>
+</div>
+
+<!-- Модальное окно заметки к паре -->
+<div class="modal-bg" id="noteBg">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head"><h2 id="noteTitle">Заметка</h2></div>
+    <textarea class="note-area" id="noteArea" rows="3" placeholder="Например: принести лабу №3, контрольная…"></textarea>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button class="btn-ghost" id="noteDel" style="margin:0;flex:1">Удалить</button>
+      <button class="btn-primary" id="noteSave" style="margin:0;flex:1.4">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
 <script>
 const DATA_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json";
 const IOS_SCRIPT_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/ios/schedule-chkpz.js";
 const APK_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk";
+
+const ACCENTS = [
+  { name: "Небесный",   p: "#38BDF8", s: "#818CF8", lt: "#BAE6FD", ltxt: "#0284C7", rgb: "56,189,248" },
+  { name: "Изумрудный", p: "#34D399", s: "#2DD4BF", lt: "#A7F3D0", ltxt: "#059669", rgb: "52,211,153" },
+  { name: "Фиолетовый", p: "#A78BFA", s: "#F472B6", lt: "#DDD6FE", ltxt: "#7C3AED", rgb: "167,139,250" },
+  { name: "Янтарный",   p: "#FBBF24", s: "#FB923C", lt: "#FDE68A", ltxt: "#D97706", rgb: "251,191,36" }
+];
 
 const MONTHS = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
 const WDAYS = ["Воскресенье","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"];
@@ -476,7 +492,11 @@ const IC = {
   chev: `<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>`,
   copy: `<svg class="ic" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
   dl: `<svg class="ic" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>`,
-  spark: `<svg class="ic" viewBox="0 0 24 24"><path d="m12 3 1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"/></svg>`
+  spark: `<svg class="ic" viewBox="0 0 24 24"><path d="m12 3 1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"/></svg>`,
+  share: `<svg class="ic" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>`,
+  edit: `<svg class="ic" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+  sun: `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></svg>`,
+  moon: `<svg class="ic" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`
 };
 
 const qsGroup = new URLSearchParams(location.search).get("group");
@@ -488,14 +508,43 @@ let state = {
   openLesson: null,
   data: null,
   warn: null,
-  updatedAt: Number(localStorage.getItem("chkpz_ts") || 0)
+  updatedAt: Number(localStorage.getItem("chkpz_ts") || 0),
+  light: localStorage.getItem("chkpz_light") === "1",
+  accent: Math.max(0, Math.min(3, Number(localStorage.getItem("chkpz_accent") || 0)))
 };
 if (qsGroup) localStorage.setItem("chkpz_group", qsGroup);
 try { state.data = JSON.parse(localStorage.getItem("chkpz_json") || "null"); } catch (_) {}
 
-function iso(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function applyTheme() {
+  const a = ACCENTS[state.accent] || ACCENTS[0];
+  document.body.classList.toggle("light", state.light);
+  const r = document.documentElement.style;
+  r.setProperty("--accent", state.light ? a.ltxt : a.p);
+  r.setProperty("--accent-raw", a.p);
+  r.setProperty("--accent2", a.s);
+  r.setProperty("--accent-lt", state.light ? a.ltxt : a.lt);
+  r.setProperty("--accent-soft", `rgba(${a.rgb}, ${state.light ? 0.14 : 0.16})`);
+  r.setProperty("--accent-bdr", `rgba(${a.rgb}, ${state.light ? 0.42 : 0.34})`);
+  document.getElementById("metaTheme").setAttribute("content", state.light ? "#F1F5F9" : "#0F172A");
 }
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 2200);
+}
+
+function noteKey(dateIso, n) { return `chkpz_note_${state.group}_${dateIso}_${n}`; }
+function getNote(dateIso, n) { return localStorage.getItem(noteKey(dateIso, n)) || ""; }
+function setNote(dateIso, n, txt) {
+  const v = (txt || "").trim();
+  if (!v) localStorage.removeItem(noteKey(dateIso, n));
+  else localStorage.setItem(noteKey(dateIso, n), v);
+}
+
+function iso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 function parseIso(s) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
 function parseMin(s) { const p = String(s).trim().split(":"); return p.length === 2 ? +p[0] * 60 + +p[1] : null; }
 function fmtMin(m) { return m == null ? "" : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; }
@@ -526,11 +575,7 @@ function getDays() {
   }
   return state.data.days || null;
 }
-
-function getGroups() {
-  if (state.data && state.data.groups) return Object.keys(state.data.groups).sort();
-  return [state.group];
-}
+function getGroups() { return state.data && state.data.groups ? Object.keys(state.data.groups).sort() : [state.group]; }
 
 function updateHeader() {
   document.getElementById("grpLabel").textContent = state.group;
@@ -572,11 +617,7 @@ function makeProgress(s, e, nowMin) {
   const done = Math.max(0, Math.min(total, Math.floor(nowMin - s)));
   const left = Math.max(0, total - done);
   const pct = Math.max(0, Math.min(100, ((nowMin - s) / total) * 100));
-  return {
-    pct,
-    el: `Прошло ${done} мин`,
-    rem: left === 0 && nowMin < e ? "Осталось <1 мин" : `Осталось ${left} мин`
-  };
+  return { pct, el: `Прошло ${done} мин`, rem: left === 0 && nowMin < e ? "Осталось <1 мин" : `Осталось ${left} мин` };
 }
 function progressStripHtml(p) {
   return `<div class="prog-strip">
@@ -585,6 +626,8 @@ function progressStripHtml(p) {
     <span class="prog-rem">${esc(p.rem)}</span>
   </div>`;
 }
+
+let currentShownDay = null;
 
 function renderSchedule() {
   const now = new Date();
@@ -601,6 +644,8 @@ function renderSchedule() {
   }) || nav[0];
 
   const shown = (state.selectedDate && nav.find(d => d.date === state.selectedDate)) || auto;
+  currentShownDay = shown || null;
+
   let html = `<div class="pane">`;
   if (state.warn) html += `<div class="banner"><span style="color:var(--accent)">${IC.spark}</span><span>${esc(state.warn)}</span></div>`;
 
@@ -644,7 +689,6 @@ function renderSchedule() {
     }
   }
 
-  // Status
   let stIcon = IC.calendar, stText = "", stRight = "", stProg = null;
   const starts = lessons.map(l => { const h = halves(l); return h.length ? h[0][0] : null; }).filter(x => x != null);
   const ends = lessons.map(l => { const h = halves(l); return h.length ? h[h.length - 1][1] : null; }).filter(x => x != null);
@@ -685,7 +729,10 @@ function renderSchedule() {
   html += `<div class="day-head">
     <span class="h">${WDAYS[dt.getDay()]}</span>
     <span class="d">· ${dt.getDate()} ${MONTHS[dt.getMonth()]}</span>
-    ${rel ? `<span class="pill">${rel}</span>` : ""}
+    <span class="right">
+      ${rel ? `<span class="pill">${rel}</span>` : ""}
+      <button class="icon-btn muted sm" id="btnShare" aria-label="Поделиться">${IC.share}</button>
+    </span>
   </div>`;
 
   html += `<div class="status-card">
@@ -704,6 +751,7 @@ function renderSchedule() {
     const open = state.openLesson === l.n ? " open" : "";
     const times = (l.times || []).map(x => x.replace(/-/g, "–"));
     const stLbl = { NOW: "Идёт прямо сейчас", NEXT: "Следующая пара", PAST: "Пара завершена", LATER: "Запланирована" }[st];
+    const note = getNote(shown.date, l.n);
     html += `<div class="card${cls}${open}" data-lesson="${l.n}">
       <div class="card-top">
         <div class="badge">${l.n}</div>
@@ -717,25 +765,25 @@ function renderSchedule() {
             <span class="chev" style="display:flex">${IC.chev}</span>
           </div>
           ${l.teacher ? `<div class="teacher"><span style="display:flex;color:var(--dim)">${IC.user}</span><span>${esc(l.teacher)}</span></div>` : ""}
+          ${note ? `<div class="note-chip">${IC.edit}<span>${esc(note)}</span></div>` : ""}
         </div>
       </div>
       ${st === "NOW" && stProg ? `<div class="card-prog">${progressStripHtml(stProg)}</div>` : ""}
       <div class="details">
         <div class="st">${stLbl}</div>
         ${times.map((t, k) => `<div>${times.length > 1 ? `${k + 1}-я половина` : "Занятие целиком"}: ${esc(t)}</div>`).join("")}
+        <button class="note-btn" data-note="${shown.date}|${l.n}|${esc(l.subject)}">${IC.edit}<span>${note ? "Изменить заметку" : "Добавить заметку / домашку"}</span></button>
       </div>
     </div>`;
   });
-  html += `</div><div class="foot">Тап по паре открывает подробности · группа ${esc(state.group)}</div></div>`;
+  html += `</div><div class="foot">Тап по паре открывает подробности и заметки · группа ${esc(state.group)}</div></div>`;
   return html;
 }
 
 function renderBells() {
   const b = BELLS[state.bellTab];
   let html = `<div class="pane"><div class="sub-seg">`;
-  BELLS.forEach((g, i) => {
-    html += `<button class="${i === state.bellTab ? "on" : ""}" data-bell="${i}">${g.name}</button>`;
-  });
+  BELLS.forEach((g, i) => { html += `<button class="${i === state.bellTab ? "on" : ""}" data-bell="${i}">${g.name}</button>`; });
   html += `</div><div style="font-size:12.5px;color:var(--muted);margin-bottom:12px">${b.sub}</div>`;
   for (const s of b.slots) {
     html += `<div class="bell-card">
@@ -744,9 +792,7 @@ function renderBells() {
         ${s.t.map((tm, i) => `${i > 0 ? '<span class="bell-mini">5м</span>' : ""}<span class="bell-pill">${tm}</span>`).join("")}
       </div>
     </div>`;
-    if (s.brk) {
-      html += `<div class="brk${s.big ? " big" : ""}">${s.big ? IC.coffee : IC.clock}<span>${s.brk}</span></div>`;
-    }
+    if (s.brk) html += `<div class="brk${s.big ? " big" : ""}">${s.big ? IC.coffee : IC.clock}<span>${s.brk}</span></div>`;
   }
   html += `</div>`;
   return html;
@@ -756,31 +802,68 @@ function renderWidgetTab() {
   const isStandalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   return `<div class="pane">
     <div class="panel">
-      <h3><span style="color:var(--accent);display:flex">${IC.spark}</span> Виджет на главный экран iPhone</h3>
-      <p>На iOS виджет работает бесплатно и без ПК через официальное приложение <b>Scriptable</b> из App Store (поддерживаются все 29 групп, размеры 2×2, 4×2, 4×4 и экран блокировки).</p>
+      <h3><span style="color:var(--accent);display:flex">${IC.spark}</span> Оформление</h3>
+      <div class="mode-grid">
+        <button class="mode-btn${!state.light ? " on" : ""}" data-light="0">${IC.moon} Тёмная</button>
+        <button class="mode-btn${state.light ? " on" : ""}" data-light="1">${IC.sun} Светлая</button>
+      </div>
+      <div class="acc-row">
+        <span style="font-size:13.5px;color:var(--text2)">Акцентный цвет</span>
+        <div class="swatches">
+          ${ACCENTS.map((a, i) => `<button class="swatch${i === state.accent ? " on" : ""}" data-acc="${i}" title="${a.name}" style="background:linear-gradient(135deg,${a.p},${a.s})"></button>`).join("")}
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3><span style="color:var(--accent);display:flex">${IC.calendar}</span> Виджет на экран iPhone (Scriptable)</h3>
+      <p>Работает бесплатно, поддерживает все 29 групп, светлую/тёмную тему, 4 акцента и <b>сам обновляется</b> при выходе новых версий.</p>
       <ol>
         <li>Установите бесплатное приложение <b>Scriptable</b> из App Store.</li>
         <li>Нажмите кнопку ниже — скрипт виджета скопируется в буфер обмена.</li>
-        <li>Откройте Scriptable → нажмите <b>+</b> → вставьте код → назовите <b>«Расписание ЧКПЗ»</b> и запустите 1 раз, чтобы выбрать группу.</li>
-        <li>На экране «Домой» добавьте виджет <b>Scriptable</b> (средний или большой) → удерживайте его → <b>Изменить виджет</b> → выберите скрипт.</li>
+        <li>Откройте Scriptable → <b>+</b> → вставьте код → назовите <b>«Расписание ЧКПЗ»</b> и запустите 1 раз.</li>
+        <li>Добавьте виджет <b>Scriptable</b> на экран «Домой» → <b>Изменить виджет</b> → выберите скрипт.</li>
       </ol>
       <button class="btn-primary" id="btnCopyIos">${IC.copy}<span id="copyLbl">Скопировать скрипт для Scriptable</span></button>
       <a class="btn-ghost" href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Открыть Scriptable в App Store</a>
     </div>
 
     <div class="panel">
-      <h3><span style="color:var(--accent);display:flex">${IC.calendar}</span> Как приложение на iPhone (без App Store)</h3>
+      <h3><span style="color:var(--accent);display:flex">${IC.dl}</span> Приложение для Android / iOS</h3>
       <p>${isStandalone
-        ? "Отлично! Вы уже открыли расписание как отдельное приложение с экрана «Домой»."
-        : "Откройте эту страницу в <b>Safari</b> → нажмите кнопку <b>«Поделиться»</b> (квадрат со стрелкой вверх) → <b>«На экран „Домой“»</b>. Появится иконка с полноэкранным приложением и офлайн-кэшем."}</p>
-    </div>
-
-    <div class="panel">
-      <h3><span style="color:var(--accent);display:flex">${IC.dl}</span> Приложение и виджет для Android</h3>
-      <p>Для Android доступно нативное приложение с интерактивным виджетом (переключение дней стрелками, ползунки прозрачности и шрифта).</p>
-      <a class="btn-primary" href="${APK_URL}">${IC.dl}<span>Скачать APK для Android</span></a>
+        ? "Вы уже открыли расписание как отдельное приложение с экрана «Домой»."
+        : "На iPhone откройте эту страницу в <b>Safari → Поделиться → На экран «Домой»</b>. Для Android доступно нативное приложение с виджетом и уведомлениями:"}</p>
+      <a class="btn-primary" href="${APK_URL}">${IC.dl}<span>Скачать APK для Android (v3.0)</span></a>
     </div>
   </div>`;
+}
+
+async function shareCurrentDay() {
+  if (!currentShownDay) return;
+  const dt = parseIso(currentShownDay.date);
+  let txt = `📅 ${WDAYS[dt.getDay()]}, ${dt.getDate()} ${MONTHS[dt.getMonth()]} · Группа ${state.group}\n`;
+  for (const l of [...currentShownDay.lessons].sort((a, b) => a.n - b.n)) {
+    txt += `\n${l.n}. ${l.subject}${l.room ? ` — каб. ${l.room}` : ""}`;
+    const tm = (l.times || []).map(x => x.replace(/-/g, "–")).join(" · ");
+    if (tm || l.teacher) txt += `\n   ${tm}${tm && l.teacher ? ` (${l.teacher})` : l.teacher || ""}`;
+    const n = getNote(currentShownDay.date, l.n);
+    if (n) txt += `\n   📝 ${n}`;
+  }
+  if (navigator.share) {
+    try { await navigator.share({ text: txt }); return; } catch (_) {}
+  }
+  try { await navigator.clipboard.writeText(txt); toast("Расписание скопировано!"); } catch (_) {}
+}
+
+let editNoteCtx = null;
+function openNoteModal(dateIso, n, subj) {
+  editNoteCtx = { dateIso, n };
+  document.getElementById("noteTitle").textContent = `${n}. ${subj}`;
+  const area = document.getElementById("noteArea");
+  area.value = getNote(dateIso, n);
+  document.getElementById("noteDel").style.display = area.value ? "" : "none";
+  document.getElementById("noteBg").classList.add("open");
+  setTimeout(() => area.focus(), 60);
 }
 
 function render() {
@@ -792,15 +875,35 @@ function render() {
     state.openLesson = null;
     render();
   }));
-  host.querySelectorAll("[data-lesson]").forEach(el => el.addEventListener("click", () => {
+  host.querySelectorAll("[data-lesson]").forEach(el => el.addEventListener("click", e => {
+    if (e.target.closest("[data-note]")) return;
     const n = Number(el.dataset.lesson);
     state.openLesson = state.openLesson === n ? null : n;
     el.classList.toggle("open");
+  }));
+  host.querySelectorAll("[data-note]").forEach(el => el.addEventListener("click", e => {
+    e.stopPropagation();
+    const [d, n, ...s] = el.dataset.note.split("|");
+    openNoteModal(d, Number(n), s.join("|"));
   }));
   host.querySelectorAll("[data-bell]").forEach(el => el.addEventListener("click", () => {
     state.bellTab = Number(el.dataset.bell);
     render();
   }));
+  host.querySelectorAll("[data-light]").forEach(el => el.addEventListener("click", () => {
+    state.light = el.dataset.light === "1";
+    localStorage.setItem("chkpz_light", state.light ? "1" : "0");
+    applyTheme(); render();
+  }));
+  host.querySelectorAll("[data-acc]").forEach(el => el.addEventListener("click", () => {
+    state.accent = Number(el.dataset.acc);
+    localStorage.setItem("chkpz_accent", String(state.accent));
+    applyTheme(); render();
+  }));
+
+  const shareBtn = document.getElementById("btnShare");
+  if (shareBtn) shareBtn.addEventListener("click", shareCurrentDay);
+
   const activeDay = host.querySelector(".day-chip.on");
   if (activeDay) activeDay.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
 
@@ -812,6 +915,7 @@ function render() {
       const code = await (await fetch(IOS_SCRIPT_URL + "?t=" + Date.now())).text();
       await navigator.clipboard.writeText(code);
       lbl.textContent = "Скопировано! Вставьте в Scriptable";
+      toast("Скрипт скопирован");
     } catch (_) {
       window.open(IOS_SCRIPT_URL, "_blank");
       lbl.textContent = "Скрипт открыт в новой вкладке";
@@ -820,7 +924,7 @@ function render() {
   });
 }
 
-// Group modal
+// Модальное окно выбора группы
 function openGroupModal() {
   const groups = getGroups();
   document.getElementById("grpCount").textContent = `${groups.length} шт.`;
@@ -832,9 +936,7 @@ function openGroupModal() {
   let html = "";
   for (const [course, list] of Object.entries(byCourse)) {
     html += `<div class="course-lbl">${course}</div><div class="grp-grid">`;
-    for (const g of list) {
-      html += `<button class="grp-cell${g === state.group ? " on" : ""}" data-g="${esc(g)}">${esc(g)}</button>`;
-    }
+    for (const g of list) html += `<button class="grp-cell${g === state.group ? " on" : ""}" data-g="${esc(g)}">${esc(g)}</button>`;
     html += `</div>`;
   }
   const box = document.getElementById("modalList");
@@ -845,15 +947,97 @@ function openGroupModal() {
     state.openLesson = null;
     localStorage.setItem("chkpz_group", state.group);
     document.getElementById("modalBg").classList.remove("open");
-    updateHeader();
-    render();
+    updateHeader(); render();
   }));
   document.getElementById("modalBg").classList.add("open");
 }
 
+// Поиск по преподавателям и кабинетам
+function renderSearch(q) {
+  const box = document.getElementById("searchResults");
+  const clean = (q || "").trim().toLowerCase();
+  if (!clean) {
+    box.innerHTML = `<div style="font-size:13px;color:var(--muted);padding:12px 2px">Введите фамилию преподавателя или номер кабинета — поиск идёт по всем ${getGroups().length} группам колледжа.</div>`;
+    return;
+  }
+  const now = new Date(), todayIso = iso(now), nowMin = now.getHours() * 60 + now.getMinutes();
+  const hits = [];
+  const all = (state.data && state.data.groups) || { [state.group]: getDays() || [] };
+  for (const [grp, days] of Object.entries(all)) {
+    for (const d of (days || [])) {
+      if (d.date < todayIso) continue;
+      for (const l of (d.lessons || [])) {
+        if ((l.teacher || "").toLowerCase().includes(clean) || (l.room || "").toLowerCase().includes(clean) || (l.subject || "").toLowerCase().includes(clean)) {
+          const h = halves(l);
+          const isNow = d.date === todayIso && h.length && nowMin >= h[0][0] && nowMin < h[h.length - 1][1];
+          const isPast = d.date === todayIso && h.length && nowMin >= h[h.length - 1][1];
+          hits.push({ date: d.date, grp, l, isNow, isPast });
+        }
+      }
+    }
+  }
+  hits.sort((a, b) => a.date.localeCompare(b.date) || a.l.n - b.l.n || a.grp.localeCompare(b.grp));
+  if (!hits.length) {
+    box.innerHTML = `<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13.5px">Ничего не найдено</div>`;
+    return;
+  }
+  let html = "";
+  const nowHit = hits.find(x => x.isNow);
+  if (nowHit) {
+    html += `<div class="hit now"><div class="hit-top" style="color:var(--accent)">СЕЙЧАС · ${nowHit.l.n}-я пара · каб. ${esc(nowHit.l.room || "—")} · гр. ${esc(nowHit.grp)}</div>
+      <div class="hit-meta" style="color:var(--text)">${esc(nowHit.l.subject)} · ${esc(nowHit.l.teacher)}</div></div>`;
+  }
+  const byDate = {};
+  for (const h of hits.slice(0, 40)) (byDate[h.date] ||= []).push(h);
+  for (const [dIso, list] of Object.entries(byDate)) {
+    const dt = parseIso(dIso);
+    const diff = Math.round((dt - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+    const rel = diff === 0 ? " (сегодня)" : diff === 1 ? " (завтра)" : "";
+    html += `<div class="course-lbl">${WDAYS[dt.getDay()]}, ${dt.getDate()} ${MONTHS[dt.getMonth()]}${rel}</div>`;
+    for (const h of list) {
+      const tm = (h.l.times || []).map(x => x.replace(/-/g, "–")).join(" · ");
+      html += `<div class="hit${h.isNow ? " now" : ""}" style="${h.isPast ? "opacity:.55" : ""}">
+        <div class="hit-top"><span>${h.l.n}. ${esc(h.l.subject)}</span><span class="pill" style="padding:2px 7px">гр. ${esc(h.grp)}</span></div>
+        <div class="hit-meta">${[h.l.room ? `каб. ${h.l.room}` : "", tm, h.l.teacher].filter(Boolean).map(esc).join(" · ")}</div>
+      </div>`;
+    }
+  }
+  box.innerHTML = html;
+}
+
+function openSearchModal() {
+  const days = getDays() || [];
+  const teachers = [...new Set(days.flatMap(d => d.lessons || []).map(l => (l.teacher || "").trim()).filter(Boolean))].sort();
+  const chips = document.getElementById("searchChips");
+  chips.innerHTML = teachers.map(t => `<button class="q-chip" data-t="${esc(t)}">${esc(t)}</button>`).join("");
+  const inp = document.getElementById("searchInput");
+  chips.querySelectorAll("[data-t]").forEach(b => b.addEventListener("click", () => {
+    inp.value = b.dataset.t;
+    renderSearch(inp.value);
+  }));
+  inp.value = "";
+  renderSearch("");
+  document.getElementById("searchBg").classList.add("open");
+  setTimeout(() => inp.focus(), 60);
+}
+
 document.getElementById("btnGroup").addEventListener("click", openGroupModal);
-document.getElementById("modalBg").addEventListener("click", e => {
-  if (e.target.id === "modalBg") e.target.classList.remove("open");
+document.getElementById("btnSearch").addEventListener("click", openSearchModal);
+document.getElementById("searchInput").addEventListener("input", e => renderSearch(e.target.value));
+document.getElementById("noteSave").addEventListener("click", () => {
+  if (editNoteCtx) setNote(editNoteCtx.dateIso, editNoteCtx.n, document.getElementById("noteArea").value);
+  document.getElementById("noteBg").classList.remove("open");
+  render();
+});
+document.getElementById("noteDel").addEventListener("click", () => {
+  if (editNoteCtx) setNote(editNoteCtx.dateIso, editNoteCtx.n, "");
+  document.getElementById("noteBg").classList.remove("open");
+  render();
+});
+["modalBg", "searchBg", "noteBg"].forEach(id => {
+  document.getElementById(id).addEventListener("click", e => {
+    if (e.target.id === id) e.target.classList.remove("open");
+  });
 });
 document.getElementById("btnRefresh").addEventListener("click", fetchSchedule);
 document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
@@ -864,6 +1048,7 @@ document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click"
   render();
 }));
 
+applyTheme();
 updateHeader();
 render();
 fetchSchedule();

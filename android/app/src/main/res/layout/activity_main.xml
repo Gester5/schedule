@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root_view"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg"
@@ -30,19 +31,20 @@
                 android:orientation="horizontal">
 
                 <TextView
+                    android:id="@+id/top_title"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
                     android:includeFontPadding="false"
                     android:text="Расписание"
                     android:textColor="@color/text"
-                    android:textSize="24sp" />
+                    android:textSize="23sp" />
 
                 <LinearLayout
                     android:id="@+id/btn_group"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="9dp"
+                    android:layout_marginLeft="8dp"
                     android:background="@drawable/pill_accent"
                     android:clickable="true"
                     android:contentDescription="Выбрать группу"
@@ -65,12 +67,12 @@
                         android:textSize="13sp" />
 
                     <ImageView
+                        android:id="@+id/ic_group_chev"
                         android:layout_width="13dp"
                         android:layout_height="13dp"
                         android:layout_marginLeft="3dp"
                         android:importantForAccessibility="no"
-                        android:src="@drawable/ic_chevron_down"
-                        android:tint="@color/accent" />
+                        android:src="@drawable/ic_chevron_down" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -86,9 +88,28 @@
         </LinearLayout>
 
         <FrameLayout
+            android:id="@+id/btn_search"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginRight="8dp"
+            android:background="@drawable/btn_icon"
+            android:clickable="true"
+            android:contentDescription="Поиск преподавателя или кабинета"
+            android:focusable="true">
+
+            <ImageView
+                android:id="@+id/ic_search"
+                android:layout_width="19dp"
+                android:layout_height="19dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_search" />
+        </FrameLayout>
+
+        <FrameLayout
             android:id="@+id/btn_refresh"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="@drawable/btn_icon"
             android:clickable="true"
             android:contentDescription="Обновить расписание"
@@ -96,17 +117,17 @@
 
             <ImageView
                 android:id="@+id/ic_refresh"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="19dp"
+                android:layout_height="19dp"
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
-                android:src="@drawable/ic_refresh"
-                android:tint="@color/accent" />
+                android:src="@drawable/ic_refresh" />
         </FrameLayout>
     </LinearLayout>
 
     <!-- Сегментированные вкладки -->
     <LinearLayout
+        android:id="@+id/seg_bar"
         android:layout_width="match_parent"
         android:layout_height="46dp"
         android:layout_marginLeft="20dp"
@@ -132,8 +153,7 @@
                 android:layout_width="15dp"
                 android:layout_height="15dp"
                 android:importantForAccessibility="no"
-                android:src="@drawable/ic_calendar"
-                android:tint="@color/bg" />
+                android:src="@drawable/ic_calendar" />
 
             <TextView
                 android:id="@+id/tab_schedule_txt"
@@ -163,8 +183,7 @@
                 android:layout_width="15dp"
                 android:layout_height="15dp"
                 android:importantForAccessibility="no"
-                android:src="@drawable/ic_bell"
-                android:tint="@color/muted" />
+                android:src="@drawable/ic_bell" />
 
             <TextView
                 android:id="@+id/tab_bells_txt"
@@ -194,8 +213,7 @@
                 android:layout_width="15dp"
                 android:layout_height="15dp"
                 android:importantForAccessibility="no"
-                android:src="@drawable/ic_sliders"
-                android:tint="@color/muted" />
+                android:src="@drawable/ic_sliders" />
 
             <TextView
                 android:id="@+id/tab_widget_txt"

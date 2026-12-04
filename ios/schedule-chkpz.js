@@ -15,8 +15,46 @@ const SCRIPT_URL = "https://github.com/Gester5/schedule/releases/latest/download
 const SCRIPT_FALLBACK_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/ios/schedule-chkpz.js";
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "2.3";
+const SCRIPT_VERSION = "3.0";
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000; // автопроверка кода виджета раз в 12 часов
+
+const ACCENTS = [
+  { name: "Небесный",   p: "#38BDF8", s: "#818CF8", lt: "#BAE6FD", ltxt: "#0284C7" },
+  { name: "Изумрудный", p: "#34D399", s: "#2DD4BF", lt: "#A7F3D0", ltxt: "#059669" },
+  { name: "Фиолетовый", p: "#A78BFA", s: "#F472B6", lt: "#DDD6FE", ltxt: "#7C3AED" },
+  { name: "Янтарный",   p: "#FBBF24", s: "#FB923C", lt: "#FDE68A", ltxt: "#D97706" }
+];
+
+function makePalette(cfg) {
+  const light = !!cfg.light;
+  const idx = Math.max(0, Math.min(ACCENTS.length - 1, Number(cfg.accent) || 0));
+  const a = ACCENTS[idx];
+  const accHex = light ? a.ltxt : a.p;
+  return {
+    light, idx, spec: a,
+    bgTop: new Color(light ? "#F8FAFC" : "#111C33"),
+    bgBot: new Color(light ? "#E2E8F0" : "#0B1120"),
+    card: new Color(light ? "#FFFFFF" : "#1E293B", light ? 0.90 : 0.78),
+    cardNow: new Color(light ? "#FFFFFF" : "#1E293B", 0.96),
+    cardPast: new Color(light ? "#FFFFFF" : "#1E293B", light ? 0.50 : 0.42),
+    statusBg: new Color(light ? "#FFFFFF" : "#1E293B", light ? 0.80 : 0.55),
+    badge: new Color(light ? "#F1F5F9" : "#0F172A", 0.95),
+    accent: new Color(accHex),
+    accentRaw: new Color(a.p),
+    accentLt: new Color(light ? a.ltxt : a.lt),
+    accentBg: new Color(accHex, 0.16),
+    border: new Color(light ? "#0F172A" : "#FFFFFF", light ? 0.10 : 0.10),
+    borderNow: new Color(accHex, 0.60),
+    borderNext: new Color(accHex, 0.36),
+    text: new Color(light ? "#0F172A" : "#F1F5F9"),
+    text2: new Color(light ? "#334155" : "#CBD5E1"),
+    muted: new Color(light ? "#64748B" : "#94A3B8"),
+    dim: new Color(light ? "#94A3B8" : "#64748B"),
+    faded: new Color(light ? "#CBD5E1" : "#475569"),
+    dark: new Color("#0F172A"),
+    track: new Color(light ? "#0F172A" : "#FFFFFF", 0.14)
+  };
+}
 
 const MONTHS = [
   "января", "февраля", "марта", "апреля", "мая", "июня",
@@ -25,25 +63,6 @@ const MONTHS = [
 const WEEKDAYS = [
   "Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"
 ];
-
-const C_BG_TOP = new Color("#111C33");
-const C_BG_BOT = new Color("#0B1120");
-const C_CARD = new Color("#1E293B", 0.78);
-const C_CARD_NOW = new Color("#1E3A5F", 0.92);
-const C_CARD_PAST = new Color("#1E293B", 0.42);
-const C_BADGE = new Color("#0F172A", 0.95);
-const C_ACCENT = new Color("#38BDF8");
-const C_ACCENT_LT = new Color("#BAE6FD");
-const C_ACCENT_BG = new Color("#38BDF8", 0.16);
-const C_BORDER = new Color("#FFFFFF", 0.10);
-const C_BORDER_NOW = new Color("#38BDF8", 0.55);
-const C_BORDER_NEXT = new Color("#38BDF8", 0.32);
-const C_TEXT = new Color("#F1F5F9");
-const C_TEXT2 = new Color("#CBD5E1");
-const C_MUTED = new Color("#94A3B8");
-const C_DIM = new Color("#64748B");
-const C_FADED = new Color("#475569");
-const C_DARK = new Color("#0F172A");
 
 const fm = FileManager.local();
 const CACHE_PATH = fm.joinPath(fm.documentsDirectory(), "schedule_chkpz_cache.json");
@@ -330,7 +349,7 @@ function addSymbol(stack, name, size, color) {
   img.tintColor = color;
 }
 
-function drawProgressBar(ratio, width, height) {
+function drawProgressBar(ratio, width, height, pal) {
   const dc = new DrawContext();
   dc.size = new Size(width, height);
   dc.opaque = false;
@@ -338,13 +357,13 @@ function drawProgressBar(ratio, width, height) {
   const bg = new Path();
   bg.addRoundedRect(new Rect(0, 0, width, height), height / 2, height / 2);
   dc.addPath(bg);
-  dc.setFillColor(new Color("#FFFFFF", 0.14));
+  dc.setFillColor(pal.track);
   dc.fillPath();
   const fw = Math.max(height, Math.round(width * Math.max(0, Math.min(1, ratio))));
   const fg = new Path();
   fg.addRoundedRect(new Rect(0, 0, fw, height), height / 2, height / 2);
   dc.addPath(fg);
-  dc.setFillColor(C_ACCENT);
+  dc.setFillColor(pal.accentRaw);
   dc.fillPath();
   return dc.getImage();
 }
@@ -372,7 +391,7 @@ function buildLockScreenWidget(v) {
   return w;
 }
 
-function buildWidget(v, family) {
+function buildWidget(v, family, pal) {
   if (family === "accessoryRectangular") return buildLockScreenWidget(v);
 
   const w = new ListWidget();
@@ -380,7 +399,7 @@ function buildWidget(v, family) {
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
 
   const grad = new LinearGradient();
-  grad.colors = [C_BG_TOP, C_BG_BOT];
+  grad.colors = [pal.bgTop, pal.bgBot];
   grad.locations = [0, 1];
   grad.startPoint = new Point(0, 0);
   grad.endPoint = new Point(0.4, 1);
@@ -397,35 +416,35 @@ function buildWidget(v, family) {
 
   const dayT = head.addText(isSmall ? v.weekday.slice(0, 12) : v.weekday);
   dayT.font = Font.boldSystemFont(isSmall ? 15 : 17);
-  dayT.textColor = C_TEXT;
+  dayT.textColor = pal.text;
   dayT.lineLimit = 1;
   dayT.minimumScaleFactor = 0.8;
 
   head.addSpacer(6);
   const gPill = head.addStack();
-  gPill.backgroundColor = C_ACCENT_BG;
+  gPill.backgroundColor = pal.accentBg;
   gPill.cornerRadius = 7;
   gPill.setPadding(2, 6, 2, 6);
   const gT = gPill.addText(v.group);
   gT.font = Font.semiboldSystemFont(10);
-  gT.textColor = C_ACCENT;
+  gT.textColor = pal.accent;
 
   if (!isSmall) {
     head.addSpacer();
     const dT = head.addText(v.dateText);
     dT.font = Font.mediumSystemFont(11);
-    dT.textColor = C_MUTED;
+    dT.textColor = pal.muted;
     if (v.relative) {
       head.addSpacer(5);
       const rPill = head.addStack();
-      rPill.backgroundColor = C_BADGE;
-      rPill.borderColor = C_BORDER;
+      rPill.backgroundColor = pal.badge;
+      rPill.borderColor = pal.border;
       rPill.borderWidth = 1;
       rPill.cornerRadius = 7;
       rPill.setPadding(2, 6, 2, 6);
       const rT = rPill.addText(v.relative);
       rT.font = Font.mediumSystemFont(9.5);
-      rT.textColor = C_ACCENT;
+      rT.textColor = pal.accent;
     }
   }
 
@@ -433,7 +452,7 @@ function buildWidget(v, family) {
     w.addSpacer(2);
     const dT = w.addText(`${v.dateText}${v.relative ? " · " + v.relative : ""}`);
     dT.font = Font.mediumSystemFont(10.5);
-    dT.textColor = C_MUTED;
+    dT.textColor = pal.muted;
   }
 
   // Строка статуса + прогресс-бар
@@ -441,8 +460,8 @@ function buildWidget(v, family) {
     w.addSpacer(isSmall ? 6 : 7);
     const stBox = w.addStack();
     stBox.layoutVertically();
-    stBox.backgroundColor = new Color("#1E293B", 0.55);
-    stBox.borderColor = C_BORDER;
+    stBox.backgroundColor = pal.statusBg;
+    stBox.borderColor = pal.border;
     stBox.borderWidth = 1;
     stBox.cornerRadius = 10;
     stBox.setPadding(5, 8, 5, 8);
@@ -450,22 +469,22 @@ function buildWidget(v, family) {
     const stRow = stBox.addStack();
     stRow.layoutHorizontally();
     stRow.centerAlignContent();
-    addSymbol(stRow, v.status.icon, 11, C_ACCENT);
+    addSymbol(stRow, v.status.icon, 11, pal.accent);
     stRow.addSpacer(5);
     const stTxt = stRow.addText(v.status.text);
     stTxt.font = Font.mediumSystemFont(10.5);
-    stTxt.textColor = C_TEXT2;
+    stTxt.textColor = pal.text2;
     stTxt.lineLimit = 1;
     if (v.status.right) {
       stRow.addSpacer();
       const rt = stRow.addText(v.status.right);
       rt.font = Font.semiboldSystemFont(10.5);
-      rt.textColor = C_ACCENT;
+      rt.textColor = pal.accent;
       rt.lineLimit = 1;
     }
     if (v.status.progress >= 0) {
       stBox.addSpacer(4);
-      const barImg = stBox.addImage(drawProgressBar(v.status.progress, isSmall ? 120 : 280, 5));
+      const barImg = stBox.addImage(drawProgressBar(v.status.progress, isSmall ? 120 : 280, 5, pal));
       barImg.imageSize = new Size(isSmall ? 120 : 280, 5);
       if (v.status.elapsed || v.status.remaining) {
         stBox.addSpacer(3);
@@ -474,12 +493,12 @@ function buildWidget(v, family) {
         tr.centerAlignContent();
         const elT = tr.addText(isSmall ? v.status.elapsed.replace("Прошло ", "") : v.status.elapsed);
         elT.font = Font.mediumSystemFont(9.5);
-        elT.textColor = C_MUTED;
+        elT.textColor = pal.muted;
         elT.lineLimit = 1;
         tr.addSpacer();
         const rmT = tr.addText(isSmall ? v.status.remaining.replace("Осталось ", "−") : v.status.remaining);
         rmT.font = Font.semiboldSystemFont(9.5);
-        rmT.textColor = C_ACCENT;
+        rmT.textColor = pal.accent;
         rmT.lineLimit = 1;
       }
     }
@@ -493,25 +512,24 @@ function buildWidget(v, family) {
     em.layoutHorizontally();
     em.centerAlignContent();
     em.addSpacer();
-    addSymbol(em, "sparkles", 14, C_ACCENT);
+    addSymbol(em, "sparkles", 14, pal.accent);
     em.addSpacer(6);
     const mt = em.addText(v.message || "Пар нет");
     mt.font = Font.mediumSystemFont(12);
-    mt.textColor = C_MUTED;
+    mt.textColor = pal.muted;
     em.addSpacer();
     w.addSpacer();
     return w;
   }
 
-  // Маленький виджет: показываем активную/ближайшую пару
   if (isSmall) {
     const idx = Math.max(0, v.states.findIndex(s => s === "NOW" || s === "NEXT"));
     const l = v.lessons[idx] || v.lessons[0];
     const st = v.states[idx] || "LATER";
     const card = w.addStack();
     card.layoutVertically();
-    card.backgroundColor = st === "NOW" ? C_CARD_NOW : C_CARD;
-    card.borderColor = st === "NOW" ? C_BORDER_NOW : C_BORDER;
+    card.backgroundColor = st === "NOW" ? pal.cardNow : pal.card;
+    card.borderColor = st === "NOW" ? pal.borderNow : pal.border;
     card.borderWidth = 1;
     card.cornerRadius = 12;
     card.setPadding(7, 8, 7, 8);
@@ -521,34 +539,32 @@ function buildWidget(v, family) {
     top.centerAlignContent();
     const num = top.addText(`${l.n}.`);
     num.font = Font.boldSystemFont(12);
-    num.textColor = C_ACCENT;
+    num.textColor = pal.accent;
     top.addSpacer(4);
     const subj = top.addText(l.subject);
     subj.font = Font.semiboldSystemFont(12);
-    subj.textColor = C_TEXT;
+    subj.textColor = pal.text;
     subj.lineLimit = 1;
 
     card.addSpacer(3);
     const tm = (l.times || []).map(x => x.replace(/-/g, "–")).join(" · ");
     const sub = card.addText(tm || "—");
     sub.font = Font.systemFont(10);
-    sub.textColor = st === "NOW" ? C_ACCENT_LT : C_MUTED;
+    sub.textColor = st === "NOW" ? pal.accentLt : pal.muted;
     sub.lineLimit = 1;
 
     if (l.room) {
       card.addSpacer(2);
       const rm = card.addText(`каб. ${l.room}`);
       rm.font = Font.mediumSystemFont(10);
-      rm.textColor = C_TEXT2;
+      rm.textColor = pal.text2;
       rm.lineLimit = 1;
     }
     w.addSpacer();
     return w;
   }
 
-  // Средний (до 3 пар) / Большой (до 6 пар)
   const maxItems = isLarge ? 6 : 3;
-  // На среднем виджете сдвигаем окно, если первые пары уже прошли и пар > 3
   let startIdx = 0;
   if (!isLarge && v.lessons.length > maxItems) {
     const firstActive = v.states.findIndex(s => s !== "PAST");
@@ -567,8 +583,8 @@ function buildWidget(v, family) {
     const card = w.addStack();
     card.layoutHorizontally();
     card.centerAlignContent();
-    card.backgroundColor = isNow ? C_CARD_NOW : isPast ? C_CARD_PAST : C_CARD;
-    card.borderColor = isNow ? C_BORDER_NOW : isNext ? C_BORDER_NEXT : C_BORDER;
+    card.backgroundColor = isNow ? pal.cardNow : isPast ? pal.cardPast : pal.card;
+    card.borderColor = isNow ? pal.borderNow : isNext ? pal.borderNext : pal.border;
     card.borderWidth = 1;
     card.cornerRadius = 11;
     card.setPadding(compact ? 4 : 6, 7, compact ? 4 : 6, 8);
@@ -576,11 +592,11 @@ function buildWidget(v, family) {
     const badge = card.addStack();
     badge.size = new Size(compact ? 22 : 24, compact ? 22 : 24);
     badge.centerAlignContent();
-    badge.backgroundColor = isNow ? C_ACCENT : C_BADGE;
+    badge.backgroundColor = isNow ? pal.accentRaw : pal.badge;
     badge.cornerRadius = 7;
     const nT = badge.addText(String(l.n));
     nT.font = Font.boldSystemFont(compact ? 11 : 12);
-    nT.textColor = isNow ? C_DARK : isPast ? C_DIM : C_ACCENT;
+    nT.textColor = isNow ? pal.dark : isPast ? pal.dim : pal.accent;
 
     card.addSpacer(8);
 
@@ -592,16 +608,16 @@ function buildWidget(v, family) {
     r1.centerAlignContent();
     const sT = r1.addText(l.subject);
     sT.font = Font.semiboldSystemFont(compact ? 11.5 : 12.5);
-    sT.textColor = isPast ? C_DIM : C_TEXT;
+    sT.textColor = isPast ? pal.dim : pal.text;
     sT.lineLimit = 1;
 
     if (l.room) {
       r1.addSpacer();
-      addSymbol(r1, "mappin.and.ellipse", 9.5, isPast ? C_FADED : C_ACCENT);
+      addSymbol(r1, "mappin.and.ellipse", 9.5, isPast ? pal.faded : pal.accent);
       r1.addSpacer(2);
       const rmT = r1.addText(l.room);
       rmT.font = Font.mediumSystemFont(10);
-      rmT.textColor = isPast ? C_DIM : C_TEXT2;
+      rmT.textColor = isPast ? pal.dim : pal.text2;
       rmT.lineLimit = 1;
     }
 
@@ -612,18 +628,18 @@ function buildWidget(v, family) {
     r2.centerAlignContent();
     const tm = (l.times || []).map(x => x.replace(/-/g, "–")).join(" · ");
     if (tm) {
-      addSymbol(r2, "clock", 9, isNow || isNext ? C_ACCENT : isPast ? C_FADED : C_MUTED);
+      addSymbol(r2, "clock", 9, isNow || isNext ? pal.accent : isPast ? pal.faded : pal.muted);
       r2.addSpacer(3);
       const tT = r2.addText(tm);
       tT.font = Font.systemFont(compact ? 9.5 : 10);
-      tT.textColor = isNow ? C_ACCENT_LT : isPast ? C_FADED : C_MUTED;
+      tT.textColor = isNow ? pal.accentLt : isPast ? pal.faded : pal.muted;
       tT.lineLimit = 1;
     }
     if (l.teacher && (isLarge || tm.length < 22)) {
       r2.addSpacer();
       const tcT = r2.addText(l.teacher);
       tcT.font = Font.systemFont(compact ? 9.5 : 10);
-      tcT.textColor = isPast ? C_FADED : C_DIM;
+      tcT.textColor = isPast ? pal.faded : pal.dim;
       tcT.lineLimit = 1;
     }
 
@@ -634,14 +650,14 @@ function buildWidget(v, family) {
     w.addSpacer(3);
     const more = w.addText(`и ещё ${v.lessons.length - startIdx - slice.length}…`);
     more.font = Font.mediumSystemFont(9.5);
-    more.textColor = C_DIM;
+    more.textColor = pal.dim;
   }
 
   w.addSpacer();
   return w;
 }
 
-async function pickGroupInteractive(data, current) {
+async function pickGroupInteractive(data, current, pal) {
   const groups = data && data.groups ? Object.keys(data.groups).sort() : [current];
   const table = new UITable();
   table.showSeparators = true;
@@ -655,7 +671,7 @@ async function pickGroupInteractive(data, current) {
   for (const g of groups) {
     const row = new UITableRow();
     const cell = row.addText(g === current ? `✓  Группа ${g}` : `Группа ${g}`);
-    cell.titleColor = g === current ? C_ACCENT : Color.dynamic(Color.black(), Color.white());
+    cell.titleColor = g === current ? pal.accent : Color.dynamic(Color.black(), Color.white());
     row.dismissOnSelect = true;
     row.onSelect = () => { chosen = g; };
     table.addRow(row);
@@ -664,14 +680,28 @@ async function pickGroupInteractive(data, current) {
   return chosen;
 }
 
+async function pickStyleInteractive() {
+  const cfg = loadCfg();
+  const a = new Alert();
+  a.title = "Оформление виджета";
+  a.message = `Сейчас: ${cfg.light ? "Светлая" : "Тёмная"} · ${ACCENTS[cfg.accent || 0].name}`;
+  a.addAction(cfg.light ? "Включить тёмную тему" : "Включить светлую тему");
+  ACCENTS.forEach(x => a.addAction(`Акцент: ${x.name}`));
+  a.addCancelAction("Отмена");
+  const idx = await a.presentSheet();
+  if (idx === 0) saveCfg({ light: !cfg.light });
+  else if (idx >= 1 && idx <= ACCENTS.length) saveCfg({ accent: idx - 1 });
+}
+
 // ---------- точка входа ----------
 const paramGroup = (args.widgetParameter || "").trim();
 let group = paramGroup || loadSavedGroup();
 const { data } = await fetchData();
+let pal = makePalette(loadCfg());
 
 if (config.runsInWidget) {
   const view = resolveView(data, group);
-  Script.setWidget(buildWidget(view, config.widgetFamily || "medium"));
+  Script.setWidget(buildWidget(view, config.widgetFamily || "medium", pal));
   await checkSelfUpdate(false);
   Script.complete();
 } else {
@@ -682,6 +712,7 @@ if (config.runsInWidget) {
     ? `Виджет автоматически обновлён до v${autoUpd.version}!`
     : "Выберите действие:";
   alert.addAction("Сменить группу");
+  alert.addAction("Тема и акцентный цвет");
   alert.addAction("Превью среднего виджета (4×2)");
   alert.addAction("Превью большого виджета (4×4)");
   alert.addAction("Открыть веб-приложение");
@@ -690,20 +721,23 @@ if (config.runsInWidget) {
   const idx = await alert.presentSheet();
 
   if (idx === 0) {
-    const picked = await pickGroupInteractive(data, group);
+    const picked = await pickGroupInteractive(data, group, pal);
     if (picked) {
       group = picked;
       saveGroup(group);
-      const w = buildWidget(resolveView(data, group), "medium");
-      await w.presentMedium();
+      await buildWidget(resolveView(data, group), "medium", pal).presentMedium();
     }
   } else if (idx === 1) {
-    await buildWidget(resolveView(data, group), "medium").presentMedium();
+    await pickStyleInteractive();
+    pal = makePalette(loadCfg());
+    await buildWidget(resolveView(data, group), "medium", pal).presentMedium();
   } else if (idx === 2) {
-    await buildWidget(resolveView(data, group), "large").presentLarge();
+    await buildWidget(resolveView(data, group), "medium", pal).presentMedium();
   } else if (idx === 3) {
-    Safari.open(`${PWA_URL}?group=${encodeURIComponent(group)}`);
+    await buildWidget(resolveView(data, group), "large", pal).presentLarge();
   } else if (idx === 4) {
+    Safari.open(`${PWA_URL}?group=${encodeURIComponent(group)}`);
+  } else if (idx === 5) {
     const res = await checkSelfUpdate(true);
     const info = new Alert();
     info.title = "Обновление виджета";

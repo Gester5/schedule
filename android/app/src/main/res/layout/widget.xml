@@ -16,6 +16,7 @@
 
     <!-- Тонкая полупрозрачная рамка 1dp -->
     <ImageView
+        android:id="@+id/bg_border"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
@@ -125,8 +126,7 @@
                 android:background="@drawable/btn_icon"
                 android:contentDescription="Предыдущий день"
                 android:padding="7dp"
-                android:src="@drawable/ic_chevron_left"
-                android:tint="@color/text_2" />
+                android:src="@drawable/ic_chevron_left" />
 
             <ImageView
                 android:id="@+id/btn_next"
@@ -136,8 +136,7 @@
                 android:background="@drawable/btn_icon"
                 android:contentDescription="Следующий день"
                 android:padding="7dp"
-                android:src="@drawable/ic_chevron_right"
-                android:tint="@color/text_2" />
+                android:src="@drawable/ic_chevron_right" />
 
             <ImageView
                 android:id="@+id/btn_refresh"
@@ -174,8 +173,7 @@
                     android:layout_width="14dp"
                     android:layout_height="14dp"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_clock"
-                    android:tint="@color/accent" />
+                    android:src="@drawable/ic_clock" />
 
                 <TextView
                     android:id="@+id/status_text"
@@ -201,16 +199,13 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
-            <ProgressBar
+            <ImageView
                 android:id="@+id/status_progress"
-                style="@android:style/Widget.ProgressBar.Horizontal"
                 android:layout_width="match_parent"
                 android:layout_height="5dp"
                 android:layout_marginTop="6dp"
-                android:indeterminate="false"
-                android:max="1000"
-                android:progress="0"
-                android:progressDrawable="@drawable/progress"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
                 android:visibility="gone" />
 
             <LinearLayout

@@ -7,14 +7,17 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 
-/** Раз в 5 часов качает schedule.json и обновляет виджет. */
+/** Раз в 3 часа качает schedule.json, проверяет изменения и обновляет виджет. */
 class FetchJobService : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         val app = applicationContext
         Thread {
             try {
-                if (Repo.fetch(app)) ScheduleWidget.draw(app)
+                if (Repo.fetch(app, notifyIfChanged = true)) {
+                    ScheduleWidget.draw(app)
+                    Notifier.scheduleNextReminder(app)
+                }
             } catch (_: Exception) {
             }
             jobFinished(params, false)
@@ -25,14 +28,15 @@ class FetchJobService : JobService() {
     override fun onStopJob(params: JobParameters): Boolean = true
 
     companion object {
-        private const val JOB_ID = 42
+        private const val JOB_ID = 43 // обновлённый интервал 3 часа
 
         fun schedule(context: Context) {
             try {
                 val js = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+                js.cancel(42) // снимаем старую 5-часовую задачу при обновлении
                 if (js.allPendingJobs.any { it.id == JOB_ID }) return
                 val info = JobInfo.Builder(JOB_ID, ComponentName(context, FetchJobService::class.java))
-                    .setPeriodic(5L * 60 * 60 * 1000)
+                    .setPeriodic(3L * 60 * 60 * 1000)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                     .setPersisted(true)
                     .build()

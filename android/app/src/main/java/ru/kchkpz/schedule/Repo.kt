@@ -34,6 +34,14 @@ data class Lesson(
 
 data class Day(val date: LocalDate, val lessons: List<Lesson>)
 
+data class SearchHit(
+    val date: LocalDate,
+    val group: String,
+    val lesson: Lesson,
+    val isNow: Boolean,
+    val isPast: Boolean
+)
+
 data class BellSlot(
     val n: Int,
     val times: List<String>,
@@ -170,10 +178,147 @@ object Repo {
         prefs(c).edit().putBoolean("show_teacher", show).apply()
     }
 
+    /** Светлая тема (false = тёмный неон, true = светлая). */
+    fun lightTheme(c: Context): Boolean = prefs(c).getBoolean("light_theme", false)
+    fun setLightTheme(c: Context, light: Boolean) {
+        prefs(c).edit().putBoolean("light_theme", light).apply()
+    }
+
+    /** Индекс акцентной палитры: 0=Небесный, 1=Изумрудный, 2=Фиолетовый, 3=Янтарный. */
+    fun accentIdx(c: Context): Int = prefs(c).getInt("accent_idx", 0).coerceIn(0, 3)
+    fun setAccentIdx(c: Context, idx: Int) {
+        prefs(c).edit().putInt("accent_idx", idx.coerceIn(0, 3)).apply()
+    }
+
+    // ---------- уведомления ----------
+
+    fun notifyChanges(c: Context): Boolean = prefs(c).getBoolean("notify_changes", true)
+    fun setNotifyChanges(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean("notify_changes", on).apply()
+    }
+
+    fun remindEnabled(c: Context): Boolean = prefs(c).getBoolean("remind_on", false)
+    fun setRemindEnabled(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean("remind_on", on).apply()
+    }
+
+    fun remindMinutes(c: Context): Int = prefs(c).getInt("remind_min", 5).coerceIn(5, 15)
+    fun setRemindMinutes(c: Context, mins: Int) {
+        prefs(c).edit().putInt("remind_min", mins.coerceIn(5, 15)).apply()
+    }
+
+    // ---------- заметки / домашка к парам ----------
+
+    private fun noteKey(dateIso: String, lessonN: Int, grp: String) = "note_${grp}_${dateIso}_$lessonN"
+
+    fun note(c: Context, dateIso: String?, lessonN: Int, grp: String = group(c)): String {
+        if (dateIso.isNullOrBlank()) return ""
+        return prefs(c).getString(noteKey(dateIso, lessonN, grp), "") ?: ""
+    }
+
+    fun setNote(c: Context, dateIso: String, lessonN: Int, text: String, grp: String = group(c)) {
+        val clean = text.trim()
+        val ed = prefs(c).edit()
+        val key = noteKey(dateIso, lessonN, grp)
+        if (clean.isEmpty()) ed.remove(key) else ed.putString(key, clean)
+        ed.apply()
+    }
+
+    /** Удаляет устаревшие заметки старше 14 дней. */
+    fun pruneOldNotes(c: Context) {
+        try {
+            val cutoff = LocalDate.now().minusDays(14)
+            val all = prefs(c).all
+            val ed = prefs(c).edit()
+            var removed = false
+            for (k in all.keys) {
+                if (!k.startsWith("note_")) continue
+                val parts = k.split('_')
+                if (parts.size >= 4) {
+                    val d = try { LocalDate.parse(parts[2]) } catch (_: Exception) { null }
+                    if (d != null && d.isBefore(cutoff)) {
+                        ed.remove(k)
+                        removed = true
+                    }
+                }
+            }
+            if (removed) ed.apply()
+        } catch (_: Exception) {
+        }
+    }
+
+    // ---------- поиск по преподавателям и кабинетам (по всем 29 группам) ----------
+
+    fun groupTeachers(c: Context): List<String> {
+        val days = loadDays(c) ?: return emptyList()
+        return days.flatMap { it.lessons }
+            .map { it.teacher.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .sorted()
+    }
+
+    fun searchAcrossCollege(
+        c: Context,
+        query: String,
+        now: LocalDateTime = LocalDateTime.now()
+    ): List<SearchHit> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return emptyList()
+        val all = loadAllGroups(c) ?: return emptyList()
+        val today = now.toLocalDate()
+        val nowT = now.toLocalTime()
+        val out = ArrayList<SearchHit>()
+
+        for ((grp, days) in all) {
+            for (d in days) {
+                if (d.date.isBefore(today)) continue
+                for (l in d.lessons) {
+                    val match = l.teacher.lowercase().contains(q) ||
+                        l.room.lowercase().contains(q) ||
+                        l.subject.lowercase().contains(q)
+                    if (!match) continue
+                    val isToday = d.date == today
+                    val s = l.start
+                    val e = l.end
+                    val isNow = isToday && s != null && e != null && !nowT.isBefore(s) && nowT.isBefore(e)
+                    val isPast = isToday && e != null && !nowT.isBefore(e)
+                    out.add(SearchHit(d.date, grp, l, isNow, isPast))
+                }
+            }
+        }
+        out.sortWith(compareBy<SearchHit>({ it.date }, { it.lesson.n }, { it.group }))
+        return out
+    }
+
+    /** Форматирует расписание дня для отправки в Telegram / VK. */
+    fun formatShareText(c: Context, v: DayView): String {
+        val sb = StringBuilder()
+        sb.append("📅 ${v.weekday}, ${v.dateText} · Группа ${v.group}\n")
+        if (v.lessons.isEmpty()) {
+            sb.append("\nПар нет")
+            return sb.toString()
+        }
+        val dateIso = v.date?.toString()
+        for (l in v.lessons) {
+            sb.append("\n${l.n}. ${l.subject}")
+            if (l.room.isNotBlank()) sb.append(" — каб. ${l.room}")
+            val meta = ArrayList<String>()
+            if (l.times.isNotEmpty()) meta.add(l.times.joinToString(" · "))
+            if (l.teacher.isNotBlank()) meta.add(l.teacher)
+            if (meta.isNotEmpty()) sb.append("\n   ${meta.joinToString(" (")}${if (l.times.isNotEmpty() && l.teacher.isNotBlank()) ")" else ""}")
+            val n = note(c, dateIso, l.n, v.group)
+            if (n.isNotBlank()) sb.append("\n   📝 $n")
+        }
+        return sb.toString()
+    }
+
     // ---------- сеть и кэш ----------
 
-    /** Скачивает schedule.json (все группы и дни разом) и кладёт в кэш. true = успех. */
-    fun fetch(c: Context): Boolean {
+    /** Скачивает schedule.json (все группы и дни разом), сравнивает изменения и кладёт в кэш. */
+    fun fetch(c: Context, notifyIfChanged: Boolean = false): Boolean {
+        val oldDays = if (notifyIfChanged) try { loadDays(c) } catch (_: Exception) { null } else null
+
         val conn = URL(url(c)).openConnection() as HttpURLConnection
         conn.connectTimeout = 15000
         conn.readTimeout = 15000
@@ -189,9 +334,58 @@ object Repo {
                 .apply()
             cachedRaw = null
             cachedGroups = null
+
+            if (notifyIfChanged && oldDays != null) {
+                val newDays = try { loadDays(c) } catch (_: Exception) { null }
+                if (newDays != null) detectAndNotifyChanges(c, oldDays, newDays)
+            }
             return true
         } finally {
             conn.disconnect()
+        }
+    }
+
+    private fun detectAndNotifyChanges(c: Context, oldDays: List<Day>, newDays: List<Day>) {
+        val today = LocalDate.now()
+        val oldMap = oldDays.filter { !it.date.isBefore(today) }.associateBy { it.date }
+        val diffs = ArrayList<String>()
+        var firstDate: String? = null
+
+        for (nd in newDays) {
+            if (nd.date.isBefore(today)) continue
+            val od = oldMap[nd.date] ?: continue // новый добавленный день в конце 2-недельного окна не считаем заменой
+            val oldByN = od.lessons.associateBy { it.n }
+            val newByN = nd.lessons.associateBy { it.n }
+            val allNs = (oldByN.keys + newByN.keys).sorted()
+            val label = "${weekdayShort(nd.date)} ${nd.date.dayOfMonth}.${"%02d".format(nd.date.monthValue)}"
+            for (n in allNs) {
+                val o = oldByN[n]
+                val cur = newByN[n]
+                when {
+                    o == null && cur != null -> {
+                        if (firstDate == null) firstDate = nd.date.toString()
+                        val rm = if (cur.room.isNotBlank()) " (${cur.room})" else ""
+                        diffs.add("$label: +$n-я пара ${cur.subject}$rm")
+                    }
+                    o != null && cur == null -> {
+                        if (firstDate == null) firstDate = nd.date.toString()
+                        diffs.add("$label: снята $n-я пара (${o.subject})")
+                    }
+                    o != null && cur != null -> {
+                        if (o.subject != cur.subject) {
+                            if (firstDate == null) firstDate = nd.date.toString()
+                            val rm = if (cur.room.isNotBlank()) " (${cur.room})" else ""
+                            diffs.add("$label: $n-я ${o.subject} → ${cur.subject}$rm")
+                        } else if (o.room != cur.room) {
+                            if (firstDate == null) firstDate = nd.date.toString()
+                            diffs.add("$label: $n-я (${cur.subject}) каб. ${o.room.ifBlank { "—" }} → ${cur.room.ifBlank { "—" }}")
+                        }
+                    }
+                }
+            }
+        }
+        if (diffs.isNotEmpty()) {
+            Notifier.showScheduleChange(c, "Изменилось расписание · гр. ${group(c)}", diffs.take(6), firstDate)
         }
     }
 

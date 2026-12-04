@@ -2,7 +2,6 @@ package ru.kchkpz.schedule
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -18,26 +17,19 @@ private class Factory(private val c: Context) : RemoteViewsService.RemoteViewsFa
     private var view: DayView? = null
     private var showTeacher: Boolean = true
     private var scaleDelta: Float = 0f
-
-    private val accent = Color.parseColor("#38BDF8")
-    private val accentLight = Color.parseColor("#BAE6FD")
-    private val bg = Color.parseColor("#0F172A")
-    private val text = Color.parseColor("#F1F5F9")
-    private val text2 = Color.parseColor("#CBD5E1")
-    private val muted = Color.parseColor("#94A3B8")
-    private val dim = Color.parseColor("#64748B")
-    private val faded = Color.parseColor("#475569")
+    private var pal: Palette = Theme.current(c)
 
     override fun onCreate() {}
 
     override fun onDataSetChanged() {
-        view = try { Repo.view(c) } catch (e: Exception) { null }
+        view = try { Repo.view(c) } catch (_: Exception) { null }
         showTeacher = Repo.showTeacher(c)
         scaleDelta = when (Repo.textScale(c)) {
             0 -> -1f
             2 -> 1.5f
             else -> 0f
         }
+        pal = Theme.current(c)
     }
 
     override fun onDestroy() {}
@@ -50,8 +42,11 @@ private class Factory(private val c: Context) : RemoteViewsService.RemoteViewsFa
         val l = v.lessons.getOrNull(position) ?: return rv
         val state = v.states.getOrNull(position) ?: LessonState.LATER
 
+        val note = Repo.note(c, v.date?.toString(), l.n, v.group)
+        val subjText = if (note.isNotBlank()) "${l.subject} ✎" else l.subject
+
         rv.setTextViewText(R.id.item_n, l.n.toString())
-        rv.setTextViewText(R.id.item_subject, l.subject)
+        rv.setTextViewText(R.id.item_subject, subjText)
         rv.setTextViewText(R.id.item_room, l.room)
         val hasRoom = l.room.isNotBlank()
         rv.setViewVisibility(R.id.item_room, if (hasRoom) View.VISIBLE else View.GONE)
@@ -70,48 +65,48 @@ private class Factory(private val c: Context) : RemoteViewsService.RemoteViewsFa
 
         when (state) {
             LessonState.NOW -> {
-                rv.setInt(R.id.item_root, "setBackgroundResource", R.drawable.card_now)
-                rv.setInt(R.id.item_n, "setBackgroundResource", R.drawable.badge_now)
-                rv.setTextColor(R.id.item_n, bg)
-                rv.setTextColor(R.id.item_subject, text)
-                rv.setTextColor(R.id.item_room, text)
-                rv.setTextColor(R.id.item_time, accentLight)
-                rv.setTextColor(R.id.item_teacher, text2)
-                rv.setInt(R.id.item_pin, "setColorFilter", accent)
-                rv.setInt(R.id.item_clock, "setColorFilter", accent)
+                rv.setInt(R.id.item_root, "setBackgroundResource", pal.cardNowRes)
+                rv.setInt(R.id.item_n, "setBackgroundResource", pal.badgeNowRes)
+                rv.setTextColor(R.id.item_n, pal.onAccent)
+                rv.setTextColor(R.id.item_subject, pal.text)
+                rv.setTextColor(R.id.item_room, pal.text)
+                rv.setTextColor(R.id.item_time, pal.accentTime)
+                rv.setTextColor(R.id.item_teacher, pal.text2)
+                rv.setInt(R.id.item_pin, "setColorFilter", pal.accent)
+                rv.setInt(R.id.item_clock, "setColorFilter", pal.accent)
             }
             LessonState.NEXT -> {
-                rv.setInt(R.id.item_root, "setBackgroundResource", R.drawable.card_next)
-                rv.setInt(R.id.item_n, "setBackgroundResource", R.drawable.badge_bg)
-                rv.setTextColor(R.id.item_n, accent)
-                rv.setTextColor(R.id.item_subject, text)
-                rv.setTextColor(R.id.item_room, text)
-                rv.setTextColor(R.id.item_time, accentLight)
-                rv.setTextColor(R.id.item_teacher, muted)
-                rv.setInt(R.id.item_pin, "setColorFilter", accent)
-                rv.setInt(R.id.item_clock, "setColorFilter", accent)
+                rv.setInt(R.id.item_root, "setBackgroundResource", pal.cardNextRes)
+                rv.setInt(R.id.item_n, "setBackgroundResource", pal.badgeBgRes)
+                rv.setTextColor(R.id.item_n, pal.accent)
+                rv.setTextColor(R.id.item_subject, pal.text)
+                rv.setTextColor(R.id.item_room, pal.text)
+                rv.setTextColor(R.id.item_time, pal.accentTime)
+                rv.setTextColor(R.id.item_teacher, pal.muted)
+                rv.setInt(R.id.item_pin, "setColorFilter", pal.accent)
+                rv.setInt(R.id.item_clock, "setColorFilter", pal.accent)
             }
             LessonState.PAST -> {
-                rv.setInt(R.id.item_root, "setBackgroundResource", R.drawable.card_past)
-                rv.setInt(R.id.item_n, "setBackgroundResource", R.drawable.badge_bg)
-                rv.setTextColor(R.id.item_n, dim)
-                rv.setTextColor(R.id.item_subject, dim)
-                rv.setTextColor(R.id.item_room, dim)
-                rv.setTextColor(R.id.item_time, faded)
-                rv.setTextColor(R.id.item_teacher, faded)
-                rv.setInt(R.id.item_pin, "setColorFilter", faded)
-                rv.setInt(R.id.item_clock, "setColorFilter", faded)
+                rv.setInt(R.id.item_root, "setBackgroundResource", pal.cardPastRes)
+                rv.setInt(R.id.item_n, "setBackgroundResource", pal.badgeBgRes)
+                rv.setTextColor(R.id.item_n, pal.dim)
+                rv.setTextColor(R.id.item_subject, pal.dim)
+                rv.setTextColor(R.id.item_room, pal.dim)
+                rv.setTextColor(R.id.item_time, pal.faded)
+                rv.setTextColor(R.id.item_teacher, pal.faded)
+                rv.setInt(R.id.item_pin, "setColorFilter", pal.faded)
+                rv.setInt(R.id.item_clock, "setColorFilter", pal.faded)
             }
             LessonState.LATER -> {
-                rv.setInt(R.id.item_root, "setBackgroundResource", R.drawable.card_bg)
-                rv.setInt(R.id.item_n, "setBackgroundResource", R.drawable.badge_bg)
-                rv.setTextColor(R.id.item_n, accent)
-                rv.setTextColor(R.id.item_subject, text)
-                rv.setTextColor(R.id.item_room, text2)
-                rv.setTextColor(R.id.item_time, muted)
-                rv.setTextColor(R.id.item_teacher, dim)
-                rv.setInt(R.id.item_pin, "setColorFilter", accent)
-                rv.setInt(R.id.item_clock, "setColorFilter", muted)
+                rv.setInt(R.id.item_root, "setBackgroundResource", pal.cardBgRes)
+                rv.setInt(R.id.item_n, "setBackgroundResource", pal.badgeBgRes)
+                rv.setTextColor(R.id.item_n, pal.accent)
+                rv.setTextColor(R.id.item_subject, pal.text)
+                rv.setTextColor(R.id.item_room, pal.text2)
+                rv.setTextColor(R.id.item_time, pal.muted)
+                rv.setTextColor(R.id.item_teacher, pal.dim)
+                rv.setInt(R.id.item_pin, "setColorFilter", pal.accent)
+                rv.setInt(R.id.item_clock, "setColorFilter", pal.muted)
             }
         }
         val fill = Intent().apply {
@@ -122,10 +117,7 @@ private class Factory(private val c: Context) : RemoteViewsService.RemoteViewsFa
     }
 
     override fun getLoadingView(): RemoteViews? = null
-
     override fun getViewTypeCount(): Int = 1
-
     override fun getItemId(position: Int): Long = position.toLong()
-
     override fun hasStableIds(): Boolean = false
 }
