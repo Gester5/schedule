@@ -21,18 +21,21 @@ SHORT = {  # суббота
  3:["11:25-11:55","12:00-12:30"], 4:["12:35-13:05","13:10-13:40"],
  5:["13:45-14:15","14:20-14:50"], 6:["14:55-15:25","15:30-16:00"]}
 TUESDAY = {  # вторник: одна «большая» пара
- 0:["8:30-9:15","9:20-10:05"],  # 9:15 на скрине не видно, взято по аналогии
+ 0:["8:30-9:15","9:20-10:05"],
  1:["10:15-11:15"], 2:["11:25-12:25"], 3:["13:05-14:05"],
  4:["14:15-15:15"], 5:["15:25-16:25"], 6:["16:35-17:35"]}
 
 def bells_for(d):
     wd = d.weekday()
-    return {1:TUESDAY, 5:SHORT}.get(wd, REGULAR)
+    return {1: TUESDAY, 5: SHORT}.get(wd, REGULAR)
 
-TEACHER = re.compile(r"([А-ЯЁ][а-яё\-]+)\s+[А-ЯЁ]\.\s?[А-ЯЁ]\.$")
+TEACHER = re.compile(r"([А-ЯЁ][а-яё\-]+)\s+[А-ЯЁ]\.\s?[А-ЯЁ]\.?$")
 
 def clean(s):
     return re.sub(r"\s+", " ", (s or "").replace("\n", " ")).strip()
+
+def clean_room(s):
+    return re.sub(r"\s*\.\s*", ".", clean(s))
 
 def split_subject(text):
     text = clean(text)
@@ -63,8 +66,7 @@ def parse_pdf(data, group=GROUP):
                     text = clean(row[col])
                     if not text:
                         continue
-                    room = row[col + 1] if col + 1 < len(row) else ""
-                    room = re.sub(r"\s+", "", room or "")
+                    room = clean_room(row[col + 1] if col + 1 < len(row) else "")
                     subj, teacher = split_subject(text)
                     lessons[n] = {"n": n, "subject": subj, "teacher": teacher, "room": room}
     return [lessons[k] for k in sorted(lessons)]
@@ -82,23 +84,27 @@ def main():
     r = requests.get(PAGE, timeout=30, headers={"User-Agent": "Mozilla/5.0"})
     r.raise_for_status()
     soup = BeautifulSoup(r.text, "html.parser")
-    days = []
+    days_by_date = {}
     for a in soup.find_all("a", href=True):
-        m = re.search(r"на\s+(\d{1,2})\s+([а-я]+)\s+(\d{4})", a.get_text(" ", strip=True))
-        if not m or m.group(2) not in MONTHS:
+        m = re.search(r"на\s+(\d{1,2})\s+([а-яёА-ЯЁ]+)\s+(\d{4})", a.get_text(" ", strip=True), re.I)
+        if not m:
             continue
-        d = dt.date(int(m.group(3)), MONTHS[m.group(2)], int(m.group(1)))
+        month_name = m.group(2).lower()
+        if month_name not in MONTHS:
+            continue
+        d = dt.date(int(m.group(3)), MONTHS[month_name], int(m.group(1)))
         try:
             pdf = requests.get(urljoin(PAGE, a["href"]), timeout=60,
                                headers={"User-Agent": "Mozilla/5.0"})
             pdf.raise_for_status()
-            days.append(build_day(d, pdf.content))
+            days_by_date[d] = build_day(d, pdf.content)
         except Exception as e:
             print("пропуск", d, e, file=sys.stderr)
-    days.sort(key=lambda x: x["date"])
+    days = [days_by_date[k] for k in sorted(days_by_date)]
+    updated = dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
     with open("schedule.json", "w", encoding="utf-8") as f:
-        json.dump({"group": GROUP, "updated": dt.datetime.utcnow().isoformat() + "Z",
-                   "days": days}, f, ensure_ascii=False, indent=1)
+        json.dump({"group": GROUP, "updated": updated, "days": days},
+                  f, ensure_ascii=False, indent=1)
     print("дней:", len(days))
 
 if __name__ == "__main__":
