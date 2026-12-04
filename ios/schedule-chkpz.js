@@ -1,1 +1,598 @@
-// init
+// Виджет «Расписание ЧКПЗ» для iPhone (Scriptable)
+// Стиль: тёмный неон (#0F172A, #1E293B, #38BDF8) · все 29 групп колледжа ЮУрГУ · ЧКПЗ
+//
+// Установка на iPhone:
+// 1. Скачайте бесплатное приложение Scriptable из App Store.
+// 2. Создайте новый скрипт (+), вставьте этот код и назовите «Расписание ЧКПЗ».
+// 3. Запустите один раз — выберите свою группу (по умолчанию 182).
+// 4. Добавьте виджет Scriptable на экран «Домой» (средний или большой)
+//    → удерживайте виджет → «Изменить виджет» → Script: «Расписание ЧКПЗ».
+//    (В поле Parameter можно указать конкретную группу, например 285.)
+
+const DATA_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json";
+const PWA_URL = "https://gester5.github.io/schedule/";
+const DEFAULT_GROUP = "182";
+
+const MONTHS = [
+  "января", "февраля", "марта", "апреля", "мая", "июня",
+  "июля", "августа", "сентября", "октября", "ноября", "декабря"
+];
+const WEEKDAYS = [
+  "Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"
+];
+
+const C_BG_TOP = new Color("#111C33");
+const C_BG_BOT = new Color("#0B1120");
+const C_CARD = new Color("#1E293B", 0.78);
+const C_CARD_NOW = new Color("#1E3A5F", 0.92);
+const C_CARD_PAST = new Color("#1E293B", 0.42);
+const C_BADGE = new Color("#0F172A", 0.95);
+const C_ACCENT = new Color("#38BDF8");
+const C_ACCENT_LT = new Color("#BAE6FD");
+const C_ACCENT_BG = new Color("#38BDF8", 0.16);
+const C_BORDER = new Color("#FFFFFF", 0.10);
+const C_BORDER_NOW = new Color("#38BDF8", 0.55);
+const C_BORDER_NEXT = new Color("#38BDF8", 0.32);
+const C_TEXT = new Color("#F1F5F9");
+const C_TEXT2 = new Color("#CBD5E1");
+const C_MUTED = new Color("#94A3B8");
+const C_DIM = new Color("#64748B");
+const C_FADED = new Color("#475569");
+const C_DARK = new Color("#0F172A");
+
+const fm = FileManager.local();
+const CACHE_PATH = fm.joinPath(fm.documentsDirectory(), "schedule_chkpz_cache.json");
+const CFG_PATH = fm.joinPath(fm.documentsDirectory(), "schedule_chkpz_cfg.json");
+
+function loadSavedGroup() {
+  try {
+    if (fm.fileExists(CFG_PATH)) {
+      const cfg = JSON.parse(fm.readString(CFG_PATH));
+      if (cfg && cfg.group) return String(cfg.group);
+    }
+  } catch (_) {}
+  return DEFAULT_GROUP;
+}
+
+function saveGroup(g) {
+  try {
+    fm.writeString(CFG_PATH, JSON.stringify({ group: String(g) }));
+  } catch (_) {}
+}
+
+async function fetchData() {
+  try {
+    const req = new Request(DATA_URL);
+    req.timeoutInterval = 12;
+    const raw = await req.loadString();
+    const json = JSON.parse(raw);
+    if (json && (json.groups || json.days)) {
+      fm.writeString(CACHE_PATH, raw);
+      return { data: json, offline: false };
+    }
+  } catch (_) {}
+  try {
+    if (fm.fileExists(CACHE_PATH)) {
+      return { data: JSON.parse(fm.readString(CACHE_PATH)), offline: true };
+    }
+  } catch (_) {}
+  return { data: null, offline: true };
+}
+
+function isoDate(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function parseIso(s) {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function parseMin(s) {
+  const p = String(s).trim().split(":");
+  if (p.length !== 2) return null;
+  const h = Number(p[0]), m = Number(p[1]);
+  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+}
+
+function fmtMin(m) {
+  if (m == null) return "";
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+}
+
+function lessonHalves(l) {
+  return (l.times || []).map(t => {
+    const p = String(t).split(/[–-]/);
+    if (p.length !== 2) return null;
+    const a = parseMin(p[0]), b = parseMin(p[1]);
+    return (a != null && b != null) ? [a, b] : null;
+  }).filter(Boolean);
+}
+
+function pairsWord(n) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return "пара";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "пары";
+  return "пар";
+}
+
+function resolveView(data, group) {
+  const now = new Date();
+  const todayIso = isoDate(now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+
+  const days = data
+    ? ((data.groups && data.groups[group]) || (group === DEFAULT_GROUP ? data.days : null) || data.days || [])
+    : [];
+
+  const sorted = days
+    .filter(d => d.date >= todayIso && d.lessons && d.lessons.length > 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  let shown = null;
+  for (const d of sorted) {
+    if (d.date === todayIso) {
+      const ends = d.lessons.map(l => {
+        const hs = lessonHalves(l);
+        return hs.length ? hs[hs.length - 1][1] : null;
+      }).filter(x => x != null);
+      const dayEnd = ends.length ? Math.max(...ends) : null;
+      if (dayEnd != null && nowMin >= dayEnd) continue;
+    }
+    shown = d;
+    break;
+  }
+
+  if (!shown) {
+    return {
+      group,
+      weekday: WEEKDAYS[now.getDay()],
+      dateText: `${now.getDate()} ${MONTHS[now.getMonth()]}`,
+      relative: "сегодня",
+      lessons: [],
+      states: [],
+      status: null,
+      message: data ? "Ближайшего расписания пока нет" : "Нет сети · откройте Scriptable"
+    };
+  }
+
+  const dt = parseIso(shown.date);
+  const diffDays = Math.round((dt - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+  const relative = diffDays === 0 ? "сегодня" : diffDays === 1 ? "завтра" : diffDays === 2 ? "послезавтра" : null;
+  const lessons = [...shown.lessons].sort((a, b) => a.n - b.n);
+
+  let states = lessons.map(() => "LATER");
+  if (diffDays === 0) {
+    states = lessons.map(l => {
+      const hs = lessonHalves(l);
+      if (!hs.length) return "LATER";
+      const s = hs[0][0], e = hs[hs.length - 1][1];
+      if (nowMin >= e) return "PAST";
+      if (nowMin >= s) return "NOW";
+      return "LATER";
+    });
+    if (!states.includes("NOW")) {
+      const ni = states.indexOf("LATER");
+      if (ni >= 0) states[ni] = "NEXT";
+    }
+  }
+
+  let status = null;
+  const count = lessons.length;
+  const starts = lessons.map(l => { const h = lessonHalves(l); return h.length ? h[0][0] : null; }).filter(x => x != null);
+  const ends = lessons.map(l => { const h = lessonHalves(l); return h.length ? h[h.length - 1][1] : null; }).filter(x => x != null);
+
+  if (diffDays !== 0) {
+    const range = starts.length && ends.length ? ` · ${fmtMin(Math.min(...starts))}–${fmtMin(Math.max(...ends))}` : "";
+    status = { icon: "calendar", text: `${count} ${pairsWord(count)}${range}`, right: "", progress: -1 };
+  } else {
+    const ci = states.indexOf("NOW");
+    if (ci >= 0) {
+      const l = lessons[ci];
+      const hs = lessonHalves(l);
+      const s = hs[0][0], e = hs[hs.length - 1][1];
+      const ratio = (nowMin - s) / Math.max(1, e - s);
+      const inHalf = hs.some(([a, b]) => nowMin >= a && nowMin < b);
+      if (inHalf) {
+        status = { icon: "clock", text: `Идёт ${l.n}-я пара`, right: `до ${fmtMin(e)}`, progress: ratio };
+      } else {
+        const nxt = hs.find(([a]) => a > nowMin);
+        status = { icon: "cup.and.saucer", text: `Перерыв · ${l.n}-я пара`, right: nxt ? `с ${fmtMin(nxt[0])}` : "", progress: ratio };
+      }
+    } else {
+      const ni = states.indexOf("NEXT");
+      if (ni >= 0) {
+        const l = lessons[ni];
+        const hs = lessonHalves(l);
+        const s = hs.length ? hs[0][0] : null;
+        if (!states.includes("PAST")) {
+          status = { icon: "clock", text: `Начало в ${fmtMin(s)}`, right: `${count} ${pairsWord(count)}`, progress: -1 };
+        } else {
+          status = { icon: "cup.and.saucer", text: "Перемена", right: `${l.n}-я в ${fmtMin(s)}`, progress: -1 };
+        }
+      } else {
+        status = { icon: "checkmark.circle", text: "Пары на сегодня закончились", right: "", progress: -1 };
+      }
+    }
+  }
+
+  return {
+    group,
+    weekday: WEEKDAYS[dt.getDay()],
+    dateText: `${dt.getDate()} ${MONTHS[dt.getMonth()]}`,
+    relative,
+    lessons,
+    states,
+    status,
+    message: null
+  };
+}
+
+function addSymbol(stack, name, size, color) {
+  const sym = SFSymbol.named(name);
+  if (!sym) return;
+  sym.applyFont(Font.mediumSystemFont(size));
+  const img = stack.addImage(sym.image);
+  img.imageSize = new Size(size, size);
+  img.tintColor = color;
+}
+
+function drawProgressBar(ratio, width, height) {
+  const dc = new DrawContext();
+  dc.size = new Size(width, height);
+  dc.opaque = false;
+  dc.respectScreenScale = true;
+  const bg = new Path();
+  bg.addRoundedRect(new Rect(0, 0, width, height), height / 2, height / 2);
+  dc.addPath(bg);
+  dc.setFillColor(new Color("#FFFFFF", 0.14));
+  dc.fillPath();
+  const fw = Math.max(height, Math.round(width * Math.max(0, Math.min(1, ratio))));
+  const fg = new Path();
+  fg.addRoundedRect(new Rect(0, 0, fw, height), height / 2, height / 2);
+  dc.addPath(fg);
+  dc.setFillColor(C_ACCENT);
+  dc.fillPath();
+  return dc.getImage();
+}
+
+function buildLockScreenWidget(v) {
+  const w = new ListWidget();
+  w.url = `${PWA_URL}?group=${encodeURIComponent(v.group)}`;
+  const h = w.addText(`${v.weekday} · ${v.group}${v.relative ? " · " + v.relative : ""}`);
+  h.font = Font.boldSystemFont(12);
+  h.lineLimit = 1;
+  if (!v.lessons.length) {
+    const t = w.addText(v.message || "Пар нет");
+    t.font = Font.systemFont(11);
+    return w;
+  }
+  const idx = Math.max(0, v.states.findIndex(s => s === "NOW" || s === "NEXT"));
+  const l = v.lessons[idx] || v.lessons[0];
+  const s1 = w.addText(`${l.n}. ${l.subject}${l.room ? " (" + l.room + ")" : ""}`);
+  s1.font = Font.mediumSystemFont(12);
+  s1.lineLimit = 1;
+  const tm = (l.times || []).map(x => x.replace(/-/g, "–")).join(" · ");
+  const s2 = w.addText(tm || `${v.lessons.length} ${pairsWord(v.lessons.length)}`);
+  s2.font = Font.systemFont(11);
+  s2.lineLimit = 1;
+  return w;
+}
+
+function buildWidget(v, family) {
+  if (family === "accessoryRectangular") return buildLockScreenWidget(v);
+
+  const w = new ListWidget();
+  w.url = `${PWA_URL}?group=${encodeURIComponent(v.group)}`;
+  w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
+
+  const grad = new LinearGradient();
+  grad.colors = [C_BG_TOP, C_BG_BOT];
+  grad.locations = [0, 1];
+  grad.startPoint = new Point(0, 0);
+  grad.endPoint = new Point(0.4, 1);
+  w.backgroundGradient = grad;
+
+  const isSmall = family === "small";
+  const isLarge = family === "large";
+  w.setPadding(isSmall ? 12 : 13, isSmall ? 12 : 14, isSmall ? 12 : 13, isSmall ? 12 : 14);
+
+  // Шапка
+  const head = w.addStack();
+  head.layoutHorizontally();
+  head.centerAlignContent();
+
+  const dayT = head.addText(isSmall ? v.weekday.slice(0, 12) : v.weekday);
+  dayT.font = Font.boldSystemFont(isSmall ? 15 : 17);
+  dayT.textColor = C_TEXT;
+  dayT.lineLimit = 1;
+  dayT.minimumScaleFactor = 0.8;
+
+  head.addSpacer(6);
+  const gPill = head.addStack();
+  gPill.backgroundColor = C_ACCENT_BG;
+  gPill.cornerRadius = 7;
+  gPill.setPadding(2, 6, 2, 6);
+  const gT = gPill.addText(v.group);
+  gT.font = Font.semiboldSystemFont(10);
+  gT.textColor = C_ACCENT;
+
+  if (!isSmall) {
+    head.addSpacer();
+    const dT = head.addText(v.dateText);
+    dT.font = Font.mediumSystemFont(11);
+    dT.textColor = C_MUTED;
+    if (v.relative) {
+      head.addSpacer(5);
+      const rPill = head.addStack();
+      rPill.backgroundColor = C_BADGE;
+      rPill.borderColor = C_BORDER;
+      rPill.borderWidth = 1;
+      rPill.cornerRadius = 7;
+      rPill.setPadding(2, 6, 2, 6);
+      const rT = rPill.addText(v.relative);
+      rT.font = Font.mediumSystemFont(9.5);
+      rT.textColor = C_ACCENT;
+    }
+  }
+
+  if (isSmall) {
+    w.addSpacer(2);
+    const dT = w.addText(`${v.dateText}${v.relative ? " · " + v.relative : ""}`);
+    dT.font = Font.mediumSystemFont(10.5);
+    dT.textColor = C_MUTED;
+  }
+
+  // Строка статуса + прогресс-бар
+  if (v.status) {
+    w.addSpacer(isSmall ? 6 : 7);
+    const stBox = w.addStack();
+    stBox.layoutVertically();
+    stBox.backgroundColor = new Color("#1E293B", 0.55);
+    stBox.borderColor = C_BORDER;
+    stBox.borderWidth = 1;
+    stBox.cornerRadius = 10;
+    stBox.setPadding(5, 8, 5, 8);
+
+    const stRow = stBox.addStack();
+    stRow.layoutHorizontally();
+    stRow.centerAlignContent();
+    addSymbol(stRow, v.status.icon, 11, C_ACCENT);
+    stRow.addSpacer(5);
+    const stTxt = stRow.addText(v.status.text);
+    stTxt.font = Font.mediumSystemFont(10.5);
+    stTxt.textColor = C_TEXT2;
+    stTxt.lineLimit = 1;
+    if (v.status.right) {
+      stRow.addSpacer();
+      const rt = stRow.addText(v.status.right);
+      rt.font = Font.semiboldSystemFont(10.5);
+      rt.textColor = C_ACCENT;
+      rt.lineLimit = 1;
+    }
+    if (v.status.progress >= 0) {
+      stBox.addSpacer(4);
+      const barImg = stBox.addImage(drawProgressBar(v.status.progress, isSmall ? 120 : 280, 4));
+      barImg.imageSize = new Size(isSmall ? 120 : 280, 4);
+    }
+  }
+
+  w.addSpacer(isSmall ? 6 : 7);
+
+  if (!v.lessons.length) {
+    w.addSpacer();
+    const em = w.addStack();
+    em.layoutHorizontally();
+    em.centerAlignContent();
+    em.addSpacer();
+    addSymbol(em, "sparkles", 14, C_ACCENT);
+    em.addSpacer(6);
+    const mt = em.addText(v.message || "Пар нет");
+    mt.font = Font.mediumSystemFont(12);
+    mt.textColor = C_MUTED;
+    em.addSpacer();
+    w.addSpacer();
+    return w;
+  }
+
+  // Маленький виджет: показываем активную/ближайшую пару
+  if (isSmall) {
+    const idx = Math.max(0, v.states.findIndex(s => s === "NOW" || s === "NEXT"));
+    const l = v.lessons[idx] || v.lessons[0];
+    const st = v.states[idx] || "LATER";
+    const card = w.addStack();
+    card.layoutVertically();
+    card.backgroundColor = st === "NOW" ? C_CARD_NOW : C_CARD;
+    card.borderColor = st === "NOW" ? C_BORDER_NOW : C_BORDER;
+    card.borderWidth = 1;
+    card.cornerRadius = 12;
+    card.setPadding(7, 8, 7, 8);
+
+    const top = card.addStack();
+    top.layoutHorizontally();
+    top.centerAlignContent();
+    const num = top.addText(`${l.n}.`);
+    num.font = Font.boldSystemFont(12);
+    num.textColor = C_ACCENT;
+    top.addSpacer(4);
+    const subj = top.addText(l.subject);
+    subj.font = Font.semiboldSystemFont(12);
+    subj.textColor = C_TEXT;
+    subj.lineLimit = 1;
+
+    card.addSpacer(3);
+    const tm = (l.times || []).map(x => x.replace(/-/g, "–")).join(" · ");
+    const sub = card.addText(tm || "—");
+    sub.font = Font.systemFont(10);
+    sub.textColor = st === "NOW" ? C_ACCENT_LT : C_MUTED;
+    sub.lineLimit = 1;
+
+    if (l.room) {
+      card.addSpacer(2);
+      const rm = card.addText(`каб. ${l.room}`);
+      rm.font = Font.mediumSystemFont(10);
+      rm.textColor = C_TEXT2;
+      rm.lineLimit = 1;
+    }
+    w.addSpacer();
+    return w;
+  }
+
+  // Средний (до 3 пар) / Большой (до 6 пар)
+  const maxItems = isLarge ? 6 : 3;
+  // На среднем виджете сдвигаем окно, если первые пары уже прошли и пар > 3
+  let startIdx = 0;
+  if (!isLarge && v.lessons.length > maxItems) {
+    const firstActive = v.states.findIndex(s => s !== "PAST");
+    if (firstActive > 0) startIdx = Math.min(firstActive, v.lessons.length - maxItems);
+  }
+  const slice = v.lessons.slice(startIdx, startIdx + maxItems);
+  const compact = !isLarge && slice.length >= 3;
+
+  slice.forEach((l, offset) => {
+    const idx = startIdx + offset;
+    const st = v.states[idx] || "LATER";
+    const isNow = st === "NOW";
+    const isNext = st === "NEXT";
+    const isPast = st === "PAST";
+
+    const card = w.addStack();
+    card.layoutHorizontally();
+    card.centerAlignContent();
+    card.backgroundColor = isNow ? C_CARD_NOW : isPast ? C_CARD_PAST : C_CARD;
+    card.borderColor = isNow ? C_BORDER_NOW : isNext ? C_BORDER_NEXT : C_BORDER;
+    card.borderWidth = 1;
+    card.cornerRadius = 11;
+    card.setPadding(compact ? 4 : 6, 7, compact ? 4 : 6, 8);
+
+    const badge = card.addStack();
+    badge.size = new Size(compact ? 22 : 24, compact ? 22 : 24);
+    badge.centerAlignContent();
+    badge.backgroundColor = isNow ? C_ACCENT : C_BADGE;
+    badge.cornerRadius = 7;
+    const nT = badge.addText(String(l.n));
+    nT.font = Font.boldSystemFont(compact ? 11 : 12);
+    nT.textColor = isNow ? C_DARK : isPast ? C_DIM : C_ACCENT;
+
+    card.addSpacer(8);
+
+    const col = card.addStack();
+    col.layoutVertically();
+
+    const r1 = col.addStack();
+    r1.layoutHorizontally();
+    r1.centerAlignContent();
+    const sT = r1.addText(l.subject);
+    sT.font = Font.semiboldSystemFont(compact ? 11.5 : 12.5);
+    sT.textColor = isPast ? C_DIM : C_TEXT;
+    sT.lineLimit = 1;
+
+    if (l.room) {
+      r1.addSpacer();
+      addSymbol(r1, "mappin.and.ellipse", 9.5, isPast ? C_FADED : C_ACCENT);
+      r1.addSpacer(2);
+      const rmT = r1.addText(l.room);
+      rmT.font = Font.mediumSystemFont(10);
+      rmT.textColor = isPast ? C_DIM : C_TEXT2;
+      rmT.lineLimit = 1;
+    }
+
+    col.addSpacer(compact ? 1 : 2);
+
+    const r2 = col.addStack();
+    r2.layoutHorizontally();
+    r2.centerAlignContent();
+    const tm = (l.times || []).map(x => x.replace(/-/g, "–")).join(" · ");
+    if (tm) {
+      addSymbol(r2, "clock", 9, isNow || isNext ? C_ACCENT : isPast ? C_FADED : C_MUTED);
+      r2.addSpacer(3);
+      const tT = r2.addText(tm);
+      tT.font = Font.systemFont(compact ? 9.5 : 10);
+      tT.textColor = isNow ? C_ACCENT_LT : isPast ? C_FADED : C_MUTED;
+      tT.lineLimit = 1;
+    }
+    if (l.teacher && (isLarge || tm.length < 22)) {
+      r2.addSpacer();
+      const tcT = r2.addText(l.teacher);
+      tcT.font = Font.systemFont(compact ? 9.5 : 10);
+      tcT.textColor = isPast ? C_FADED : C_DIM;
+      tcT.lineLimit = 1;
+    }
+
+    if (offset < slice.length - 1) w.addSpacer(compact ? 4 : 5);
+  });
+
+  if (v.lessons.length > startIdx + slice.length) {
+    w.addSpacer(3);
+    const more = w.addText(`и ещё ${v.lessons.length - startIdx - slice.length}…`);
+    more.font = Font.mediumSystemFont(9.5);
+    more.textColor = C_DIM;
+  }
+
+  w.addSpacer();
+  return w;
+}
+
+async function pickGroupInteractive(data, current) {
+  const groups = data && data.groups ? Object.keys(data.groups).sort() : [current];
+  const table = new UITable();
+  table.showSeparators = true;
+
+  const hdr = new UITableRow();
+  hdr.isHeader = true;
+  hdr.addText(`Выберите группу (сейчас: ${current})`);
+  table.addRow(hdr);
+
+  let chosen = null;
+  for (const g of groups) {
+    const row = new UITableRow();
+    const cell = row.addText(g === current ? `✓  Группа ${g}` : `Группа ${g}`);
+    cell.titleColor = g === current ? C_ACCENT : Color.dynamic(Color.black(), Color.white());
+    row.dismissOnSelect = true;
+    row.onSelect = () => { chosen = g; };
+    table.addRow(row);
+  }
+  await table.present(false);
+  return chosen;
+}
+
+// ---------- точка входа ----------
+const paramGroup = (args.widgetParameter || "").trim();
+let group = paramGroup || loadSavedGroup();
+const { data } = await fetchData();
+
+if (config.runsInWidget) {
+  const view = resolveView(data, group);
+  Script.setWidget(buildWidget(view, config.widgetFamily || "medium"));
+  Script.complete();
+} else {
+  const alert = new Alert();
+  alert.title = `Расписание ЧКПЗ · ${group}`;
+  alert.message = "Выберите действие:";
+  alert.addAction("Сменить группу");
+  alert.addAction("Превью среднего виджета (4×2)");
+  alert.addAction("Превью большого виджета (4×4)");
+  alert.addAction("Открыть веб-приложение");
+  alert.addCancelAction("Закрыть");
+  const idx = await alert.presentSheet();
+
+  if (idx === 0) {
+    const picked = await pickGroupInteractive(data, group);
+    if (picked) {
+      group = picked;
+      saveGroup(group);
+      const w = buildWidget(resolveView(data, group), "medium");
+      await w.presentMedium();
+    }
+  } else if (idx === 1) {
+    await buildWidget(resolveView(data, group), "medium").presentMedium();
+  } else if (idx === 2) {
+    await buildWidget(resolveView(data, group), "large").presentLarge();
+  } else if (idx === 3) {
+    Safari.open(`${PWA_URL}?group=${encodeURIComponent(group)}`);
+  }
+  Script.complete();
+}
