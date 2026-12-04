@@ -9,13 +9,17 @@
 //    → удерживайте виджет → «Изменить виджет» → Script: «Расписание ЧКПЗ».
 //    (В поле Parameter можно указать конкретную группу, например 285.)
 
-const DATA_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json";
+const DATA_MIRRORS = [
+  "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json",
+  "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/schedule.json",
+  "https://gester5.github.io/schedule/schedule.json"
+];
 const VERSION_URL = "https://github.com/Gester5/schedule/releases/latest/download/version.json";
 const SCRIPT_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.js";
-const SCRIPT_FALLBACK_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/ios/schedule-chkpz.js";
+const SCRIPT_FALLBACK_URL = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "3.1";
+const SCRIPT_VERSION = "3.2";
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000; // автопроверка кода виджета раз в 12 часов
 
 const ACCENTS = [
@@ -161,16 +165,18 @@ async function checkSelfUpdate(force) {
 }
 
 async function fetchData() {
-  try {
-    const req = new Request(DATA_URL);
-    req.timeoutInterval = 12;
-    const raw = await req.loadString();
-    const json = JSON.parse(raw);
-    if (json && (json.groups || json.days)) {
-      fm.writeString(CACHE_PATH, raw);
-      return { data: json, offline: false };
-    }
-  } catch (_) {}
+  for (const url of DATA_MIRRORS) {
+    try {
+      const req = new Request(`${url}?t=${Math.floor(Date.now() / 10000)}`);
+      req.timeoutInterval = 10;
+      const raw = await req.loadString();
+      const json = JSON.parse(raw);
+      if (json && (json.groups || json.days)) {
+        fm.writeString(CACHE_PATH, raw);
+        return { data: json, offline: false };
+      }
+    } catch (_) {}
+  }
   try {
     if (fm.fileExists(CACHE_PATH)) {
       return { data: JSON.parse(fm.readString(CACHE_PATH)), offline: true };

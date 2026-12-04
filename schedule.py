@@ -158,6 +158,10 @@ def main():
     }
     with open("schedule.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+    import os
+    if os.path.isdir("docs"):
+        with open(os.path.join("docs", "schedule.json"), "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
     print(f"дней: {len(sorted_dates)}, групп: {len(all_groups)}")
 
 if __name__ == "__main__":

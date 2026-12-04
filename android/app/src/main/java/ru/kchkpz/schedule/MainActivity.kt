@@ -50,7 +50,7 @@ import java.util.Locale
 
 class MainActivity : Activity() {
 
-    private var activeTab = 0 // 0 = Пары, 1 = Звонки, 2 = Виджет и настройки
+    private var activeTab = 0 // 0 = Пары, 1 = Звонки, 2 = Виджет, 3 = Настройки
     private var selectedDate: LocalDate? = null
     private var selectedBellGroup = 0 // 0 = Обычные, 1 = Вторник, 2 = Суббота
     private var expandedLessonN: Int? = null
@@ -120,7 +120,8 @@ class MainActivity : Activity() {
         tabViews = listOf(
             Triple(findViewById(R.id.tab_schedule), findViewById(R.id.tab_schedule_ic), findViewById(R.id.tab_schedule_txt)),
             Triple(findViewById(R.id.tab_bells), findViewById(R.id.tab_bells_ic), findViewById(R.id.tab_bells_txt)),
-            Triple(findViewById(R.id.tab_widget), findViewById(R.id.tab_widget_ic), findViewById(R.id.tab_widget_txt))
+            Triple(findViewById(R.id.tab_widget), findViewById(R.id.tab_widget_ic), findViewById(R.id.tab_widget_txt)),
+            Triple(findViewById(R.id.tab_settings), findViewById(R.id.tab_settings_ic), findViewById(R.id.tab_settings_txt))
         )
 
         selectedBellGroup = when (LocalDate.now().dayOfWeek) {
@@ -319,7 +320,7 @@ class MainActivity : Activity() {
         isCheckingUpdate = true
         if (!silent) {
             updateStatusMsg = "Проверка обновлений…"
-            if (activeTab == 2) renderCurrentTab(animate = false)
+            if (activeTab == 3) renderCurrentTab(animate = false)
         }
         Thread {
             val res = try {
@@ -337,13 +338,13 @@ class MainActivity : Activity() {
                 } else if (err != null) {
                     if (!silent) {
                         updateStatusMsg = "Не удалось проверить обновления ($err)"
-                        if (activeTab == 2) renderCurrentTab(animate = false)
+                        if (activeTab == 3) renderCurrentTab(animate = false)
                     }
                 } else {
                     availableUpdate = null
                     if (!silent) {
                         updateStatusMsg = "Установлена последняя версия (v${Updater.currentVersionName(this)})"
-                        if (activeTab == 2) renderCurrentTab(animate = false)
+                        if (activeTab == 3) renderCurrentTab(animate = false)
                     }
                 }
             }
@@ -468,7 +469,8 @@ class MainActivity : Activity() {
         val view = when (activeTab) {
             0 -> buildScheduleTab()
             1 -> buildBellsTab()
-            else -> buildWidgetTab()
+            2 -> buildWidgetTab()
+            else -> buildSettingsTab()
         }
         contentHost.removeAllViews()
         contentHost.addView(view)
@@ -1501,7 +1503,7 @@ class MainActivity : Activity() {
     }
 
     // =========================================================================
-    // ВКЛАДКА 3: ВИДЖЕТ, ОФОРМЛЕНИЕ, УВЕДОМЛЕНИЯ И ОБНОВЛЕНИЯ
+    // ВКЛАДКА 3: ВИДЖЕТ (ТОЛЬКО ПРЕВЬЮ И ПАРАМЕТРЫ ВИДЖЕТА)
     // =========================================================================
 
     private fun buildWidgetTab(): View {
@@ -1546,9 +1548,9 @@ class MainActivity : Activity() {
         })
         attachPressScale(pinBtn)
         pinBtn.setOnClickListener { requestPinWidget() }
-        root.addView(pinBtn, lpMatchWrap(bottom = dp(16)))
+        root.addView(pinBtn, lpMatchWrap(bottom = dp(14)))
 
-        // 1. КАРТОЧКА: ОФОРМЛЕНИЕ (Тема + Акцент + Параметры виджета)
+        // Карточка параметров виджета
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = pal.box(pal.surface, pal.border, 18f, density)
@@ -1556,12 +1558,87 @@ class MainActivity : Activity() {
             elevation = dp(3).toFloat()
         }
 
-        // Тёмная / Светлая тема
-        panel.addView(TextView(this).apply {
-            text = "Тема оформления"
-            textSize = 14f
+        // Плотность фона виджета
+        val alphaVal = TextView(this).apply {
+            text = "${Repo.bgAlpha(context)}%"
+            textSize = 13f
+            setTextColor(pal.accent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }
+        panel.addView(settingHeader("Плотность фона", alphaVal), lpMatchWrap(bottom = dp(6)))
+        panel.addView(styledSeekBar(maxVal = 65, curVal = Repo.bgAlpha(this) - 35) { p, done ->
+            val pct = 35 + p
+            alphaVal.text = "$pct%"
+            Repo.setBgAlpha(this, pct)
+            rebuildPreview()
+            if (done) ScheduleWidget.draw(this)
+        }, lpMatchWrap(bottom = dp(14)))
+
+        // Размер текста виджета
+        val scaleNames = arrayOf("Компактный", "Обычный", "Крупный")
+        val scaleVal = TextView(this).apply {
+            text = scaleNames[Repo.textScale(context)]
+            textSize = 13f
+            setTextColor(pal.accent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }
+        panel.addView(settingHeader("Размер текста", scaleVal), lpMatchWrap(bottom = dp(6)))
+        panel.addView(styledSeekBar(maxVal = 2, curVal = Repo.textScale(this)) { p, done ->
+            scaleVal.text = scaleNames[p]
+            Repo.setTextScale(this, p)
+            rebuildPreview()
+            if (done) ScheduleWidget.draw(this)
+        }, lpMatchWrap(bottom = dp(14)))
+
+        // Показывать преподавателя
+        panel.addView(switchRow("Показывать преподавателя", Repo.showTeacher(this)) { checked ->
+            Repo.setShowTeacher(this, checked)
+            rebuildPreview()
+            ScheduleWidget.draw(this)
+        }, lpMatchWrap())
+
+        root.addView(panel, lpMatchWrap(bottom = dp(10)))
+
+        root.addView(TextView(this).apply {
+            text = "Или вручную: долгое нажатие на экран → Виджеты → Расписание ЧКПЗ"
+            textSize = 12f
+            setTextColor(pal.muted)
+            gravity = Gravity.CENTER
+        }, lpMatchWrap())
+
+        return root
+    }
+
+    // =========================================================================
+    // ВКЛАДКА 4: НАСТРОЙКИ (ОФОРМЛЕНИЕ, УВЕДОМЛЕНИЯ, ОБНОВЛЕНИЯ)
+    // =========================================================================
+
+    private fun buildSettingsTab(): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = lpMatchWrap()
+        }
+
+        // 1. КАРТОЧКА: ОФОРМЛЕНИЕ (Тема + Акцент + Палитра)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.box(pal.surface, pal.border, 18f, density)
+            setPadding(dp(16), dp(15), dp(16), dp(16))
+            elevation = dp(3).toFloat()
+        }
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(iconView(R.drawable.ic_sparkles, 16, pal.accent))
+        head.addView(TextView(this).apply {
+            text = "Оформление"
+            textSize = 14.5f
             setTextColor(pal.text)
-        }, lpMatchWrap(bottom = dp(8)))
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(8), 0, 0, 0)
+        })
+        panel.addView(head, lpMatchWrap(bottom = dp(12)))
 
         val modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(false to ("Тёмная" to R.drawable.ic_moon), true to ("Светлая" to R.drawable.ic_sun)).forEachIndexed { idx, (isLight, pair) ->
@@ -1597,11 +1674,10 @@ class MainActivity : Activity() {
         }
         panel.addView(modeRow, lpMatchWrap(bottom = dp(14)))
 
-        // Выбор акцентного цвета (5 пресетов включая красный + кнопка своей палитры)
         panel.addView(TextView(this).apply {
             text = "Акцентный цвет"
-            textSize = 14f
-            setTextColor(pal.text)
+            textSize = 13.5f
+            setTextColor(pal.text2)
         }, lpMatchWrap(bottom = dp(10)))
 
         val swatchesRow = LinearLayout(this).apply {
@@ -1635,7 +1711,6 @@ class MainActivity : Activity() {
                 rightMargin = dp(10)
             })
         }
-        // Кнопка кастомной палитры цветов
         val isCustom = pal.accentIdx == -1
         val customBtn = FrameLayout(this).apply {
             background = GradientDrawable(
@@ -1678,51 +1753,10 @@ class MainActivity : Activity() {
         palLbl.setOnClickListener { showCustomColorDialog() }
         swatchesRow.addView(palLbl)
 
-        panel.addView(swatchesRow, lpMatchWrap(bottom = dp(14)))
-        panel.addView(hairline(), lpMatchWrap(bottom = dp(14)))
-
-        // Плотность фона виджета
-        val alphaVal = TextView(this).apply {
-            text = "${Repo.bgAlpha(context)}%"
-            textSize = 13f
-            setTextColor(pal.accent)
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        }
-        panel.addView(settingHeader("Плотность фона виджета", alphaVal), lpMatchWrap(bottom = dp(6)))
-        panel.addView(styledSeekBar(maxVal = 65, curVal = Repo.bgAlpha(this) - 35) { p, done ->
-            val pct = 35 + p
-            alphaVal.text = "$pct%"
-            Repo.setBgAlpha(this, pct)
-            rebuildPreview()
-            if (done) ScheduleWidget.draw(this)
-        }, lpMatchWrap(bottom = dp(14)))
-
-        // Размер текста виджета
-        val scaleNames = arrayOf("Компактный", "Обычный", "Крупный")
-        val scaleVal = TextView(this).apply {
-            text = scaleNames[Repo.textScale(context)]
-            textSize = 13f
-            setTextColor(pal.accent)
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        }
-        panel.addView(settingHeader("Размер текста виджета", scaleVal), lpMatchWrap(bottom = dp(6)))
-        panel.addView(styledSeekBar(maxVal = 2, curVal = Repo.textScale(this)) { p, done ->
-            scaleVal.text = scaleNames[p]
-            Repo.setTextScale(this, p)
-            rebuildPreview()
-            if (done) ScheduleWidget.draw(this)
-        }, lpMatchWrap(bottom = dp(14)))
-
-        // Показывать преподавателя
-        panel.addView(switchRow("Показывать преподавателя", Repo.showTeacher(this)) { checked ->
-            Repo.setShowTeacher(this, checked)
-            rebuildPreview()
-            ScheduleWidget.draw(this)
-        }, lpMatchWrap())
-
+        panel.addView(swatchesRow, lpMatchWrap())
         root.addView(panel, lpMatchWrap(bottom = dp(14)))
 
-        // 2. КАРТОЧКА: УВЕДОМЛЕНИЯ
+        // 2. КАРТОЧКА: УВЕДОМЛЕНИЯ И СВОИ НАПОМИНАНИЯ
         root.addView(buildNotificationsPanel(), lpMatchWrap(bottom = dp(14)))
 
         // 3. КАРТОЧКА: ОБНОВЛЕНИЯ ПРИЛОЖЕНИЯ

@@ -18,13 +18,15 @@ data class ReleaseInfo(
     val notes: String
 )
 
-/** Проверка, скачивание и установка обновлений приложения из GitHub Releases. */
+/** Проверка, скачивание и установка обновлений приложения из GitHub Releases (устойчиво к VPN). */
 object Updater {
     private const val PREFS = "schedule"
     private const val VERSION_URL =
         "https://github.com/Gester5/schedule/releases/latest/download/version.json"
     private const val LATEST_PAGE =
         "https://github.com/Gester5/schedule/releases/latest"
+    private const val API_LATEST =
+        "https://api.github.com/repos/Gester5/schedule/releases/latest"
     private const val DEFAULT_APK_URL =
         "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk"
     private const val AUTO_CHECK_INTERVAL_MS = 2L * 60 * 60 * 1000 // 2 часа
@@ -74,39 +76,18 @@ object Updater {
         return 0
     }
 
-    /** Открывает HTTP-соединение с ручной обработкой редиректов (GitHub Releases -> CDN). */
-    private fun openFollow(urlStr: String, timeoutMs: Int = 15000): HttpURLConnection {
-        var cur = urlStr
-        for (hop in 0 until 6) {
-            val conn = URL(cur).openConnection() as HttpURLConnection
-            conn.instanceFollowRedirects = false
-            conn.connectTimeout = timeoutMs
-            conn.readTimeout = timeoutMs
-            conn.useCaches = false
-            conn.setRequestProperty("User-Agent", "ScheduleCHKPZ-Android")
-            val code = conn.responseCode
-            if (code in 301..303 || code == 307 || code == 308) {
-                val loc = conn.getHeaderField("Location")
-                conn.disconnect()
-                if (loc.isNullOrBlank()) throw Exception("Пустой редирект")
-                cur = URL(URL(cur), loc).toString()
-                continue
-            }
-            return conn
-        }
-        throw Exception("Слишком много перенаправлений")
-    }
-
     /**
-     * Проверяет наличие новой версии. Сначала читает version.json из Latest Release,
-     * при отсутствии файла — смотрит тег редиректа /releases/latest (без лимитов API).
+     * Проверяет наличие новой версии (3 независимых способа, работает с VPN и без):
+     * 1) version.json из Latest Release,
+     * 2) редирект /releases/latest -> /tag/vX.Y,
+     * 3) GitHub API /releases/latest.
      */
     fun checkLatest(c: Context): ReleaseInfo? {
         prefs(c).edit().putLong("upd_check_ts", System.currentTimeMillis()).apply()
 
-        // 1. Пробуем version.json из Releases
+        // 1. version.json из Releases
         try {
-            val conn = openFollow(VERSION_URL)
+            val conn = Net.openFollow(c, VERSION_URL, 10000, 12000)
             try {
                 if (conn.responseCode == 200) {
                     val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -125,19 +106,32 @@ object Updater {
         } catch (_: Exception) {
         }
 
-        // 2. Запасной способ: смотрим, на какой тег (например v2.3) перенаправляет /releases/latest
-        val conn = URL(LATEST_PAGE).openConnection() as HttpURLConnection
-        conn.instanceFollowRedirects = false
-        conn.connectTimeout = 12000
-        conn.readTimeout = 12000
-        conn.setRequestProperty("User-Agent", "ScheduleCHKPZ-Android")
+        // 2. Редирект /releases/latest
         try {
-            val code = conn.responseCode
-            if (code in 301..303 || code == 307 || code == 308) {
-                val loc = conn.getHeaderField("Location") ?: return null
-                val tag = loc.substringAfterLast("/tag/", "").trim()
+            val conn = Net.openFollow(c, LATEST_PAGE, 10000, 10000, followRedirects = false)
+            try {
+                val code = conn.responseCode
+                if (code in 301..303 || code == 307 || code == 308) {
+                    val loc = conn.getHeaderField("Location")
+                    val tag = loc?.substringAfterLast("/tag/", "")?.trim().orEmpty()
+                    if (tag.isNotEmpty()) {
+                        return ReleaseInfo(0, tag.removePrefix("v"), DEFAULT_APK_URL, "")
+                    }
+                }
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+        }
+
+        // 3. GitHub API fallback
+        val conn = Net.openFollow(c, API_LATEST, 10000, 12000)
+        try {
+            if (conn.responseCode == 200) {
+                val j = JSONObject(conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+                val tag = j.optString("tag_name", "").trim().removePrefix("v")
                 if (tag.isNotEmpty()) {
-                    return ReleaseInfo(0, tag.removePrefix("v"), DEFAULT_APK_URL, "")
+                    return ReleaseInfo(0, tag, DEFAULT_APK_URL, "")
                 }
             }
             return null
@@ -156,48 +150,56 @@ object Updater {
         }
     }
 
-    /** Скачивает APK в кэш с передачей прогресса 0..100%. */
+    /** Скачивает APK в кэш с передачей прогресса 0..100% и автоматическим повтором при обрыве VPN. */
     fun downloadApk(c: Context, url: String, onProgress: (Int) -> Unit): File {
         val dir = File(c.cacheDir, "update")
         if (!dir.exists()) dir.mkdirs()
         val target = apkFile(c)
         val tmp = File(dir, "schedule-chkpz.apk.part")
-        if (tmp.exists()) tmp.delete()
 
-        val conn = openFollow(url, timeoutMs = 30000)
-        try {
-            if (conn.responseCode != 200) throw Exception("HTTP ${conn.responseCode}")
-            val total = conn.contentLengthLong
-            var readTotal = 0L
-            var lastPct = -1
-            conn.inputStream.use { inp ->
-                FileOutputStream(tmp).use { out ->
-                    val buf = ByteArray(16 * 1024)
-                    while (true) {
-                        val n = inp.read(buf)
-                        if (n <= 0) break
-                        out.write(buf, 0, n)
-                        readTotal += n
-                        if (total > 0) {
-                            val pct = ((readTotal * 100) / total).toInt().coerceIn(0, 100)
-                            if (pct != lastPct) {
-                                lastPct = pct
-                                onProgress(pct)
+        var lastErr: Exception? = null
+        for (attempt in 0..1) {
+            if (tmp.exists()) tmp.delete()
+            try {
+                val conn = Net.openFollow(c, url, connectTimeoutMs = 15000, readTimeoutMs = 35000)
+                try {
+                    if (conn.responseCode != 200) throw Exception("HTTP ${conn.responseCode}")
+                    val total = conn.contentLengthLong
+                    var readTotal = 0L
+                    var lastPct = -1
+                    conn.inputStream.use { inp ->
+                        FileOutputStream(tmp).use { out ->
+                            val buf = ByteArray(16 * 1024)
+                            while (true) {
+                                val n = inp.read(buf)
+                                if (n <= 0) break
+                                out.write(buf, 0, n)
+                                readTotal += n
+                                if (total > 0) {
+                                    val pct = ((readTotal * 100) / total).toInt().coerceIn(0, 100)
+                                    if (pct != lastPct) {
+                                        lastPct = pct
+                                        onProgress(pct)
+                                    }
+                                }
                             }
                         }
                     }
+                    if (target.exists()) target.delete()
+                    if (!tmp.renameTo(target)) {
+                        tmp.copyTo(target, overwrite = true)
+                        tmp.delete()
+                    }
+                    onProgress(100)
+                    return target
+                } finally {
+                    conn.disconnect()
                 }
+            } catch (e: Exception) {
+                lastErr = e
             }
-            if (target.exists()) target.delete()
-            if (!tmp.renameTo(target)) {
-                tmp.copyTo(target, overwrite = true)
-                tmp.delete()
-            }
-            onProgress(100)
-            return target
-        } finally {
-            conn.disconnect()
         }
+        throw lastErr ?: Exception("Не удалось скачать APK")
     }
 
     fun canInstall(c: Context): Boolean = c.packageManager.canRequestPackageInstalls()

@@ -3,8 +3,6 @@ package ru.kchkpz.schedule
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
@@ -92,6 +90,12 @@ data class DayView(
 
 object Repo {
     const val DEFAULT_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json"
+    private val MIRROR_URLS = listOf(
+        DEFAULT_URL,
+        "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/schedule.json",
+        "https://gester5.github.io/schedule/schedule.json",
+        "https://github.com/Gester5/schedule/raw/main/schedule.json"
+    )
     const val DEFAULT_GROUP = "182"
     private const val PREFS = "schedule"
 
@@ -384,34 +388,34 @@ object Repo {
 
     // ---------- сеть и кэш ----------
 
-    /** Скачивает schedule.json (все группы и дни разом), сравнивает изменения и кладёт в кэш. */
+    /** Скачивает schedule.json (с перебором зеркал и поддержкой VPN), сравнивает изменения и кладёт в кэш. */
     fun fetch(c: Context, notifyIfChanged: Boolean = false): Boolean {
         val oldDays = if (notifyIfChanged) try { loadDays(c) } catch (_: Exception) { null } else null
 
-        val conn = URL(url(c)).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15000
-        conn.readTimeout = 15000
-        conn.useCaches = false
-        try {
-            if (conn.responseCode != 200) return false
-            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val root = JSONObject(body)
-            if (!root.has("groups") && !root.has("days")) return false
-            prefs(c).edit()
-                .putString("json", body)
-                .putLong("ts", System.currentTimeMillis())
-                .apply()
-            cachedRaw = null
-            cachedGroups = null
+        val custom = prefs(c).getString("url", "") ?: ""
+        val urls = if (custom.isNotBlank() && custom != DEFAULT_URL) listOf(custom) + MIRROR_URLS else MIRROR_URLS
 
-            if (notifyIfChanged && oldDays != null) {
-                val newDays = try { loadDays(c) } catch (_: Exception) { null }
-                if (newDays != null) detectAndNotifyChanges(c, oldDays, newDays)
+        val body = Net.fetchTextWithMirrors(c, urls) { raw ->
+            try {
+                val root = JSONObject(raw)
+                root.has("groups") || root.has("days")
+            } catch (_: Exception) {
+                false
             }
-            return true
-        } finally {
-            conn.disconnect()
+        } ?: return false
+
+        prefs(c).edit()
+            .putString("json", body)
+            .putLong("ts", System.currentTimeMillis())
+            .apply()
+        cachedRaw = null
+        cachedGroups = null
+
+        if (notifyIfChanged && oldDays != null) {
+            val newDays = try { loadDays(c) } catch (_: Exception) { null }
+            if (newDays != null) detectAndNotifyChanges(c, oldDays, newDays)
         }
+        return true
     }
 
     private fun detectAndNotifyChanges(c: Context, oldDays: List<Day>, newDays: List<Day>) {
