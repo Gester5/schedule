@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Расписание 182</string>
-    <string name="widget_desc">Пары группы 182 на сегодня и следующие дни</string>
+    <string name="app_name">Расписание ЧКПЗ</string>
+    <string name="widget_desc">Расписание пар групп колледжа ЮУрГУ · ЧКПЗ</string>
 </resources>
