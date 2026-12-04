@@ -38,20 +38,40 @@
                     android:textColor="@color/text"
                     android:textSize="24sp" />
 
-                <TextView
+                <LinearLayout
+                    android:id="@+id/btn_group"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="8dp"
+                    android:layout_marginLeft="9dp"
                     android:background="@drawable/pill_accent"
-                    android:fontFamily="sans-serif-medium"
-                    android:includeFontPadding="false"
-                    android:paddingLeft="9dp"
-                    android:paddingTop="3dp"
-                    android:paddingRight="9dp"
-                    android:paddingBottom="3dp"
-                    android:text="182"
-                    android:textColor="@color/accent"
-                    android:textSize="13sp" />
+                    android:clickable="true"
+                    android:contentDescription="Выбрать группу"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingLeft="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingRight="8dp"
+                    android:paddingBottom="4dp">
+
+                    <TextView
+                        android:id="@+id/group_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:includeFontPadding="false"
+                        android:text="182"
+                        android:textColor="@color/accent"
+                        android:textSize="13sp" />
+
+                    <ImageView
+                        android:layout_width="13dp"
+                        android:layout_height="13dp"
+                        android:layout_marginLeft="3dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_chevron_down"
+                        android:tint="@color/accent" />
+                </LinearLayout>
             </LinearLayout>
 
             <TextView
