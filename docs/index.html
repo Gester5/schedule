@@ -178,14 +178,25 @@
   .status-row { display: flex; align-items: center; gap: 9px; font-size: 13.5px; font-weight: 500; }
   .status-right { margin-left: auto; color: var(--accent); font-weight: 700; font-size: 13px; }
   .pbar {
-    height: 5px; border-radius: 99px; background: rgba(255, 255, 255, 0.10);
-    margin-top: 10px; overflow: hidden;
+    flex: 1; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.11);
+    overflow: hidden; min-width: 48px;
   }
   .pbar > i {
     display: block; height: 100%; border-radius: 99px;
     background: linear-gradient(90deg, var(--accent), var(--accent2));
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
     transition: width .4s ease;
   }
+  .prog-strip {
+    display: flex; align-items: center; gap: 9px; margin-top: 10px;
+  }
+  .prog-el { font-size: 11.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+  .prog-rem { font-size: 11.5px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+  .card-prog {
+    margin-top: 10px; padding-top: 9px;
+    border-top: 1px solid var(--border);
+  }
+  .card-prog .prog-strip { margin-top: 0; }
 
   /* Lesson cards */
   .cards { display: flex; flex-direction: column; gap: 10px; }
@@ -556,10 +567,29 @@ async function fetchSchedule() {
   }
 }
 
+function makeProgress(s, e, nowMin) {
+  const total = Math.max(1, e - s);
+  const done = Math.max(0, Math.min(total, Math.floor(nowMin - s)));
+  const left = Math.max(0, total - done);
+  const pct = Math.max(0, Math.min(100, ((nowMin - s) / total) * 100));
+  return {
+    pct,
+    el: `Прошло ${done} мин`,
+    rem: left === 0 && nowMin < e ? "Осталось <1 мин" : `Осталось ${left} мин`
+  };
+}
+function progressStripHtml(p) {
+  return `<div class="prog-strip">
+    <span class="prog-el">${esc(p.el)}</span>
+    <div class="pbar"><i style="width:${p.pct.toFixed(1)}%"></i></div>
+    <span class="prog-rem">${esc(p.rem)}</span>
+  </div>`;
+}
+
 function renderSchedule() {
   const now = new Date();
   const todayIso = iso(now);
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const nowMin = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
   const raw = getDays() || [];
   const nav = raw.filter(d => d.date >= todayIso && d.lessons && d.lessons.length > 0)
                  .sort((a, b) => a.date.localeCompare(b.date));
@@ -615,7 +645,7 @@ function renderSchedule() {
   }
 
   // Status
-  let stIcon = IC.calendar, stText = "", stRight = "", stProg = -1;
+  let stIcon = IC.calendar, stText = "", stRight = "", stProg = null;
   const starts = lessons.map(l => { const h = halves(l); return h.length ? h[0][0] : null; }).filter(x => x != null);
   const ends = lessons.map(l => { const h = halves(l); return h.length ? h[h.length - 1][1] : null; }).filter(x => x != null);
   if (diff !== 0) {
@@ -625,20 +655,29 @@ function renderSchedule() {
     const ci = states.indexOf("NOW");
     if (ci >= 0) {
       const l = lessons[ci], h = halves(l);
-      const s = h[0][0], e = h[h.length - 1][1];
-      stProg = Math.max(0, Math.min(100, ((nowMin - s) / Math.max(1, e - s)) * 100));
-      const inH = h.some(([a, b]) => nowMin >= a && nowMin < b);
-      if (inH) { stIcon = IC.clock; stText = `Идёт ${l.n}-я пара`; stRight = `до ${fmtMin(e)}`; }
-      else {
-        const nx = h.find(([a]) => a > nowMin);
-        stIcon = IC.coffee; stText = `Перерыв · ${l.n}-я пара`; stRight = nx ? `с ${fmtMin(nx[0])}` : "";
+      const hi = h.findIndex(([a, b]) => nowMin >= a && nowMin < b);
+      if (hi >= 0) {
+        const [a, b] = h[hi];
+        stProg = makeProgress(a, b, nowMin);
+        const part = h.length > 1 ? ` · ${hi + 1}-я пол.` : "";
+        stIcon = IC.clock; stText = `Идёт ${l.n}-я пара${part}`; stRight = `до ${fmtMin(b)}`;
+      } else {
+        const pe = [...h].reverse().find(([, b]) => b <= nowMin)?.[1] ?? h[0][0];
+        const ns = h.find(([a]) => a > nowMin)?.[0] ?? h[h.length - 1][1];
+        stProg = makeProgress(pe, ns, nowMin);
+        stIcon = IC.coffee; stText = `Перерыв · ${l.n}-я пара`; stRight = `с ${fmtMin(ns)}`;
       }
     } else {
       const ni = states.indexOf("NEXT");
       if (ni >= 0) {
         const l = lessons[ni], h = halves(l), s = h.length ? h[0][0] : null;
         if (!states.includes("PAST")) { stIcon = IC.clock; stText = `Начало в ${fmtMin(s)}`; stRight = `${lessons.length} ${pairsWord(lessons.length)}`; }
-        else { stIcon = IC.coffee; stText = "Перемена"; stRight = `${l.n}-я в ${fmtMin(s)}`; }
+        else {
+          const prevEnds = lessons.slice(0, ni).map(x => { const xh = halves(x); return xh.length ? xh[xh.length - 1][1] : null; }).filter(x => x != null);
+          const pe = prevEnds.length ? Math.max(...prevEnds) : null;
+          if (pe != null && s != null && s > pe) stProg = makeProgress(pe, s, nowMin);
+          stIcon = IC.coffee; stText = "Перемена"; stRight = `${l.n}-я в ${fmtMin(s)}`;
+        }
       } else { stIcon = IC.check; stText = "Пары на сегодня закончились"; }
     }
   }
@@ -655,7 +694,7 @@ function renderSchedule() {
       <span>${esc(stText)}</span>
       ${stRight ? `<span class="status-right">${esc(stRight)}</span>` : ""}
     </div>
-    ${stProg >= 0 ? `<div class="pbar"><i style="width:${stProg.toFixed(1)}%"></i></div>` : ""}
+    ${stProg ? progressStripHtml(stProg) : ""}
   </div>`;
 
   html += `<div class="cards">`;
@@ -680,6 +719,7 @@ function renderSchedule() {
           ${l.teacher ? `<div class="teacher"><span style="display:flex;color:var(--dim)">${IC.user}</span><span>${esc(l.teacher)}</span></div>` : ""}
         </div>
       </div>
+      ${st === "NOW" && stProg ? `<div class="card-prog">${progressStripHtml(stProg)}</div>` : ""}
       <div class="details">
         <div class="st">${stLbl}</div>
         ${times.map((t, k) => `<div>${times.length > 1 ? `${k + 1}-я половина` : "Занятие целиком"}: ${esc(t)}</div>`).join("")}
@@ -827,7 +867,7 @@ document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click"
 updateHeader();
 render();
 fetchSchedule();
-setInterval(() => { if (state.tab === 0) render(); }, 30000);
+setInterval(() => { if (state.tab === 0) render(); }, 15000);
 </script>
 </body>
 </html>
