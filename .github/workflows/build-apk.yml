@@ -1,6 +1,8 @@
 name: build-apk
 on:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,7 +18,36 @@ jobs:
       - name: Build
         working-directory: android
         run: gradle assembleDebug --no-daemon
+      - name: Prepare APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk schedule-chkpz.apk
       - uses: actions/upload-artifact@v4
         with:
           name: schedule-widget-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: schedule-chkpz.apk
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' android/app/build.gradle.kts)
+          TAG="v${VER}"
+          NOTES=$(cat <<'EOF'
+          ### Расписание колледжа ЮУрГУ · ЧКПЗ (все 29 групп)
+
+          **Android:** скачайте файл **`schedule-chkpz.apk`** ниже и установите на телефон. После открытия нажмите на номер группы вверху (`182 ▾`), выберите свою группу и добавьте виджет на главный экран на вкладке **«Виджет»**.
+
+          **iPhone (iOS):**
+          - Веб-приложение (добавляется на экран «Домой» через Safari): https://gester5.github.io/schedule/
+          - Виджет на главный экран (через бесплатное приложение **Scriptable**): скачайте или скопируйте **`schedule-chkpz.js`** ниже.
+          EOF
+          )
+          ASSETS=(schedule-chkpz.apk)
+          if [ -f ios/schedule-chkpz.js ]; then
+            cp ios/schedule-chkpz.js schedule-chkpz.js
+            ASSETS+=(schedule-chkpz.js)
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+            gh release edit "$TAG" --title "Расписание ЧКПЗ ${TAG}" --notes "$NOTES"
+          else
+            gh release create "$TAG" "${ASSETS[@]}" --title "Расписание ЧКПЗ ${TAG}" --notes "$NOTES" --latest
+          fi
