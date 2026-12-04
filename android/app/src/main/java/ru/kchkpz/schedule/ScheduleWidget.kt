@@ -132,6 +132,7 @@ class ScheduleWidget : AppWidgetProvider() {
 
                 // шапка
                 views.setTextViewText(R.id.head_day, v.weekday)
+                views.setTextViewText(R.id.head_group, v.group)
                 views.setTextViewText(R.id.head_date, v.dateText)
                 if (v.relative != null) {
                     views.setViewVisibility(R.id.head_rel, View.VISIBLE)

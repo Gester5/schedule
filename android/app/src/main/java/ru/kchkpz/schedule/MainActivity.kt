@@ -3,12 +3,14 @@ package ru.kchkpz.schedule
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.app.Dialog
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.text.TextUtils
 import android.transition.AutoTransition
@@ -17,6 +19,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
@@ -24,6 +27,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
@@ -45,6 +49,8 @@ class MainActivity : Activity() {
 
     private lateinit var contentHost: FrameLayout
     private lateinit var topSubtitle: TextView
+    private lateinit var btnGroup: View
+    private lateinit var groupLabel: TextView
     private lateinit var btnRefresh: View
     private lateinit var icRefresh: ImageView
     private var spinAnim: ObjectAnimator? = null
@@ -53,7 +59,6 @@ class MainActivity : Activity() {
 
     // Палитра
     private val cBg = Color.parseColor("#0F172A")
-    private val cCard = Color.parseColor("#1E293B")
     private val cAccent = Color.parseColor("#38BDF8")
     private val cAccentLight = Color.parseColor("#BAE6FD")
     private val cText = Color.parseColor("#F1F5F9")
@@ -76,6 +81,8 @@ class MainActivity : Activity() {
 
         contentHost = findViewById(R.id.content_host)
         topSubtitle = findViewById(R.id.top_subtitle)
+        btnGroup = findViewById(R.id.btn_group)
+        groupLabel = findViewById(R.id.group_label)
         btnRefresh = findViewById(R.id.btn_refresh)
         icRefresh = findViewById(R.id.ic_refresh)
 
@@ -103,11 +110,14 @@ class MainActivity : Activity() {
             }
         }
 
+        attachPressScale(btnGroup)
+        btnGroup.setOnClickListener { showGroupPicker() }
+
         attachPressScale(btnRefresh)
         btnRefresh.setOnClickListener { refreshNow() }
 
         updateTabBar()
-        updateSubtitle()
+        updateHeader()
         renderCurrentTab(animate = false)
 
         // При открытии сразу подтягиваем свежие данные
@@ -144,7 +154,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun updateSubtitle() {
+    private fun updateHeader() {
+        groupLabel.text = Repo.group(this)
         val ts = Repo.updatedAt(this)
         val cnt = Repo.daysCount(this)
         topSubtitle.text = if (ts == 0L) {
@@ -180,7 +191,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 setLoading(false)
                 warnBanner = if (ok) null else "Не удалось обновить · показаны сохранённые данные"
-                updateSubtitle()
+                updateHeader()
                 renderCurrentTab(animate = false)
                 ScheduleWidget.draw(this)
             }
@@ -204,6 +215,140 @@ class MainActivity : Activity() {
                 .setDuration(220)
                 .setInterpolator(DecelerateInterpolator())
                 .start()
+        }
+    }
+
+    // =========================================================================
+    // ВЫБОР ГРУППЫ (МОДАЛЬНОЕ ОКНО ПО КУРСАМ)
+    // =========================================================================
+
+    private fun showGroupPicker() {
+        val groups = Repo.availableGroups(this)
+        val current = Repo.group(this)
+
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.widget_bg)
+            setPadding(dp(18), dp(18), dp(18), dp(16))
+        }
+
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topRow.addView(TextView(this).apply {
+            text = "Выберите группу"
+            textSize = 18f
+            setTextColor(cText)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        topRow.addView(TextView(this).apply {
+            text = "${groups.size} шт."
+            textSize = 12f
+            setTextColor(cMuted)
+        })
+        card.addView(topRow, lpMatchWrap(bottom = dp(12)))
+
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+        }
+        val listBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        if (groups.size <= 1) {
+            listBox.addView(TextView(this).apply {
+                text = "Список групп загрузится после обновления расписания (нажмите ↻ в правом верхнем углу)."
+                textSize = 13f
+                setTextColor(cMuted)
+                setPadding(0, dp(4), 0, dp(10))
+            }, lpMatchWrap())
+        }
+
+        // Группируем по первой цифре (1 курс, 2 курс, 3 курс...)
+        val byCourse = groups.groupBy { g ->
+            val first = g.firstOrNull()
+            if (first != null && first.isDigit()) "${first} курс" else "Другие"
+        }
+
+        val cols = 4
+        for ((course, list) in byCourse) {
+            listBox.addView(TextView(this).apply {
+                text = course
+                textSize = 12f
+                setTextColor(cAccent)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }, lpMatchWrap(top = dp(6), bottom = dp(6)))
+
+            var i = 0
+            while (i < list.size) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                }
+                for (c in 0 until cols) {
+                    val g = list.getOrNull(i + c)
+                    val cell: View = if (g == null) {
+                        View(this)
+                    } else {
+                        val active = g == current
+                        TextView(this).apply {
+                            text = g
+                            textSize = 14f
+                            gravity = Gravity.CENTER
+                            includeFontPadding = false
+                            typeface = Typeface.create("sans-serif-medium", if (active) Typeface.BOLD else Typeface.NORMAL)
+                            setTextColor(if (active) cBg else cText)
+                            setBackgroundResource(if (active) R.drawable.chip_on else R.drawable.chip_off)
+                            setPadding(dp(4), dp(11), dp(4), dp(11))
+                            isClickable = true
+                            isFocusable = true
+                            attachPressScale(this)
+                            setOnClickListener {
+                                if (g != Repo.group(this@MainActivity)) {
+                                    Repo.setGroup(this@MainActivity, g)
+                                    selectedDate = null
+                                    expandedLessonN = null
+                                    updateHeader()
+                                    renderCurrentTab(animate = true)
+                                    ScheduleWidget.draw(this@MainActivity)
+                                }
+                                dialog.dismiss()
+                            }
+                        }
+                    }
+                    row.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (c < cols - 1) rightMargin = dp(7)
+                    })
+                }
+                listBox.addView(row, lpMatchWrap(bottom = dp(7)))
+                i += cols
+            }
+        }
+
+        scroll.addView(listBox)
+        card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Ограничиваем высоту диалога
+        val wrapper = FrameLayout(this).apply {
+            setBackgroundResource(R.drawable.widget_border)
+            addView(card)
+        }
+        val maxH = (resources.displayMetrics.heightPixels * 0.72f).toInt()
+        val dlgW = (resources.displayMetrics.widthPixels * 0.90f).toInt()
+        dialog.setContentView(wrapper)
+        dialog.window?.setLayout(dlgW, ViewGroup.LayoutParams.WRAP_CONTENT)
+        scroll.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.show()
+        // Если групп много — ограничиваем высоту прокрутки
+        wrapper.post {
+            if (wrapper.height > maxH) {
+                dialog.window?.setLayout(dlgW, maxH)
+            }
         }
     }
 
@@ -349,24 +494,31 @@ class MainActivity : Activity() {
             isClickable = true
             isFocusable = true
         }
+        val wrap = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
         box.addView(TextView(this).apply {
             text = Repo.weekdayShort(d)
             textSize = 11f
+            gravity = Gravity.CENTER
+            includeFontPadding = false
             setTextColor(if (active) cBg else cMuted)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        })
+        }, wrap)
         box.addView(TextView(this).apply {
             text = d.dayOfMonth.toString()
             textSize = 18f
+            gravity = Gravity.CENTER
+            includeFontPadding = false
             setTextColor(if (active) cBg else cText)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setPadding(0, dp(2), 0, 0)
-        })
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4) })
         if (d == today) {
             box.addView(View(this).apply {
                 setBackgroundColor(if (active) cBg else cAccent)
-                layoutParams = LinearLayout.LayoutParams(dp(14), dp(2)).apply { topMargin = dp(3) }
-            })
+            }, LinearLayout.LayoutParams(dp(14), dp(2)).apply { topMargin = dp(4) })
         }
         attachPressScale(box)
         box.setOnClickListener { onClick() }
@@ -436,13 +588,11 @@ class MainActivity : Activity() {
             isFocusable = true
         }
 
-        // Верхняя часть карточки
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        // Бейдж номера пары
         val badge = TextView(this).apply {
             text = l.n.toString()
             textSize = 15f
@@ -457,10 +607,7 @@ class MainActivity : Activity() {
         }
         top.addView(badge, LinearLayout.LayoutParams(dp(36), dp(36)))
 
-        // Центральная колонка: предмет, кабинет, время, преподаватель
-        val mid = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+        val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -541,7 +688,6 @@ class MainActivity : Activity() {
         })
         card.addView(top)
 
-        // Раскрываемые подробности по нажатию
         val isOpen = expandedLessonN == l.n
         chevron.rotation = if (isOpen) 180f else 0f
         val details = LinearLayout(this).apply {
@@ -614,9 +760,8 @@ class MainActivity : Activity() {
             layoutParams = lpMatchWrap()
         }
 
-        // Переключатель типа звонков
         val names = listOf("Обычные", "Вторник", "Суббота")
-        val subs = listOf("Пн, Ср, Чт, Пт · по 45 мин", "Сокращённые · 60 мин блоком", "Сокращённые · по 30 мин")
+        val subs = listOf("Пн, Ср, Чт, Пт · по 45 мин", "Сокращённые · 60 мин", "Сокращённые · по 30 мин")
         val chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         names.forEachIndexed { i, title ->
             val on = i == selectedBellGroup
@@ -677,38 +822,48 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
             }
             s.times.forEachIndexed { idx, slotTime ->
+                if (idx > 0) {
+                    timesRow.addView(TextView(this).apply {
+                        text = "5м"
+                        textSize = 11f
+                        setTextColor(cDim)
+                        setPadding(dp(6), 0, dp(6), 0)
+                    })
+                }
                 timesRow.addView(TextView(this).apply {
                     text = slotTime
-                    textSize = 14f
+                    textSize = 13.5f
                     setTextColor(cText)
                     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                     setBackgroundResource(R.drawable.badge_bg)
-                    setPadding(dp(10), dp(5), dp(10), dp(5))
-                }, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { if (idx > 0) leftMargin = dp(8) })
+                    setPadding(dp(9), dp(5), dp(9), dp(5))
+                })
             }
             card.addView(timesRow, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 leftMargin = dp(12)
             })
-            root.addView(card, lpMatchWrap(bottom = dp(8)))
+            root.addView(card, lpMatchWrap(bottom = dp(6)))
 
             if (s.breakAfter != null) {
                 val brk = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER
-                    setBackgroundResource(R.drawable.pill_accent)
-                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                    setBackgroundResource(if (s.isBigBreak) R.drawable.pill_accent else R.drawable.status_bg)
+                    setPadding(dp(12), dp(if (s.isBigBreak) 7 else 5), dp(12), dp(if (s.isBigBreak) 7 else 5))
                 }
-                brk.addView(iconView(R.drawable.ic_coffee, 13, cAccent))
+                brk.addView(iconView(
+                    if (s.isBigBreak) R.drawable.ic_coffee else R.drawable.ic_clock,
+                    if (s.isBigBreak) 13 else 11,
+                    if (s.isBigBreak) cAccent else cMuted
+                ))
                 brk.addView(TextView(this).apply {
                     text = s.breakAfter
-                    textSize = 12f
-                    setTextColor(cAccent)
+                    textSize = if (s.isBigBreak) 12f else 11.5f
+                    setTextColor(if (s.isBigBreak) cAccent else cMuted)
                     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                     setPadding(dp(6), 0, 0, 0)
                 })
-                root.addView(brk, lpMatchWrap(top = dp(2), bottom = dp(10)))
+                root.addView(brk, lpMatchWrap(bottom = dp(8)))
             }
         }
         return root
@@ -740,7 +895,7 @@ class MainActivity : Activity() {
         }
         rebuildPreview()
 
-        // Карточка настроек с ползунками и переключателем
+        // Карточка настроек: группа + ползунки + переключатель
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.card_app)
@@ -748,7 +903,47 @@ class MainActivity : Activity() {
             elevation = dp(4).toFloat()
         }
 
-        // 1. Ползунок прозрачности фона (эффект матового стекла / глубокого неона)
+        // 0. Выбор группы
+        val grpRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(0, dp(2), 0, dp(4))
+        }
+        grpRow.addView(TextView(this).apply {
+            text = "Учебная группа"
+            textSize = 14f
+            setTextColor(cText)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val grpPill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.pill_accent)
+            setPadding(dp(10), dp(5), dp(8), dp(5))
+        }
+        grpPill.addView(TextView(this).apply {
+            text = Repo.group(this@MainActivity)
+            textSize = 13f
+            setTextColor(cAccent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        })
+        grpPill.addView(iconView(R.drawable.ic_chevron_right, 13, cAccent).apply {
+            setPadding(dp(3), 0, 0, 0)
+        })
+        grpRow.addView(grpPill)
+        attachPressScale(grpRow)
+        grpRow.setOnClickListener { showGroupPicker() }
+        panel.addView(grpRow, lpMatchWrap(bottom = dp(14)))
+
+        panel.addView(View(this).apply {
+            setBackgroundColor(Color.parseColor("#14FFFFFF"))
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+            bottomMargin = dp(14)
+        })
+
+        // 1. Ползунок плотности фона
         val alphaVal = TextView(this).apply {
             text = "${Repo.bgAlpha(context)}%"
             textSize = 13f
@@ -835,7 +1030,7 @@ class MainActivity : Activity() {
         root.addView(pinBtn, lpMatchWrap(bottom = dp(10)))
 
         root.addView(TextView(this).apply {
-            text = "Или вручную: долгое нажатие на главный экран → Виджеты → Расписание 182"
+            text = "Или вручную: долгое нажатие на главный экран → Виджеты → Расписание ЧКПЗ"
             textSize = 12f
             setTextColor(cMuted)
             gravity = Gravity.CENTER
@@ -867,18 +1062,31 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(12), dp(12))
         }
-        // Шапка превью
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleCol.addView(TextView(this).apply {
+        val dayLine = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        dayLine.addView(TextView(this).apply {
             text = v.weekday
             textSize = 17f
             setTextColor(cText)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         })
+        dayLine.addView(TextView(this).apply {
+            text = v.group
+            textSize = 10f
+            setTextColor(cMuted)
+            setBackgroundResource(R.drawable.badge_bg)
+            setPadding(dp(6), dp(2), dp(6), dp(2))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { leftMargin = dp(6) })
+        titleCol.addView(dayLine)
         titleCol.addView(TextView(this).apply {
             text = v.dateText + (if (v.relative != null) "  ·  ${v.relative}" else "")
             textSize = 11.5f
@@ -895,7 +1103,6 @@ class MainActivity : Activity() {
         }
         col.addView(head, lpMatchWrap(bottom = dp(8)))
 
-        // Первые 3 пары
         val shown = v.lessons.take(3)
         shown.forEachIndexed { idx, l ->
             val st = v.states.getOrNull(idx) ?: if (idx == 1) LessonState.NOW else LessonState.LATER
@@ -985,7 +1192,7 @@ class MainActivity : Activity() {
         } else {
             Toast.makeText(
                 this,
-                "Удерживайте пустое место на рабочем столе → Виджеты → Расписание 182",
+                "Удерживайте пустое место на рабочем столе → Виджеты → Расписание ЧКПЗ",
                 Toast.LENGTH_LONG
             ).show()
         }

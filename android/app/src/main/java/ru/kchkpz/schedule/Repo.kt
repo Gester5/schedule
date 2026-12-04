@@ -1,6 +1,7 @@
 package ru.kchkpz.schedule
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -33,7 +34,12 @@ data class Lesson(
 
 data class Day(val date: LocalDate, val lessons: List<Lesson>)
 
-data class BellSlot(val n: Int, val times: List<String>, val breakAfter: String? = null)
+data class BellSlot(
+    val n: Int,
+    val times: List<String>,
+    val breakAfter: String? = null,
+    val isBigBreak: Boolean = false
+)
 
 enum class LessonState { PAST, NOW, NEXT, LATER }
 
@@ -54,6 +60,7 @@ data class DayView(
     val redrawAt: LocalDateTime?,
     val isAuto: Boolean = true,
     val isSample: Boolean = false,
+    val group: String = Repo.DEFAULT_GROUP,
     val prevDate: LocalDate? = null,
     val nextDate: LocalDate? = null,
     val navDates: List<LocalDate> = emptyList()
@@ -61,6 +68,7 @@ data class DayView(
 
 object Repo {
     const val DEFAULT_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json"
+    const val DEFAULT_GROUP = "182"
     private const val PREFS = "schedule"
 
     /** Сколько живёт ручной выбор дня в виджете, потом виджет сам возвращается к «сейчас». */
@@ -76,38 +84,63 @@ object Repo {
     private val WEEKDAYS_SHORT = arrayOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 
     val BELLS_REGULAR = listOf(
-        BellSlot(1, listOf("8:30–9:15", "9:20–10:05")),
-        BellSlot(2, listOf("10:25–11:10", "11:15–12:00"), "Большая перемена · 30 мин"),
-        BellSlot(3, listOf("12:30–13:15", "13:20–14:05")),
-        BellSlot(4, listOf("14:15–15:00", "15:05–15:50")),
-        BellSlot(5, listOf("16:00–16:45", "16:50–17:35")),
+        BellSlot(1, listOf("8:30–9:15", "9:20–10:05"), "Перемена · 20 мин"),
+        BellSlot(2, listOf("10:25–11:10", "11:15–12:00"), "Большая перемена · 30 мин", isBigBreak = true),
+        BellSlot(3, listOf("12:30–13:15", "13:20–14:05"), "Перемена · 10 мин"),
+        BellSlot(4, listOf("14:15–15:00", "15:05–15:50"), "Перемена · 10 мин"),
+        BellSlot(5, listOf("16:00–16:45", "16:50–17:35"), "Перемена · 5 мин"),
         BellSlot(6, listOf("17:40–18:25", "18:30–19:15"))
     )
 
     val BELLS_TUESDAY = listOf(
-        BellSlot(0, listOf("8:30–9:15", "9:20–10:05")),
-        BellSlot(1, listOf("10:15–11:15")),
-        BellSlot(2, listOf("11:25–12:25"), "Большая перемена · 40 мин"),
-        BellSlot(3, listOf("13:05–14:05")),
-        BellSlot(4, listOf("14:15–15:15")),
-        BellSlot(5, listOf("15:25–16:25")),
+        BellSlot(0, listOf("8:30–9:15", "9:20–10:05"), "Перемена · 10 мин"),
+        BellSlot(1, listOf("10:15–11:15"), "Перемена · 10 мин"),
+        BellSlot(2, listOf("11:25–12:25"), "Большая перемена · 40 мин", isBigBreak = true),
+        BellSlot(3, listOf("13:05–14:05"), "Перемена · 10 мин"),
+        BellSlot(4, listOf("14:15–15:15"), "Перемена · 10 мин"),
+        BellSlot(5, listOf("15:25–16:25"), "Перемена · 10 мин"),
         BellSlot(6, listOf("16:35–17:35"))
     )
 
     val BELLS_SHORT = listOf(
-        BellSlot(1, listOf("8:30–9:00", "9:05–9:35")),
-        BellSlot(2, listOf("9:40–10:10", "10:15–10:45"), "Большая перемена · 40 мин"),
-        BellSlot(3, listOf("11:25–11:55", "12:00–12:30")),
-        BellSlot(4, listOf("12:35–13:05", "13:10–13:40")),
-        BellSlot(5, listOf("13:45–14:15", "14:20–14:50")),
+        BellSlot(1, listOf("8:30–9:00", "9:05–9:35"), "Перемена · 5 мин"),
+        BellSlot(2, listOf("9:40–10:10", "10:15–10:45"), "Большая перемена · 40 мин", isBigBreak = true),
+        BellSlot(3, listOf("11:25–11:55", "12:00–12:30"), "Перемена · 5 мин"),
+        BellSlot(4, listOf("12:35–13:05", "13:10–13:40"), "Перемена · 5 мин"),
+        BellSlot(5, listOf("13:45–14:15", "14:20–14:50"), "Перемена · 5 мин"),
         BellSlot(6, listOf("14:55–15:25", "15:30–16:00"))
     )
+
+    // Кэш разобранного JSON в памяти (чтобы не парсить 29 групп повторно)
+    @Volatile private var cachedRaw: String? = null
+    @Volatile private var cachedGroups: Map<String, List<Day>>? = null
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, 0)
 
     fun url(c: Context): String {
         val u = prefs(c).getString("url", "") ?: ""
         return if (u.isBlank()) DEFAULT_URL else u
+    }
+
+    // ---------- выбор группы ----------
+
+    fun group(c: Context): String {
+        val g = prefs(c).getString("group", DEFAULT_GROUP) ?: DEFAULT_GROUP
+        return if (g.isBlank()) DEFAULT_GROUP else g
+    }
+
+    fun setGroup(c: Context, g: String) {
+        prefs(c).edit()
+            .putString("group", g.trim().ifBlank { DEFAULT_GROUP })
+            .remove("sel_date")
+            .remove("sel_ts")
+            .apply()
+    }
+
+    fun availableGroups(c: Context): List<String> {
+        val map = loadAllGroups(c)
+        if (!map.isNullOrEmpty()) return map.keys.sorted()
+        return listOf(group(c))
     }
 
     // ---------- настройки оформления виджета ----------
@@ -132,7 +165,7 @@ object Repo {
 
     // ---------- сеть и кэш ----------
 
-    /** Скачивает schedule.json (там все дни разом) и кладёт в кэш. true = успех. */
+    /** Скачивает schedule.json (все группы и дни разом) и кладёт в кэш. true = успех. */
     fun fetch(c: Context): Boolean {
         val conn = URL(url(c)).openConnection() as HttpURLConnection
         conn.connectTimeout = 15000
@@ -141,11 +174,14 @@ object Repo {
         try {
             if (conn.responseCode != 200) return false
             val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            JSONObject(body).getJSONArray("days") // проверка формата
+            val root = JSONObject(body)
+            if (!root.has("groups") && !root.has("days")) return false
             prefs(c).edit()
                 .putString("json", body)
                 .putLong("ts", System.currentTimeMillis())
                 .apply()
+            cachedRaw = null
+            cachedGroups = null
             return true
         } finally {
             conn.disconnect()
@@ -240,7 +276,7 @@ object Repo {
         else -> BELLS_REGULAR.associate { it.n to it.times }
     }
 
-    /** Реалистичный стартовый набор пар группы 182 (показывается, пока нет кэша с сервера). */
+    /** Реалистичный стартовый набор пар (показывается, пока нет кэша с сервера). */
     fun sampleDays(today: LocalDate = LocalDate.now()): List<Day> {
         val templates = listOf(
             listOf(
@@ -278,15 +314,12 @@ object Repo {
         return out
     }
 
-    /** Все дни из кэша (по возрастанию даты) или null, если кэша нет. */
-    fun loadDays(c: Context): List<Day>? {
-        val json = prefs(c).getString("json", null) ?: return null
-        val arr = JSONObject(json).getJSONArray("days")
-        val days = ArrayList<Day>()
+    private fun parseDaysArray(arr: JSONArray): List<Day> {
+        val days = ArrayList<Day>(arr.length())
         for (i in 0 until arr.length()) {
             val d = arr.getJSONObject(i)
             val ls = d.getJSONArray("lessons")
-            val out = ArrayList<Lesson>()
+            val out = ArrayList<Lesson>(ls.length())
             for (j in 0 until ls.length()) {
                 val l = ls.getJSONObject(j)
                 val t = l.optJSONArray("times")
@@ -307,6 +340,37 @@ object Repo {
         }
         days.sortBy { it.date }
         return days
+    }
+
+    /** Все группы из кэша (с кэшированием в памяти). */
+    fun loadAllGroups(c: Context): Map<String, List<Day>>? {
+        val json = prefs(c).getString("json", null) ?: return null
+        if (json == cachedRaw && cachedGroups != null) return cachedGroups
+        val root = JSONObject(json)
+        val map = LinkedHashMap<String, List<Day>>()
+        val grpObj = root.optJSONObject("groups")
+        if (grpObj != null) {
+            val keys = grpObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val arr = grpObj.optJSONArray(k) ?: continue
+                map[k] = parseDaysArray(arr)
+            }
+        }
+        if (map.isEmpty()) {
+            val arr = root.optJSONArray("days") ?: return null
+            val g = root.optString("group", DEFAULT_GROUP).ifBlank { DEFAULT_GROUP }
+            map[g] = parseDaysArray(arr)
+        }
+        cachedRaw = json
+        cachedGroups = map
+        return map
+    }
+
+    /** Все дни для выбранной группы (по возрастанию даты) или null, если кэша нет. */
+    fun loadDays(c: Context, grp: String = group(c)): List<Day>? {
+        val all = loadAllGroups(c) ?: return null
+        return all[grp] ?: all[DEFAULT_GROUP] ?: all.values.firstOrNull()
     }
 
     private fun dayEnd(d: Day): LocalTime? = d.lessons.mapNotNull { it.end }.maxOrNull()
@@ -390,7 +454,7 @@ object Repo {
             val first = d.lessons.mapNotNull { it.start }.minOrNull()
             val last = dayEnd(d)
             if (first != null && last != null && !t.isBefore(first) && t.isBefore(last)) {
-                list.add(now.plusMinutes(5)) // прогресс-бар идущей пары
+                list.add(now.plusMinutes(5))
             }
         }
         if (selExpires != null) {
@@ -407,7 +471,6 @@ object Repo {
     /**
      * Что показывать. Без выбора: сегодняшний день, пока не закончилась последняя пара,
      * потом ближайший следующий день с парами. С выбором — выбранный день.
-     * Если кэш ещё пуст — показываем реалистичный пример, пока не загрузятся данные.
      */
     fun view(
         c: Context,
@@ -415,12 +478,13 @@ object Repo {
         selection: LocalDate? = selected(c)
     ): DayView {
         val today = now.toLocalDate()
+        val grp = group(c)
         fun empty(msg: String, redraw: LocalDateTime?) = DayView(
             null, weekdayName(today), dateText(today, today), "сегодня",
-            emptyList(), emptyList(), null, msg, redraw
+            emptyList(), emptyList(), null, msg, redraw, group = grp
         )
 
-        val cached = loadDays(c)
+        val cached = loadDays(c, grp)
         val sample = cached == null
         val days = cached ?: sampleDays(today)
         val redraw = redrawAt(days, now, if (selection != null) selectionExpiresAt(c) else null)
@@ -445,6 +509,7 @@ object Repo {
             redrawAt = redraw,
             isAuto = shown.date == auto?.date,
             isSample = sample,
+            group = grp,
             prevDate = nav.getOrNull(idx - 1)?.date,
             nextDate = nav.getOrNull(idx + 1)?.date,
             navDates = nav.map { it.date }
