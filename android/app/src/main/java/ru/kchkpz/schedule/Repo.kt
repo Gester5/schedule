@@ -30,7 +30,7 @@ data class Lesson(
     val end: LocalTime? get() = halves.lastOrNull()?.second
 }
 
-data class Day(val date: LocalDate, val lessons: List<Lesson>)
+data class Day(val date: LocalDate, val lessons: List<Lesson>, val pdfUrl: String = "")
 
 data class SearchHit(
     val date: LocalDate,
@@ -83,6 +83,7 @@ data class DayView(
     val isAuto: Boolean = true,
     val isSample: Boolean = false,
     val group: String = Repo.DEFAULT_GROUP,
+    val pdfUrl: String = "",
     val prevDate: LocalDate? = null,
     val nextDate: LocalDate? = null,
     val navDates: List<LocalDate> = emptyList()
@@ -610,7 +611,7 @@ object Repo {
                 )
             }
             out.sortBy { it.n }
-            days.add(Day(LocalDate.parse(d.getString("date")), out))
+            days.add(Day(LocalDate.parse(d.getString("date")), out, d.optString("pdf", "")))
         }
         days.sortBy { it.date }
         return days
@@ -802,6 +803,7 @@ object Repo {
             isAuto = shown.date == auto?.date,
             isSample = sample,
             group = grp,
+            pdfUrl = shown.pdfUrl,
             prevDate = nav.getOrNull(idx - 1)?.date,
             nextDate = nav.getOrNull(idx + 1)?.date,
             navDates = nav.map { it.date }

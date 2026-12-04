@@ -14,6 +14,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -51,6 +52,7 @@ import java.util.Locale
 class MainActivity : Activity() {
 
     private var activeTab = 0 // 0 = Пары, 1 = Звонки, 2 = Виджет, 3 = Настройки
+    private var previewMini = false // false = Полный (4×3), true = Мини (4×1)
     private var selectedDate: LocalDate? = null
     private var selectedBellGroup = 0 // 0 = Обычные, 1 = Вторник, 2 = Суббота
     private var expandedLessonN: Int? = null
@@ -960,6 +962,28 @@ class MainActivity : Activity() {
                 setPadding(dp(9), dp(4), dp(9), dp(4))
             })
         }
+        if (v.pdfUrl.isNotBlank()) {
+            val pdfBtn = FrameLayout(this).apply {
+                background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 10f, density))
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Открыть оригинальный PDF дня"
+                addView(iconView(R.drawable.ic_file_text, 15, pal.text2).apply {
+                    layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
+                })
+            }
+            attachPressScale(pdfBtn)
+            pdfBtn.setOnClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(v.pdfUrl)))
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Не удалось открыть PDF", Toast.LENGTH_SHORT).show()
+                }
+            }
+            headRow.addView(pdfBtn, LinearLayout.LayoutParams(dp(32), dp(32)).apply {
+                leftMargin = dp(7)
+            })
+        }
         if (v.lessons.isNotEmpty()) {
             val shareBtn = FrameLayout(this).apply {
                 background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 10f, density))
@@ -1512,6 +1536,35 @@ class MainActivity : Activity() {
             layoutParams = lpMatchWrap()
         }
 
+        // Переключатель размера виджета: Полный (4×3) / Мини (4×1)
+        val sizeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(false to "Полный (4×3)", true to "Мини (4×1)").forEachIndexed { idx, (mini, title) ->
+            val on = previewMini == mini
+            val btn = TextView(this).apply {
+                text = title
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(if (on) pal.onAccent else pal.text2)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                background = if (on) pal.grad(13f, density)
+                else pal.ripple(pal.box(pal.surfaceSoft, pal.borderSoft, 13f, density))
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+                isClickable = true
+                isFocusable = true
+            }
+            attachPressScale(btn)
+            btn.setOnClickListener {
+                if (previewMini != mini) {
+                    previewMini = mini
+                    renderCurrentTab(animate = true)
+                }
+            }
+            sizeRow.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx == 0) rightMargin = dp(8)
+            })
+        }
+        root.addView(sizeRow, lpMatchWrap(bottom = dp(12)))
+
         // Живое превью виджета
         val backdrop = FrameLayout(this).apply {
             setBackgroundResource(R.drawable.preview_backdrop)
@@ -1524,7 +1577,7 @@ class MainActivity : Activity() {
 
         fun rebuildPreview() {
             previewBox.removeAllViews()
-            previewBox.addView(buildLiveWidgetPreview())
+            previewBox.addView(if (previewMini) buildLiveMiniPreview() else buildLiveWidgetPreview())
         }
         rebuildPreview()
 
@@ -1540,14 +1593,14 @@ class MainActivity : Activity() {
         }
         pinBtn.addView(iconView(R.drawable.ic_plus, 18, pal.onAccent))
         pinBtn.addView(TextView(this).apply {
-            text = "Добавить виджет на экран"
+            text = if (previewMini) "Добавить мини-виджет (4×1)" else "Добавить виджет на экран"
             textSize = 15f
             setTextColor(pal.onAccent)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setPadding(dp(8), 0, 0, 0)
         })
         attachPressScale(pinBtn)
-        pinBtn.setOnClickListener { requestPinWidget() }
+        pinBtn.setOnClickListener { requestPinWidget(previewMini) }
         root.addView(pinBtn, lpMatchWrap(bottom = dp(14)))
 
         // Карточка параметров виджета
@@ -2467,15 +2520,110 @@ class MainActivity : Activity() {
         return frame
     }
 
-    private fun requestPinWidget() {
+    private fun buildLiveMiniPreview(): View {
+        val v = try { Repo.view(this, selection = null) } catch (_: Exception) {
+            DayView(null, "Среда", "9 декабря", "сегодня", emptyList(), emptyList(), null, null, null)
+        }
+        val bgAlpha = (Repo.bgAlpha(this) * 255 / 100).coerceIn(85, 255)
+        val idx = v.states.indexOfFirst { it == LessonState.NOW || it == LessonState.NEXT }.let { if (it >= 0) it else 0 }
+        val l = v.lessons.getOrNull(idx)
+        val previewSt = v.status?.takeIf { it.progress >= 0 }
+            ?: Status(StatusKind.NOW, "Идёт 2-я пара", "до 11:10", 333, "15 мин", "ост. 30 мин")
+
+        val frame = FrameLayout(this)
+        frame.addView(ImageView(this).apply {
+            setImageResource(pal.widgetBgRes)
+            scaleType = ImageView.ScaleType.FIT_XY
+            imageAlpha = bgAlpha
+        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        frame.addView(ImageView(this).apply {
+            setImageResource(pal.widgetBorderRes)
+            scaleType = ImageView.ScaleType.FIT_XY
+        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(10), dp(10))
+        }
+        row.addView(TextView(this).apply {
+            text = (l?.n ?: 2).toString()
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setBackgroundResource(pal.badgeNowRes)
+            setTextColor(pal.onAccent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }, LinearLayout.LayoutParams(dp(34), dp(34)))
+
+        val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val r1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        r1.addView(TextView(this).apply {
+            text = l?.subject ?: "Математика"
+            textSize = 14f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val room = l?.room?.ifBlank { null } ?: "205"
+        r1.addView(iconView(R.drawable.ic_map_pin, 11, pal.accent).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(11), dp(11)).apply { leftMargin = dp(6) }
+        })
+        r1.addView(TextView(this).apply {
+            text = room
+            textSize = 11.5f
+            setTextColor(pal.text2)
+            setPadding(dp(3), 0, 0, 0)
+        })
+        r1.addView(TextView(this).apply {
+            text = v.group
+            textSize = 10f
+            setTextColor(pal.muted)
+            setBackgroundResource(pal.badgeBgRes)
+            setPadding(dp(5), dp(1), dp(5), dp(1))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { leftMargin = dp(6) })
+        mid.addView(r1)
+
+        mid.addView(
+            buildProgressStrip(
+                previewSt.progress,
+                previewSt.elapsed.replace("Прошло ", ""),
+                previewSt.remaining.replace("Осталось ", "ост. ")
+            ),
+            lpMatchWrap(top = dp(6))
+        )
+        row.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            leftMargin = dp(10)
+            rightMargin = dp(8)
+        })
+        row.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_refresh)
+            setColorFilter(pal.text2)
+            setBackgroundResource(pal.btnIconRes)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }, LinearLayout.LayoutParams(dp(30), dp(30)))
+
+        frame.addView(row, lpMatchWrap())
+        return frame
+    }
+
+    private fun requestPinWidget(mini: Boolean = false) {
         val mgr = AppWidgetManager.getInstance(this)
-        val provider = ComponentName(this, ScheduleWidget::class.java)
+        val cls = if (mini) MiniScheduleWidget::class.java else ScheduleWidget::class.java
+        val provider = ComponentName(this, cls)
         if (mgr.isRequestPinAppWidgetSupported) {
             mgr.requestPinAppWidget(provider, null, null)
         } else {
+            val name = if (mini) "Расписание · Мини" else "Расписание ЧКПЗ"
             Toast.makeText(
                 this,
-                "Удерживайте пустое место на рабочем столе → Виджеты → Расписание ЧКПЗ",
+                "Удерживайте пустое место на рабочем столе → Виджеты → $name",
                 Toast.LENGTH_LONG
             ).show()
         }

@@ -108,7 +108,7 @@ def parse_pdf_all(data):
 
     return {g: [ls[k] for k in sorted(ls)] for g, ls in by_group.items()}
 
-def build_day_all(date, data):
+def build_day_all(date, data, pdf_url=""):
     bells = bells_for(date)
     wd = WEEKDAYS[date.weekday()]
     iso = date.isoformat()
@@ -117,7 +117,7 @@ def build_day_all(date, data):
     for g, lessons in parsed.items():
         for l in lessons:
             l["times"] = bells.get(l["n"], [])
-        out[g] = {"date": iso, "weekday": wd, "lessons": lessons}
+        out[g] = {"date": iso, "weekday": wd, "pdf": pdf_url, "lessons": lessons}
     return out
 
 def main():
@@ -136,10 +136,11 @@ def main():
             continue
         d = dt.date(int(m.group(3)), MONTHS[month_name], int(m.group(1)))
         try:
-            pdf = requests.get(urljoin(PAGE, a["href"]), timeout=60,
+            pdf_url = urljoin(PAGE, a["href"])
+            pdf = requests.get(pdf_url, timeout=60,
                                headers={"User-Agent": "Mozilla/5.0"})
             pdf.raise_for_status()
-            per_date[d] = build_day_all(d, pdf.content)
+            per_date[d] = build_day_all(d, pdf.content, pdf_url)
         except Exception as e:
             print("пропуск", d, e, file=sys.stderr)
 

@@ -19,7 +19,7 @@ const SCRIPT_URL = "https://github.com/Gester5/schedule/releases/latest/download
 const SCRIPT_FALLBACK_URL = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "3.2";
+const SCRIPT_VERSION = "3.3";
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000; // автопроверка кода виджета раз в 12 часов
 
 const ACCENTS = [
@@ -273,6 +273,7 @@ function resolveView(data, group) {
       lessons: [],
       states: [],
       status: null,
+      pdf: "",
       message: data ? "Ближайшего расписания пока нет" : "Нет сети · откройте Scriptable"
     };
   }
@@ -349,6 +350,7 @@ function resolveView(data, group) {
     lessons,
     states,
     status,
+    pdf: shown.pdf || "",
     message: null
   };
 }
@@ -732,6 +734,7 @@ if (config.runsInWidget) {
   await checkSelfUpdate(false);
   Script.complete();
 } else {
+  const view = resolveView(data, group);
   const autoUpd = await checkSelfUpdate(false);
   const alert = new Alert();
   alert.title = `Расписание ЧКПЗ · ${group} (v${SCRIPT_VERSION})`;
@@ -743,9 +746,12 @@ if (config.runsInWidget) {
   alert.addAction("Превью среднего виджета (4×2)");
   alert.addAction("Превью большого виджета (4×4)");
   alert.addAction("Открыть веб-приложение");
+  if (view.pdf) alert.addAction(`Официальный PDF (${view.dateText})`);
   alert.addAction("Проверить обновление виджета");
   alert.addCancelAction("Закрыть");
   const idx = await alert.presentSheet();
+  const pdfIdx = view.pdf ? 5 : -1;
+  const updIdx = view.pdf ? 6 : 5;
 
   if (idx === 0) {
     const picked = await pickGroupInteractive(data, group, pal);
@@ -759,12 +765,14 @@ if (config.runsInWidget) {
     pal = makePalette(loadCfg());
     await buildWidget(resolveView(data, group), "medium", pal).presentMedium();
   } else if (idx === 2) {
-    await buildWidget(resolveView(data, group), "medium", pal).presentMedium();
+    await buildWidget(view, "medium", pal).presentMedium();
   } else if (idx === 3) {
-    await buildWidget(resolveView(data, group), "large", pal).presentLarge();
+    await buildWidget(view, "large", pal).presentLarge();
   } else if (idx === 4) {
     Safari.open(`${PWA_URL}?group=${encodeURIComponent(group)}`);
-  } else if (idx === 5) {
+  } else if (idx === pdfIdx) {
+    Safari.open(view.pdf);
+  } else if (idx === updIdx) {
     const res = await checkSelfUpdate(true);
     const info = new Alert();
     info.title = "Обновление виджета";

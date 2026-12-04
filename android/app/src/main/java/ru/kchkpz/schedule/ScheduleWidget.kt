@@ -115,9 +115,18 @@ class ScheduleWidget : AppWidgetProvider() {
         }
 
         fun draw(context: Context, note: String? = null, loading: Boolean = false) {
+            MiniScheduleWidget.draw(context, loading = loading)
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
-            if (ids.isEmpty()) return
+            if (ids.isEmpty()) {
+                val miniIds = mgr.getAppWidgetIds(ComponentName(context, MiniScheduleWidget::class.java))
+                if (miniIds.isNotEmpty()) {
+                    val v = try { Repo.view(context, selection = null) } catch (_: Exception) { null }
+                    scheduleRedraw(context, v?.redrawAt)
+                    Notifier.scheduleNextReminder(context)
+                }
+                return
+            }
 
             val v = try {
                 Repo.view(context)

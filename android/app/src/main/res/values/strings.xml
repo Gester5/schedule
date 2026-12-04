@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">Расписание ЧКПЗ</string>
     <string name="widget_desc">Расписание пар групп колледжа ЮУрГУ · ЧКПЗ</string>
+    <string name="widget_mini_desc">Компактная полоска с текущей или ближайшей парой</string>
 </resources>
