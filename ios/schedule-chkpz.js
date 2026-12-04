@@ -119,10 +119,22 @@ function pairsWord(n) {
   return "пар";
 }
 
+function makeProgress(s, e, nowMin) {
+  const total = Math.max(1, e - s);
+  const done = Math.max(0, Math.min(total, Math.floor(nowMin - s)));
+  const left = Math.max(0, total - done);
+  const ratio = Math.max(0, Math.min(1, (nowMin - s) / total));
+  return {
+    progress: ratio,
+    elapsed: `Прошло ${done} мин`,
+    remaining: left === 0 && nowMin < e ? "Осталось <1 мин" : `Осталось ${left} мин`
+  };
+}
+
 function resolveView(data, group) {
   const now = new Date();
   const todayIso = isoDate(now);
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const nowMin = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
 
   const days = data
     ? ((data.groups && data.groups[group]) || (group === DEFAULT_GROUP ? data.days : null) || data.days || [])
@@ -187,20 +199,21 @@ function resolveView(data, group) {
 
   if (diffDays !== 0) {
     const range = starts.length && ends.length ? ` · ${fmtMin(Math.min(...starts))}–${fmtMin(Math.max(...ends))}` : "";
-    status = { icon: "calendar", text: `${count} ${pairsWord(count)}${range}`, right: "", progress: -1 };
+    status = { icon: "calendar", text: `${count} ${pairsWord(count)}${range}`, right: "", progress: -1, elapsed: "", remaining: "" };
   } else {
     const ci = states.indexOf("NOW");
     if (ci >= 0) {
       const l = lessons[ci];
       const hs = lessonHalves(l);
-      const s = hs[0][0], e = hs[hs.length - 1][1];
-      const ratio = (nowMin - s) / Math.max(1, e - s);
-      const inHalf = hs.some(([a, b]) => nowMin >= a && nowMin < b);
-      if (inHalf) {
-        status = { icon: "clock", text: `Идёт ${l.n}-я пара`, right: `до ${fmtMin(e)}`, progress: ratio };
+      const hi = hs.findIndex(([a, b]) => nowMin >= a && nowMin < b);
+      if (hi >= 0) {
+        const [a, b] = hs[hi];
+        const part = hs.length > 1 ? ` · ${hi + 1}-я пол.` : "";
+        status = { icon: "clock", text: `Идёт ${l.n}-я пара${part}`, right: `до ${fmtMin(b)}`, ...makeProgress(a, b, nowMin) };
       } else {
-        const nxt = hs.find(([a]) => a > nowMin);
-        status = { icon: "cup.and.saucer", text: `Перерыв · ${l.n}-я пара`, right: nxt ? `с ${fmtMin(nxt[0])}` : "", progress: ratio };
+        const prevEnd = [...hs].reverse().find(([, b]) => b <= nowMin)?.[1] ?? hs[0][0];
+        const nextStart = hs.find(([a]) => a > nowMin)?.[0] ?? hs[hs.length - 1][1];
+        status = { icon: "cup.and.saucer", text: `Перерыв · ${l.n}-я пара`, right: `с ${fmtMin(nextStart)}`, ...makeProgress(prevEnd, nextStart, nowMin) };
       }
     } else {
       const ni = states.indexOf("NEXT");
@@ -209,12 +222,15 @@ function resolveView(data, group) {
         const hs = lessonHalves(l);
         const s = hs.length ? hs[0][0] : null;
         if (!states.includes("PAST")) {
-          status = { icon: "clock", text: `Начало в ${fmtMin(s)}`, right: `${count} ${pairsWord(count)}`, progress: -1 };
+          status = { icon: "clock", text: `Начало в ${fmtMin(s)}`, right: `${count} ${pairsWord(count)}`, progress: -1, elapsed: "", remaining: "" };
         } else {
-          status = { icon: "cup.and.saucer", text: "Перемена", right: `${l.n}-я в ${fmtMin(s)}`, progress: -1 };
+          const prevEnds = lessons.slice(0, ni).map(x => { const h = lessonHalves(x); return h.length ? h[h.length - 1][1] : null; }).filter(x => x != null);
+          const pe = prevEnds.length ? Math.max(...prevEnds) : null;
+          const pr = (pe != null && s != null && s > pe) ? makeProgress(pe, s, nowMin) : { progress: -1, elapsed: "", remaining: "" };
+          status = { icon: "cup.and.saucer", text: "Перемена", right: `${l.n}-я в ${fmtMin(s)}`, ...pr };
         }
       } else {
-        status = { icon: "checkmark.circle", text: "Пары на сегодня закончились", right: "", progress: -1 };
+        status = { icon: "checkmark.circle", text: "Пары на сегодня закончились", right: "", progress: -1, elapsed: "", remaining: "" };
       }
     }
   }
@@ -375,8 +391,23 @@ function buildWidget(v, family) {
     }
     if (v.status.progress >= 0) {
       stBox.addSpacer(4);
-      const barImg = stBox.addImage(drawProgressBar(v.status.progress, isSmall ? 120 : 280, 4));
-      barImg.imageSize = new Size(isSmall ? 120 : 280, 4);
+      const barImg = stBox.addImage(drawProgressBar(v.status.progress, isSmall ? 120 : 280, 5));
+      barImg.imageSize = new Size(isSmall ? 120 : 280, 5);
+      if (v.status.elapsed || v.status.remaining) {
+        stBox.addSpacer(3);
+        const tr = stBox.addStack();
+        tr.layoutHorizontally();
+        tr.centerAlignContent();
+        const elT = tr.addText(isSmall ? v.status.elapsed.replace("Прошло ", "") : v.status.elapsed);
+        elT.font = Font.mediumSystemFont(9.5);
+        elT.textColor = C_MUTED;
+        elT.lineLimit = 1;
+        tr.addSpacer();
+        const rmT = tr.addText(isSmall ? v.status.remaining.replace("Осталось ", "−") : v.status.remaining);
+        rmT.font = Font.semiboldSystemFont(9.5);
+        rmT.textColor = C_ACCENT;
+        rmT.lineLimit = 1;
+      }
     }
   }
 
