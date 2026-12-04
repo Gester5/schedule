@@ -162,6 +162,7 @@ class ScheduleWidget : AppWidgetProvider() {
                         views.setTextViewText(R.id.status_text, note)
                         views.setTextViewText(R.id.status_right, "")
                         views.setViewVisibility(R.id.status_progress, View.GONE)
+                        views.setViewVisibility(R.id.status_time_row, View.GONE)
                     } else if (st != null) {
                         views.setImageViewResource(R.id.status_icon, statusIcon(st.kind))
                         views.setTextViewText(R.id.status_text, st.text)
@@ -169,8 +170,16 @@ class ScheduleWidget : AppWidgetProvider() {
                         if (st.progress >= 0) {
                             views.setViewVisibility(R.id.status_progress, View.VISIBLE)
                             views.setProgressBar(R.id.status_progress, 1000, st.progress, false)
+                            if (st.elapsed.isNotEmpty() || st.remaining.isNotEmpty()) {
+                                views.setViewVisibility(R.id.status_time_row, View.VISIBLE)
+                                views.setTextViewText(R.id.status_elapsed, st.elapsed)
+                                views.setTextViewText(R.id.status_remaining, st.remaining)
+                            } else {
+                                views.setViewVisibility(R.id.status_time_row, View.GONE)
+                            }
                         } else {
                             views.setViewVisibility(R.id.status_progress, View.GONE)
+                            views.setViewVisibility(R.id.status_time_row, View.GONE)
                         }
                     }
                 } else {

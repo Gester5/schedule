@@ -12,6 +12,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.transition.AutoTransition
 import android.transition.TransitionManager
@@ -54,6 +56,14 @@ class MainActivity : Activity() {
     private lateinit var btnRefresh: View
     private lateinit var icRefresh: ImageView
     private var spinAnim: ObjectAnimator? = null
+
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val liveTick = object : Runnable {
+        override fun run() {
+            if (activeTab == 0) renderCurrentTab(animate = false)
+            uiHandler.postDelayed(this, 15_000L)
+        }
+    }
 
     private lateinit var tabViews: List<Triple<View, ImageView, TextView>>
 
@@ -122,6 +132,17 @@ class MainActivity : Activity() {
 
         // При открытии сразу подтягиваем свежие данные
         refreshNow()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        uiHandler.removeCallbacks(liveTick)
+        uiHandler.postDelayed(liveTick, 15_000L)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        uiHandler.removeCallbacks(liveTick)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -453,7 +474,7 @@ class MainActivity : Activity() {
             }
             v.lessons.forEachIndexed { i, lesson ->
                 val state = v.states.getOrNull(i) ?: LessonState.LATER
-                val card = buildLessonCard(lesson, state, cardsBox)
+                val card = buildLessonCard(lesson, state, if (state == LessonState.NOW) v.status else null, cardsBox)
                 cardsBox.addView(card, lpMatchWrap(bottom = dp(10)))
             }
             root.addView(cardsBox, lpMatchWrap())
@@ -555,19 +576,53 @@ class MainActivity : Activity() {
         }
         box.addView(row)
         if (st.progress >= 0) {
-            val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 1000
-                progress = st.progress
-                progressDrawable = getDrawable(R.drawable.progress)
-            }
-            box.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
-                topMargin = dp(10)
-            })
+            box.addView(
+                buildProgressStrip(st.progress, st.elapsed, st.remaining),
+                lpMatchWrap(top = dp(10))
+            )
         }
         return box
     }
 
-    private fun buildLessonCard(l: Lesson, state: LessonState, animParent: ViewGroup): View {
+    /** Шкала заполнения: «Прошло 15 мин  ━━━━━━━━░░░░░░  Осталось 30 мин». */
+    private fun buildProgressStrip(progressVal: Int, elapsed: String, remaining: String): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        if (elapsed.isNotEmpty()) {
+            row.addView(TextView(this).apply {
+                text = elapsed
+                textSize = 11.5f
+                includeFontPadding = false
+                isSingleLine = true
+                setTextColor(cMuted)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            })
+        }
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progress = progressVal.coerceIn(0, 1000)
+            progressDrawable = getDrawable(R.drawable.progress)
+        }
+        row.addView(bar, LinearLayout.LayoutParams(0, dp(6), 1f).apply {
+            leftMargin = if (elapsed.isNotEmpty()) dp(8) else 0
+            rightMargin = if (remaining.isNotEmpty()) dp(8) else 0
+        })
+        if (remaining.isNotEmpty()) {
+            row.addView(TextView(this).apply {
+                text = remaining
+                textSize = 11.5f
+                includeFontPadding = false
+                isSingleLine = true
+                setTextColor(cAccent)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            })
+        }
+        return row
+    }
+
+    private fun buildLessonCard(l: Lesson, state: LessonState, liveStatus: Status?, animParent: ViewGroup): View {
         val isNow = state == LessonState.NOW
         val isNext = state == LessonState.NEXT
         val isPast = state == LessonState.PAST
@@ -687,6 +742,21 @@ class MainActivity : Activity() {
             leftMargin = dp(12)
         })
         card.addView(top)
+
+        // Внизу идущей пары — живая шкала «Прошло … — Осталось …»
+        if (isNow && liveStatus != null && liveStatus.progress >= 0) {
+            val progWrap = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(10), 0, dp(2))
+            }
+            progWrap.addView(View(this).apply {
+                setBackgroundColor(Color.parseColor("#1AFFFFFF"))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                bottomMargin = dp(9)
+            })
+            progWrap.addView(buildProgressStrip(liveStatus.progress, liveStatus.elapsed, liveStatus.remaining))
+            card.addView(progWrap)
+        }
 
         val isOpen = expandedLessonN == l.n
         chevron.rotation = if (isOpen) 180f else 0f
@@ -1102,6 +1172,41 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(dp(28), dp(28)).apply { leftMargin = dp(5) })
         }
         col.addView(head, lpMatchWrap(bottom = dp(8)))
+
+        // Строка статуса в превью (если пары сейчас не идут — показываем наглядный пример шкалы)
+        val previewSt = v.status?.takeIf { it.progress >= 0 }
+            ?: Status(StatusKind.NOW, "Идёт 2-я пара · 1-я пол.", "до 11:10", 333, "Прошло 15 мин", "Осталось 30 мин")
+        val stPreview = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.status_bg)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+        }
+        val stHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        stHead.addView(iconView(ScheduleWidget.statusIcon(previewSt.kind), 13, cAccent))
+        stHead.addView(TextView(this).apply {
+            text = previewSt.text
+            textSize = 11.5f
+            setTextColor(cText2)
+            setPadding(dp(6), 0, dp(6), 0)
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        stHead.addView(TextView(this).apply {
+            text = previewSt.right
+            textSize = 11.5f
+            setTextColor(cAccent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        })
+        stPreview.addView(stHead)
+        stPreview.addView(
+            buildProgressStrip(previewSt.progress, previewSt.elapsed, previewSt.remaining),
+            lpMatchWrap(top = dp(6))
+        )
+        col.addView(stPreview, lpMatchWrap(bottom = dp(8)))
 
         val shown = v.lessons.take(3)
         shown.forEachIndexed { idx, l ->

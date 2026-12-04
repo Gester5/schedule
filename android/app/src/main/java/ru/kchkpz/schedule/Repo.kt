@@ -45,8 +45,15 @@ enum class LessonState { PAST, NOW, NEXT, LATER }
 
 enum class StatusKind { NOW, BREAK, BEFORE, DAY, DONE }
 
-/** Строка состояния: текст слева, акцент справа, прогресс 0..1000 (или -1 = скрыть). */
-data class Status(val kind: StatusKind, val text: String, val right: String, val progress: Int = -1)
+/** Строка состояния: текст слева, акцент справа, прогресс 0..1000 (-1 = скрыть) и «Прошло / Осталось». */
+data class Status(
+    val kind: StatusKind,
+    val text: String,
+    val right: String,
+    val progress: Int = -1,
+    val elapsed: String = "",
+    val remaining: String = ""
+)
 
 data class DayView(
     val date: LocalDate?,
@@ -400,6 +407,18 @@ object Repo {
         return if (i < 0) raw else raw.mapIndexed { k, s -> if (k == i) LessonState.NEXT else s }
     }
 
+    private fun makeProgress(s: LocalTime, e: LocalTime, t: LocalTime): Triple<Int, String, String> {
+        val totalSec = Duration.between(s, e).seconds.coerceAtLeast(1)
+        val doneSec = Duration.between(s, t).seconds.coerceIn(0, totalSec)
+        val pct = (doneSec * 1000 / totalSec).toInt().coerceIn(0, 1000)
+        val totalMin = ((totalSec + 30) / 60).toInt().coerceAtLeast(1)
+        val doneMin = (doneSec / 60).toInt().coerceIn(0, totalMin)
+        val leftMin = (totalMin - doneMin).coerceAtLeast(0)
+        val el = "Прошло $doneMin мин"
+        val rem = if (leftMin == 0 && doneSec < totalSec) "Осталось <1 мин" else "Осталось $leftMin мин"
+        return Triple(pct, el, rem)
+    }
+
     private fun status(d: Day, st: List<LessonState>, now: LocalDateTime, sample: Boolean): Status {
         if (sample) {
             val count = d.lessons.size
@@ -416,27 +435,33 @@ object Repo {
         val cur = st.indexOf(LessonState.NOW)
         if (cur >= 0) {
             val l = d.lessons[cur]
-            val s = l.start!!
-            val e = l.end!!
-            val total = Duration.between(s, e).seconds.coerceAtLeast(1)
-            val done = Duration.between(s, t).seconds.coerceIn(0, total)
-            val p = (done * 1000 / total).toInt()
-            val inHalf = l.halves.any { !t.isBefore(it.first) && t.isBefore(it.second) }
-            return if (inHalf) {
-                Status(StatusKind.NOW, "Идёт ${l.n}-я пара", "до ${fmt(e)}", p)
-            } else {
-                val next = l.halves.firstOrNull { it.first.isAfter(t) }?.first
-                Status(StatusKind.BREAK, "Перерыв · ${l.n}-я пара", "с ${fmt(next)}", p)
+            val hs = l.halves
+            val halfIdx = hs.indexOfFirst { !t.isBefore(it.first) && t.isBefore(it.second) }
+            if (halfIdx >= 0) {
+                val (s, e) = hs[halfIdx]
+                val (p, el, rem) = makeProgress(s, e, t)
+                val part = if (hs.size > 1) " · ${halfIdx + 1}-я пол." else ""
+                return Status(StatusKind.NOW, "Идёт ${l.n}-я пара$part", "до ${fmt(e)}", p, el, rem)
             }
+            // Короткий перерыв между половинками одной пары
+            val prevEnd = hs.lastOrNull { !it.second.isAfter(t) }?.second ?: l.start!!
+            val nextStart = hs.firstOrNull { it.first.isAfter(t) }?.first ?: l.end!!
+            val (p, el, rem) = makeProgress(prevEnd, nextStart, t)
+            return Status(StatusKind.BREAK, "Перерыв · ${l.n}-я пара", "с ${fmt(nextStart)}", p, el, rem)
         }
         val nx = st.indexOf(LessonState.NEXT)
         if (nx >= 0) {
             val l = d.lessons[nx]
-            return if (st.none { it == LessonState.PAST }) {
-                Status(StatusKind.BEFORE, "Начало в ${fmt(l.start)}", "$count ${pairsWord(count)}")
-            } else {
-                Status(StatusKind.BREAK, "Перемена", "${l.n}-я в ${fmt(l.start)}")
+            if (st.none { it == LessonState.PAST }) {
+                return Status(StatusKind.BEFORE, "Начало в ${fmt(l.start)}", "$count ${pairsWord(count)}")
             }
+            val prevEnd = d.lessons.take(nx).mapNotNull { it.end }.maxOrNull()
+            val nextStart = l.start
+            if (prevEnd != null && nextStart != null && nextStart.isAfter(prevEnd)) {
+                val (p, el, rem) = makeProgress(prevEnd, nextStart, t)
+                return Status(StatusKind.BREAK, "Перемена", "${l.n}-я в ${fmt(nextStart)}", p, el, rem)
+            }
+            return Status(StatusKind.BREAK, "Перемена", "${l.n}-я в ${fmt(l.start)}")
         }
         return Status(StatusKind.DONE, "Пары на сегодня закончились", "")
     }
@@ -454,7 +479,7 @@ object Repo {
             val first = d.lessons.mapNotNull { it.start }.minOrNull()
             val last = dayEnd(d)
             if (first != null && last != null && !t.isBefore(first) && t.isBefore(last)) {
-                list.add(now.plusMinutes(5))
+                list.add(now.plusMinutes(2))
             }
         }
         if (selExpires != null) {
