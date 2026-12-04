@@ -49,6 +49,16 @@ class MainActivity : Activity() {
     private var warnBanner: String? = null
     private var isFetching = false
 
+    // Состояние проверки и установки обновлений APK
+    private var availableUpdate: ReleaseInfo? = null
+    private var updateStatusMsg: String? = null
+    private var isCheckingUpdate = false
+    private var downloadPct = -1
+    private var pendingInstallAfterPerm = false
+    private var updProgBar: ProgressBar? = null
+    private var updStatusTxt: TextView? = null
+    private var updBtnTxt: TextView? = null
+
     private lateinit var contentHost: FrameLayout
     private lateinit var topSubtitle: TextView
     private lateinit var btnGroup: View
@@ -130,14 +140,28 @@ class MainActivity : Activity() {
         updateHeader()
         renderCurrentTab(animate = false)
 
-        // При открытии сразу подтягиваем свежие данные
+        // При открытии сразу подтягиваем свежие данные и проверяем обновления
+        Updater.cleanupOldApk(this)
         refreshNow()
+        if (Updater.shouldAutoCheck(this)) {
+            checkForUpdates(silent = true)
+        }
     }
 
     override fun onResume() {
         super.onResume()
         uiHandler.removeCallbacks(liveTick)
         uiHandler.postDelayed(liveTick, 15_000L)
+        if (pendingInstallAfterPerm) {
+            pendingInstallAfterPerm = false
+            if (Updater.canInstall(this) && Updater.apkFile(this).exists()) {
+                try {
+                    Updater.launchInstall(this)
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Не удалось открыть установщик: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     override fun onPause() {
@@ -219,7 +243,157 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun checkForUpdates(silent: Boolean) {
+        if (isCheckingUpdate || downloadPct >= 0) return
+        isCheckingUpdate = true
+        if (!silent) {
+            updateStatusMsg = "Проверка обновлений…"
+            if (activeTab == 2) renderCurrentTab(animate = false)
+        }
+        Thread {
+            val res = try {
+                Updater.checkLatest(this) to null
+            } catch (e: Exception) {
+                null to (e.message ?: "нет сети")
+            }
+            runOnUiThread {
+                isCheckingUpdate = false
+                val (rel, err) = res
+                if (rel != null && Updater.isNewer(this, rel)) {
+                    availableUpdate = rel
+                    updateStatusMsg = "Доступна новая версия v${rel.versionName}"
+                    renderCurrentTab(animate = false)
+                } else if (err != null) {
+                    if (!silent) {
+                        updateStatusMsg = "Не удалось проверить обновления ($err)"
+                        if (activeTab == 2) renderCurrentTab(animate = false)
+                    }
+                } else {
+                    availableUpdate = null
+                    if (!silent) {
+                        updateStatusMsg = "Установлена последняя версия (v${Updater.currentVersionName(this)})"
+                        if (activeTab == 2) renderCurrentTab(animate = false)
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun startUpdateDownload(rel: ReleaseInfo) {
+        if (downloadPct >= 0) return
+        downloadPct = 0
+        updateStatusMsg = "Скачивание v${rel.versionName}… 0%"
+        renderCurrentTab(animate = false)
+        Thread {
+            try {
+                Updater.downloadApk(this, rel.apkUrl) { pct ->
+                    runOnUiThread {
+                        if (downloadPct != pct) {
+                            downloadPct = pct
+                            updateStatusMsg = "Скачивание v${rel.versionName}… $pct%"
+                            updProgBar?.progress = pct
+                            updStatusTxt?.text = updateStatusMsg
+                            updBtnTxt?.text = "Скачивание… $pct%"
+                        }
+                    }
+                }
+                runOnUiThread {
+                    downloadPct = -1
+                    updateStatusMsg = "Версия v${rel.versionName} скачана"
+                    renderCurrentTab(animate = false)
+                    if (Updater.canInstall(this)) {
+                        Updater.launchInstall(this)
+                    } else {
+                        pendingInstallAfterPerm = true
+                        Toast.makeText(
+                            this,
+                            "Разрешите установку из этого источника — установка начнётся автоматически",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        Updater.openInstallPermission(this)
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    downloadPct = -1
+                    updateStatusMsg = "Ошибка скачивания: ${e.message ?: "нет сети"}"
+                    renderCurrentTab(animate = false)
+                    Toast.makeText(this, "Не удалось скачать обновление", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun buildUpdateBanner(rel: ReleaseInfo): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.card_now)
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            elevation = dp(4).toFloat()
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        row.addView(iconView(R.drawable.ic_download, 18, cAccent))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(TextView(this).apply {
+            text = "Доступно обновление v${rel.versionName}"
+            textSize = 13.5f
+            setTextColor(cText)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        })
+        col.addView(TextView(this).apply {
+            text = when {
+                downloadPct >= 0 -> "Скачивание… $downloadPct%"
+                rel.notes.isNotBlank() -> rel.notes
+                else -> "Нажмите «Обновить» для установки"
+            }
+            textSize = 11.5f
+            setTextColor(cText2)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(2), 0, 0)
+            if (downloadPct >= 0) updStatusTxt = this
+        })
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            leftMargin = dp(10)
+            rightMargin = dp(8)
+        })
+        if (downloadPct < 0) {
+            val btn = TextView(this).apply {
+                text = "Обновить"
+                textSize = 12f
+                setTextColor(cBg)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setBackgroundResource(R.drawable.chip_on)
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+                isClickable = true
+                isFocusable = true
+            }
+            attachPressScale(btn)
+            btn.setOnClickListener { startUpdateDownload(rel) }
+            row.addView(btn)
+        }
+        box.addView(row)
+        if (downloadPct >= 0) {
+            val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = downloadPct
+                progressDrawable = getDrawable(R.drawable.progress)
+            }
+            updProgBar = bar
+            box.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
+                topMargin = dp(8)
+            })
+        }
+        return box
+    }
+
     private fun renderCurrentTab(animate: Boolean) {
+        updProgBar = null
+        updStatusTxt = null
+        updBtnTxt = null
         val view = when (activeTab) {
             0 -> buildScheduleTab()
             1 -> buildBellsTab()
@@ -387,6 +561,11 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = lpMatchWrap()
+        }
+
+        // Баннер новой версии приложения (если вышла на GitHub Releases)
+        availableUpdate?.let { rel ->
+            root.addView(buildUpdateBanner(rel), lpMatchWrap(bottom = dp(12)))
         }
 
         // Предупреждение о сети или демо-режиме
@@ -1104,9 +1283,130 @@ class MainActivity : Activity() {
             textSize = 12f
             setTextColor(cMuted)
             gravity = Gravity.CENTER
-        }, lpMatchWrap())
+        }, lpMatchWrap(bottom = dp(18)))
+
+        // Карточка обновлений приложения
+        root.addView(buildUpdatesPanel(), lpMatchWrap())
 
         return root
+    }
+
+    private fun buildUpdatesPanel(): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.card_app)
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            elevation = dp(4).toFloat()
+        }
+
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(iconView(R.drawable.ic_download, 16, cAccent))
+        head.addView(TextView(this).apply {
+            text = "Обновления приложения"
+            textSize = 14.5f
+            setTextColor(cText)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(8), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        head.addView(TextView(this).apply {
+            text = "v${Updater.currentVersionName(this@MainActivity)}"
+            textSize = 11.5f
+            setTextColor(cAccent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setBackgroundResource(R.drawable.pill_accent)
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+        })
+        box.addView(head, lpMatchWrap(bottom = dp(12)))
+
+        // Переключатель автопроверки
+        val autoRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        autoRow.addView(TextView(this).apply {
+            text = "Проверять автоматически"
+            textSize = 13.5f
+            setTextColor(cText2)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        autoRow.addView(Switch(this).apply {
+            isChecked = Updater.autoCheckEnabled(context)
+            thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(cAccent, cMuted)
+            )
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Color.parseColor("#5538BDF8"), Color.parseColor("#334155"))
+            )
+            setOnCheckedChangeListener { _, checked ->
+                Updater.setAutoCheckEnabled(this@MainActivity, checked)
+            }
+        })
+        box.addView(autoRow, lpMatchWrap(bottom = dp(10)))
+
+        // Статус последней проверки или прогресс скачивания
+        val stText = updateStatusMsg ?: "Проверка новых версий через GitHub Releases"
+        val stView = TextView(this).apply {
+            text = stText
+            textSize = 12f
+            setTextColor(if (availableUpdate != null) cAccent else cMuted)
+        }
+        updStatusTxt = stView
+        box.addView(stView, lpMatchWrap(bottom = dp(if (downloadPct >= 0) 8 else 12)))
+
+        if (downloadPct >= 0) {
+            val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = downloadPct
+                progressDrawable = getDrawable(R.drawable.progress)
+            }
+            updProgBar = bar
+            box.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
+                bottomMargin = dp(12)
+            })
+        }
+
+        // Кнопка действия: установить найденное обновление ИЛИ проверить обновления
+        val rel = availableUpdate
+        val actBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundResource(if (rel != null) R.drawable.btn_primary else R.drawable.card_next)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            isClickable = downloadPct < 0 && !isCheckingUpdate
+            isFocusable = true
+            alpha = if (downloadPct >= 0 || isCheckingUpdate) 0.6f else 1f
+        }
+        actBtn.addView(iconView(
+            if (rel != null) R.drawable.ic_download else R.drawable.ic_refresh,
+            16,
+            if (rel != null) cBg else cAccent
+        ))
+        val btnLabel = TextView(this).apply {
+            text = when {
+                downloadPct >= 0 -> "Скачивание… $downloadPct%"
+                isCheckingUpdate -> "Проверка…"
+                rel != null -> "Установить v${rel.versionName}"
+                else -> "Проверить обновления"
+            }
+            textSize = 14f
+            setTextColor(if (rel != null) cBg else cText)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(8), 0, 0, 0)
+        }
+        updBtnTxt = btnLabel
+        actBtn.addView(btnLabel)
+        attachPressScale(actBtn)
+        actBtn.setOnClickListener {
+            if (rel != null) startUpdateDownload(rel) else checkForUpdates(silent = false)
+        }
+        box.addView(actBtn, lpMatchWrap())
+        return box
     }
 
     private fun buildLiveWidgetPreview(): View {

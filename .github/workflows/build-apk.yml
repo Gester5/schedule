@@ -1,6 +1,11 @@
 name: build-apk
 on:
   workflow_dispatch:
+    inputs:
+      notes:
+        description: "Краткое описание изменений (для уведомления в приложении)"
+        required: false
+        default: ""
 permissions:
   contents: write
 jobs:
@@ -18,8 +23,26 @@ jobs:
       - name: Build
         working-directory: android
         run: gradle assembleDebug --no-daemon
-      - name: Prepare APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk schedule-chkpz.apk
+      - name: Prepare APK & version.json
+        env:
+          INPUT_NOTES: ${{ github.event.inputs.notes }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk schedule-chkpz.apk
+          export VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' android/app/build.gradle.kts)
+          export CODE=$(grep -oP 'versionCode\s*=\s*\K\d+' android/app/build.gradle.kts)
+          python3 -c '
+          import json, os
+          data = {
+              "versionCode": int(os.environ["CODE"]),
+              "versionName": os.environ["VER"],
+              "apkUrl": "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk",
+              "notes": os.environ.get("INPUT_NOTES", "").strip()
+          }
+          with open("version.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+          '
+          cat version.json
+        shell: bash
       - uses: actions/upload-artifact@v4
         with:
           name: schedule-widget-apk
@@ -33,14 +56,14 @@ jobs:
           NOTES=$(cat <<'EOF'
           ### Расписание колледжа ЮУрГУ · ЧКПЗ (все 29 групп)
 
-          **Android:** скачайте файл **`schedule-chkpz.apk`** ниже и установите на телефон. После открытия нажмите на номер группы вверху (`182 ▾`), выберите свою группу и добавьте виджет на главный экран на вкладке **«Виджет»**.
+          **Android:** скачайте файл **`schedule-chkpz.apk`** ниже и установите на телефон. Начиная с **v2.3** приложение умеет само проверять и устанавливать обновления прямо внутри!
 
           **iPhone (iOS):**
           - Веб-приложение (добавляется на экран «Домой» через Safari): https://gester5.github.io/schedule/
           - Виджет на главный экран (через бесплатное приложение **Scriptable**): скачайте или скопируйте **`schedule-chkpz.js`** ниже.
           EOF
           )
-          ASSETS=(schedule-chkpz.apk)
+          ASSETS=(schedule-chkpz.apk version.json)
           if [ -f ios/schedule-chkpz.js ]; then
             cp ios/schedule-chkpz.js schedule-chkpz.js
             ASSETS+=(schedule-chkpz.js)
