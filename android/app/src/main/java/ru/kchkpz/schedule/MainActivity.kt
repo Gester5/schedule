@@ -85,6 +85,7 @@ class MainActivity : Activity() {
 
     private lateinit var appContainer: FrameLayout
     private lateinit var appBgImage: ImageView
+    private lateinit var liveBgView: LiveBgView
     private lateinit var confettiView: ConfettiView
     private lateinit var rootView: LinearLayout
     private lateinit var topTitle: TextView
@@ -126,7 +127,11 @@ class MainActivity : Activity() {
     private val uiHandler = Handler(Looper.getMainLooper())
     private val liveTick = object : Runnable {
         override fun run() {
-            if (activeTab == 0 && !pullDragging && !pullRefreshing &&
+            if (pal.light != Repo.lightTheme(this@MainActivity)) {
+                applyChromeTheme()
+                renderCurrentTab(animate = false)
+                ScheduleWidget.draw(this@MainActivity)
+            } else if (activeTab == 0 && !pullDragging && !pullRefreshing &&
                 lastShownDayIso == LocalDate.now().toString()
             ) {
                 refreshScheduleDayInPlace()
@@ -151,6 +156,7 @@ class MainActivity : Activity() {
 
         appContainer = findViewById(R.id.app_container)
         appBgImage = findViewById(R.id.app_bg_image)
+        liveBgView = findViewById(R.id.live_bg_view)
         confettiView = findViewById(R.id.confetti_view)
         rootView = findViewById(R.id.root_view)
         topTitle = findViewById(R.id.top_title)
@@ -225,10 +231,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // Мгновенно актуализируем живую шкалу времени в приложении и виджете при возврате из фона
-        if (activeTab == 0) {
+        // Если включена авто-тема (система / время суток) и режим сменился — плавно перекрашиваем UI
+        if (pal.light != Repo.lightTheme(this)) {
+            applyChromeTheme()
+            renderCurrentTab(animate = false)
+        } else if (activeTab == 0) {
             refreshScheduleDayInPlace()
         }
+        liveBgView.setRunning(true)
         ScheduleWidget.draw(this)
         uiHandler.removeCallbacks(liveTick)
         uiHandler.postDelayed(liveTick, 15_000L)
@@ -236,6 +246,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        liveBgView.setRunning(false)
         uiHandler.removeCallbacks(liveTick)
     }
 
@@ -272,6 +283,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     if (ok) {
                         Repo.setBgPreset(this, "")
+                        Repo.setLiveBg(this, "")
                         applyCustomAppBackground()
                         renderCurrentTab(animate = false)
                         ScheduleWidget.draw(this)
@@ -473,6 +485,16 @@ class MainActivity : Activity() {
 
     private fun applyCustomAppBackground() {
         appContainer.setBackgroundColor(pal.bg)
+        val live = Repo.liveBg(this)
+        if (live.isNotBlank()) {
+            appBgImage.setImageDrawable(null)
+            appBgImage.visibility = View.GONE
+            liveBgView.configure(live, pal.accentRaw, pal.accent2, pal.light)
+            liveBgView.setRunning(true)
+            rootView.setBackgroundColor(Color.TRANSPARENT)
+            return
+        }
+        liveBgView.configure("", pal.accentRaw, pal.accent2, pal.light)
         if (CustomBg.hasActiveAppBackdrop(this)) {
             val dm = resources.displayMetrics
             val bmp = CustomBg.renderAppBackground(this, dm.widthPixels, dm.heightPixels, pal.light)
@@ -2595,6 +2617,7 @@ class MainActivity : Activity() {
                 Repo.setLightTheme(this, pr.light)
                 Repo.setCustomAccent(this, Color.parseColor(pr.accentHex))
                 Repo.setBgPreset(this, pr.id)
+                Repo.setLiveBg(this, "")
                 applyChromeTheme()
                 renderCurrentTab(animate = false)
                 ScheduleWidget.draw(this)
@@ -2603,41 +2626,140 @@ class MainActivity : Activity() {
         hsvPresets.addView(pRow)
         panel.addView(hsvPresets, lpMatchWrap(bottom = dp(14)))
 
-        val modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(false to ("Тёмная" to R.drawable.ic_moon), true to ("Светлая" to R.drawable.ic_sun)).forEachIndexed { idx, (isLight, pair) ->
-            val on = pal.light == isLight
-            val b = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-                background = if (on) pal.grad(12f, density) else pal.box(pal.badgeBg, pal.border, 12f, density)
-                setPadding(dp(10), dp(9), dp(10), dp(9))
-                isClickable = true
-                isFocusable = true
-            }
-            b.addView(iconView(pair.second, 15, if (on) pal.onAccent else pal.muted))
-            b.addView(TextView(this).apply {
-                text = pair.first
-                textSize = 13f
-                setTextColor(if (on) pal.onAccent else pal.text2)
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                setPadding(dp(6), 0, 0, 0)
-            })
-            attachPressScale(b)
-            b.setOnClickListener {
-                haptic(it)
-                if (Repo.lightTheme(this) != isLight || Repo.bgPreset(this).isNotEmpty()) {
-                    Repo.setLightTheme(this, isLight)
-                    Repo.setBgPreset(this, "")
-                    applyChromeTheme()
-                    renderCurrentTab(animate = false)
-                    ScheduleWidget.draw(this)
+        // Живые анимированные фоны (сетка 3×2)
+        panel.addView(TextView(this).apply {
+            text = "Живой фон"
+            textSize = 12.5f
+            setTextColor(pal.muted)
+        }, lpMatchWrap(bottom = dp(8)))
+
+        val curLive = Repo.liveBg(this)
+        val liveChoices = listOf(
+            LiveBgSpec("", "Выкл", pal.badgeBg, pal.muted)
+        ) + CustomBg.LIVE_BGS
+        for (rowIdx in 0 until 2) {
+            val lRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (colIdx in 0 until 3) {
+                val item = liveChoices.getOrNull(rowIdx * 3 + colIdx) ?: continue
+                val active = curLive == item.id
+                val chip = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 12f * density
+                        setColor(if (item.id.isEmpty()) pal.badgeBg else item.chipColor)
+                        setStroke(dp(if (active) 2 else 1), if (active) item.dotColor else pal.border)
+                    }
+                    setPadding(dp(6), dp(9), dp(6), dp(9))
+                    isClickable = true
+                    isFocusable = true
                 }
+                chip.addView(View(this).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(item.dotColor)
+                    }
+                }, LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(5) })
+                chip.addView(TextView(this).apply {
+                    text = item.name
+                    textSize = 11.5f
+                    isSingleLine = true
+                    ellipsize = TextUtils.TruncateAt.END
+                    setTextColor(if (item.id.isEmpty()) pal.text else Color.parseColor("#F1F5F9"))
+                    typeface = Typeface.create("sans-serif-medium", if (active) Typeface.BOLD else Typeface.NORMAL)
+                })
+                attachPressScale(chip)
+                chip.setOnClickListener {
+                    haptic(it)
+                    if (Repo.liveBg(this) != item.id) {
+                        Repo.setLiveBg(this, item.id)
+                        if (item.id.isNotEmpty()) {
+                            Repo.setBgPreset(this, "")
+                            if (item.darkOnly && Repo.lightTheme(this)) {
+                                Repo.setThemeMode(this, Repo.THEME_DARK)
+                            }
+                        }
+                        applyChromeTheme()
+                        renderCurrentTab(animate = false)
+                        ScheduleWidget.draw(this)
+                    }
+                }
+                lRow.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (colIdx < 2) rightMargin = dp(7)
+                })
             }
-            modeRow.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (idx == 0) rightMargin = dp(8)
-            })
+            panel.addView(lRow, lpMatchWrap(bottom = if (rowIdx == 0) dp(7) else dp(14)))
         }
-        panel.addView(modeRow, lpMatchWrap(bottom = dp(14)))
+
+        // Режим темы (2×2): Тёмная, Светлая, Как в системе, По времени
+        panel.addView(TextView(this).apply {
+            text = "Тема оформления"
+            textSize = 12.5f
+            setTextColor(pal.muted)
+        }, lpMatchWrap(bottom = dp(8)))
+
+        val curThemeMode = Repo.themeMode(this)
+        val themeModes = listOf(
+            Triple(Repo.THEME_DARK, "Тёмная", R.drawable.ic_moon),
+            Triple(Repo.THEME_LIGHT, "Светлая", R.drawable.ic_sun),
+            Triple(Repo.THEME_SYSTEM, "Как в системе", R.drawable.ic_sliders),
+            Triple(Repo.THEME_TIME, "По времени", R.drawable.ic_clock)
+        )
+        for (rIdx in 0 until 2) {
+            val mRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (cIdx in 0 until 2) {
+                val (mId, mTitle, mIcon) = themeModes[rIdx * 2 + cIdx]
+                val on = curThemeMode == mId
+                val b = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                    background = if (on) pal.grad(12f, density) else pal.box(pal.badgeBg, pal.border, 12f, density)
+                    setPadding(dp(8), dp(9), dp(8), dp(9))
+                    isClickable = true
+                    isFocusable = true
+                }
+                b.addView(iconView(mIcon, 14, if (on) pal.onAccent else pal.muted))
+                b.addView(TextView(this).apply {
+                    text = mTitle
+                    textSize = 12.5f
+                    isSingleLine = true
+                    setTextColor(if (on) pal.onAccent else pal.text2)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    setPadding(dp(6), 0, 0, 0)
+                })
+                attachPressScale(b)
+                b.setOnClickListener {
+                    haptic(it)
+                    if (Repo.themeMode(this) != mId || Repo.bgPreset(this).isNotEmpty()) {
+                        Repo.setThemeMode(this, mId)
+                        Repo.setBgPreset(this, "")
+                        applyChromeTheme()
+                        renderCurrentTab(animate = false)
+                        ScheduleWidget.draw(this)
+                    }
+                }
+                mRow.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (cIdx == 0) rightMargin = dp(8)
+                })
+            }
+            panel.addView(mRow, lpMatchWrap(bottom = if (rIdx == 0) dp(7) else dp(6)))
+        }
+
+        val themeHint = when (curThemeMode) {
+            Repo.THEME_SYSTEM -> "Подстраивается под телефон · сейчас ${if (pal.light) "светлая" else "тёмная"}"
+            Repo.THEME_TIME -> "Днём (7:00–20:00) светлая, вечером тёмная · сейчас ${if (pal.light) "светлая" else "тёмная"}"
+            else -> null
+        }
+        if (themeHint != null) {
+            panel.addView(TextView(this).apply {
+                text = themeHint
+                textSize = 11.5f
+                setTextColor(pal.muted)
+            }, lpMatchWrap(bottom = dp(12)))
+        } else {
+            panel.addView(View(this), lpMatchWrap(bottom = dp(8)))
+        }
 
         panel.addView(TextView(this).apply {
             text = "Акцентный цвет"

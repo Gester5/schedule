@@ -1,6 +1,7 @@
 package ru.kchkpz.schedule
 
 import android.content.Context
+import android.content.res.Configuration
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
@@ -238,10 +239,46 @@ object Repo {
         prefs(c).edit().putBoolean("show_teacher", show).apply()
     }
 
-    /** Светлая тема (false = тёмный неон, true = светлая). */
-    fun lightTheme(c: Context): Boolean = prefs(c).getBoolean("light_theme", false)
+    const val THEME_DARK = 0
+    const val THEME_LIGHT = 1
+    const val THEME_SYSTEM = 2
+    const val THEME_TIME = 3
+
+    /** Режим темы: 0 = Тёмная, 1 = Светлая, 2 = Как в системе, 3 = По времени (7:00–20:00 светлая). */
+    fun themeMode(c: Context): Int {
+        val p = prefs(c)
+        if (p.contains("theme_mode")) return p.getInt("theme_mode", THEME_DARK).coerceIn(0, 3)
+        return if (p.getBoolean("light_theme", false)) THEME_LIGHT else THEME_DARK
+    }
+
+    fun setThemeMode(c: Context, mode: Int) {
+        val m = mode.coerceIn(0, 3)
+        prefs(c).edit()
+            .putInt("theme_mode", m)
+            .putBoolean("light_theme", m == THEME_LIGHT)
+            .apply()
+    }
+
+    /** Итоговая эффективная светлая/тёмная тема с учётом системы или времени суток. */
+    fun lightTheme(c: Context): Boolean = when (themeMode(c)) {
+        THEME_DARK -> false
+        THEME_LIGHT -> true
+        THEME_SYSTEM -> {
+            val night = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            night != Configuration.UI_MODE_NIGHT_YES
+        }
+        THEME_TIME -> LocalTime.now().hour in 7..19
+        else -> false
+    }
+
     fun setLightTheme(c: Context, light: Boolean) {
-        prefs(c).edit().putBoolean("light_theme", light).apply()
+        setThemeMode(c, if (light) THEME_LIGHT else THEME_DARK)
+    }
+
+    /** Активный живой анимированный фон ("" = выкл, "particles", "matrix", "aurora", "rain", "stars"). */
+    fun liveBg(c: Context): String = prefs(c).getString("live_bg", "") ?: ""
+    fun setLiveBg(c: Context, id: String) {
+        prefs(c).edit().putString("live_bg", id).apply()
     }
 
     /** Индекс акцентной палитры: 0..4 пресеты (4=Красный), -1 = свой цвет. */
@@ -974,12 +1011,19 @@ object Repo {
         return Status(StatusKind.DONE, "Пары на сегодня закончились", "")
     }
 
-    /** Когда перерисовать виджет: граница пары, тик прогресса, полночь или конец ручного выбора. */
-    private fun redrawAt(days: List<Day>, now: LocalDateTime, selExpires: Long?): LocalDateTime {
+    /** Когда перерисовать виджет: граница пары, тик прогресса, смена темы по времени, полночь или конец ручного выбора. */
+    private fun redrawAt(days: List<Day>, now: LocalDateTime, selExpires: Long?, mode: Int = THEME_DARK): LocalDateTime {
         val today = now.toLocalDate()
         val t = now.toLocalTime()
         val list = ArrayList<LocalDateTime>()
         list.add(today.plusDays(1).atStartOfDay().plusSeconds(30))
+        if (mode == THEME_TIME) {
+            val morning = today.atTime(7, 0, 3)
+            val evening = today.atTime(20, 0, 3)
+            if (morning.isAfter(now)) list.add(morning)
+            if (evening.isAfter(now)) list.add(evening)
+            else list.add(today.plusDays(1).atTime(7, 0, 3))
+        }
         val d = days.firstOrNull { it.date == today && it.lessons.isNotEmpty() }
         if (d != null) {
             val bounds = d.lessons.flatMap { l -> l.halves.flatMap { listOf(it.first, it.second) } }
@@ -1021,7 +1065,7 @@ object Repo {
         val cached = loadDays(c, grp)
         val sample = cached == null
         val days = cached ?: sampleDays(today)
-        val redraw = redrawAt(days, now, if (selection != null) selectionExpiresAt(c) else null)
+        val redraw = redrawAt(days, now, if (selection != null) selectionExpiresAt(c) else null, themeMode(c))
 
         val nav = days.filter { !it.date.isBefore(today) && it.lessons.isNotEmpty() }
         val auto = nav.firstOrNull { it.date != today || !ended(it, now.toLocalTime()) }

@@ -13,6 +13,12 @@
         android:scaleType="centerCrop"
         android:visibility="gone" />
 
+    <ru.kchkpz.schedule.LiveBgView
+        android:id="@+id/live_bg_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/root_view"
         android:layout_width="match_parent"

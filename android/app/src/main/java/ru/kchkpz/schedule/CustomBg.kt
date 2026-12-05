@@ -39,12 +39,28 @@ data class AppIconSpec(
     val fgRes: Int
 )
 
+data class LiveBgSpec(
+    val id: String,
+    val name: String,
+    val chipColor: Int,
+    val dotColor: Int,
+    val darkOnly: Boolean = false
+)
+
 /**
- * Пользовательский фон (фото из галереи), встроенные дизайнерские пресеты и смена иконки приложения.
+ * Пользовательский фон (фото из галереи), живые анимированные фоны, дизайнерские пресеты и смена иконки.
  * Без внешних зависимостей: EXIF-поворот, 3-проходное гауссово размытие и скругление под glassmorphism.
  */
 object CustomBg {
     private const val FILE_NAME = "custom_bg.jpg"
+
+    val LIVE_BGS = listOf(
+        LiveBgSpec("particles", "Неон", Color.parseColor("#0B1328"), Color.parseColor("#38BDF8")),
+        LiveBgSpec("matrix", "Матрица", Color.parseColor("#03140B"), Color.parseColor("#10B981"), darkOnly = true),
+        LiveBgSpec("aurora", "Сияние", Color.parseColor("#0B162C"), Color.parseColor("#A78BFA")),
+        LiveBgSpec("rain", "Дождь", Color.parseColor("#0E1A2E"), Color.parseColor("#60A5FA")),
+        LiveBgSpec("stars", "Космос", Color.parseColor("#060A1A"), Color.parseColor("#FDE047"), darkOnly = true)
+    )
 
     val DESIGN_PRESETS = listOf(
         DesignPreset(
@@ -110,9 +126,9 @@ object CustomBg {
 
     fun presetById(id: String): DesignPreset? = DESIGN_PRESETS.firstOrNull { it.id == id }
 
-    /** Есть ли активный фон для приложения (дизайнерский пресет или своё фото). */
+    /** Есть ли активный фон для приложения (живой фон, дизайнерский пресет или своё фото). */
     fun hasActiveAppBackdrop(c: Context): Boolean =
-        presetById(Repo.bgPreset(c)) != null || (hasPhoto(c) && Repo.bgApplyApp(c))
+        Repo.liveBg(c).isNotBlank() || presetById(Repo.bgPreset(c)) != null || (hasPhoto(c) && Repo.bgApplyApp(c))
 
     @Volatile private var cachedKey: String? = null
     @Volatile private var cachedSrc: Bitmap? = null
@@ -221,6 +237,39 @@ object CustomBg {
         val w = if (mini) 400 else 380
         val h = if (mini) 112 else 320
         val radius = 28f
+        val live = Repo.liveBg(c)
+        if (live.isNotBlank()) {
+            val ambient = when (live) {
+                "matrix" -> DESIGN_PRESETS.firstOrNull { it.id == "matrix" }
+                "aurora" -> DesignPreset(
+                    "aurora", "Сияние", light, "#A78BFA",
+                    if (light) Color.parseColor("#EFF6FF") else Color.parseColor("#060D1C"),
+                    if (light) Color.parseColor("#E0F2FE") else Color.parseColor("#0B162C"),
+                    if (light) Color.parseColor("#EDE9FE") else Color.parseColor("#0A0D20"),
+                    Color.parseColor("#5438BDF8"), Color.parseColor("#48A78BFA")
+                )
+                "stars" -> DesignPreset(
+                    "stars", "Космос", false, "#38BDF8",
+                    Color.parseColor("#050816"), Color.parseColor("#0A1026"), Color.parseColor("#040610"),
+                    Color.parseColor("#4438BDF8"), Color.parseColor("#38818CF8")
+                )
+                "rain" -> DesignPreset(
+                    "rain", "Дождь", light, "#60A5FA",
+                    if (light) Color.parseColor("#E2E8F0") else Color.parseColor("#091120"),
+                    if (light) Color.parseColor("#CBD5E1") else Color.parseColor("#111D33"),
+                    if (light) Color.parseColor("#DCE7F5") else Color.parseColor("#070D19"),
+                    Color.parseColor("#4460A5FA"), Color.parseColor("#38818CF8")
+                )
+                else -> DesignPreset(
+                    "particles", "Неон", light, "#38BDF8",
+                    if (light) Color.parseColor("#F1F5F9") else Color.parseColor("#0A1122"),
+                    if (light) Color.parseColor("#E8F0FE") else Color.parseColor("#0F172A"),
+                    if (light) Color.parseColor("#E2E8F0") else Color.parseColor("#090E1C"),
+                    Color.parseColor("#4838BDF8"), Color.parseColor("#42818CF8")
+                )
+            }
+            if (ambient != null) return renderPresetBitmap(ambient, w, h, cornerRadiusPx = radius)
+        }
         val preset = presetById(Repo.bgPreset(c))
         if (preset != null) {
             return renderPresetBitmap(preset, w, h, cornerRadiusPx = radius)

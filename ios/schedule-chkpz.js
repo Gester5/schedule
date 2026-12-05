@@ -19,8 +19,8 @@ const SCRIPT_URL = "https://github.com/Gester5/schedule/releases/latest/download
 const SCRIPT_FALLBACK_URL = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "1.0.14";
-const SCRIPT_CODE = 23;
+const SCRIPT_VERSION = "1.1.0";
+const SCRIPT_CODE = 24;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000; // автопроверка кода виджета раз в 12 часов
 
 const ACCENTS = [
@@ -32,8 +32,22 @@ const ACCENTS = [
   { name: "Алый",       p: "#EF4444", s: "#F97316", lt: "#FECACA", ltxt: "#DC2626" }
 ];
 
+function resolveWidgetLight(cfg) {
+  const mode = cfg.themeMode || (cfg.light ? "light" : "dark");
+  if (mode === "light") return true;
+  if (mode === "dark") return false;
+  if (mode === "system") {
+    try { return !Device.isUsingDarkAppearance(); } catch (_) { return false; }
+  }
+  if (mode === "time") {
+    const h = new Date().getHours();
+    return h >= 7 && h < 20;
+  }
+  return false;
+}
+
 function makePalette(cfg) {
-  const light = !!cfg.light;
+  const light = resolveWidgetLight(cfg);
   const idx = cfg.accent === -1 ? -1 : Math.max(0, Math.min(ACCENTS.length - 1, Number(cfg.accent) || 0));
   let a;
   if (idx === -1 && cfg.customHex && /^#[0-9A-Fa-f]{6}$/.test(cfg.customHex)) {
@@ -847,18 +861,26 @@ async function pickGroupInteractive(data, current, pal) {
 
 async function pickStyleInteractive() {
   const cfg = loadCfg();
+  const mode = cfg.themeMode || (cfg.light ? "light" : "dark");
+  const modeLbl = { dark: "Тёмная", light: "Светлая", system: "Как в системе", time: "По времени (7:00–20:00)" }[mode] || "Тёмная";
   const a = new Alert();
   a.title = "Оформление виджета";
   const curName = cfg.accent === -1 && cfg.customHex ? cfg.customHex : (ACCENTS[cfg.accent || 0] || ACCENTS[0]).name;
-  a.message = `Сейчас: ${cfg.light ? "Светлая" : "Тёмная"} · ${curName}`;
-  a.addAction(cfg.light ? "Включить тёмную тему" : "Включить светлую тему");
+  a.message = `Сейчас: ${modeLbl} · ${curName}`;
+  a.addAction("Тема: Тёмная");
+  a.addAction("Тема: Светлая");
+  a.addAction("Тема: Как в системе (авто)");
+  a.addAction("Тема: По времени (7:00–20:00)");
   ACCENTS.forEach(x => a.addAction(`Акцент: ${x.name}`));
   a.addAction("Свой цвет (HEX, например #EF4444)");
   a.addCancelAction("Отмена");
   const idx = await a.presentSheet();
-  if (idx === 0) saveCfg({ light: !cfg.light });
-  else if (idx >= 1 && idx <= ACCENTS.length) saveCfg({ accent: idx - 1 });
-  else if (idx === ACCENTS.length + 1) {
+  if (idx === 0) saveCfg({ themeMode: "dark", light: false });
+  else if (idx === 1) saveCfg({ themeMode: "light", light: true });
+  else if (idx === 2) saveCfg({ themeMode: "system" });
+  else if (idx === 3) saveCfg({ themeMode: "time" });
+  else if (idx >= 4 && idx < 4 + ACCENTS.length) saveCfg({ accent: idx - 4 });
+  else if (idx === 4 + ACCENTS.length) {
     const inp = new Alert();
     inp.title = "Свой цвет (HEX)";
     inp.addTextField("#EF4444", cfg.customHex || "#EF4444");

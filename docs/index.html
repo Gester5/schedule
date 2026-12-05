@@ -405,6 +405,8 @@
   #bgLayer.on { display: block; }
   #bgImg { position: absolute; inset: -24px; background-size: cover; background-position: center; transform: scale(1.04); }
   #bgDim { position: absolute; inset: 0; }
+  #liveBgCanvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; display: none; }
+  #liveBgCanvas.on { display: block; }
   body.has-bg .panel, body.has-bg .status-card { background: var(--card); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 
   .divider { height: 1px; background: var(--border); margin: 14px 0; }
@@ -519,6 +521,7 @@
 </head>
 <body>
 <div id="bgLayer"><div id="bgImg"></div><div id="bgDim"></div></div>
+<canvas id="liveBgCanvas"></canvas>
 <canvas id="confettiCanvas"></canvas>
 <div class="app">
   <div class="topbar">
@@ -749,6 +752,14 @@ const DESIGN_PRESETS = [
   { id: "snow", name: "Снежный", light: true, acc: "#0284C7", grad: "radial-gradient(460px 320px at 90% 10%, rgba(56,189,248,.24), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(129,140,248,.20), transparent 65%), linear-gradient(160deg,#EFF6FF,#E0F2FE 52%,#EEF2FF)", chip: "linear-gradient(135deg,#EFF6FF,#E0F2FE,#EEF2FF)" }
 ];
 
+const LIVE_BGS = [
+  { id: "particles", name: "Неон", chip: "#0B1328", dot: "#38BDF8", darkOnly: false },
+  { id: "matrix", name: "Матрица", chip: "#03140B", dot: "#10B981", darkOnly: true },
+  { id: "aurora", name: "Сияние", chip: "#0B162C", dot: "#A78BFA", darkOnly: false },
+  { id: "rain", name: "Дождь", chip: "#0E1A2E", dot: "#60A5FA", darkOnly: false },
+  { id: "stars", name: "Космос", chip: "#060A1A", dot: "#FDE047", darkOnly: true }
+];
+
 const IC = {
   clock: `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`,
   calendar: `<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
@@ -771,8 +782,23 @@ const IC = {
   chart: `<svg class="ic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></svg>`,
   trash: `<svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
   plus: `<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>`,
-  nav: `<svg class="ic" viewBox="0 0 24 24"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>`
+  nav: `<svg class="ic" viewBox="0 0 24 24"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>`,
+  auto: `<svg class="ic" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`
 };
+
+function resolveEffectiveLight(mode) {
+  if (mode === "light") return true;
+  if (mode === "dark") return false;
+  if (mode === "system") {
+    return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
+  }
+  if (mode === "time") {
+    const h = new Date().getHours();
+    return h >= 7 && h < 20;
+  }
+  return false;
+}
+const savedThemeMode = localStorage.getItem("chkpz_theme_mode") || (localStorage.getItem("chkpz_light") === "1" ? "light" : "dark");
 
 const qsGroup = new URLSearchParams(location.search).get("group");
 let state = {
@@ -784,13 +810,15 @@ let state = {
   data: null,
   warn: null,
   updatedAt: Number(localStorage.getItem("chkpz_ts") || 0),
-  light: localStorage.getItem("chkpz_light") === "1",
+  themeMode: savedThemeMode,
+  light: resolveEffectiveLight(savedThemeMode),
   accent: Math.max(-1, Math.min(4, Number(localStorage.getItem("chkpz_accent") ?? 0))),
   customColor: localStorage.getItem("chkpz_custom_color") || "#EF4444",
   bgImg: localStorage.getItem("chkpz_bg_img") || "",
   bgBlur: Math.max(0, Math.min(24, Number(localStorage.getItem("chkpz_bg_blur") ?? 6))),
   bgDim: Math.max(15, Math.min(85, Number(localStorage.getItem("chkpz_bg_dim") ?? 55))),
   bgPreset: localStorage.getItem("chkpz_bg_preset") || "",
+  liveBg: localStorage.getItem("chkpz_live_bg") || "",
   confetti: localStorage.getItem("chkpz_confetti") !== "0",
   qrApk: false,
   statsPeriod: -1
@@ -816,6 +844,7 @@ function customAccentObj(hex) {
 }
 
 function applyTheme() {
+  state.light = resolveEffectiveLight(state.themeMode);
   const a = state.accent === -1 ? customAccentObj(state.customColor) : (ACCENTS[state.accent] || ACCENTS[0]);
   document.documentElement.classList.toggle("light", state.light);
   document.body.classList.toggle("light", state.light);
@@ -849,10 +878,187 @@ function tgHaptic(style = "light") {
   } catch (_) {}
 }
 
+// ---------- Живые анимированные фоны (Canvas) ----------
+const liveBg = { raf: 0, mode: "", w: 0, h: 0, t: 0, last: 0, pts: [], cols: [], drops: [], stars: [], shoot: { cd: 3.5, life: 0, x: 0, y: 0 } };
+const MATRIX_CHARS = "01アイウエオカキクケコ79ЧКПЗ#";
+function rgbaHex(hex, a) {
+  const [r, g, b] = hexToRgb(hex || "#38BDF8");
+  return `rgba(${r},${g},${b},${a})`;
+}
+function initLiveBgScene(w, h) {
+  liveBg.w = w; liveBg.h = h;
+  liveBg.pts = Array.from({ length: 28 }, (_, i) => {
+    const ang = Math.random() * Math.PI * 2, spd = 16 + Math.random() * 24;
+    return { x: Math.random() * w, y: Math.random() * h, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: 2.2 + Math.random() * 3.2, alt: i % 3 === 0 };
+  });
+  const cCount = Math.max(18, Math.min(34, Math.floor(w / 20)));
+  liveBg.cols = Array.from({ length: cCount }, () => ({ y: -Math.random() * h, spd: 70 + Math.random() * 110, len: 9 + Math.floor(Math.random() * 11), seed: Math.floor(Math.random() * 999) }));
+  liveBg.drops = Array.from({ length: 56 }, (_, i) => ({ x: Math.random() * w, y: Math.random() * h, spd: 280 + Math.random() * 260, len: 14 + Math.random() * 18, alt: i % 4 === 0 }));
+  liveBg.stars = Array.from({ length: 78 }, (_, i) => ({ x: Math.random() * w, y: Math.random() * h, r: 0.9 + Math.random() * 1.8, ph: Math.random() * 6.28, kind: i % 9 === 0 ? 1 : i % 13 === 0 ? 2 : 0 }));
+}
+function stopLiveBg() {
+  cancelAnimationFrame(liveBg.raf);
+  liveBg.raf = 0;
+  const cv = document.getElementById("liveBgCanvas");
+  if (cv) cv.classList.remove("on");
+}
+function startLiveBg(mode) {
+  const cv = document.getElementById("liveBgCanvas");
+  if (!cv || !mode) { liveBg.mode = ""; stopLiveBg(); return; }
+  const changed = liveBg.mode !== mode;
+  liveBg.mode = mode;
+  cv.classList.add("on");
+  const resize = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = window.innerWidth, H = window.innerHeight;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      initLiveBgScene(W, H);
+    } else if (changed || !liveBg.pts.length) {
+      initLiveBgScene(W, H);
+    }
+  };
+  resize();
+  if (!liveBg._boundResize) {
+    liveBg._boundResize = true;
+    window.addEventListener("resize", () => { if (liveBg.mode) resize(); });
+  }
+  cancelAnimationFrame(liveBg.raf);
+  liveBg.last = performance.now();
+  const ctx = cv.getContext("2d");
+
+  function frame(now) {
+    if (!liveBg.mode) return;
+    if (document.hidden) { liveBg.last = now; liveBg.raf = requestAnimationFrame(frame); return; }
+    const dt = Math.min(0.05, Math.max(0.001, (now - liveBg.last) / 1000));
+    liveBg.last = now; liveBg.t += dt;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = liveBg.w, H = liveBg.h;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const st = getComputedStyle(document.documentElement);
+    const c1 = st.getPropertyValue("--accent-raw").trim() || "#38BDF8";
+    const c2 = st.getPropertyValue("--accent2").trim() || "#818CF8";
+    const lt = state.light;
+
+    const g = ctx.createLinearGradient(0, 0, W * 0.4, H);
+    if (liveBg.mode === "matrix") { g.addColorStop(0, "#020A06"); g.addColorStop(0.55, "#04160E"); g.addColorStop(1, "#020805"); }
+    else if (liveBg.mode === "stars") { g.addColorStop(0, "#050816"); g.addColorStop(0.55, "#0A1026"); g.addColorStop(1, "#040610"); }
+    else if (liveBg.mode === "rain") {
+      g.addColorStop(0, lt ? "#E2E8F0" : "#091120"); g.addColorStop(0.55, lt ? "#CBD5E1" : "#111D33"); g.addColorStop(1, lt ? "#DCE7F5" : "#070D19");
+    } else if (liveBg.mode === "aurora") {
+      g.addColorStop(0, lt ? "#EFF6FF" : "#060D1C"); g.addColorStop(0.55, lt ? "#E0F2FE" : "#0B162C"); g.addColorStop(1, lt ? "#EDE9FE" : "#0A0D20");
+    } else {
+      g.addColorStop(0, lt ? "#F1F5F9" : "#0A1122"); g.addColorStop(0.55, lt ? "#E8F0FE" : "#0F172A"); g.addColorStop(1, lt ? "#E2E8F0" : "#090E1C");
+    }
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    if (liveBg.mode === "particles") {
+      const linkD = 120;
+      for (const p of liveBg.pts) {
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        if (p.x < -16) p.x = W + 16; else if (p.x > W + 16) p.x = -16;
+        if (p.y < -16) p.y = H + 16; else if (p.y > H + 16) p.y = -16;
+      }
+      ctx.lineWidth = 1.1;
+      for (let i = 0; i < liveBg.pts.length; i++) {
+        const a = liveBg.pts[i];
+        for (let j = i + 1; j < liveBg.pts.length; j++) {
+          const b = liveBg.pts[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (d < linkD) {
+            ctx.strokeStyle = rgbaHex(a.alt ? c2 : c1, ((1 - d / linkD) * (lt ? 0.28 : 0.36)).toFixed(3));
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          }
+        }
+      }
+      for (const p of liveBg.pts) {
+        const col = p.alt ? c2 : c1;
+        ctx.fillStyle = rgbaHex(col, lt ? 0.16 : 0.18);
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = rgbaHex(col, lt ? 0.65 : 0.85);
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (liveBg.mode === "matrix") {
+      const colW = W / liveBg.cols.length, stepY = 17, tick = Math.floor(liveBg.t * 7);
+      ctx.font = "13px monospace"; ctx.textAlign = "center";
+      liveBg.cols.forEach((c, i) => {
+        c.y += c.spd * dt;
+        if (c.y - c.len * stepY > H + stepY) { c.y = -Math.random() * H * 0.45; c.spd = 70 + Math.random() * 110; }
+        const cx = (i + 0.5) * colW;
+        for (let k = 0; k < c.len; k++) {
+          const cy = c.y - k * stepY;
+          if (cy < -stepY || cy > H + stepY) continue;
+          const ch = MATRIX_CHARS[(c.seed + k * 5 + (k === 0 ? tick : Math.floor(tick / 3))) % MATRIX_CHARS.length];
+          ctx.fillStyle = k === 0 ? "rgba(167,243,208,0.9)" : `rgba(16,185,129,${Math.pow(1 - k / c.len, 2) * 0.72})`;
+          ctx.fillText(ch, cx, cy);
+        }
+      });
+    } else if (liveBg.mode === "aurora") {
+      const t = liveBg.t, maxA = lt ? 0.34 : 0.45;
+      const blobs = [
+        [W * (0.25 + 0.22 * Math.sin(t * 0.42)), H * (0.20 + 0.12 * Math.cos(t * 0.35)), Math.max(W, H) * 0.48, c1],
+        [W * (0.78 + 0.20 * Math.cos(t * 0.38)), H * (0.42 + 0.14 * Math.sin(t * 0.31)), Math.max(W, H) * 0.52, c2],
+        [W * (0.45 + 0.28 * Math.sin(t * 0.27 + 1.5)), H * (0.76 + 0.10 * Math.cos(t * 0.40)), Math.max(W, H) * 0.54, "#10B981"],
+        [W * (0.82 + 0.16 * Math.sin(t * 0.49 + 3.1)), H * (0.14 + 0.08 * Math.sin(t * 0.36)), Math.max(W, H) * 0.40, c1]
+      ];
+      for (const [bx, by, br, col] of blobs) {
+        const rg = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+        rg.addColorStop(0, rgbaHex(col, maxA));
+        rg.addColorStop(0.5, rgbaHex(col, maxA * 0.32));
+        rg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = rg;
+        ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (liveBg.mode === "rain") {
+      ctx.lineWidth = 1.4; ctx.lineCap = "round";
+      const slant = 0.22, a = lt ? 0.38 : 0.52;
+      for (const d of liveBg.drops) {
+        d.y += d.spd * dt; d.x -= d.spd * slant * dt;
+        if (d.y > H + d.len) { d.y = -d.len - Math.random() * 40; d.x = Math.random() * (W + 80); }
+        if (d.x < -30) d.x = W + 30;
+        ctx.strokeStyle = rgbaHex(d.alt ? c2 : c1, a);
+        ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x + d.len * slant, d.y - d.len); ctx.stroke();
+      }
+    } else if (liveBg.mode === "stars") {
+      for (const s of liveBg.stars) {
+        s.y += (4 + s.r * 2.4) * dt;
+        if (s.y > H + 6) { s.y = -6; s.x = Math.random() * W; }
+        const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(liveBg.t * (1.8 + (s.r * 1.1)) + s.ph));
+        const col = s.kind === 1 ? c1 : s.kind === 2 ? c2 : "#FFFFFF";
+        ctx.fillStyle = rgbaHex(col, (tw * 0.92).toFixed(3));
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+      }
+      liveBg.shoot.cd -= dt;
+      if (liveBg.shoot.cd <= 0) {
+        liveBg.shoot = { cd: 3.8 + Math.random() * 3.5, life: 0.75, x: W * (0.25 + Math.random() * 0.7), y: H * (0.06 + Math.random() * 0.35) };
+      }
+      if (liveBg.shoot.life > 0) {
+        liveBg.shoot.life -= dt;
+        liveBg.shoot.x -= 460 * dt; liveBg.shoot.y += 250 * dt;
+        const al = Math.max(0, Math.min(1, liveBg.shoot.life / 0.75)) * 0.9;
+        ctx.strokeStyle = rgbaHex(c1, al.toFixed(3)); ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(liveBg.shoot.x, liveBg.shoot.y); ctx.lineTo(liveBg.shoot.x + 48, liveBg.shoot.y - 26); ctx.stroke();
+        ctx.fillStyle = `rgba(255,255,255,${al.toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(liveBg.shoot.x, liveBg.shoot.y, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    liveBg.raf = requestAnimationFrame(frame);
+  }
+  liveBg.raf = requestAnimationFrame(frame);
+}
+
 function applyBgPhoto() {
   const layer = document.getElementById("bgLayer");
   const img = document.getElementById("bgImg");
   const dim = document.getElementById("bgDim");
+  if (state.liveBg) {
+    layer.classList.remove("on");
+    img.style.backgroundImage = "";
+    document.body.classList.add("has-bg");
+    startLiveBg(state.liveBg);
+    return;
+  }
+  stopLiveBg();
   const preset = DESIGN_PRESETS.find(p => p.id === state.bgPreset);
   if (preset) {
     layer.classList.add("on");
@@ -1340,22 +1546,40 @@ function renderWidgetTab(anim) {
 
 function renderSettingsTab(anim) {
   const hasBg = !!state.bgImg;
+  const themeHint = state.themeMode === "system"
+    ? `Подстраивается под устройство · сейчас ${state.light ? "светлая" : "тёмная"}`
+    : state.themeMode === "time"
+    ? `Днём (7:00–20:00) светлая, вечером тёмная · сейчас ${state.light ? "светлая" : "тёмная"}`
+    : "";
   return `<div class="pane${anim ? " anim" : ""}">
     <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.spark}</span> Оформление</h3>
       <div style="font-size:12.5px;color:var(--muted);margin-bottom:7px">Готовые стили</div>
       <div class="preset-row">
-        <button class="preset-chip" data-preset="" style="background:var(--badge-bg);color:var(--text);${!state.bgPreset ? "border-color:var(--accent);border-width:2px" : ""}">
+        <button class="preset-chip" data-preset="" style="background:var(--badge-bg);color:var(--text);${!state.bgPreset && !state.liveBg ? "border-color:var(--accent);border-width:2px" : ""}">
           <span class="pdot" style="background:var(--accent)"></span>Стандарт
         </button>
         ${DESIGN_PRESETS.map(p => `<button class="preset-chip" data-preset="${p.id}" style="background:${p.chip};color:${p.light ? "#0F172A" : "#F1F5F9"};${state.bgPreset === p.id ? `border-color:${p.acc};border-width:2px` : ""}">
           <span class="pdot" style="background:${p.acc}"></span>${p.name}
         </button>`).join("")}
       </div>
-      <div class="mode-grid">
-        <button class="mode-btn${!state.light ? " on" : ""}" data-light="0">${IC.moon} Тёмная</button>
-        <button class="mode-btn${state.light ? " on" : ""}" data-light="1">${IC.sun} Светлая</button>
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:7px">Живой фон</div>
+      <div class="preset-row">
+        <button class="preset-chip" data-livebg="" style="background:var(--badge-bg);color:var(--text);${!state.liveBg ? "border-color:var(--accent);border-width:2px" : ""}">
+          <span class="pdot" style="background:var(--muted)"></span>Выкл
+        </button>
+        ${LIVE_BGS.map(lb => `<button class="preset-chip" data-livebg="${lb.id}" style="background:${lb.chip};color:#F1F5F9;${state.liveBg === lb.id ? `border-color:${lb.dot};border-width:2px` : ""}">
+          <span class="pdot" style="background:${lb.dot}"></span>${lb.name}
+        </button>`).join("")}
       </div>
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:7px">Тема оформления</div>
+      <div class="mode-grid" style="${themeHint ? "margin-bottom:6px" : ""}">
+        <button class="mode-btn${state.themeMode === "dark" ? " on" : ""}" data-tmode="dark">${IC.moon} Тёмная</button>
+        <button class="mode-btn${state.themeMode === "light" ? " on" : ""}" data-tmode="light">${IC.sun} Светлая</button>
+        <button class="mode-btn${state.themeMode === "system" ? " on" : ""}" data-tmode="system">${IC.auto} Как в системе</button>
+        <button class="mode-btn${state.themeMode === "time" ? " on" : ""}" data-tmode="time">${IC.clock} По времени</button>
+      </div>
+      ${themeHint ? `<div style="font-size:11.5px;color:var(--muted);margin-bottom:12px">${themeHint}</div>` : ""}
       <div class="acc-row">
         <span style="font-size:13.5px;color:var(--text2)">Акцент</span>
         <div class="swatches" style="align-items:center">
@@ -1539,22 +1763,42 @@ function render(opts = {}) {
     state.bellTab = Number(el.dataset.bell);
     render({ animate: false });
   }));
-  host.querySelectorAll("[data-light]").forEach(el => el.addEventListener("click", () => {
-    state.light = el.dataset.light === "1";
+  host.querySelectorAll("[data-tmode]").forEach(el => el.addEventListener("click", () => {
+    state.themeMode = el.dataset.tmode;
     state.bgPreset = "";
-    localStorage.setItem("chkpz_light", state.light ? "1" : "0");
+    localStorage.setItem("chkpz_theme_mode", state.themeMode);
+    localStorage.setItem("chkpz_light", state.themeMode === "light" ? "1" : "0");
     localStorage.setItem("chkpz_bg_preset", "");
+    applyTheme(); render({ animate: false });
+  }));
+  host.querySelectorAll("[data-livebg]").forEach(el => el.addEventListener("click", () => {
+    const id = el.dataset.livebg;
+    state.liveBg = id;
+    localStorage.setItem("chkpz_live_bg", id);
+    if (id) {
+      state.bgPreset = "";
+      localStorage.setItem("chkpz_bg_preset", "");
+      const spec = LIVE_BGS.find(x => x.id === id);
+      if (spec && spec.darkOnly && state.light) {
+        state.themeMode = "dark";
+        localStorage.setItem("chkpz_theme_mode", "dark");
+        localStorage.setItem("chkpz_light", "0");
+      }
+    }
     applyTheme(); render({ animate: false });
   }));
   host.querySelectorAll("[data-preset]").forEach(el => el.addEventListener("click", () => {
     const pid = el.dataset.preset;
     state.bgPreset = pid;
+    state.liveBg = "";
     localStorage.setItem("chkpz_bg_preset", pid);
+    localStorage.setItem("chkpz_live_bg", "");
     const p = DESIGN_PRESETS.find(x => x.id === pid);
     if (p) {
-      state.light = p.light;
+      state.themeMode = p.light ? "light" : "dark";
       state.accent = -1;
       state.customColor = p.acc;
+      localStorage.setItem("chkpz_theme_mode", state.themeMode);
       localStorage.setItem("chkpz_light", p.light ? "1" : "0");
       localStorage.setItem("chkpz_accent", "-1");
       localStorage.setItem("chkpz_custom_color", p.acc);
@@ -1594,8 +1838,10 @@ function render(opts = {}) {
           const url = cv.toDataURL("image/jpeg", 0.78);
           localStorage.setItem("chkpz_bg_img", url);
           localStorage.setItem("chkpz_bg_preset", "");
+          localStorage.setItem("chkpz_live_bg", "");
           state.bgImg = url;
           state.bgPreset = "";
+          state.liveBg = "";
           applyBgPhoto();
           render();
           toast("Фоновое фото установлено");
@@ -2240,9 +2486,28 @@ updateHeader();
 render({ animate: false, scrollDays: true });
 fetchSchedule();
 
-// Тихое обновление шкалы времени БЕЗ перерисовки страницы и БЕЗ мигания
+// Слушатель системной темы устройства (для режима «Как в системе»)
+if (window.matchMedia) {
+  const mq = window.matchMedia("(prefers-color-scheme: dark)");
+  const onSysTheme = () => {
+    if (state.themeMode === "system") {
+      applyTheme();
+      if (state.tab === 3) render({ animate: false });
+    }
+  };
+  if (mq.addEventListener) mq.addEventListener("change", onSysTheme);
+  else if (mq.addListener) mq.addListener(onSysTheme);
+}
+
+// Тихое обновление шкалы времени и авто-темы по времени БЕЗ перерисовки страницы и БЕЗ мигания
 function liveRefreshSchedule() {
-  if (state.tab !== 0 || document.hidden || !currentShownDay) return;
+  if (document.hidden) return;
+  const effLight = resolveEffectiveLight(state.themeMode);
+  if (effLight !== state.light) {
+    applyTheme();
+    if (state.tab === 3) render({ animate: false });
+  }
+  if (state.tab !== 0 || !currentShownDay) return;
   const todayIso = iso(new Date());
   if (currentShownDay.date !== todayIso) return;
   const m = computeDayModel(currentShownDay);
