@@ -70,9 +70,10 @@ jobs:
 
           **Android:** скачайте файл **`schedule-chkpz.apk`** ниже и установите на телефон. Приложение умеет само проверять и устанавливать обновления прямо внутри!
 
-          **iPhone (iOS):**
-          - Веб-приложение (добавляется на экран «Домой» через Safari): https://gester5.github.io/schedule/
-          - Виджет на главный экран (через бесплатное приложение **Scriptable**): скачайте или скопируйте **`schedule-chkpz.js`** ниже.
+          **iPhone (iOS, бесплатно, без ПК и без Safari):**
+          - Установка в 1 клик на экран «Домой» (полноэкранное приложение с офлайн-режимом): https://gester5.github.io/schedule/schedule-chkpz.mobileconfig
+          - Веб-приложение / PWA: https://gester5.github.io/schedule/
+          - Виджет на главный экран и экран блокировки (через бесплатное приложение **Scriptable**): скачайте или скопируйте **`schedule-chkpz.js`** ниже.
           EOF
           )
           if [ -n "$BODY_CHANGES" ]; then

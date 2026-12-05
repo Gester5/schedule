@@ -18,18 +18,21 @@
 
 ---
 
-### 🍎 iPhone (iOS) — бесплатно, без ПК и App Store
-1. **Веб-приложение (PWA):** откройте **[gester5.github.io/schedule](https://gester5.github.io/schedule/)** в **Safari** → нажмите **«Поделиться»** → **«На экран „Домой“»**. Появится иконка полноэкранного приложения с офлайн-кэшем и автообновлением.
+### 🍎 iPhone (iOS) — бесплатно, без ПК, без Wi-Fi и без App Store
+1. **Установка в 1 клик (`.mobileconfig`, полноэкранное приложение без Safari):**
+   - На iPhone откройте **[gester5.github.io/schedule](https://gester5.github.io/schedule/)** → вкладка **«Виджет»** → нажмите **«Установить на iPhone (.mobileconfig)»** *(или прямая ссылка: **[schedule-chkpz.mobileconfig](https://gester5.github.io/schedule/schedule-chkpz.mobileconfig)**)*.
+   - Нажмите **«Разрешить»** → откройте **Настройки** → **«Профиль загружен»** → **«Установить»**.
+   - На рабочем столе появится иконка **«Расписание ЧКПЗ»** — открывается на весь экран без адресной строки Safari, работает **офлайн** (Service Worker кэширует приложение и расписание), никогда не «слетает» через 7 дней и обновляется автоматически. *(Также работает как **Telegram Mini App** и через Safari → «Поделиться» → «На экран „Домой“».)*
 2. **Виджет на главный экран и экран блокировки (через Scriptable):**
    - Установите бесплатное приложение [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) из App Store.
    - На сайте на вкладке **«Виджет»** нажмите **«Скопировать скрипт для Scriptable»** (или откройте [`ios/schedule-chkpz.js`](ios/schedule-chkpz.js)).
    - В Scriptable нажмите **+** → вставьте код → назовите «Расписание ЧКПЗ» → запустите 1 раз и выберите свою группу.
    - Добавьте виджет **Scriptable** (2×2, 4×2, 4×4 или на экран блокировки) → удерживайте его → **Изменить виджет** → выберите скрипт.
-   - Дальше **и расписание, и сам код виджета обновляются автоматически**.
+   - Дальше **и расписание, и сам код виджета обновляются автоматически** (в v1.0.12 полностью исправлена адаптивная вёрстка под все размеры экрана iPhone).
 
 ---
 
-## ✨ Все возможности (v1.0.11)
+## ✨ Все возможности (v1.0.12)
 
 ### 🗓️ Расписание и навигация
 - **Все 29 групп колледжа (`181`–`393`)** — мгновенное переключение по курсам (`1 курс`, `2 курс`, `3 курс`), работает даже без интернета из кэша.
@@ -96,4 +99,4 @@
 - [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) — сборка Android APK (Gradle 8.7 / JDK 17) и автопубликация релиза (`schedule-chkpz.apk`, `schedule-chkpz.js`, `version.json`).
 - [`android/`](android/) — нативное Android-приложение на Kotlin (чистый Android SDK без тяжёлых сторонних библиотек, размер APK < 1 МБ, `minSdk 26`, `targetSdk 34`).
 - [`ios/schedule-chkpz.js`](ios/schedule-chkpz.js) — самообновляющийся iOS-виджет для Scriptable.
-- [`docs/index.html`](docs/index.html) — мобильное веб-приложение (PWA) на GitHub Pages.
+- [`docs/index.html`](docs/index.html) — мобильное веб-приложение (PWA + офлайн [`sw.js`](docs/sw.js) + [`manifest.json`](docs/manifest.json) + Telegram Mini App + профиль [`schedule-chkpz.mobileconfig`](docs/schedule-chkpz.mobileconfig)) на GitHub Pages.

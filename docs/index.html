@@ -5,10 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" id="metaTheme" content="#0F172A">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Расписание">
 <title>Расписание ЧКПЗ · ЮУрГУ</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
+<link rel="icon" type="image/png" sizes="180x180" href="./icon-180.png">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='28' fill='%230F172A'/%3E%3Crect x='24' y='28' width='72' height='68' rx='14' fill='%2338BDF8' fill-opacity='.14' stroke='%2338BDF8' stroke-width='6'/%3E%3Cpath d='M42 18v18M78 18v18M24 50h72' stroke='%2338BDF8' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M44 68h8M68 68h8M44 82h8M68 82h8' stroke='%23F1F5F9' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+<script src="https://telegram.org/js/telegram-web-app.js" defer></script>
 <style>
   :root {
     --bg: #0F172A;
@@ -56,6 +61,12 @@
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Display", "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: none;
+  }
+  .seg button, .day-chip, .grp-btn, .icon-btn, .btn-primary, .btn-ghost, .tile-btn, .route-tile {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
   body {
     background:
@@ -756,8 +767,26 @@ function applyTheme() {
   r.setProperty("--accent-soft", `rgba(${a.rgb}, ${state.light ? 0.14 : 0.16})`);
   r.setProperty("--accent-bdr", `rgba(${a.rgb}, ${state.light ? 0.42 : 0.34})`);
   r.setProperty("--on-accent", a.on || "#0F172A");
-  document.getElementById("metaTheme").setAttribute("content", state.light ? "#F1F5F9" : "#0F172A");
+  const themeHex = state.light ? "#F1F5F9" : "#0F172A";
+  document.getElementById("metaTheme").setAttribute("content", themeHex);
+  syncTelegramTheme(themeHex);
   applyBgPhoto();
+}
+
+function syncTelegramTheme(hex) {
+  try {
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (!tg) return;
+    if (typeof tg.setHeaderColor === "function") tg.setHeaderColor(hex);
+    if (typeof tg.setBackgroundColor === "function") tg.setBackgroundColor(hex);
+  } catch (_) {}
+}
+
+function tgHaptic(style = "light") {
+  try {
+    const hf = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.HapticFeedback;
+    if (hf && typeof hf.impactOccurred === "function") hf.impactOccurred(style);
+  } catch (_) {}
 }
 
 function applyBgPhoto() {
@@ -1128,10 +1157,26 @@ function renderBells() {
 
 function renderWidgetTab() {
   const isStandalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const isTg = !!(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
   return `<div class="pane">
     <div class="panel">
+      <h3><span style="color:var(--accent);display:flex">${IC.dl}</span> Приложение на iPhone (без ПК и Safari)</h3>
+      ${isStandalone
+        ? `<p>Вы уже открыли <b>«Расписание ЧКПЗ»</b> как отдельное полноэкранное приложение с экрана «Домой» — без панелей Safari, с офлайн-кэшем и автообновлением.</p>
+           <a class="btn-ghost" href="./schedule-chkpz.mobileconfig">${IC.dl}<span>Скачать профиль (.mobileconfig) ещё раз</span></a>`
+        : `<p>Устанавливает отдельную иконку прямо на рабочий стол iPhone — открывается <b>на весь экран без адресной строки Safari</b>, работает <b>офлайн</b>, без компьютера и без переподписей каждые 7 дней.</p>
+           <a class="btn-primary" href="./schedule-chkpz.mobileconfig">${IC.dl}<span>Установить на iPhone (.mobileconfig)</span></a>
+           <ol style="margin-top:12px">
+             <li>Нажмите кнопку выше и в окне iPhone выберите <b>«Разрешить»</b>.</li>
+             <li>Откройте <b>Настройки</b> → сверху нажмите <b>«Профиль загружен»</b> → <b>«Установить»</b> (введите код-пароль iPhone).</li>
+             <li>На экране «Домой» появится иконка <b>«Расписание ЧКПЗ»</b> — запускается как нативное приложение.</li>
+           </ol>
+           <p style="margin-top:8px;margin-bottom:0;font-size:12px;color:var(--muted)">${isTg ? "Открыто в Telegram Mini App — чтобы установить на рабочий стол, откройте ссылку в Safari." : "Альтернатива без профиля: нажмите в Safari «Поделиться» → «На экран „Домой“»."}</p>`}
+    </div>
+
+    <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.calendar}</span> Виджет на экран iPhone (Scriptable)</h3>
-      <p>Работает бесплатно, поддерживает все 29 групп, светлую/тёмную тему, любые цвета и <b>сам обновляется</b> при выходе новых версий.</p>
+      <p>Бесплатный живой виджет для рабочего стола (<b>2×2, 4×2, 4×4</b>) и экрана блокировки: все 29 групп, светлая/тёмная тема, ровная адаптивная вёрстка и <b>автообновление кода</b>.</p>
       <ol>
         <li>Установите бесплатное приложение <b>Scriptable</b> из App Store.</li>
         <li>Нажмите кнопку ниже — скрипт виджета скопируется в буфер обмена.</li>
@@ -1143,10 +1188,8 @@ function renderWidgetTab() {
     </div>
 
     <div class="panel">
-      <h3><span style="color:var(--accent);display:flex">${IC.dl}</span> Приложение для Android / iOS</h3>
-      <p>${isStandalone
-        ? "Вы уже открыли расписание как отдельное приложение с экрана «Домой»."
-        : "На iPhone откройте эту страницу в <b>Safari → Поделиться → На экран «Домой»</b>. Для Android доступно нативное приложение с виджетом и уведомлениями:"}</p>
+      <h3><span style="color:var(--accent);display:flex">${IC.dl}</span> Приложение для Android (APK)</h3>
+      <p>Нативное приложение для Android с двумя живыми виджетами (4×3 и 4×1), уведомлениями о заменах, напоминаниями до пары и автообновлением.</p>
       <a class="btn-primary" href="${APK_URL}">${IC.dl}<span>Скачать APK для Android</span></a>
     </div>
   </div>`;
@@ -1272,6 +1315,7 @@ function render() {
   host.querySelectorAll("[data-date]").forEach(el => el.addEventListener("click", () => {
     state.selectedDate = el.dataset.date;
     state.openLesson = null;
+    tgHaptic("light");
     render();
   }));
   host.querySelectorAll("[data-lesson]").forEach(el => el.addEventListener("click", e => {
@@ -1951,9 +1995,27 @@ document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click"
   const t = Number(b.dataset.tab);
   if (state.tab === t) return;
   state.tab = t;
+  tgHaptic("light");
   document.querySelectorAll(".seg button").forEach(x => x.classList.toggle("on", Number(x.dataset.tab) === t));
   render();
 }));
+
+function initTelegramApp() {
+  try {
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (!tg) return;
+    tg.ready();
+    tg.expand();
+    syncTelegramTheme(state.light ? "#F1F5F9" : "#0F172A");
+  } catch (_) {}
+}
+window.addEventListener("DOMContentLoaded", initTelegramApp);
+window.addEventListener("load", () => {
+  initTelegramApp();
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+});
 
 applyTheme();
 updateHeader();
