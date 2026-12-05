@@ -69,6 +69,9 @@ class MainActivity : Activity() {
         private const val REQ_PICK_BG = 402
         private const val PWA_BASE_URL = "https://gester5.github.io/schedule/"
         private const val APK_DOWNLOAD_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk"
+        private const val COLLEGE_ADDRESS = "г. Челябинск, ул. Электростальская, 47а"
+        private const val COLLEGE_LAT = "55.251696"
+        private const val COLLEGE_LON = "61.382638"
     }
 
     // Состояние проверки и установки обновлений APK
@@ -85,6 +88,7 @@ class MainActivity : Activity() {
 
     private lateinit var appContainer: FrameLayout
     private lateinit var appBgImage: ImageView
+    private lateinit var confettiView: ConfettiView
     private lateinit var rootView: LinearLayout
     private lateinit var topTitle: TextView
     private lateinit var topSubtitle: TextView
@@ -139,6 +143,7 @@ class MainActivity : Activity() {
 
         appContainer = findViewById(R.id.app_container)
         appBgImage = findViewById(R.id.app_bg_image)
+        confettiView = findViewById(R.id.confetti_view)
         rootView = findViewById(R.id.root_view)
         topTitle = findViewById(R.id.top_title)
         topSubtitle = findViewById(R.id.top_subtitle)
@@ -300,6 +305,11 @@ class MainActivity : Activity() {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             } catch (_: Exception) {}
         }
+    }
+
+    private fun fireConfetti() {
+        haptic(confettiView)
+        confettiView.burst(pal.accentRaw, pal.accent2)
     }
 
     private fun isTouchInsideView(v: View?, rawX: Float, rawY: Float): Boolean {
@@ -1235,6 +1245,14 @@ class MainActivity : Activity() {
 
         v.status?.let { st ->
             root.addView(buildStatusCard(st), lpMatchWrap(bottom = dp(12)))
+            // Неоновый салют один раз в день после окончания последней пары
+            val todayIso = LocalDate.now().toString()
+            if (st.kind == StatusKind.DONE && v.date?.toString() == todayIso &&
+                Repo.confettiEnabled(this) && Repo.lastConfettiDate(this) != todayIso
+            ) {
+                Repo.setLastConfettiDate(this, todayIso)
+                confettiView.post { fireConfetti() }
+            }
         }
 
         val dateIso = v.date?.toString()
@@ -1668,6 +1686,36 @@ class MainActivity : Activity() {
                 setTextColor(pal.accent)
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             })
+        }
+        if (st.kind == StatusKind.BEFORE) {
+            val routePill = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = pal.ripple(pal.pillBg(density))
+                setPadding(dp(8), dp(4), dp(9), dp(4))
+                isClickable = true
+                isFocusable = true
+            }
+            routePill.addView(iconView(R.drawable.ic_navigation, 12, pal.accent))
+            routePill.addView(TextView(this).apply {
+                text = "Маршрут"
+                textSize = 11.5f
+                setTextColor(pal.accent)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setPadding(dp(4), 0, 0, 0)
+            })
+            attachPressScale(routePill)
+            routePill.setOnClickListener { haptic(it); showRouteDialog() }
+            row.addView(routePill, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = dp(8) })
+        }
+        if (st.kind == StatusKind.DONE) {
+            row.addView(iconView(R.drawable.ic_sparkles, 15, pal.accent))
+            box.isClickable = true
+            box.isFocusable = true
+            attachPressScale(box)
+            box.setOnClickListener { fireConfetti() }
         }
         box.addView(row)
         if (st.progress >= 0) {
@@ -2639,12 +2687,54 @@ class MainActivity : Activity() {
         }
         panel.addView(iconsRow, lpMatchWrap(bottom = dp(12)))
 
-        // Тактильный отклик при жестах и нажатиях
+        // Тактильный отклик и салют после последней пары
         panel.addView(hairline(), lpMatchWrap(bottom = dp(10)))
         panel.addView(switchRow("Тактильный отклик (вибро)", Repo.hapticsEnabled(this)) { on ->
             Repo.setHapticsEnabled(this, on)
             if (on) haptic()
-        }, lpMatchWrap())
+        }, lpMatchWrap(bottom = dp(8)))
+
+        val confRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        confRow.addView(TextView(this).apply {
+            text = "Салют после последней пары"
+            textSize = 13.5f
+            setTextColor(pal.text2)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val testConfBtn = TextView(this).apply {
+            text = "Тест"
+            textSize = 11.5f
+            setTextColor(pal.accent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.ripple(pal.pillBg(density))
+            setPadding(dp(9), dp(4), dp(9), dp(4))
+            isClickable = true
+            isFocusable = true
+        }
+        attachPressScale(testConfBtn)
+        testConfBtn.setOnClickListener { fireConfetti() }
+        confRow.addView(testConfBtn, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { rightMargin = dp(8) })
+        confRow.addView(Switch(this).apply {
+            isChecked = Repo.confettiEnabled(this@MainActivity)
+            thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(pal.accentRaw, pal.muted)
+            )
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(pal.accentAlpha(0x66), pal.switchOffTrack)
+            )
+            setOnCheckedChangeListener { _, isChecked ->
+                Repo.setConfettiEnabled(this@MainActivity, isChecked)
+                if (isChecked) fireConfetti()
+            }
+        })
+        panel.addView(confRow, lpMatchWrap())
 
         root.addView(panel, lpMatchWrap(bottom = dp(14)))
 
@@ -2696,15 +2786,162 @@ class MainActivity : Activity() {
             }
 
         row.addView(
-            tile(R.drawable.ic_chart, "Статистика", "Часы, пары и топ предметов") { showStatsDialog() },
+            tile(R.drawable.ic_chart, "Статистика", "Часы, пары и топ предметов") { haptic(); showStatsDialog() },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) }
         )
         row.addView(
-            tile(R.drawable.ic_qr, "QR для группы", "Поделиться с другом") { showQrShareDialog() },
+            tile(R.drawable.ic_qr, "QR для группы", "Поделиться с другом") { haptic(); showQrShareDialog() },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         )
-        box.addView(row, lpMatchWrap())
+        box.addView(row, lpMatchWrap(bottom = dp(8)))
+
+        // Кнопка «Маршрут до колледжа»
+        val routeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = pal.ripple(pal.box(pal.badgeBg, pal.border, 14f, density))
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            isClickable = true
+            isFocusable = true
+        }
+        routeRow.addView(iconView(R.drawable.ic_navigation, 19, pal.accent))
+        val routeCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        routeCol.addView(TextView(this).apply {
+            text = "Маршрут до колледжа"
+            textSize = 13.5f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        })
+        routeCol.addView(TextView(this).apply {
+            text = COLLEGE_ADDRESS
+            textSize = 11.5f
+            setTextColor(pal.muted)
+            setPadding(0, dp(2), 0, 0)
+        })
+        routeRow.addView(routeCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            leftMargin = dp(10); rightMargin = dp(6)
+        })
+        routeRow.addView(iconView(R.drawable.ic_chevron_right, 15, pal.muted))
+        attachPressScale(routeRow)
+        routeRow.setOnClickListener { haptic(it); showRouteDialog() }
+        box.addView(routeRow, lpMatchWrap())
         return box
+    }
+
+    /** Модальное окно маршрута до колледжа ЧКПЗ (Яндекс.Карты, 2ГИС, системные карты). */
+    private fun showRouteDialog() {
+        val (dialog, card) = makeModalDialog(0.75f)
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(iconView(R.drawable.ic_navigation, 19, pal.accent))
+        head.addView(TextView(this).apply {
+            text = "Маршрут до колледжа"
+            textSize = 18f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(8), 0, 0, 0)
+        })
+        card.addView(head, lpMatchWrap(bottom = dp(6)))
+
+        card.addView(TextView(this).apply {
+            text = "Политехническое отделение ПАО «ЧКПЗ» · ЮУрГУ\n$COLLEGE_ADDRESS"
+            textSize = 13f
+            setTextColor(pal.text2)
+            setLineSpacing(dp(3).toFloat(), 1f)
+        }, lpMatchWrap(bottom = dp(14)))
+
+        fun openUrl(url: String, fallbackGeo: Boolean = false) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                dialog.dismiss()
+            } catch (_: Exception) {
+                if (fallbackGeo) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://yandex.ru/maps/?rtext=~$COLLEGE_LAT,$COLLEGE_LON&rtt=mt")))
+                        dialog.dismiss()
+                        return
+                    } catch (_: Exception) {}
+                }
+                Toast.makeText(this, "Не удалось открыть карты", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        fun mapBtn(title: String, sub: String, primary: Boolean, onClick: () -> Unit): View =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = if (primary) pal.ripple(pal.grad(14f, density))
+                else pal.ripple(pal.box(pal.surface, pal.border, 14f, density))
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                isClickable = true
+                isFocusable = true
+                addView(iconView(R.drawable.ic_map_pin, 17, if (primary) pal.onAccent else pal.accent))
+                val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+                col.addView(TextView(context).apply {
+                    text = title
+                    textSize = 14f
+                    setTextColor(if (primary) pal.onAccent else pal.text)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                })
+                col.addView(TextView(context).apply {
+                    text = sub
+                    textSize = 11.5f
+                    setTextColor(if (primary) pal.onAccent else pal.muted)
+                    alpha = if (primary) 0.85f else 1f
+                })
+                addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    leftMargin = dp(10)
+                })
+                attachPressScale(this)
+                setOnClickListener { haptic(it); onClick() }
+            }
+
+        card.addView(
+            mapBtn("Яндекс.Карты", "Транспорт, пробки и пеший маршрут", primary = true) {
+                openUrl("https://yandex.ru/maps/?rtext=~$COLLEGE_LAT,$COLLEGE_LON&rtt=mt")
+            },
+            lpMatchWrap(bottom = dp(8))
+        )
+        card.addView(
+            mapBtn("2ГИС", "Остановки, входы и маршруты по Челябинску", primary = false) {
+                openUrl("https://2gis.ru/chelyabinsk/directions/points/%7C$COLLEGE_LON%2C$COLLEGE_LAT")
+            },
+            lpMatchWrap(bottom = dp(8))
+        )
+        card.addView(
+            mapBtn("Другие карты / Навигатор", "Выбрать установленное приложение", primary = false) {
+                openUrl("geo:$COLLEGE_LAT,$COLLEGE_LON?q=$COLLEGE_LAT,$COLLEGE_LON(${Uri.encode("Колледж ЧКПЗ")})", fallbackGeo = true)
+            },
+            lpMatchWrap(bottom = dp(10))
+        )
+
+        val copyAddr = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = pal.ripple(pal.box(pal.badgeBg, pal.border, 12f, density))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            isClickable = true
+            isFocusable = true
+            addView(iconView(R.drawable.ic_copy, 14, pal.accent))
+            addView(TextView(context).apply {
+                text = "Скопировать адрес"
+                textSize = 13f
+                setTextColor(pal.text2)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setPadding(dp(6), 0, 0, 0)
+            })
+        }
+        attachPressScale(copyAddr)
+        copyAddr.setOnClickListener {
+            haptic(it)
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("college_address", COLLEGE_ADDRESS))
+            Toast.makeText(this, "Адрес скопирован", Toast.LENGTH_SHORT).show()
+        }
+        card.addView(copyAddr, lpMatchWrap())
+        dialog.show()
     }
 
     /** Модальное окно офлайн QR-кода для быстрого шаринга с одногруппниками. */

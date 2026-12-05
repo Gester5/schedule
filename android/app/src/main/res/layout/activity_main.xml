@@ -339,4 +339,9 @@
             android:paddingBottom="28dp" />
     </ScrollView>
     </LinearLayout>
+
+    <ru.kchkpz.schedule.ConfettiView
+        android:id="@+id/confetti_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
 </FrameLayout>

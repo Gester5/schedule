@@ -292,6 +292,17 @@ object Repo {
         prefs(c).edit().putBoolean("haptics_on", on).apply()
     }
 
+    /** Неоновый салют (конфетти) при окончании последней пары дня. */
+    fun confettiEnabled(c: Context): Boolean = prefs(c).getBoolean("confetti_on", true)
+    fun setConfettiEnabled(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean("confetti_on", on).apply()
+    }
+
+    fun lastConfettiDate(c: Context): String = prefs(c).getString("confetti_last_day", "") ?: ""
+    fun setLastConfettiDate(c: Context, dateIso: String) {
+        prefs(c).edit().putString("confetti_last_day", dateIso).apply()
+    }
+
     // ---------- личные дела в расписании дня ----------
 
     fun allPersonalEvents(c: Context): List<PersonalEvent> {
