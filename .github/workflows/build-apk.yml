@@ -1,9 +1,18 @@
+# Формат описания релизов на GitHub (всегда в самом начале, до инструкции):
+# `+` — добавлена функция (add)
+# `/` — исправление (fix)
+# `-` — удалена функция (delete)
+# Неиспользованные категории не пишутся.
 name: build-apk
 on:
   workflow_dispatch:
     inputs:
       notes:
-        description: "Краткое описание изменений (для уведомления в приложении)"
+        description: "Краткое описание изменений (1 строка для уведомления в приложении)"
+        required: false
+        default: ""
+      changelog:
+        description: "Список изменений в формате + / - (выводится в начале описания релиза)"
         required: false
         default: ""
 permissions:
@@ -50,10 +59,13 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_NOTES: ${{ github.event.inputs.notes }}
+          INPUT_CHANGELOG: ${{ github.event.inputs.changelog }}
         run: |
           VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' android/app/build.gradle.kts)
           TAG="v${VER}"
-          NOTES=$(cat <<'EOF'
+          BODY_CHANGES="${INPUT_CHANGELOG:-$INPUT_NOTES}"
+          INSTR=$(cat <<'EOF'
           ### Расписание колледжа ЮУрГУ · ЧКПЗ (все 29 групп)
 
           **Android:** скачайте файл **`schedule-chkpz.apk`** ниже и установите на телефон. Приложение умеет само проверять и устанавливать обновления прямо внутри!
@@ -63,6 +75,11 @@ jobs:
           - Виджет на главный экран (через бесплатное приложение **Scriptable**): скачайте или скопируйте **`schedule-chkpz.js`** ниже.
           EOF
           )
+          if [ -n "$BODY_CHANGES" ]; then
+            NOTES=$(printf "%s\n\n---\n\n%s\n" "$BODY_CHANGES" "$INSTR")
+          else
+            NOTES="$INSTR"
+          fi
           ASSETS=(schedule-chkpz.apk version.json)
           if [ -f ios/schedule-chkpz.js ]; then
             cp ios/schedule-chkpz.js schedule-chkpz.js
