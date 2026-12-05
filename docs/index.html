@@ -343,7 +343,7 @@
   }
   .modal-close:hover { color: var(--text); border-color: var(--accent-bdr); }
   .modal-close:active { transform: scale(.93); }
-  .modal-scroll { overflow-y: auto; padding-right: 2px; }
+  .modal-scroll { overflow-y: auto; overflow-x: hidden; padding-right: 2px; }
   .course-lbl { font-size: 12px; font-weight: 600; color: var(--accent); margin: 10px 0 6px; }
   .grp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
   .grp-cell {
@@ -360,10 +360,15 @@
   .search-input:focus, .note-area:focus { border-color: var(--accent); }
   .q-chips {
     display: flex; gap: 6px; overflow-x: auto;
-    margin: 0 -18px; padding: 8px 18px 10px;
-    scroll-padding-inline: 18px; scrollbar-width: none;
+    padding: 8px 12px 10px 0; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent);
+    mask-image: linear-gradient(90deg, #000 88%, transparent);
   }
   .q-chips::-webkit-scrollbar { display: none; }
+  #statsBody .q-chips {
+    flex-wrap: wrap; overflow: visible; padding: 2px 0 4px;
+    -webkit-mask-image: none; mask-image: none;
+  }
   .q-chip {
     flex-shrink: 0; border: 1px solid var(--accent-bdr); border-radius: 999px;
     background: var(--accent-soft); color: var(--accent);
