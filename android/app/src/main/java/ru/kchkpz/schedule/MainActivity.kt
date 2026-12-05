@@ -6,7 +6,10 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Dialog
 import android.appwidget.AppWidgetManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -58,6 +61,14 @@ class MainActivity : Activity() {
     private var expandedLessonN: Int? = null
     private var warnBanner: String? = null
     private var isFetching = false
+    private var statsPeriod = -1 // -1 = авто, 0 = Эта неделя, 1 = Следующая, 2 = Все дни
+    private var qrModeApk = false // false = Веб+iPhone (с группой), true = Android APK
+
+    companion object {
+        private const val REQ_PICK_BG = 402
+        private const val PWA_BASE_URL = "https://gester5.github.io/schedule/"
+        private const val APK_DOWNLOAD_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk"
+    }
 
     // Состояние проверки и установки обновлений APK
     private var availableUpdate: ReleaseInfo? = null
@@ -71,12 +82,16 @@ class MainActivity : Activity() {
 
     private lateinit var pal: Palette
 
+    private lateinit var appContainer: FrameLayout
+    private lateinit var appBgImage: ImageView
     private lateinit var rootView: LinearLayout
     private lateinit var topTitle: TextView
     private lateinit var topSubtitle: TextView
     private lateinit var btnGroup: View
     private lateinit var groupLabel: TextView
     private lateinit var icGroupChev: ImageView
+    private lateinit var btnStats: View
+    private lateinit var icStats: ImageView
     private lateinit var btnSearch: View
     private lateinit var icSearch: ImageView
     private lateinit var btnRefresh: View
@@ -106,12 +121,16 @@ class MainActivity : Activity() {
         pal = Theme.current(this)
         setContentView(R.layout.activity_main)
 
+        appContainer = findViewById(R.id.app_container)
+        appBgImage = findViewById(R.id.app_bg_image)
         rootView = findViewById(R.id.root_view)
         topTitle = findViewById(R.id.top_title)
         topSubtitle = findViewById(R.id.top_subtitle)
         btnGroup = findViewById(R.id.btn_group)
         groupLabel = findViewById(R.id.group_label)
         icGroupChev = findViewById(R.id.ic_group_chev)
+        btnStats = findViewById(R.id.btn_stats)
+        icStats = findViewById(R.id.ic_stats)
         btnSearch = findViewById(R.id.btn_search)
         icSearch = findViewById(R.id.ic_search)
         btnRefresh = findViewById(R.id.btn_refresh)
@@ -146,6 +165,9 @@ class MainActivity : Activity() {
 
         attachPressScale(btnGroup)
         btnGroup.setOnClickListener { showGroupPicker() }
+
+        attachPressScale(btnStats)
+        btnStats.setOnClickListener { showStatsDialog() }
 
         attachPressScale(btnSearch)
         btnSearch.setOnClickListener { showSearchDialog() }
@@ -210,6 +232,61 @@ class MainActivity : Activity() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_BG && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            Thread {
+                val ok = CustomBg.saveFromUri(this, uri)
+                runOnUiThread {
+                    if (ok) {
+                        applyCustomAppBackground()
+                        renderCurrentTab(animate = false)
+                        ScheduleWidget.draw(this)
+                        Toast.makeText(this, "Фоновое фото установлено", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this, "Не удалось загрузить изображение", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }.start()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pickBackgroundPhoto() {
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+            }
+            startActivityForResult(intent, REQ_PICK_BG)
+        } catch (_: Exception) {
+            try {
+                startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), REQ_PICK_BG)
+            } catch (_: Exception) {
+                Toast.makeText(this, "Не удалось открыть галерею", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun applyCustomAppBackground() {
+        appContainer.setBackgroundColor(pal.bg)
+        if (CustomBg.hasPhoto(this) && Repo.bgApplyApp(this)) {
+            val dm = resources.displayMetrics
+            val bmp = CustomBg.renderAppBackground(this, dm.widthPixels, dm.heightPixels, pal.light)
+            if (bmp != null) {
+                appBgImage.setImageBitmap(bmp)
+                appBgImage.visibility = View.VISIBLE
+                rootView.setBackgroundColor(Color.TRANSPARENT)
+                return
+            }
+        }
+        appBgImage.setImageDrawable(null)
+        appBgImage.visibility = View.GONE
+        rootView.setBackgroundColor(pal.bg)
+    }
+
     private fun ensureNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 && !Notifier.hasPermission(this)) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 301)
@@ -240,18 +317,18 @@ class MainActivity : Activity() {
         }
         decor.systemUiVisibility = flags
 
-        rootView.setBackgroundColor(pal.bg)
+        applyCustomAppBackground()
         topTitle.setTextColor(pal.text)
         topSubtitle.setTextColor(pal.muted)
         btnGroup.background = pal.pillBg(density)
         groupLabel.setTextColor(pal.accent)
         icGroupChev.setColorFilter(pal.accent)
 
-        val iconBg1 = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 13f, density))
-        val iconBg2 = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 13f, density))
-        btnSearch.background = iconBg1
+        btnStats.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 13f, density))
+        icStats.setColorFilter(pal.text2)
+        btnSearch.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 13f, density))
         icSearch.setColorFilter(pal.text2)
-        btnRefresh.background = iconBg2
+        btnRefresh.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 13f, density))
         icRefresh.setColorFilter(pal.accent)
 
         segBar.background = pal.box(pal.surfaceSoft, pal.border, 16f, density)
@@ -1672,10 +1749,11 @@ class MainActivity : Activity() {
             layoutParams = lpMatchWrap()
         }
 
-        // 1. КАРТОЧКА: ОФОРМЛЕНИЕ (Тема + Акцент + Палитра)
+        // 1. КАРТОЧКА: ОФОРМЛЕНИЕ (Тема + Акцент + Палитра + Свой фон)
+        val panelFill = if (CustomBg.hasPhoto(this) && Repo.bgApplyApp(this)) pal.surfaceSoft else pal.surface
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = pal.box(pal.surface, pal.border, 18f, density)
+            background = pal.box(panelFill, pal.border, 18f, density)
             setPadding(dp(16), dp(15), dp(16), dp(16))
             elevation = dp(3).toFloat()
         }
@@ -1807,15 +1885,653 @@ class MainActivity : Activity() {
         swatchesRow.addView(palLbl)
 
         panel.addView(swatchesRow, lpMatchWrap())
+
+        // Свой фон (фото из галереи с размытием и затемнением)
+        panel.addView(hairline(), lpMatchWrap(top = dp(14), bottom = dp(12)))
+        val hasBg = CustomBg.hasPhoto(this)
+        val bgHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        bgHead.addView(iconView(R.drawable.ic_image, 15, pal.accent))
+        bgHead.addView(TextView(this).apply {
+            text = "Фоновое фото"
+            textSize = 13.5f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(7), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        var thumbView: ImageView? = null
+        if (hasBg) {
+            val thumbBmp = CustomBg.renderThumbnail(this, pal.light)
+            if (thumbBmp != null) {
+                thumbView = ImageView(this).apply {
+                    setImageBitmap(thumbBmp)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                }
+                bgHead.addView(thumbView, LinearLayout.LayoutParams(dp(44), dp(28)))
+            }
+        }
+        panel.addView(bgHead, lpMatchWrap(bottom = dp(10)))
+
+        val bgBtns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val pickBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = pal.ripple(if (hasBg) pal.box(pal.badgeBg, pal.border, 12f, density) else pal.nextCardBg(density))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            isClickable = true
+            isFocusable = true
+        }
+        pickBtn.addView(iconView(R.drawable.ic_image, 15, pal.accent))
+        pickBtn.addView(TextView(this).apply {
+            text = if (hasBg) "Заменить фото" else "Выбрать фото из галереи"
+            textSize = 13f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(7), 0, 0, 0)
+        })
+        attachPressScale(pickBtn)
+        pickBtn.setOnClickListener { pickBackgroundPhoto() }
+        bgBtns.addView(pickBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, if (hasBg) 1.35f else 1f))
+
+        if (hasBg) {
+            val clearBtn = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                background = pal.ripple(pal.box(pal.badgeBg, pal.border, 12f, density))
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                isClickable = true
+                isFocusable = true
+            }
+            clearBtn.addView(iconView(R.drawable.ic_trash, 14, pal.muted))
+            clearBtn.addView(TextView(this).apply {
+                text = "Сбросить"
+                textSize = 12.5f
+                setTextColor(pal.muted)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setPadding(dp(5), 0, 0, 0)
+            })
+            attachPressScale(clearBtn)
+            clearBtn.setOnClickListener {
+                CustomBg.clear(this)
+                applyCustomAppBackground()
+                renderCurrentTab(animate = false)
+                ScheduleWidget.draw(this)
+                Toast.makeText(this, "Фон сброшен", Toast.LENGTH_SHORT).show()
+            }
+            bgBtns.addView(clearBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f).apply {
+                leftMargin = dp(8)
+            })
+        }
+        panel.addView(bgBtns, lpMatchWrap(bottom = if (hasBg) dp(12) else 0))
+
+        if (hasBg) {
+            panel.addView(switchRow("Фон в приложении", Repo.bgApplyApp(this)) { on ->
+                Repo.setBgApplyApp(this, on)
+                applyCustomAppBackground()
+                renderCurrentTab(animate = false)
+            }, lpMatchWrap(bottom = dp(8)))
+
+            panel.addView(switchRow("Фон в виджетах (4×3 и 4×1)", Repo.bgApplyWidget(this)) { on ->
+                Repo.setBgApplyWidget(this, on)
+                ScheduleWidget.draw(this)
+            }, lpMatchWrap(bottom = dp(10)))
+
+            val blurVal = TextView(this).apply {
+                text = "${Repo.bgBlur(context)}"
+                textSize = 13f
+                setTextColor(pal.accent)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            }
+            panel.addView(settingHeader("Размытие фона", blurVal), lpMatchWrap(bottom = dp(4)))
+            panel.addView(styledSeekBar(maxVal = 25, curVal = Repo.bgBlur(this)) { p, done ->
+                blurVal.text = "$p"
+                Repo.setBgBlur(this, p)
+                if (done) {
+                    applyCustomAppBackground()
+                    CustomBg.renderThumbnail(this, pal.light)?.let { thumbView?.setImageBitmap(it) }
+                    ScheduleWidget.draw(this)
+                }
+            }, lpMatchWrap(bottom = dp(10)))
+
+            val dimVal = TextView(this).apply {
+                text = "${Repo.bgDim(context)}%"
+                textSize = 13f
+                setTextColor(pal.accent)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            }
+            panel.addView(settingHeader("Затемнение", dimVal), lpMatchWrap(bottom = dp(4)))
+            panel.addView(styledSeekBar(maxVal = 70, curVal = Repo.bgDim(this) - 15) { p, done ->
+                val pct = 15 + p
+                dimVal.text = "$pct%"
+                Repo.setBgDim(this, pct)
+                if (done) {
+                    applyCustomAppBackground()
+                    CustomBg.renderThumbnail(this, pal.light)?.let { thumbView?.setImageBitmap(it) }
+                    ScheduleWidget.draw(this)
+                }
+            }, lpMatchWrap())
+        }
+
         root.addView(panel, lpMatchWrap(bottom = dp(14)))
 
-        // 2. КАРТОЧКА: УВЕДОМЛЕНИЯ И СВОИ НАПОМИНАНИЯ
+        // 2. КАРТОЧКА: СТАТИСТИКА И QR-КОД ДЛЯ ОДНОГРУППНИКОВ
+        root.addView(buildExtrasPanel(), lpMatchWrap(bottom = dp(14)))
+
+        // 3. КАРТОЧКА: УВЕДОМЛЕНИЯ И СВОИ НАПОМИНАНИЯ
         root.addView(buildNotificationsPanel(), lpMatchWrap(bottom = dp(14)))
 
-        // 3. КАРТОЧКА: ОБНОВЛЕНИЯ ПРИЛОЖЕНИЯ
+        // 4. КАРТОЧКА: ОБНОВЛЕНИЯ ПРИЛОЖЕНИЯ
         root.addView(buildUpdatesPanel(), lpMatchWrap())
 
         return root
+    }
+
+    private fun buildExtrasPanel(): View {
+        val fill = if (CustomBg.hasPhoto(this) && Repo.bgApplyApp(this)) pal.surfaceSoft else pal.surface
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.box(fill, pal.border, 18f, density)
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            elevation = dp(3).toFloat()
+        }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+
+        fun tile(iconRes: Int, title: String, sub: String, onClick: () -> Unit): View =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = pal.ripple(pal.box(pal.badgeBg, pal.border, 14f, density))
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                isClickable = true
+                isFocusable = true
+                addView(iconView(iconRes, 20, pal.accent))
+                addView(TextView(context).apply {
+                    text = title
+                    textSize = 13.5f
+                    setTextColor(pal.text)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    setPadding(0, dp(8), 0, dp(2))
+                })
+                addView(TextView(context).apply {
+                    text = sub
+                    textSize = 11.5f
+                    setTextColor(pal.muted)
+                    maxLines = 2
+                })
+                attachPressScale(this)
+                setOnClickListener { onClick() }
+            }
+
+        row.addView(
+            tile(R.drawable.ic_chart, "Статистика", "Часы, пары и топ предметов") { showStatsDialog() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) }
+        )
+        row.addView(
+            tile(R.drawable.ic_qr, "QR для группы", "Поделиться с другом") { showQrShareDialog() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        box.addView(row, lpMatchWrap())
+        return box
+    }
+
+    /** Модальное окно офлайн QR-кода для быстрого шаринга с одногруппниками. */
+    private fun showQrShareDialog() {
+        val (dialog, card) = makeModalDialog(0.86f)
+        val grp = Repo.group(this)
+        val pwaUrl = "$PWA_BASE_URL?group=${Uri.encode(grp)}"
+
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(iconView(R.drawable.ic_qr, 19, pal.accent))
+        head.addView(TextView(this).apply {
+            text = "Поделиться с группой"
+            textSize = 18f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(8), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        card.addView(head, lpMatchWrap(bottom = dp(12)))
+
+        // Переключатель ссылки: Веб / iPhone (сразу с группой) или Android APK
+        val segRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val btnWeb = TextView(this)
+        val btnApk = TextView(this)
+        val qrView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        val descTxt = TextView(this).apply {
+            textSize = 12.5f
+            setTextColor(pal.text2)
+            gravity = Gravity.CENTER
+        }
+        val urlTxt = TextView(this).apply {
+            textSize = 11f
+            setTextColor(pal.muted)
+            gravity = Gravity.CENTER
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            background = pal.box(pal.surface, pal.border, 10f, density)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+        }
+
+        fun currentUrl() = if (qrModeApk) APK_DOWNLOAD_URL else pwaUrl
+
+        fun updateQrUi() {
+            listOf(false to btnWeb, true to btnApk).forEach { (isApk, btn) ->
+                val on = qrModeApk == isApk
+                btn.text = if (isApk) "Android APK" else "Веб · гр. $grp"
+                btn.textSize = 13f
+                btn.gravity = Gravity.CENTER
+                btn.setTextColor(if (on) pal.onAccent else pal.text2)
+                btn.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                btn.background = if (on) pal.grad(12f, density) else pal.box(pal.surface, pal.border, 12f, density)
+                btn.setPadding(dp(8), dp(9), dp(8), dp(9))
+                btn.isClickable = true
+                btn.isFocusable = true
+            }
+            val url = currentUrl()
+            qrView.setImageBitmap(QrCode.renderBitmap(url, sizePx = dp(220).coerceIn(420, 680)))
+            descTxt.text = if (qrModeApk) {
+                "Камера откроет прямое скачивание последней версии приложения для Android."
+            } else {
+                "Откроет веб-расписание на iPhone или Android сразу с выбранной группой $grp."
+            }
+            urlTxt.text = url
+        }
+
+        attachPressScale(btnWeb)
+        attachPressScale(btnApk)
+        btnWeb.setOnClickListener { if (qrModeApk) { qrModeApk = false; updateQrUi() } }
+        btnApk.setOnClickListener { if (!qrModeApk) { qrModeApk = true; updateQrUi() } }
+        segRow.addView(btnWeb, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
+        segRow.addView(btnApk, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        card.addView(segRow, lpMatchWrap(bottom = dp(14)))
+
+        val qrFrame = FrameLayout(this).apply {
+            background = pal.box(Color.WHITE, pal.accentAlpha(0x66), 20f, density)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            elevation = dp(4).toFloat()
+        }
+        qrFrame.addView(qrView, FrameLayout.LayoutParams(dp(212), dp(212), Gravity.CENTER))
+        card.addView(qrFrame, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = dp(12)
+        })
+
+        card.addView(descTxt, lpMatchWrap(bottom = dp(10)))
+        card.addView(urlTxt, lpMatchWrap(bottom = dp(12)))
+
+        val actRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val copyBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = pal.ripple(pal.box(pal.surface, pal.border, 13f, density))
+            setPadding(dp(10), dp(11), dp(10), dp(11))
+            isClickable = true
+            isFocusable = true
+        }
+        copyBtn.addView(iconView(R.drawable.ic_copy, 15, pal.accent))
+        copyBtn.addView(TextView(this).apply {
+            text = "Копировать"
+            textSize = 13.5f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(6), 0, 0, 0)
+        })
+        attachPressScale(copyBtn)
+        copyBtn.setOnClickListener {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("schedule_url", currentUrl()))
+            Toast.makeText(this, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
+        }
+
+        val shareBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = pal.ripple(pal.grad(13f, density))
+            setPadding(dp(10), dp(11), dp(10), dp(11))
+            isClickable = true
+            isFocusable = true
+        }
+        shareBtn.addView(iconView(R.drawable.ic_share, 15, pal.onAccent))
+        shareBtn.addView(TextView(this).apply {
+            text = "Отправить"
+            textSize = 13.5f
+            setTextColor(pal.onAccent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(6), 0, 0, 0)
+        })
+        attachPressScale(shareBtn)
+        shareBtn.setOnClickListener {
+            val msg = if (qrModeApk) {
+                "Расписание колледжа ЧКПЗ (Android APK): ${currentUrl()}"
+            } else {
+                "Расписание группы $grp (колледж ЧКПЗ): ${currentUrl()}"
+            }
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, msg)
+            }
+            startActivity(Intent.createChooser(send, "Поделиться ссылкой"))
+        }
+
+        actRow.addView(copyBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
+        actRow.addView(shareBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f))
+        card.addView(actRow, lpMatchWrap())
+
+        updateQrUi()
+        dialog.show()
+    }
+
+    /** Модальное окно статистики учёбы: часы, пары, нагрузка по дням и топ предметов. */
+    private fun showStatsDialog() {
+        val (dialog, card) = makeModalDialog(0.86f)
+        val probe = Repo.computeStats(this, 0)
+        if (statsPeriod < 0) {
+            statsPeriod = if (probe.daysCount >= 3) 0 else 2
+        }
+
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(iconView(R.drawable.ic_chart, 19, pal.accent))
+        head.addView(TextView(this).apply {
+            text = "Статистика учёбы"
+            textSize = 18f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(8), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        head.addView(TextView(this).apply {
+            text = "гр. ${probe.group}"
+            textSize = 11.5f
+            setTextColor(pal.accent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.pillBg(density)
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+        })
+        card.addView(head, lpMatchWrap(bottom = dp(10)))
+
+        val periodRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(body)
+
+        fun fmtHours(mins: Int): String {
+            val h = mins / 60
+            val m = mins % 60
+            return if (m == 0) "$h ч" else "$h ч $m м"
+        }
+
+        fun renderStatsBody() {
+            periodRow.removeAllViews()
+            val s = Repo.computeStats(this, statsPeriod)
+            val tabs = listOf(
+                Triple(0, "Эта неделя", s.hasThisWeek),
+                Triple(1, "Следующая", s.hasNextWeek),
+                Triple(2, "Все (${s.allDaysCount} дн.)", true)
+            )
+            tabs.forEachIndexed { idx, (pId, title, enabled) ->
+                val on = statsPeriod == pId
+                val chip = TextView(this).apply {
+                    text = title
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    setTextColor(if (on) pal.onAccent else if (enabled) pal.text2 else pal.dim)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    background = if (on) pal.grad(11f, density) else pal.box(pal.surface, pal.border, 11f, density)
+                    setPadding(dp(6), dp(8), dp(6), dp(8))
+                    alpha = if (enabled || on) 1f else 0.45f
+                    isClickable = enabled
+                    isFocusable = enabled
+                }
+                if (enabled) {
+                    attachPressScale(chip)
+                    chip.setOnClickListener {
+                        if (statsPeriod != pId) {
+                            statsPeriod = pId
+                            renderStatsBody()
+                        }
+                    }
+                }
+                periodRow.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (idx < tabs.lastIndex) rightMargin = dp(6)
+                })
+            }
+
+            body.removeAllViews()
+            if (s.totalLessons == 0) {
+                body.addView(TextView(this).apply {
+                    text = "За выбранный период занятий не найдено."
+                    textSize = 13.5f
+                    setTextColor(pal.muted)
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(24), 0, dp(24))
+                })
+                return
+            }
+
+            // 1. KPI-сетка 2×2
+            fun kpiCard(label: String, value: String, sub: String): View = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = pal.box(pal.surface, pal.border, 14f, density)
+                setPadding(dp(11), dp(10), dp(11), dp(10))
+                addView(TextView(context).apply {
+                    text = label
+                    textSize = 11f
+                    setTextColor(pal.muted)
+                })
+                addView(TextView(context).apply {
+                    text = value
+                    textSize = 17f
+                    setTextColor(pal.accent)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    setPadding(0, dp(3), 0, dp(2))
+                    isSingleLine = true
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+                addView(TextView(context).apply {
+                    text = sub
+                    textSize = 11f
+                    setTextColor(pal.text2)
+                    isSingleLine = true
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+            }
+
+            val rem = (s.totalLessons - s.completedLessons).coerceAtLeast(0)
+            val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row1.addView(
+                kpiCard("Всего пар", "${s.totalLessons} ${Repo.pairsWord(s.totalLessons)}", "пройдено ${s.completedLessons} · ост. $rem"),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) }
+            )
+            row1.addView(
+                kpiCard("Учебное время", fmtHours(s.studyMinutes), "в колледже ${fmtHours(s.collegeSpanMinutes)}"),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            body.addView(row1, lpMatchWrap(bottom = dp(8)))
+
+            val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val busyStr = s.busiestDay?.let { "${Repo.weekdayShort(it.date)}, ${it.date.dayOfMonth}.${"%02d".format(it.date.monthValue)}" } ?: "—"
+            val busyVal = s.busiestDay?.let { "${it.lessonsCount} ${Repo.pairsWord(it.lessonsCount)}" } ?: "—"
+            val lightStr = s.lightestDay?.let { "${Repo.weekdayShort(it.date)}, ${it.date.dayOfMonth}.${"%02d".format(it.date.monthValue)}" } ?: "—"
+            val lightVal = s.lightestDay?.let { "${it.lessonsCount} ${Repo.pairsWord(it.lessonsCount)}" } ?: "—"
+            row2.addView(
+                kpiCard("Самый плотный день", busyVal, busyStr),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) }
+            )
+            row2.addView(
+                kpiCard("Самый лёгкий день", lightVal, lightStr),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            body.addView(row2, lpMatchWrap(bottom = dp(10)))
+
+            // 2. Полоса прогресса «Пройдено за период»
+            val pct = (s.completedLessons * 100 / s.totalLessons.coerceAtLeast(1)).coerceIn(0, 100)
+            val progCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = pal.box(pal.surface, pal.border, 14f, density)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            progCard.addView(
+                buildProgressStrip(pct * 10, "Пройдено $pct%", "${s.completedLessons} из ${s.totalLessons}"),
+                lpMatchWrap()
+            )
+            body.addView(progCard, lpMatchWrap(bottom = dp(12)))
+
+            // 3. Мини-диаграмма нагрузки по дням
+            if (s.dayLoads.isNotEmpty()) {
+                body.addView(TextView(this).apply {
+                    text = "Нагрузка по дням (${s.daysCount} дн.)"
+                    textSize = 12.5f
+                    setTextColor(pal.text)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                }, lpMatchWrap(bottom = dp(8)))
+
+                val chartBox = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    background = pal.box(pal.surface, pal.border, 14f, density)
+                    setPadding(dp(10), dp(10), dp(10), dp(8))
+                    gravity = Gravity.BOTTOM
+                }
+                val maxCnt = s.dayLoads.maxOf { it.lessonsCount }.coerceAtLeast(1)
+                val barMaxH = dp(64)
+                for (dl in s.dayLoads) {
+                    val col = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
+                    }
+                    col.addView(TextView(this).apply {
+                        text = dl.lessonsCount.toString()
+                        textSize = 11f
+                        setTextColor(if (dl.isToday) pal.accent else pal.text2)
+                        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                        gravity = Gravity.CENTER
+                    })
+                    val barH = (barMaxH * dl.lessonsCount / maxCnt).coerceAtLeast(dp(10))
+                    val bar = View(this).apply {
+                        background = when {
+                            dl.isToday -> pal.grad(6f, density, diag = true)
+                            dl.isPast -> pal.box(pal.accentAlpha(0x55), 0, 6f, density)
+                            else -> pal.box(pal.accentAlpha(0xA8), 0, 6f, density)
+                        }
+                    }
+                    col.addView(bar, LinearLayout.LayoutParams(dp(18), barH).apply {
+                        topMargin = dp(4); bottomMargin = dp(5)
+                    })
+                    col.addView(TextView(this).apply {
+                        text = Repo.weekdayShort(dl.date)
+                        textSize = 10.5f
+                        setTextColor(if (dl.isToday) pal.accent else pal.muted)
+                        typeface = Typeface.create("sans-serif-medium", if (dl.isToday) Typeface.BOLD else Typeface.NORMAL)
+                        gravity = Gravity.CENTER
+                    })
+                    col.addView(TextView(this).apply {
+                        text = dl.date.dayOfMonth.toString()
+                        textSize = 9.5f
+                        setTextColor(if (dl.isToday) pal.accent else pal.dim)
+                        gravity = Gravity.CENTER
+                    })
+                    chartBox.addView(col, LinearLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+                val hsv = HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                    addView(chartBox)
+                }
+                body.addView(hsv, lpMatchWrap(bottom = dp(12)))
+            }
+
+            // 4. Топ предметов с полосками
+            if (s.topSubjects.isNotEmpty()) {
+                body.addView(TextView(this).apply {
+                    text = "Предметы"
+                    textSize = 12.5f
+                    setTextColor(pal.text)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                }, lpMatchWrap(bottom = dp(8)))
+
+                val subjBox = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = pal.box(pal.surface, pal.border, 14f, density)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                }
+                val maxSubj = s.topSubjects.first().count.coerceAtLeast(1)
+                val shown = s.topSubjects.take(8)
+                shown.forEachIndexed { idx, item ->
+                    val r = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    r.addView(TextView(this).apply {
+                        text = item.subject
+                        textSize = 12.5f
+                        setTextColor(pal.text)
+                        isSingleLine = true
+                        ellipsize = TextUtils.TruncateAt.END
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+                    r.addView(TextView(this).apply {
+                        text = "${item.count} ${Repo.pairsWord(item.count)} · ${fmtHours(item.minutes)}"
+                        textSize = 11f
+                        setTextColor(pal.accent)
+                        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                        setPadding(dp(8), 0, 0, 0)
+                    })
+                    subjBox.addView(r, lpMatchWrap(bottom = dp(4)))
+
+                    val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                        max = 1000
+                        progress = (item.count * 1000 / maxSubj).coerceIn(80, 1000)
+                        progressDrawable = pal.progressDrawable(density)
+                    }
+                    subjBox.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
+                        bottomMargin = if (idx < shown.lastIndex) dp(9) else 0
+                    })
+                }
+                body.addView(subjBox, lpMatchWrap(bottom = dp(12)))
+            }
+
+            // 5. Самые частые кабинеты
+            if (s.topRooms.isNotEmpty()) {
+                body.addView(TextView(this).apply {
+                    text = "Частые кабинеты"
+                    textSize = 12.5f
+                    setTextColor(pal.text)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                }, lpMatchWrap(bottom = dp(7)))
+
+                val hsvRooms = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+                val rRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for ((room, cnt) in s.topRooms) {
+                    rRow.addView(TextView(this).apply {
+                        text = "каб. $room  ·  $cnt"
+                        textSize = 11.5f
+                        setTextColor(pal.accent)
+                        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                        background = pal.pillBg(density)
+                        setPadding(dp(10), dp(5), dp(10), dp(5))
+                    }, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { rightMargin = dp(6) })
+                }
+                hsvRooms.addView(rRow)
+                body.addView(hsvRooms, lpMatchWrap(bottom = dp(4)))
+            }
+        }
+
+        card.addView(periodRow, lpMatchWrap(bottom = dp(12)))
+        card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(420)))
+        renderStatsBody()
+        dialog.show()
     }
 
     private fun buildNotificationsPanel(): View {
@@ -2350,8 +3066,9 @@ class MainActivity : Activity() {
         val showTeacher = Repo.showTeacher(this)
 
         val frame = FrameLayout(this)
+        val customWidgetBg = CustomBg.renderWidgetBackground(this, mini = false, light = pal.light)
         frame.addView(ImageView(this).apply {
-            setImageResource(pal.widgetBgRes)
+            if (customWidgetBg != null) setImageBitmap(customWidgetBg) else setImageResource(pal.widgetBgRes)
             scaleType = ImageView.ScaleType.FIT_XY
             imageAlpha = bgAlpha
         }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -2531,8 +3248,9 @@ class MainActivity : Activity() {
             ?: Status(StatusKind.NOW, "Идёт 2-я пара", "до 11:10", 333, "15 мин", "ост. 30 мин")
 
         val frame = FrameLayout(this)
+        val customMiniBg = CustomBg.renderWidgetBackground(this, mini = true, light = pal.light)
         frame.addView(ImageView(this).apply {
-            setImageResource(pal.widgetBgRes)
+            if (customMiniBg != null) setImageBitmap(customMiniBg) else setImageResource(pal.widgetBgRes)
             scaleType = ImageView.ScaleType.FIT_XY
             imageAlpha = bgAlpha
         }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

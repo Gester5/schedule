@@ -1,11 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/root_view"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/app_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg"
-    android:fitsSystemWindows="true"
-    android:orientation="vertical">
+    android:background="@color/bg">
+
+    <ImageView
+        android:id="@+id/app_bg_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/root_view"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/transparent"
+        android:fitsSystemWindows="true"
+        android:orientation="vertical">
 
     <!-- Верхняя панель -->
     <LinearLayout
@@ -86,6 +100,25 @@
                 android:textColor="@color/muted"
                 android:textSize="12sp" />
         </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/btn_stats"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginRight="8dp"
+            android:background="@drawable/btn_icon"
+            android:clickable="true"
+            android:contentDescription="Статистика учёбы"
+            android:focusable="true">
+
+            <ImageView
+                android:id="@+id/ic_stats"
+                android:layout_width="19dp"
+                android:layout_height="19dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_chart" />
+        </FrameLayout>
 
         <FrameLayout
             android:id="@+id/btn_search"
@@ -277,4 +310,5 @@
             android:paddingRight="20dp"
             android:paddingBottom="28dp" />
     </ScrollView>
-</LinearLayout>
+    </LinearLayout>
+</FrameLayout>

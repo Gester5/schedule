@@ -139,6 +139,7 @@ class ScheduleWidget : AppWidgetProvider() {
 
             val pal = Theme.current(context)
             val bgAlpha = (Repo.bgAlpha(context) * 255 / 100).coerceIn(85, 255)
+            val customBgBmp = CustomBg.renderWidgetBackground(context, mini = false, light = pal.light)
             val dateIso = v.date?.toString()
             val progBmp = if (note == null && v.status != null && v.status.progress >= 0) {
                 pal.progressBitmap(v.status.progress)
@@ -146,7 +147,11 @@ class ScheduleWidget : AppWidgetProvider() {
 
             for (id in ids) {
                 val views = RemoteViews(context.packageName, R.layout.widget)
-                views.setImageViewResource(R.id.bg_fill, pal.widgetBgRes)
+                if (customBgBmp != null) {
+                    views.setImageViewBitmap(R.id.bg_fill, customBgBmp)
+                } else {
+                    views.setImageViewResource(R.id.bg_fill, pal.widgetBgRes)
+                }
                 views.setInt(R.id.bg_fill, "setImageAlpha", bgAlpha)
                 views.setImageViewResource(R.id.bg_border, pal.widgetBorderRes)
 

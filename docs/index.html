@@ -346,9 +346,70 @@
   .empty { text-align: center; padding: 32px 18px; background: var(--card-solid); border: 1px solid var(--border); border-radius: 18px; color: var(--muted); font-size: 14px; }
   .foot { text-align: center; font-size: 11.5px; color: var(--dim); margin-top: 14px; }
   svg.ic { width: 1em; height: 1em; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+  #bgLayer { position: fixed; inset: 0; z-index: -1; overflow: hidden; display: none; pointer-events: none; }
+  #bgLayer.on { display: block; }
+  #bgImg { position: absolute; inset: -24px; background-size: cover; background-position: center; transform: scale(1.04); }
+  #bgDim { position: absolute; inset: 0; }
+  body.has-bg .panel, body.has-bg .status-card { background: var(--card); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+
+  .divider { height: 1px; background: var(--border); margin: 14px 0; }
+  .range-row { margin-top: 10px; }
+  .range-head { display: flex; justify-content: space-between; font-size: 13px; color: var(--text2); margin-bottom: 4px; }
+  .range-head b { color: var(--accent); }
+  input[type="range"].rng { width: 100%; accent-color: var(--accent-raw); cursor: pointer; }
+  .tile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tile-btn {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left;
+    background: var(--badge-bg); border: 1px solid var(--border); border-radius: 14px;
+    padding: 12px; color: var(--text); cursor: pointer; transition: transform .13s ease, border-color .18s ease;
+  }
+  .tile-btn:hover { border-color: var(--accent-bdr); }
+  .tile-btn:active { transform: scale(.97); }
+  .tile-btn .t-ic { color: var(--accent); font-size: 20px; display: flex; margin-bottom: 4px; }
+  .tile-btn .t-h { font-size: 13.5px; font-weight: 700; }
+  .tile-btn .t-s { font-size: 11.5px; color: var(--muted); line-height: 1.3; }
+
+  .qr-wrap { display: flex; justify-content: center; margin: 12px 0; }
+  .qr-card {
+    background: #FFFFFF; padding: 10px; border-radius: 20px;
+    border: 1px solid var(--accent-bdr); box-shadow: 0 10px 28px rgba(0,0,0,0.28);
+  }
+  .qr-card canvas { display: block; width: 208px; height: 208px; border-radius: 12px; }
+  .url-box {
+    background: var(--card-solid); border: 1px solid var(--border); border-radius: 10px;
+    padding: 7px 10px; font-size: 11px; color: var(--muted); text-align: center;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 8px;
+  }
+
+  .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .kpi {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 10px 11px;
+  }
+  .kpi .kl { font-size: 11px; color: var(--muted); }
+  .kpi .kv { font-size: 17px; font-weight: 700; color: var(--accent); margin: 3px 0 2px; }
+  .kpi .ks { font-size: 11px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .day-bars {
+    display: flex; align-items: flex-end; gap: 4px; overflow-x: auto; scrollbar-width: none;
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 10px;
+  }
+  .day-bars::-webkit-scrollbar { display: none; }
+  .dbar { flex: 0 0 36px; display: flex; flex-direction: column; align-items: center; }
+  .dbar .dc { font-size: 11px; font-weight: 700; color: var(--text2); }
+  .dbar .db { width: 18px; border-radius: 6px; margin: 4px 0 5px; background: var(--accent-bdr); }
+  .dbar.today .db { background: linear-gradient(135deg, var(--accent-raw), var(--accent2)); }
+  .dbar.today .dc, .dbar.today .dw, .dbar.today .dd { color: var(--accent); font-weight: 700; }
+  .dbar.past .db { opacity: .45; }
+  .dbar .dw { font-size: 10.5px; color: var(--muted); }
+  .dbar .dd { font-size: 9.5px; color: var(--dim); }
+  .subj-box { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 11px 12px; display: flex; flex-direction: column; gap: 9px; }
+  .subj-row-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; margin-bottom: 4px; }
+  .subj-row-h span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .subj-row-h b { color: var(--accent); font-size: 11px; flex-shrink: 0; }
 </style>
 </head>
 <body>
+<div id="bgLayer"><div id="bgImg"></div><div id="bgDim"></div></div>
 <div class="app">
   <div class="topbar">
     <div>
@@ -362,6 +423,9 @@
       <div class="sub" id="topSub">Колледж ЮУрГУ · ЧКПЗ</div>
     </div>
     <div class="top-actions">
+      <button class="icon-btn muted" id="btnStats" aria-label="Статистика учёбы">
+        <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></svg>
+      </button>
       <button class="icon-btn muted" id="btnSearch" aria-label="Поиск преподавателя">
         <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
       </button>
@@ -428,6 +492,38 @@
       <button class="btn-ghost" id="noteDel" style="margin:0;flex:1">Удалить</button>
       <button class="btn-primary" id="noteSave" style="margin:0;flex:1.4">Сохранить</button>
     </div>
+  </div>
+</div>
+
+<!-- Модальное окно QR-кода для одногруппников -->
+<div class="modal-bg" id="qrBg">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2><span style="color:var(--accent);display:flex"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="16" y="3" width="5" height="5" rx="1"/><rect x="3" y="16" width="5" height="5" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3M21 21v.01M12 7v3a2 2 0 0 1-2 2H7M3 12h.01M12 3h.01M12 16v.01M16 12h1M21 12v.01M12 21v-1"/></svg></span> Поделиться с группой</h2>
+    </div>
+    <div class="mode-grid" style="margin-bottom:4px">
+      <button class="mode-btn on" id="qrTabWeb">Веб · гр. 182</button>
+      <button class="mode-btn" id="qrTabApk">Android APK</button>
+    </div>
+    <div class="qr-wrap"><div class="qr-card"><canvas id="qrCanvas" width="440" height="440"></canvas></div></div>
+    <div id="qrDesc" style="font-size:12.5px;color:var(--text2);text-align:center;line-height:1.4"></div>
+    <div class="url-box" id="qrUrlBox"></div>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button class="btn-ghost" id="qrCopyBtn" style="margin:0;flex:1">Копировать</button>
+      <button class="btn-primary" id="qrShareBtn" style="margin:0;flex:1.15">Отправить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Модальное окно статистики учёбы -->
+<div class="modal-bg" id="statsBg">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2><span style="color:var(--accent);display:flex"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></svg></span> Статистика учёбы</h2>
+      <span class="pill" id="statsGrpBadge">гр. 182</span>
+    </div>
+    <div class="sub-seg" id="statsTabs" style="margin-bottom:10px"></div>
+    <div class="modal-scroll" id="statsBody" style="max-height:58vh"></div>
   </div>
 </div>
 
@@ -506,7 +602,11 @@ const IC = {
   edit: `<svg class="ic" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
   sun: `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></svg>`,
   moon: `<svg class="ic" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
-  pdf: `<svg class="ic" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></svg>`
+  pdf: `<svg class="ic" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></svg>`,
+  img: `<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>`,
+  qr: `<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="16" y="3" width="5" height="5" rx="1"/><rect x="3" y="16" width="5" height="5" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3M21 21v.01M12 7v3a2 2 0 0 1-2 2H7M3 12h.01M12 3h.01M12 16v.01M16 12h1M21 12v.01M12 21v-1"/></svg>`,
+  chart: `<svg class="ic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></svg>`,
+  trash: `<svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`
 };
 
 const qsGroup = new URLSearchParams(location.search).get("group");
@@ -521,7 +621,12 @@ let state = {
   updatedAt: Number(localStorage.getItem("chkpz_ts") || 0),
   light: localStorage.getItem("chkpz_light") === "1",
   accent: Math.max(-1, Math.min(4, Number(localStorage.getItem("chkpz_accent") ?? 0))),
-  customColor: localStorage.getItem("chkpz_custom_color") || "#EF4444"
+  customColor: localStorage.getItem("chkpz_custom_color") || "#EF4444",
+  bgImg: localStorage.getItem("chkpz_bg_img") || "",
+  bgBlur: Math.max(0, Math.min(24, Number(localStorage.getItem("chkpz_bg_blur") ?? 6))),
+  bgDim: Math.max(15, Math.min(85, Number(localStorage.getItem("chkpz_bg_dim") ?? 55))),
+  qrApk: false,
+  statsPeriod: -1
 };
 if (qsGroup) localStorage.setItem("chkpz_group", qsGroup);
 try { state.data = JSON.parse(localStorage.getItem("chkpz_json") || "null"); } catch (_) {}
@@ -555,6 +660,26 @@ function applyTheme() {
   r.setProperty("--accent-bdr", `rgba(${a.rgb}, ${state.light ? 0.42 : 0.34})`);
   r.setProperty("--on-accent", a.on || "#0F172A");
   document.getElementById("metaTheme").setAttribute("content", state.light ? "#F1F5F9" : "#0F172A");
+  applyBgPhoto();
+}
+
+function applyBgPhoto() {
+  const layer = document.getElementById("bgLayer");
+  const img = document.getElementById("bgImg");
+  const dim = document.getElementById("bgDim");
+  if (state.bgImg) {
+    layer.classList.add("on");
+    document.body.classList.add("has-bg");
+    img.style.backgroundImage = `url(${state.bgImg})`;
+    img.style.filter = state.bgBlur > 0 ? `blur(${state.bgBlur}px)` : "none";
+    dim.style.background = state.light
+      ? `rgba(241, 245, 249, ${(state.bgDim / 100).toFixed(2)})`
+      : `rgba(11, 17, 32, ${(state.bgDim / 100).toFixed(2)})`;
+  } else {
+    layer.classList.remove("on");
+    document.body.classList.remove("has-bg");
+    img.style.backgroundImage = "";
+  }
 }
 
 function toast(msg) {
@@ -859,6 +984,7 @@ function renderWidgetTab() {
 }
 
 function renderSettingsTab() {
+  const hasBg = !!state.bgImg;
   return `<div class="pane">
     <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.spark}</span> Оформление</h3>
@@ -874,6 +1000,44 @@ function renderSettingsTab() {
             <input type="color" id="customColorInp" value="${state.customColor}" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%">
           </label>
         </div>
+      </div>
+
+      <div class="divider"></div>
+      <div style="display:flex;align-items:center;gap:7px;margin-bottom:10px">
+        <span style="color:var(--accent);display:flex">${IC.img}</span>
+        <b style="font-size:13.5px">Фоновое фото</b>
+      </div>
+      <div style="display:flex;gap:8px">
+        <label class="btn-ghost" style="margin:0;flex:1.35">
+          ${IC.img}<span>${hasBg ? "Заменить фото" : "Выбрать фото"}</span>
+          <input type="file" id="bgFileInp" accept="image/*" style="display:none">
+        </label>
+        ${hasBg ? `<button class="btn-ghost" id="bgResetBtn" style="margin:0;flex:0.85;color:var(--muted)">${IC.trash}<span>Сбросить</span></button>` : ""}
+      </div>
+      ${hasBg ? `
+        <div class="range-row">
+          <div class="range-head"><span>Размытие фона</span><b id="bgBlurVal">${state.bgBlur}</b></div>
+          <input type="range" class="rng" id="bgBlurRng" min="0" max="24" value="${state.bgBlur}">
+        </div>
+        <div class="range-row">
+          <div class="range-head"><span>Затемнение</span><b id="bgDimVal">${state.bgDim}%</b></div>
+          <input type="range" class="rng" id="bgDimRng" min="15" max="85" value="${state.bgDim}">
+        </div>
+      ` : ""}
+    </div>
+
+    <div class="panel">
+      <div class="tile-grid">
+        <button class="tile-btn" id="openStatsTile">
+          <span class="t-ic">${IC.chart}</span>
+          <span class="t-h">Статистика</span>
+          <span class="t-s">Часы, пары и топ предметов</span>
+        </button>
+        <button class="tile-btn" id="openQrTile">
+          <span class="t-ic">${IC.qr}</span>
+          <span class="t-h">QR для группы</span>
+          <span class="t-s">Поделиться с другом</span>
+        </button>
       </div>
     </div>
   </div>`;
@@ -950,6 +1114,64 @@ function render() {
     applyTheme();
   });
   if (colInp) colInp.addEventListener("change", () => render());
+
+  const bgInp = document.getElementById("bgFileInp");
+  if (bgInp) bgInp.addEventListener("change", e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        const maxE = 960;
+        const sc = Math.min(1, maxE / Math.max(im.width, im.height));
+        const cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(im.width * sc));
+        cv.height = Math.max(1, Math.round(im.height * sc));
+        cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+        try {
+          const url = cv.toDataURL("image/jpeg", 0.78);
+          localStorage.setItem("chkpz_bg_img", url);
+          state.bgImg = url;
+          applyBgPhoto();
+          render();
+          toast("Фоновое фото установлено");
+        } catch (_) {
+          toast("Фото слишком большое для кэша браузера");
+        }
+      };
+      im.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+  const bgReset = document.getElementById("bgResetBtn");
+  if (bgReset) bgReset.addEventListener("click", () => {
+    state.bgImg = "";
+    localStorage.removeItem("chkpz_bg_img");
+    applyBgPhoto();
+    render();
+    toast("Фон сброшен");
+  });
+  const blurRng = document.getElementById("bgBlurRng");
+  if (blurRng) blurRng.addEventListener("input", e => {
+    state.bgBlur = Number(e.target.value);
+    localStorage.setItem("chkpz_bg_blur", String(state.bgBlur));
+    const el = document.getElementById("bgBlurVal");
+    if (el) el.textContent = String(state.bgBlur);
+    applyBgPhoto();
+  });
+  const dimRng = document.getElementById("bgDimRng");
+  if (dimRng) dimRng.addEventListener("input", e => {
+    state.bgDim = Number(e.target.value);
+    localStorage.setItem("chkpz_bg_dim", String(state.bgDim));
+    const el = document.getElementById("bgDimVal");
+    if (el) el.textContent = `${state.bgDim}%`;
+    applyBgPhoto();
+  });
+  const stTile = document.getElementById("openStatsTile");
+  if (stTile) stTile.addEventListener("click", openStatsModal);
+  const qrTile = document.getElementById("openQrTile");
+  if (qrTile) qrTile.addEventListener("click", openQrModal);
 
   const shareBtn = document.getElementById("btnShare");
   if (shareBtn) shareBtn.addEventListener("click", shareCurrentDay);
@@ -1071,8 +1293,305 @@ function openSearchModal() {
   setTimeout(() => inp.focus(), 60);
 }
 
+// ---------- Офлайн QR-кодер ISO/IEC 18004 (Byte, EC M, версии 1..10) ----------
+const QR_SPEC_M = [
+  null,
+  [16, 10, 1, 16, 0, 0], [28, 16, 1, 28, 0, 0], [44, 26, 1, 44, 0, 0],
+  [64, 18, 2, 32, 0, 0], [86, 24, 2, 43, 0, 0], [108, 16, 4, 27, 0, 0],
+  [124, 18, 4, 31, 0, 0], [154, 22, 2, 38, 2, 39], [182, 22, 3, 36, 2, 37],
+  [216, 26, 4, 43, 1, 44]
+];
+const QR_ALIGN = [[],[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50]];
+const GF_EXP = new Uint8Array(512), GF_LOG = new Uint8Array(256);
+(() => {
+  let v = 1;
+  for (let i = 0; i < 255; i++) { GF_EXP[i] = v; GF_LOG[v] = i; v <<= 1; if (v & 256) v ^= 0x11D; }
+  for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+})();
+function gfMul(a, b) { return (a === 0 || b === 0) ? 0 : GF_EXP[GF_LOG[a] + GF_LOG[b]]; }
+function rsCompute(data, ecLen) {
+  let gen = [1];
+  for (let i = 0; i < ecLen; i++) {
+    const next = new Array(gen.length + 1).fill(0), f = GF_EXP[i];
+    for (let j = 0; j < gen.length; j++) { next[j] ^= gen[j]; next[j + 1] ^= gfMul(gen[j], f); }
+    gen = next;
+  }
+  const rem = new Array(ecLen).fill(0);
+  for (const b of data) {
+    const f = b ^ rem[0];
+    for (let j = 0; j < ecLen - 1; j++) rem[j] = rem[j + 1];
+    rem[ecLen - 1] = 0;
+    if (f) for (let j = 0; j < ecLen; j++) rem[j] ^= gfMul(gen[j + 1], f);
+  }
+  return rem;
+}
+function qrEncode(text) {
+  const bytes = Array.from(new TextEncoder().encode(text));
+  let ver = 1;
+  while (ver <= 10) {
+    const cc = ver < 10 ? 8 : 16;
+    if (4 + cc + bytes.length * 8 <= QR_SPEC_M[ver][0] * 8) break;
+    ver++;
+  }
+  const [totalData, ecLen, b1, d1, b2, d2] = QR_SPEC_M[ver];
+  const bits = [];
+  const push = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push((v >>> i) & 1); };
+  push(4, 4); push(bytes.length, ver < 10 ? 8 : 16);
+  for (const b of bytes) push(b, 8);
+  const cap = totalData * 8;
+  push(0, Math.min(4, cap - bits.length));
+  while (bits.length % 8) bits.push(0);
+  for (let t = true; bits.length < cap; t = !t) push(t ? 0xEC : 0x11, 8);
+  const raw = [];
+  for (let i = 0; i < totalData; i++) {
+    let v = 0;
+    for (let k = 0; k < 8; k++) v = (v << 1) | bits[i * 8 + k];
+    raw.push(v);
+  }
+  const dBlks = [], eBlks = [];
+  let off = 0;
+  for (let i = 0; i < b1; i++) { const bl = raw.slice(off, off + d1); off += d1; dBlks.push(bl); eBlks.push(rsCompute(bl, ecLen)); }
+  for (let i = 0; i < b2; i++) { const bl = raw.slice(off, off + d2); off += d2; dBlks.push(bl); eBlks.push(rsCompute(bl, ecLen)); }
+  const cw = [];
+  for (let i = 0; i < Math.max(d1, d2); i++) for (const bl of dBlks) if (i < bl.length) cw.push(bl[i]);
+  for (let i = 0; i < ecLen; i++) for (const bl of eBlks) cw.push(bl[i]);
+
+  const sz = ver * 4 + 17;
+  const mod = Array.from({ length: sz }, () => new Uint8Array(sz));
+  const fn = Array.from({ length: sz }, () => new Uint8Array(sz));
+  const setF = (r, c, d) => { if (r >= 0 && r < sz && c >= 0 && c < sz) { mod[r][c] = d ? 1 : 0; fn[r][c] = 1; } };
+  const finder = (cr, cc) => { for (let dr = -4; dr <= 4; dr++) for (let dc = -4; dc <= 4; dc++) { const dist = Math.max(Math.abs(dr), Math.abs(dc)); setF(cr + dr, cc + dc, dist !== 2 && dist !== 4); } };
+  finder(3, 3); finder(3, sz - 4); finder(sz - 4, 3);
+  for (let i = 0; i < sz; i++) { if (!fn[6][i]) setF(6, i, i % 2 === 0); if (!fn[i][6]) setF(i, 6, i % 2 === 0); }
+  for (const r of QR_ALIGN[ver]) for (const c of QR_ALIGN[ver]) {
+    if ((r === 6 && c === 6) || (r === 6 && c === sz - 7) || (r === sz - 7 && c === 6)) continue;
+    for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) setF(r + dr, c + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+  }
+  const drawFmt = (mask, res) => {
+    let rem = mask << 10;
+    for (let i = 4; i >= 0; i--) if (rem & (1 << (i + 10))) rem ^= 0x537 << i;
+    const fb = ((mask << 10) | rem) ^ 0x5412;
+    const put = (r, c, bi) => { fn[r][c] = 1; if (!res) mod[r][c] = (fb >>> bi) & 1; };
+    for (let i = 0; i <= 5; i++) put(i, 8, i);
+    put(7, 8, 6); put(8, 8, 7); put(8, 7, 8);
+    for (let i = 9; i <= 14; i++) put(8, 14 - i, i);
+    for (let i = 0; i <= 7; i++) put(8, sz - 1 - i, i);
+    for (let i = 8; i <= 14; i++) put(sz - 15 + i, 8, i);
+  };
+  drawFmt(0, true);
+  setF(sz - 8, 8, 1);
+  if (ver >= 7) {
+    let rem = ver << 12;
+    for (let i = 5; i >= 0; i--) if (rem & (1 << (i + 12))) rem ^= 0x1F25 << i;
+    const vb = (ver << 12) | rem;
+    for (let i = 0; i < 18; i++) { const d = (vb >>> i) & 1, a = sz - 11 + (i % 3), b = Math.floor(i / 3); setF(a, b, d); setF(b, a, d); }
+  }
+  let bi = 0; const totalBits = cw.length * 8;
+  for (let right = sz - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    const up = ((right + 1) & 2) === 0;
+    for (let v = 0; v < sz; v++) {
+      const r = up ? sz - 1 - v : v;
+      for (let j = 0; j < 2; j++) {
+        const c = right - j;
+        if (!fn[r][c]) {
+          mod[r][c] = bi < totalBits ? ((cw[bi >>> 3] >>> (7 - (bi & 7))) & 1) : 0;
+          bi++;
+        }
+      }
+    }
+  }
+  const applyMask = m => {
+    for (let r = 0; r < sz; r++) for (let c = 0; c < sz; c++) if (!fn[r][c]) {
+      const inv = m === 0 ? (r + c) % 2 === 0 : m === 1 ? r % 2 === 0 : m === 2 ? c % 3 === 0 :
+        m === 3 ? (r + c) % 3 === 0 : m === 4 ? (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0 :
+        m === 5 ? (r * c) % 2 + (r * c) % 3 === 0 : m === 6 ? ((r * c) % 2 + (r * c) % 3) % 2 === 0 :
+        ((r + c) % 2 + (r * c) % 3) % 2 === 0;
+      if (inv) mod[r][c] ^= 1;
+    }
+  };
+  const score = () => {
+    let s = 0, dark = 0;
+    for (let r = 0; r < sz; r++) {
+      let run = 1;
+      for (let c = 1; c < sz; c++) { if (mod[r][c] === mod[r][c - 1]) { run++; if (run === 5) s += 3; else if (run > 5) s++; } else run = 1; }
+    }
+    for (let c = 0; c < sz; c++) {
+      let run = 1;
+      for (let r = 1; r < sz; r++) { if (mod[r][c] === mod[r - 1][c]) { run++; if (run === 5) s += 3; else if (run > 5) s++; } else run = 1; }
+    }
+    for (let r = 0; r < sz - 1; r++) for (let c = 0; c < sz - 1; c++) {
+      const b = mod[r][c]; if (b === mod[r][c + 1] && b === mod[r + 1][c] && b === mod[r + 1][c + 1]) s += 3;
+    }
+    for (let r = 0; r < sz; r++) for (let c = 0; c < sz; c++) if (mod[r][c]) dark++;
+    s += Math.floor(Math.abs(dark * 100 / (sz * sz) - 50) / 5) * 10;
+    return s;
+  };
+  let bestM = 0, bestS = 1e9;
+  for (let m = 0; m < 8; m++) { applyMask(m); drawFmt(m, false); const sc = score(); if (sc < bestS) { bestS = sc; bestM = m; } applyMask(m); }
+  applyMask(bestM); drawFmt(bestM, false);
+  return mod;
+}
+function drawQrCanvas(canvas, text) {
+  const mat = qrEncode(text), n = mat.length, q = 4, tot = n + q * 2;
+  const ctx = canvas.getContext("2d"), W = canvas.width;
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, W, W);
+  const cell = W / tot, pad = cell * 0.03;
+  ctx.fillStyle = "#0F172A";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (mat[r][c]) {
+    ctx.fillRect((c + q) * cell - pad, (r + q) * cell - pad, cell + pad * 2, cell + pad * 2);
+  }
+}
+
+function qrCurrentUrl() {
+  return state.qrApk ? APK_URL : `https://gester5.github.io/schedule/?group=${encodeURIComponent(state.group)}`;
+}
+function updateQrModal() {
+  const url = qrCurrentUrl();
+  document.getElementById("qrTabWeb").textContent = `Веб · гр. ${state.group}`;
+  document.getElementById("qrTabWeb").classList.toggle("on", !state.qrApk);
+  document.getElementById("qrTabApk").classList.toggle("on", state.qrApk);
+  drawQrCanvas(document.getElementById("qrCanvas"), url);
+  document.getElementById("qrDesc").textContent = state.qrApk
+    ? "Камера откроет прямое скачивание последней версии Android-приложения."
+    : `Откроет веб-расписание на iPhone или Android сразу с выбранной группой ${state.group}.`;
+  document.getElementById("qrUrlBox").textContent = url;
+}
+function openQrModal() {
+  updateQrModal();
+  document.getElementById("qrBg").classList.add("open");
+}
+
+// ---------- Статистика учёбы ----------
+function fmtHours(mins) {
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return m === 0 ? `${h} ч` : `${h} ч ${m} м`;
+}
+function mondayOf(d) {
+  const dt = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const wd = (dt.getDay() + 6) % 7;
+  dt.setDate(dt.getDate() - wd);
+  return dt;
+}
+function renderStatsModal() {
+  const now = new Date(), todayIso = iso(now), nowMin = now.getHours() * 60 + now.getMinutes();
+  const allDays = (getDays() || []).filter(d => d.lessons && d.lessons.length).sort((a, b) => a.date.localeCompare(b.date));
+  const mon = mondayOf(now);
+  const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+  const nMon = new Date(mon); nMon.setDate(mon.getDate() + 7);
+  const nSun = new Date(nMon); nSun.setDate(nMon.getDate() + 6);
+  const w1 = allDays.filter(d => d.date >= iso(mon) && d.date <= iso(sun));
+  const w2 = allDays.filter(d => d.date >= iso(nMon) && d.date <= iso(nSun));
+
+  if (state.statsPeriod < 0) state.statsPeriod = w1.length >= 3 ? 0 : 2;
+  document.getElementById("statsGrpBadge").textContent = `гр. ${state.group}`;
+
+  const tabs = [
+    [0, "Эта неделя", w1.length > 0],
+    [1, "Следующая", w2.length > 0],
+    [2, `Все (${allDays.length} дн.)`, true]
+  ];
+  const tabsEl = document.getElementById("statsTabs");
+  tabsEl.innerHTML = tabs.map(([id, lbl, en]) =>
+    `<button class="${state.statsPeriod === id ? "on" : ""}" data-sp="${id}" ${en ? "" : 'disabled style="opacity:.45"'}>${lbl}</button>`
+  ).join("");
+  tabsEl.querySelectorAll("[data-sp]").forEach(b => b.addEventListener("click", () => {
+    state.statsPeriod = Number(b.dataset.sp);
+    renderStatsModal();
+  }));
+
+  const chosen = state.statsPeriod === 0 ? w1 : state.statsPeriod === 1 ? w2 : allDays;
+  const body = document.getElementById("statsBody");
+  if (!chosen.length) {
+    body.innerHTML = `<div style="text-align:center;color:var(--muted);padding:24px 0;font-size:13.5px">За выбранный период занятий нет</div>`;
+    return;
+  }
+
+  let total = 0, done = 0, studyMin = 0, spanMin = 0;
+  const subjMap = {}, roomMap = {}, loads = [];
+  for (const d of chosen) {
+    let dMin = 0, fS = null, lE = null;
+    for (const l of d.lessons) {
+      total++;
+      const h = halves(l);
+      const e = h.length ? h[h.length - 1][1] : null;
+      const s = h.length ? h[0][0] : null;
+      if (d.date < todayIso || (d.date === todayIso && e != null && nowMin >= e)) done++;
+      const lm = h.length ? h.reduce((acc, [a, b]) => acc + Math.max(0, b - a), 0) : 90;
+      dMin += lm; studyMin += lm;
+      if (s != null && (fS == null || s < fS)) fS = s;
+      if (e != null && (lE == null || e > lE)) lE = e;
+      const sk = (l.subject || "Занятие").trim();
+      (subjMap[sk] ||= { c: 0, m: 0 }).c++; subjMap[sk].m += lm;
+      const rk = (l.room || "").trim();
+      if (rk) roomMap[rk] = (roomMap[rk] || 0) + 1;
+    }
+    spanMin += (fS != null && lE != null && lE > fS) ? (lE - fS) : dMin;
+    loads.push({ date: d.date, cnt: d.lessons.length, min: dMin });
+  }
+  const busy = [...loads].sort((a, b) => b.cnt - a.cnt || b.min - a.min)[0];
+  const light = [...loads].sort((a, b) => a.cnt - b.cnt || a.min - b.min)[0];
+  const fmtD = x => { const dt = parseIso(x.date); return `${WSHORT[dt.getDay()]}, ${dt.getDate()}.${String(dt.getMonth()+1).padStart(2,"0")}`; };
+  const pct = Math.round(done * 100 / Math.max(1, total));
+  const maxC = Math.max(1, ...loads.map(x => x.cnt));
+  const topSubj = Object.entries(subjMap).sort((a, b) => b[1].c - a[1].c || b[1].m - a[1].m).slice(0, 8);
+  const maxS = topSubj.length ? topSubj[0][1].c : 1;
+  const topRooms = Object.entries(roomMap).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+  let html = `<div class="kpi-grid">
+    <div class="kpi"><div class="kl">Всего пар</div><div class="kv">${total} ${pairsWord(total)}</div><div class="ks">пройдено ${done} · ост. ${total - done}</div></div>
+    <div class="kpi"><div class="kl">Учебное время</div><div class="kv">${fmtHours(studyMin)}</div><div class="ks">в колледже ${fmtHours(spanMin)}</div></div>
+    <div class="kpi"><div class="kl">Самый плотный</div><div class="kv">${busy.cnt} ${pairsWord(busy.cnt)}</div><div class="ks">${fmtD(busy)}</div></div>
+    <div class="kpi"><div class="kl">Самый лёгкий</div><div class="kv">${light.cnt} ${pairsWord(light.cnt)}</div><div class="ks">${fmtD(light)}</div></div>
+  </div>`;
+
+  html += `<div class="kpi" style="margin-bottom:12px">${progressStripHtml({ pct, el: `Пройдено ${pct}%`, rem: `${done} из ${total}` })}</div>`;
+
+  html += `<div class="course-lbl" style="margin-top:0">Нагрузка по дням (${loads.length} дн.)</div><div class="day-bars" style="margin-bottom:12px">`;
+  for (const dl of loads) {
+    const dt = parseIso(dl.date);
+    const cls = dl.date === todayIso ? " today" : dl.date < todayIso ? " past" : "";
+    const hPx = Math.max(10, Math.round(62 * dl.cnt / maxC));
+    html += `<div class="dbar${cls}"><span class="dc">${dl.cnt}</span><div class="db" style="height:${hPx}px"></div><span class="dw">${WSHORT[dt.getDay()]}</span><span class="dd">${dt.getDate()}</span></div>`;
+  }
+  html += `</div>`;
+
+  if (topSubj.length) {
+    html += `<div class="course-lbl">Предметы</div><div class="subj-box" style="margin-bottom:12px">`;
+    for (const [name, info] of topSubj) {
+      const w = Math.max(8, Math.round(info.c * 100 / maxS));
+      html += `<div><div class="subj-row-h"><span>${esc(name)}</span><b>${info.c} ${pairsWord(info.c)} · ${fmtHours(info.m)}</b></div>
+        <div class="pbar"><i style="width:${w}%"></i></div></div>`;
+    }
+    html += `</div>`;
+  }
+  if (topRooms.length) {
+    html += `<div class="course-lbl">Частые кабинеты</div><div class="q-chips" style="padding:2px 0 4px">`;
+    for (const [rm, c] of topRooms) html += `<span class="q-chip">каб. ${esc(rm)} · ${c}</span>`;
+    html += `</div>`;
+  }
+  body.innerHTML = html;
+}
+function openStatsModal() {
+  renderStatsModal();
+  document.getElementById("statsBg").classList.add("open");
+}
+
 document.getElementById("btnGroup").addEventListener("click", openGroupModal);
+document.getElementById("btnStats").addEventListener("click", openStatsModal);
 document.getElementById("btnSearch").addEventListener("click", openSearchModal);
+document.getElementById("qrTabWeb").addEventListener("click", () => { state.qrApk = false; updateQrModal(); });
+document.getElementById("qrTabApk").addEventListener("click", () => { state.qrApk = true; updateQrModal(); });
+document.getElementById("qrCopyBtn").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(qrCurrentUrl()); toast("Ссылка скопирована!"); } catch (_) {}
+});
+document.getElementById("qrShareBtn").addEventListener("click", async () => {
+  const url = qrCurrentUrl();
+  const txt = state.qrApk ? `Расписание ЧКПЗ (Android APK): ${url}` : `Расписание группы ${state.group} (ЧКПЗ): ${url}`;
+  if (navigator.share) { try { await navigator.share({ text: txt, url }); return; } catch (_) {} }
+  try { await navigator.clipboard.writeText(txt); toast("Ссылка скопирована!"); } catch (_) {}
+});
 document.getElementById("searchInput").addEventListener("input", e => renderSearch(e.target.value));
 document.getElementById("noteSave").addEventListener("click", () => {
   if (editNoteCtx) setNote(editNoteCtx.dateIso, editNoteCtx.n, document.getElementById("noteArea").value);
@@ -1084,7 +1603,7 @@ document.getElementById("noteDel").addEventListener("click", () => {
   document.getElementById("noteBg").classList.remove("open");
   render();
 });
-["modalBg", "searchBg", "noteBg"].forEach(id => {
+["modalBg", "searchBg", "noteBg", "qrBg", "statsBg"].forEach(id => {
   document.getElementById(id).addEventListener("click", e => {
     if (e.target.id === id) e.target.classList.remove("open");
   });

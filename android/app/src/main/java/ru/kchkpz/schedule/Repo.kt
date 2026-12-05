@@ -49,6 +49,34 @@ data class CustomReminder(
     val label: String
 )
 
+data class SubjectStat(val subject: String, val count: Int, val minutes: Int)
+
+data class DayLoadStat(
+    val date: LocalDate,
+    val lessonsCount: Int,
+    val studyMinutes: Int,
+    val isToday: Boolean,
+    val isPast: Boolean
+)
+
+data class StudyStats(
+    val group: String,
+    val daysCount: Int,
+    val totalLessons: Int,
+    val completedLessons: Int,
+    val studyMinutes: Int,
+    val collegeSpanMinutes: Int,
+    val busiestDay: DayLoadStat?,
+    val lightestDay: DayLoadStat?,
+    val dayLoads: List<DayLoadStat>,
+    val topSubjects: List<SubjectStat>,
+    val topRooms: List<Pair<String, Int>>,
+    val topTeachers: List<Pair<String, Int>>,
+    val hasThisWeek: Boolean,
+    val hasNextWeek: Boolean,
+    val allDaysCount: Int
+)
+
 data class BellSlot(
     val n: Int,
     val times: List<String>,
@@ -208,6 +236,30 @@ object Repo {
     fun customAccent(c: Context): Int = prefs(c).getInt("custom_accent", 0xFFF43F5E.toInt())
     fun setCustomAccent(c: Context, color: Int) {
         prefs(c).edit().putInt("custom_accent", color).putInt("accent_idx", -1).apply()
+    }
+
+    // ---------- пользовательский фон (фото с размытием и затемнением) ----------
+
+    fun bgApplyApp(c: Context): Boolean = prefs(c).getBoolean("bg_apply_app", true)
+    fun setBgApplyApp(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean("bg_apply_app", on).apply()
+    }
+
+    fun bgApplyWidget(c: Context): Boolean = prefs(c).getBoolean("bg_apply_widget", true)
+    fun setBgApplyWidget(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean("bg_apply_widget", on).apply()
+    }
+
+    /** Радиус размытия фона: 0..25. */
+    fun bgBlur(c: Context): Int = prefs(c).getInt("bg_blur", 6).coerceIn(0, 25)
+    fun setBgBlur(c: Context, v: Int) {
+        prefs(c).edit().putInt("bg_blur", v.coerceIn(0, 25)).apply()
+    }
+
+    /** Затемнение фона в процентах: 15..85. */
+    fun bgDim(c: Context): Int = prefs(c).getInt("bg_dim", 55).coerceIn(15, 85)
+    fun setBgDim(c: Context, pct: Int) {
+        prefs(c).edit().putInt("bg_dim", pct.coerceIn(15, 85)).apply()
     }
 
     // ---------- уведомления и свои напоминания ----------
@@ -807,6 +859,119 @@ object Repo {
             prevDate = nav.getOrNull(idx - 1)?.date,
             nextDate = nav.getOrNull(idx + 1)?.date,
             navDates = nav.map { it.date }
+        )
+    }
+
+    /**
+     * Статистика учёбы для текущей группы:
+     * period = 0 (Эта неделя), 1 (Следующая неделя), 2 (Все загруженные дни).
+     */
+    fun computeStats(c: Context, period: Int, now: LocalDateTime = LocalDateTime.now()): StudyStats {
+        val today = now.toLocalDate()
+        val nowT = now.toLocalTime()
+        val grp = group(c)
+        val allDays = (loadDays(c, grp) ?: sampleDays(today))
+            .filter { it.lessons.isNotEmpty() }
+            .sortedBy { it.date }
+
+        val weekStart = today.with(DayOfWeek.MONDAY)
+        val weekEnd = weekStart.plusDays(6)
+        val nextStart = weekStart.plusDays(7)
+        val nextEnd = nextStart.plusDays(6)
+
+        val thisWeekDays = allDays.filter { !it.date.isBefore(weekStart) && !it.date.isAfter(weekEnd) }
+        val nextWeekDays = allDays.filter { !it.date.isBefore(nextStart) && !it.date.isAfter(nextEnd) }
+
+        val chosen = when (period) {
+            0 -> thisWeekDays
+            1 -> nextWeekDays
+            else -> allDays
+        }
+
+        var totalLessons = 0
+        var completedLessons = 0
+        var totalStudyMin = 0
+        var totalSpanMin = 0
+        val subjCount = LinkedHashMap<String, Int>()
+        val subjMin = LinkedHashMap<String, Int>()
+        val roomCount = LinkedHashMap<String, Int>()
+        val teacherCount = LinkedHashMap<String, Int>()
+        val loads = ArrayList<DayLoadStat>(chosen.size)
+
+        for (d in chosen) {
+            var dayMin = 0
+            for (l in d.lessons) {
+                totalLessons++
+                val isDone = d.date.isBefore(today) ||
+                    (d.date == today && l.end != null && !nowT.isBefore(l.end))
+                if (isDone) completedLessons++
+
+                val lMin = if (l.halves.isNotEmpty()) {
+                    l.halves.sumOf { Duration.between(it.first, it.second).toMinutes().toInt().coerceAtLeast(0) }
+                } else 90
+                dayMin += lMin
+                totalStudyMin += lMin
+
+                val subjKey = l.subject.trim().ifBlank { "Занятие" }
+                subjCount[subjKey] = (subjCount[subjKey] ?: 0) + 1
+                subjMin[subjKey] = (subjMin[subjKey] ?: 0) + lMin
+
+                val rm = l.room.trim()
+                if (rm.isNotEmpty()) roomCount[rm] = (roomCount[rm] ?: 0) + 1
+                val tc = l.teacher.trim()
+                if (tc.isNotEmpty()) teacherCount[tc] = (teacherCount[tc] ?: 0) + 1
+            }
+
+            val firstStart = d.lessons.mapNotNull { it.start }.minOrNull()
+            val lastEnd = d.lessons.mapNotNull { it.end }.maxOrNull()
+            totalSpanMin += if (firstStart != null && lastEnd != null && lastEnd.isAfter(firstStart)) {
+                Duration.between(firstStart, lastEnd).toMinutes().toInt()
+            } else dayMin
+
+            loads.add(
+                DayLoadStat(
+                    date = d.date,
+                    lessonsCount = d.lessons.size,
+                    studyMinutes = dayMin,
+                    isToday = d.date == today,
+                    isPast = d.date.isBefore(today)
+                )
+            )
+        }
+
+        val topSubjects = subjCount.entries
+            .map { SubjectStat(it.key, it.value, subjMin[it.key] ?: 0) }
+            .sortedWith(compareByDescending<SubjectStat> { it.count }.thenByDescending { it.minutes }.thenBy { it.subject })
+
+        val topRooms = roomCount.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .take(5)
+            .map { it.key to it.value }
+
+        val topTeachers = teacherCount.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .take(4)
+            .map { it.key to it.value }
+
+        val busiest = loads.maxWithOrNull(compareBy<DayLoadStat> { it.lessonsCount }.thenBy { it.studyMinutes })
+        val lightest = loads.minWithOrNull(compareBy<DayLoadStat> { it.lessonsCount }.thenBy { it.studyMinutes })
+
+        return StudyStats(
+            group = grp,
+            daysCount = chosen.size,
+            totalLessons = totalLessons,
+            completedLessons = completedLessons,
+            studyMinutes = totalStudyMin,
+            collegeSpanMinutes = totalSpanMin,
+            busiestDay = busiest,
+            lightestDay = lightest,
+            dayLoads = loads,
+            topSubjects = topSubjects,
+            topRooms = topRooms,
+            topTeachers = topTeachers,
+            hasThisWeek = thisWeekDays.isNotEmpty(),
+            hasNextWeek = nextWeekDays.isNotEmpty(),
+            allDaysCount = allDays.size
         )
     }
 }

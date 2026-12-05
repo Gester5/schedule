@@ -82,6 +82,7 @@ class MiniScheduleWidget : AppWidgetProvider() {
 
             val pal = Theme.current(context)
             val bgAlpha = (Repo.bgAlpha(context) * 255 / 100).coerceIn(85, 255)
+            val customBgBmp = CustomBg.renderWidgetBackground(context, mini = true, light = pal.light)
             val activeIdx = v.states.indexOfFirst { it == LessonState.NOW || it == LessonState.NEXT }
                 .let { if (it >= 0) it else 0 }
             val lesson = v.lessons.getOrNull(activeIdx)
@@ -106,7 +107,11 @@ class MiniScheduleWidget : AppWidgetProvider() {
 
             for (id in ids) {
                 val rv = RemoteViews(context.packageName, R.layout.widget_mini)
-                rv.setImageViewResource(R.id.mini_bg, pal.widgetBgRes)
+                if (customBgBmp != null) {
+                    rv.setImageViewBitmap(R.id.mini_bg, customBgBmp)
+                } else {
+                    rv.setImageViewResource(R.id.mini_bg, pal.widgetBgRes)
+                }
                 rv.setInt(R.id.mini_bg, "setImageAlpha", bgAlpha)
                 rv.setImageViewResource(R.id.mini_border, pal.widgetBorderRes)
 
