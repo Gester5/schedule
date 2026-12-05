@@ -19,8 +19,8 @@ const SCRIPT_URL = "https://github.com/Gester5/schedule/releases/latest/download
 const SCRIPT_FALLBACK_URL = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "1.0.12";
-const SCRIPT_CODE = 21;
+const SCRIPT_VERSION = "1.0.13";
+const SCRIPT_CODE = 22;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000; // автопроверка кода виджета раз в 12 часов
 
 const ACCENTS = [
@@ -240,6 +240,30 @@ function makeProgress(s, e, nowMin) {
   };
 }
 
+function normKey(s) { return String(s || "").trim().replace(/\s+/g, " ").toLowerCase(); }
+function normRoom(s) { return String(s || "").trim().replace(/\s+/g, "").toLowerCase(); }
+function findJointGroups(data, dateIso, lesson, group) {
+  const all = data && data.groups;
+  if (!all || !lesson) return [];
+  const tc = normKey(lesson.teacher);
+  if (!tc) return [];
+  const rm = normRoom(lesson.room);
+  const peers = [];
+  for (const [g2, days] of Object.entries(all)) {
+    if (g2 === group) continue;
+    const d2 = (days || []).find(x => x.date === dateIso);
+    if (!d2 || !d2.lessons) continue;
+    const hit = d2.lessons.find(l2 => {
+      if (l2.n !== lesson.n) return false;
+      if (normKey(l2.teacher) !== tc) return false;
+      const rm2 = normRoom(l2.room);
+      return !rm || !rm2 || rm2 === rm;
+    });
+    if (hit) peers.push(g2);
+  }
+  return [...new Set(peers)].sort();
+}
+
 function resolveView(data, group) {
   const now = new Date();
   const todayIso = isoDate(now);
@@ -284,7 +308,9 @@ function resolveView(data, group) {
   const dt = parseIso(shown.date);
   const diffDays = Math.round((dt - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
   const relative = diffDays === 0 ? "сегодня" : diffDays === 1 ? "завтра" : diffDays === 2 ? "послезавтра" : null;
-  const lessons = [...shown.lessons].sort((a, b) => a.n - b.n);
+  const lessons = [...shown.lessons]
+    .sort((a, b) => a.n - b.n)
+    .map(l => Object.assign({}, l, { jointGroups: findJointGroups(data, shown.date, l, group) }));
 
   let states = lessons.map(() => "LATER");
   if (diffDays === 0) {
@@ -423,7 +449,8 @@ function buildLockScreenWidget(v) {
   s1.font = Font.mediumSystemFont(12);
   s1.lineLimit = 1;
   const tm = (l.times || []).map(x => x.replace(/-/g, "–")).join(" · ");
-  const s2 = w.addText(tm || `${v.lessons.length} ${pairsWord(v.lessons.length)}`);
+  const jSuffix = l.jointGroups && l.jointGroups.length ? ` · совм. ${l.jointGroups.join(",")}` : "";
+  const s2 = w.addText((tm || `${v.lessons.length} ${pairsWord(v.lessons.length)}`) + jSuffix);
   s2.font = Font.systemFont(11);
   s2.lineLimit = 1;
   return w;
@@ -553,17 +580,27 @@ function buildWidget(v, family, pal) {
     tLine.lineLimit = 1;
     tLine.minimumScaleFactor = 0.85;
 
-    if (l.room) {
+    if (l.room || (l.jointGroups && l.jointGroups.length)) {
       card.addSpacer(2);
       const rmRow = card.addStack();
       rmRow.layoutHorizontally();
       rmRow.centerAlignContent();
-      addSymbol(rmRow, "mappin.and.ellipse", 9, pal.accent);
-      rmRow.addSpacer(3);
-      const rm = rmRow.addText(`каб. ${l.room}`);
-      rm.font = Font.mediumSystemFont(9.5);
-      rm.textColor = pal.text2;
-      rm.lineLimit = 1;
+      if (l.room) {
+        addSymbol(rmRow, "mappin.and.ellipse", 9, pal.accent);
+        rmRow.addSpacer(3);
+        const rm = rmRow.addText(`каб. ${l.room}`);
+        rm.font = Font.mediumSystemFont(9.5);
+        rm.textColor = pal.text2;
+        rm.lineLimit = 1;
+      }
+      if (l.jointGroups && l.jointGroups.length) {
+        if (l.room) rmRow.addSpacer(4);
+        const jt = rmRow.addText(`совм. ${l.jointGroups.join(",")}`);
+        jt.font = Font.semiboldSystemFont(9);
+        jt.textColor = pal.accent;
+        jt.lineLimit = 1;
+        jt.minimumScaleFactor = 0.8;
+      }
       rmRow.addSpacer();
     }
 
@@ -750,14 +787,18 @@ function buildWidget(v, family, pal) {
       tT.lineLimit = 1;
       tT.minimumScaleFactor = 0.85;
     }
-    if (l.teacher && (isLarge || tm.length < 20)) {
+    const hasJoint = l.jointGroups && l.jointGroups.length > 0;
+    const rightMeta = hasJoint
+      ? `совм. ${l.jointGroups.join(",")}`
+      : (l.teacher && (isLarge || tm.length < 20) ? l.teacher : "");
+    if (rightMeta) {
       r2.addSpacer(6);
       r2.addSpacer();
-      const tcT = r2.addText(l.teacher);
-      tcT.font = Font.systemFont(9.5);
-      tcT.textColor = isPast ? pal.faded : pal.dim;
+      const tcT = r2.addText(rightMeta);
+      tcT.font = hasJoint ? Font.semiboldSystemFont(9.5) : Font.systemFont(9.5);
+      tcT.textColor = isPast ? pal.faded : (hasJoint ? pal.accent : pal.dim);
       tcT.lineLimit = 1;
-      tcT.minimumScaleFactor = 0.85;
+      tcT.minimumScaleFactor = 0.80;
     } else {
       r2.addSpacer();
     }

@@ -107,5 +107,18 @@
                 android:textColor="@color/dim"
                 android:textSize="11sp" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/item_joint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:singleLine="true"
+            android:textColor="@color/accent"
+            android:textSize="10.5sp"
+            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

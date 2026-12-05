@@ -57,11 +57,16 @@ private class Factory(private val c: Context) : RemoteViewsService.RemoteViewsFa
         rv.setTextViewText(R.id.item_teacher, teacherText)
         rv.setViewVisibility(R.id.item_teacher, if (teacherText.isNotBlank()) View.VISIBLE else View.GONE)
 
+        val jointText = l.jointShort()
+        rv.setTextViewText(R.id.item_joint, jointText)
+        rv.setViewVisibility(R.id.item_joint, if (jointText.isNotBlank()) View.VISIBLE else View.GONE)
+
         rv.setTextViewTextSize(R.id.item_n, TypedValue.COMPLEX_UNIT_SP, 13f + scaleDelta)
         rv.setTextViewTextSize(R.id.item_subject, TypedValue.COMPLEX_UNIT_SP, 13f + scaleDelta)
         rv.setTextViewTextSize(R.id.item_room, TypedValue.COMPLEX_UNIT_SP, 11f + scaleDelta * 0.7f)
         rv.setTextViewTextSize(R.id.item_time, TypedValue.COMPLEX_UNIT_SP, 11f + scaleDelta * 0.7f)
         rv.setTextViewTextSize(R.id.item_teacher, TypedValue.COMPLEX_UNIT_SP, 11f + scaleDelta * 0.7f)
+        rv.setTextViewTextSize(R.id.item_joint, TypedValue.COMPLEX_UNIT_SP, 10.5f + scaleDelta * 0.6f)
 
         when (state) {
             LessonState.NOW -> {
@@ -72,6 +77,7 @@ private class Factory(private val c: Context) : RemoteViewsService.RemoteViewsFa
                 rv.setTextColor(R.id.item_room, pal.text)
                 rv.setTextColor(R.id.item_time, pal.accentTime)
                 rv.setTextColor(R.id.item_teacher, pal.text2)
+                rv.setTextColor(R.id.item_joint, pal.accent)
                 rv.setInt(R.id.item_pin, "setColorFilter", pal.accent)
                 rv.setInt(R.id.item_clock, "setColorFilter", pal.accent)
             }
@@ -83,6 +89,7 @@ private class Factory(private val c: Context) : RemoteViewsService.RemoteViewsFa
                 rv.setTextColor(R.id.item_room, pal.text)
                 rv.setTextColor(R.id.item_time, pal.accentTime)
                 rv.setTextColor(R.id.item_teacher, pal.muted)
+                rv.setTextColor(R.id.item_joint, pal.accent)
                 rv.setInt(R.id.item_pin, "setColorFilter", pal.accent)
                 rv.setInt(R.id.item_clock, "setColorFilter", pal.accent)
             }
@@ -94,6 +101,7 @@ private class Factory(private val c: Context) : RemoteViewsService.RemoteViewsFa
                 rv.setTextColor(R.id.item_room, pal.dim)
                 rv.setTextColor(R.id.item_time, pal.faded)
                 rv.setTextColor(R.id.item_teacher, pal.faded)
+                rv.setTextColor(R.id.item_joint, pal.faded)
                 rv.setInt(R.id.item_pin, "setColorFilter", pal.faded)
                 rv.setInt(R.id.item_clock, "setColorFilter", pal.faded)
             }
@@ -105,6 +113,7 @@ private class Factory(private val c: Context) : RemoteViewsService.RemoteViewsFa
                 rv.setTextColor(R.id.item_room, pal.text2)
                 rv.setTextColor(R.id.item_time, pal.muted)
                 rv.setTextColor(R.id.item_teacher, pal.dim)
+                rv.setTextColor(R.id.item_joint, pal.accent)
                 rv.setInt(R.id.item_pin, "setColorFilter", pal.accent)
                 rv.setInt(R.id.item_clock, "setColorFilter", pal.muted)
             }

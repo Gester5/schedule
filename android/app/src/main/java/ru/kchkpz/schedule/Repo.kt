@@ -14,7 +14,8 @@ data class Lesson(
     val subject: String,
     val room: String,
     val teacher: String,
-    val times: List<String>
+    val times: List<String>,
+    val jointGroups: List<String> = emptyList()
 ) {
     /** Половинки пары как пары времени (начало, конец). */
     val halves: List<Pair<LocalTime, LocalTime>> by lazy {
@@ -28,6 +29,11 @@ data class Lesson(
     }
     val start: LocalTime? get() = halves.firstOrNull()?.first
     val end: LocalTime? get() = halves.lastOrNull()?.second
+    val isJoint: Boolean get() = jointGroups.isNotEmpty()
+    fun jointLabel(): String =
+        if (jointGroups.isEmpty()) "" else "Совмещённая пара · с гр. ${jointGroups.joinToString(", ")}"
+    fun jointShort(): String =
+        if (jointGroups.isEmpty()) "" else "Совмещённая · с гр. ${jointGroups.joinToString(", ")}"
 }
 
 data class Day(val date: LocalDate, val lessons: List<Lesson>, val pdfUrl: String = "")
@@ -554,6 +560,7 @@ object Repo {
             if (l.times.isNotEmpty()) meta.add(l.times.joinToString(" · "))
             if (l.teacher.isNotBlank()) meta.add(l.teacher)
             if (meta.isNotEmpty()) sb.append("\n   ${meta.joinToString(" (")}${if (l.times.isNotEmpty() && l.teacher.isNotBlank()) ")" else ""}")
+            if (l.isJoint) sb.append("\n   👥 ${l.jointLabel()}")
             val n = note(c, dateIso, l.n, v.group)
             if (n.isNotBlank()) sb.append("\n   📝 $n")
         }
@@ -790,6 +797,53 @@ object Repo {
         return days
     }
 
+    private fun normKey(s: String): String = s.trim().replace(Regex("\\s+"), " ").lowercase()
+    private fun normRoom(s: String): String = s.trim().replace(Regex("\\s+"), "").lowercase()
+
+    /** Находит совмещённые пары (2+ групп у одного преподавателя в ту же пару и кабинет). */
+    private fun attachJointGroups(raw: LinkedHashMap<String, List<Day>>): Map<String, List<Day>> {
+        if (raw.size < 2) return raw
+        val slotIndex = HashMap<Triple<LocalDate, Int, String>, MutableList<Pair<String, String>>>()
+        for ((grp, days) in raw) {
+            for (d in days) {
+                for (l in d.lessons) {
+                    val tc = normKey(l.teacher)
+                    if (tc.isEmpty()) continue
+                    slotIndex.getOrPut(Triple(d.date, l.n, tc)) { ArrayList() }
+                        .add(grp to normRoom(l.room))
+                }
+            }
+        }
+        val enriched = LinkedHashMap<String, List<Day>>(raw.size)
+        for ((grp, days) in raw) {
+            val newDays = days.map { d ->
+                var changed = false
+                val newLessons = d.lessons.map { l ->
+                    val tc = normKey(l.teacher)
+                    if (tc.isEmpty()) {
+                        l
+                    } else {
+                        val rm = normRoom(l.room)
+                        val peers = slotIndex[Triple(d.date, l.n, tc)]
+                            ?.mapNotNull { (g2, rm2) ->
+                                if (g2 != grp && (rm.isEmpty() || rm2.isEmpty() || rm2 == rm)) g2 else null
+                            }
+                            ?.distinct()
+                            ?.sorted()
+                            ?: emptyList()
+                        if (peers.isNotEmpty()) {
+                            changed = true
+                            l.copy(jointGroups = peers)
+                        } else l
+                    }
+                }
+                if (changed) d.copy(lessons = newLessons) else d
+            }
+            enriched[grp] = newDays
+        }
+        return enriched
+    }
+
     /** Все группы из кэша (с кэшированием в памяти). */
     fun loadAllGroups(c: Context): Map<String, List<Day>>? {
         val json = prefs(c).getString("json", null) ?: return null
@@ -810,9 +864,10 @@ object Repo {
             val g = root.optString("group", DEFAULT_GROUP).ifBlank { DEFAULT_GROUP }
             map[g] = parseDaysArray(arr)
         }
+        val withJoint = attachJointGroups(map)
         cachedRaw = json
-        cachedGroups = map
-        return map
+        cachedGroups = withJoint
+        return withJoint
     }
 
     /** Все дни для выбранной группы (по возрастанию даты) или null, если кэша нет. */

@@ -131,6 +131,7 @@ object Notifier {
                     putExtra("subject", bestLesson.subject)
                     putExtra("room", bestLesson.room)
                     putExtra("teacher", bestLesson.teacher)
+                    putExtra("joint", bestLesson.jointGroups.joinToString(", "))
                     putExtra("start", Repo.fmt(bestLesson.start))
                     putExtra("lead", lead.toInt())
                 }
@@ -154,6 +155,7 @@ object Notifier {
             val subj = intent.getStringExtra("subject") ?: return
             val room = intent.getStringExtra("room") ?: ""
             val teacher = intent.getStringExtra("teacher") ?: ""
+            val joint = intent.getStringExtra("joint") ?: ""
             val start = intent.getStringExtra("start") ?: ""
             val lead = intent.getIntExtra("lead", Repo.remindMinutes(c))
 
@@ -169,7 +171,12 @@ object Notifier {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             val title = "Через $lead мин · $n-я пара ($start)"
-            val details = listOf(subj, if (room.isNotBlank()) "каб. $room" else "", teacher)
+            val details = listOf(
+                subj,
+                if (room.isNotBlank()) "каб. $room" else "",
+                teacher,
+                if (joint.isNotBlank()) "совмещённая с гр. $joint" else ""
+            )
                 .filter { it.isNotBlank() }
                 .joinToString(" · ")
             val note = Repo.note(c, date, n)

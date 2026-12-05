@@ -1180,7 +1180,8 @@ class MainActivity : Activity() {
                     val meta = listOf(
                         if (h.lesson.room.isNotBlank()) "каб. ${h.lesson.room}" else "",
                         h.lesson.times.joinToString(" · "),
-                        h.lesson.teacher
+                        h.lesson.teacher,
+                        if (h.lesson.isJoint) "совм. с гр. ${h.lesson.jointGroups.joinToString(", ")}" else ""
                     ).filter { it.isNotBlank() }.joinToString("  ·  ")
                     row.addView(TextView(this).apply {
                         text = meta
@@ -2067,6 +2068,33 @@ class MainActivity : Activity() {
             mid.addView(tRow, lpMatchWrap(top = dp(4)))
         }
 
+        if (l.isJoint) {
+            val jRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = pal.box(
+                    pal.accentAlpha(if (isPast) 0x10 else if (pal.light) 0x16 else 0x1E),
+                    pal.accentAlpha(if (isPast) 0x28 else 0x55),
+                    10f,
+                    density
+                )
+                setPadding(dp(8), dp(4), dp(9), dp(4))
+            }
+            jRow.addView(iconView(R.drawable.ic_users, 12, if (isPast) pal.dim else pal.accent))
+            jRow.addView(TextView(this).apply {
+                text = l.jointLabel()
+                textSize = 11.5f
+                setTextColor(if (isPast) pal.dim else pal.accent)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(5), 0, 0, 0)
+            })
+            mid.addView(jRow, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) })
+        }
+
         // Если к паре прикреплена заметка — показываем её аккуратной строкой
         val noteText = Repo.note(this, dateIso, l.n, group)
         if (noteText.isNotBlank()) {
@@ -2139,6 +2167,16 @@ class MainActivity : Activity() {
                 textSize = 12f
                 setTextColor(pal.text2)
                 setPadding(0, dp(3), 0, 0)
+            })
+        }
+        if (l.isJoint) {
+            val allGrps = (l.jointGroups + group).distinct().sorted()
+            details.addView(TextView(this).apply {
+                text = "Совмещённая пара (${allGrps.size} гр.):  ${allGrps.joinToString(", ")}"
+                textSize = 12f
+                setTextColor(pal.accent)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setPadding(0, dp(4), 0, 0)
             })
         }
         if (dateIso != null) {
@@ -4276,6 +4314,16 @@ class MainActivity : Activity() {
                 })
             }
             info.addView(line2, lpMatchWrap(top = dp(3)))
+            if (l.isJoint) {
+                info.addView(TextView(this).apply {
+                    text = l.jointShort()
+                    textSize = 10f + delta * 0.6f
+                    setTextColor(if (past) pal.faded else pal.accent)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    isSingleLine = true
+                    ellipsize = TextUtils.TruncateAt.END
+                }, lpMatchWrap(top = dp(2)))
+            }
             row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 leftMargin = dp(9)
             })
@@ -4346,9 +4394,14 @@ class MainActivity : Activity() {
             setPadding(dp(3), 0, 0, 0)
         })
         r1.addView(TextView(this).apply {
-            text = v.group
+            val miniGrp = when {
+                l == null || !l.isJoint -> v.group
+                l.jointGroups.size == 1 -> "${v.group}+${l.jointGroups[0]}"
+                else -> "${v.group}+${l.jointGroups.size}"
+            }
+            text = miniGrp
             textSize = 10f
-            setTextColor(pal.muted)
+            setTextColor(if (l?.isJoint == true) pal.accent else pal.muted)
             setBackgroundResource(pal.badgeBgRes)
             setPadding(dp(5), dp(1), dp(5), dp(1))
         }, LinearLayout.LayoutParams(

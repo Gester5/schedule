@@ -230,6 +230,14 @@
     color: var(--accent); font-size: 11.5px; font-weight: 500; max-width: 100%;
   }
   .note-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .joint-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    margin-top: 6px; padding: 4px 9px; border-radius: 10px;
+    background: var(--accent-soft); border: 1px solid var(--accent-bdr);
+    color: var(--accent); font-size: 11.5px; font-weight: 600; max-width: 100%;
+  }
+  .joint-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card.past .joint-chip { opacity: .65; }
   .details {
     display: none; margin-top: 10px; padding: 10px 0 2px 48px;
     border-top: 1px solid var(--border); font-size: 12px; color: var(--text2);
@@ -696,6 +704,7 @@ const IC = {
   calendar: `<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
   pin: `<svg class="ic" viewBox="0 0 24 24"><path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>`,
   user: `<svg class="ic" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+  users: `<svg class="ic" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
   coffee: `<svg class="ic" viewBox="0 0 24 24"><path d="M10 2v2M14 2v2M6 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/></svg>`,
   check: `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`,
   chev: `<svg class="ic" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>`,
@@ -833,6 +842,30 @@ function toast(msg) {
   el.classList.add("show");
   clearTimeout(toast._t);
   toast._t = setTimeout(() => el.classList.remove("show"), 2200);
+}
+
+function normKey(s) { return String(s || "").trim().replace(/\s+/g, " ").toLowerCase(); }
+function normRoom(s) { return String(s || "").trim().replace(/\s+/g, "").toLowerCase(); }
+function getJointGroups(dateIso, lesson, grp = state.group) {
+  const all = state.data && state.data.groups;
+  if (!all || !lesson) return [];
+  const tc = normKey(lesson.teacher);
+  if (!tc) return [];
+  const rm = normRoom(lesson.room);
+  const peers = [];
+  for (const [g2, days] of Object.entries(all)) {
+    if (g2 === grp) continue;
+    const d2 = (days || []).find(x => x.date === dateIso);
+    if (!d2 || !d2.lessons) continue;
+    const hit = d2.lessons.find(l2 => {
+      if (l2.n !== lesson.n) return false;
+      if (normKey(l2.teacher) !== tc) return false;
+      const rm2 = normRoom(l2.room);
+      return !rm || !rm2 || rm2 === rm;
+    });
+    if (hit) peers.push(g2);
+  }
+  return [...new Set(peers)].sort();
 }
 
 function noteKey(dateIso, n) { return `chkpz_note_${state.group}_${dateIso}_${n}`; }
@@ -1088,6 +1121,8 @@ function renderSchedule() {
     const times = (l.times || []).map(x => x.replace(/-/g, "–"));
     const stLbl = { NOW: "Идёт прямо сейчас", NEXT: "Следующая пара", PAST: "Пара завершена", LATER: "Запланирована" }[st];
     const note = getNote(shown.date, l.n);
+    const joint = getJointGroups(shown.date, l, state.group);
+    const allJointGrps = joint.length ? [...new Set([state.group, ...joint])].sort() : [];
     html += `<div class="card${cls}${open}" data-lesson="${l.n}">
       <div class="card-top">
         <div class="badge">${l.n}</div>
@@ -1101,6 +1136,7 @@ function renderSchedule() {
             <span class="chev" style="display:flex">${IC.chev}</span>
           </div>
           ${l.teacher ? `<div class="teacher"><span style="display:flex;color:var(--dim)">${IC.user}</span><span>${esc(l.teacher)}</span></div>` : ""}
+          ${joint.length ? `<div class="joint-chip">${IC.users}<span>Совмещённая пара · с гр. ${esc(joint.join(", "))}</span></div>` : ""}
           ${note ? `<div class="note-chip">${IC.edit}<span>${esc(note)}</span></div>` : ""}
         </div>
       </div>
@@ -1108,6 +1144,7 @@ function renderSchedule() {
       <div class="details">
         <div class="st">${stLbl}</div>
         ${times.map((t, k) => `<div>${times.length > 1 ? `${k + 1}-я половина` : "Занятие целиком"}: ${esc(t)}</div>`).join("")}
+        ${joint.length ? `<div style="color:var(--accent);font-weight:600;margin-top:4px">Совмещённая пара (${allJointGrps.length} гр.): ${esc(allJointGrps.join(", "))}</div>` : ""}
         <button class="note-btn" data-note="${shown.date}|${l.n}|${esc(l.subject)}">${IC.edit}<span>${note ? "Изменить заметку" : "Добавить заметку / домашку"}</span></button>
       </div>
     </div>`;
@@ -1288,6 +1325,8 @@ async function shareCurrentDay() {
     txt += `\n${l.n}. ${l.subject}${l.room ? ` — каб. ${l.room}` : ""}`;
     const tm = (l.times || []).map(x => x.replace(/-/g, "–")).join(" · ");
     if (tm || l.teacher) txt += `\n   ${tm}${tm && l.teacher ? ` (${l.teacher})` : l.teacher || ""}`;
+    const joint = getJointGroups(currentShownDay.date, l, state.group);
+    if (joint.length) txt += `\n   👥 Совмещённая пара · с гр. ${joint.join(", ")}`;
     const n = getNote(currentShownDay.date, l.n);
     if (n) txt += `\n   📝 ${n}`;
   }
@@ -1546,9 +1585,10 @@ function renderSearch(q) {
     html += `<div class="course-lbl">${WDAYS[dt.getDay()]}, ${dt.getDate()} ${MONTHS[dt.getMonth()]}${rel}</div>`;
     for (const h of list) {
       const tm = (h.l.times || []).map(x => x.replace(/-/g, "–")).join(" · ");
+      const j = getJointGroups(h.date, h.l, h.grp);
       html += `<div class="hit${h.isNow ? " now" : ""}" style="${h.isPast ? "opacity:.55" : ""}">
         <div class="hit-top"><span>${h.l.n}. ${esc(h.l.subject)}</span><span class="pill" style="padding:2px 7px">гр. ${esc(h.grp)}</span></div>
-        <div class="hit-meta">${[h.l.room ? `каб. ${h.l.room}` : "", tm, h.l.teacher].filter(Boolean).map(esc).join(" · ")}</div>
+        <div class="hit-meta">${[h.l.room ? `каб. ${h.l.room}` : "", tm, h.l.teacher, j.length ? `совм. с гр. ${j.join(", ")}` : ""].filter(Boolean).map(esc).join(" · ")}</div>
       </div>`;
     }
   }

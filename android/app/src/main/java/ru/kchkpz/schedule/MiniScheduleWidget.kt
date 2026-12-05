@@ -116,8 +116,13 @@ class MiniScheduleWidget : AppWidgetProvider() {
                 rv.setInt(R.id.mini_bg, "setImageAlpha", bgAlpha)
                 rv.setImageViewResource(R.id.mini_border, pal.widgetBorderRes)
 
-                rv.setTextViewText(R.id.mini_group, v.group)
-                rv.setTextColor(R.id.mini_group, pal.muted)
+                val grpBadgeText = when {
+                    lesson == null || !lesson.isJoint -> v.group
+                    lesson.jointGroups.size == 1 -> "${v.group}+${lesson.jointGroups[0]}"
+                    else -> "${v.group}+${lesson.jointGroups.size}"
+                }
+                rv.setTextViewText(R.id.mini_group, grpBadgeText)
+                rv.setTextColor(R.id.mini_group, if (lesson?.isJoint == true) pal.accent else pal.muted)
                 rv.setInt(R.id.mini_group, "setBackgroundResource", pal.badgeBgRes)
 
                 rv.setInt(R.id.mini_refresh, "setBackgroundResource", pal.btnIconRes)
@@ -166,7 +171,8 @@ class MiniScheduleWidget : AppWidgetProvider() {
                         rv.setViewVisibility(R.id.mini_sub, View.VISIBLE)
                         val prefix = v.relative ?: Repo.weekdayShort(v.date ?: java.time.LocalDate.now())
                         val times = lesson.times.joinToString(" · ")
-                        val line = listOf(prefix, times).filter { it.isNotBlank() }.joinToString("  ·  ")
+                        val joint = if (lesson.isJoint) "совм. ${lesson.jointGroups.joinToString(",")}" else ""
+                        val line = listOf(prefix, times, joint).filter { it.isNotBlank() }.joinToString("  ·  ")
                         rv.setTextViewText(R.id.mini_sub, line)
                         rv.setTextColor(R.id.mini_sub, pal.muted)
                     }
