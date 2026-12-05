@@ -19,7 +19,8 @@ const SCRIPT_URL = "https://github.com/Gester5/schedule/releases/latest/download
 const SCRIPT_FALLBACK_URL = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "3.5";
+const SCRIPT_VERSION = "1.0.8";
+const SCRIPT_CODE = 17;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000; // автопроверка кода виджета раз в 12 часов
 
 const ACCENTS = [
@@ -138,7 +139,9 @@ async function checkSelfUpdate(force) {
     req.timeoutInterval = 8;
     const info = JSON.parse(await req.loadString());
     const latest = String(info.versionName || "").replace(/^v/, "");
-    if (!latest || compareSemver(latest, SCRIPT_VERSION) <= 0) {
+    const latestCode = Number(info.versionCode || 0);
+    const hasNew = latestCode > 0 ? (latestCode > SCRIPT_CODE) : (latest && compareSemver(latest, SCRIPT_VERSION) > 0);
+    if (!hasNew) {
       return { status: "latest", version: SCRIPT_VERSION };
     }
 
