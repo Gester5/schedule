@@ -406,6 +406,44 @@
   .subj-row-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; margin-bottom: 4px; }
   .subj-row-h span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .subj-row-h b { color: var(--accent); font-size: 11px; flex-shrink: 0; }
+
+  .gap-card {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--accent-soft); border: 1px solid var(--accent-bdr);
+    border-radius: 14px; padding: 9px 12px; font-size: 12.5px; color: var(--accent); font-weight: 600;
+  }
+  .gap-card.now { border-color: var(--accent); box-shadow: 0 0 14px var(--accent-soft); }
+  .gap-card .gr { margin-left: auto; font-size: 11.5px; color: var(--text2); font-weight: 500; }
+  .gap-card .gnow { background: linear-gradient(90deg, var(--accent-raw), var(--accent2)); color: var(--on-accent); font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
+
+  .ev-card {
+    display: flex; align-items: center; gap: 11px;
+    background: var(--card); border: 1px solid var(--accent-bdr);
+    border-radius: 16px; padding: 11px 12px; cursor: pointer;
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    transition: transform .13s ease, border-color .18s ease;
+  }
+  .ev-card:active { transform: scale(.985); }
+  .ev-time {
+    flex: 0 0 52px; text-align: center; padding: 8px 4px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent-raw), var(--accent2));
+    color: var(--on-accent); font-size: 12.5px; font-weight: 700;
+  }
+  .ev-add-btn {
+    width: 100%; margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 7px;
+    padding: 10px 12px; border-radius: 14px; border: 1px solid var(--accent-bdr);
+    background: var(--card); color: var(--accent); font: 600 13px/1 inherit; cursor: pointer;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  .preset-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; scrollbar-width: none; }
+  .preset-row::-webkit-scrollbar { display: none; }
+  .preset-chip {
+    flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 11px; border-radius: 12px; border: 1px solid var(--border);
+    font: 600 12px/1 inherit; cursor: pointer; transition: transform .12s ease;
+  }
+  .preset-chip:active { transform: scale(.95); }
+  .preset-chip .pdot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
 </style>
 </head>
 <body>
@@ -527,6 +565,22 @@
   </div>
 </div>
 
+<!-- Модальное окно личного дела -->
+<div class="modal-bg" id="evBg">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head"><h2 id="evModalTitle">Новое дело</h2></div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <input class="search-input" id="evTimeInp" type="time" value="16:00">
+      <input class="search-input" id="evTitleInp" type="text" placeholder="Название (Тренировка, Репетитор…)">
+      <input class="search-input" id="evPlaceInp" type="text" placeholder="Место или заметка (необязательно)">
+    </div>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button class="btn-ghost" id="evDelBtn" style="margin:0;flex:1">Удалить</button>
+      <button class="btn-primary" id="evSaveBtn" style="margin:0;flex:1.4">Сохранить</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -587,6 +641,14 @@ const BELLS = [
   }
 ];
 
+const DESIGN_PRESETS = [
+  { id: "cyberpunk", name: "Киберпанк", light: false, acc: "#00E5FF", grad: "radial-gradient(460px 320px at 90% 10%, rgba(0,229,255,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(217,70,239,.26), transparent 65%), linear-gradient(160deg,#060B1E,#130E35 52%,#210A38)", chip: "linear-gradient(135deg,#060B1E,#130E35,#210A38)" },
+  { id: "crimson", name: "Алый неон", light: false, acc: "#F43F5E", grad: "radial-gradient(460px 320px at 90% 10%, rgba(244,63,94,.32), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(251,146,60,.22), transparent 65%), linear-gradient(160deg,#120509,#270A16 52%,#13070B)", chip: "linear-gradient(135deg,#120509,#270A16,#13070B)" },
+  { id: "matrix", name: "Матрица", light: false, acc: "#10B981", grad: "radial-gradient(460px 320px at 90% 10%, rgba(16,185,129,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(34,211,238,.20), transparent 65%), linear-gradient(160deg,#030D09,#062319 52%,#04110D)", chip: "linear-gradient(135deg,#030D09,#062319,#04110D)" },
+  { id: "sakura", name: "Сакура", light: false, acc: "#F472B6", grad: "radial-gradient(460px 320px at 90% 10%, rgba(244,114,182,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(168,85,247,.24), transparent 65%), linear-gradient(160deg,#14091B,#291130 52%,#180C22)", chip: "linear-gradient(135deg,#14091B,#291130,#180C22)" },
+  { id: "snow", name: "Снежный", light: true, acc: "#0284C7", grad: "radial-gradient(460px 320px at 90% 10%, rgba(56,189,248,.24), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(129,140,248,.20), transparent 65%), linear-gradient(160deg,#EFF6FF,#E0F2FE 52%,#EEF2FF)", chip: "linear-gradient(135deg,#EFF6FF,#E0F2FE,#EEF2FF)" }
+];
+
 const IC = {
   clock: `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`,
   calendar: `<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
@@ -606,7 +668,8 @@ const IC = {
   img: `<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>`,
   qr: `<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="16" y="3" width="5" height="5" rx="1"/><rect x="3" y="16" width="5" height="5" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3M21 21v.01M12 7v3a2 2 0 0 1-2 2H7M3 12h.01M12 3h.01M12 16v.01M16 12h1M21 12v.01M12 21v-1"/></svg>`,
   chart: `<svg class="ic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></svg>`,
-  trash: `<svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`
+  trash: `<svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
+  plus: `<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>`
 };
 
 const qsGroup = new URLSearchParams(location.search).get("group");
@@ -625,6 +688,7 @@ let state = {
   bgImg: localStorage.getItem("chkpz_bg_img") || "",
   bgBlur: Math.max(0, Math.min(24, Number(localStorage.getItem("chkpz_bg_blur") ?? 6))),
   bgDim: Math.max(15, Math.min(85, Number(localStorage.getItem("chkpz_bg_dim") ?? 55))),
+  bgPreset: localStorage.getItem("chkpz_bg_preset") || "",
   qrApk: false,
   statsPeriod: -1
 };
@@ -667,7 +731,14 @@ function applyBgPhoto() {
   const layer = document.getElementById("bgLayer");
   const img = document.getElementById("bgImg");
   const dim = document.getElementById("bgDim");
-  if (state.bgImg) {
+  const preset = DESIGN_PRESETS.find(p => p.id === state.bgPreset);
+  if (preset) {
+    layer.classList.add("on");
+    document.body.classList.add("has-bg");
+    img.style.backgroundImage = preset.grad;
+    img.style.filter = "none";
+    dim.style.background = "transparent";
+  } else if (state.bgImg) {
     layer.classList.add("on");
     document.body.classList.add("has-bg");
     img.style.backgroundImage = `url(${state.bgImg})`;
@@ -680,6 +751,18 @@ function applyBgPhoto() {
     document.body.classList.remove("has-bg");
     img.style.backgroundImage = "";
   }
+}
+
+function loadEvents() {
+  try { return JSON.parse(localStorage.getItem("chkpz_events") || "[]"); } catch (_) { return []; }
+}
+function saveEvents(arr) { localStorage.setItem("chkpz_events", JSON.stringify(arr)); }
+function eventsForDate(dateIso) {
+  return loadEvents().filter(e => e.d === dateIso).sort((a, b) => a.t.localeCompare(b.t) || a.id - b.id);
+}
+function evMinutes(t) {
+  const [h, m] = String(t || "16:00").split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
 }
 
 function toast(msg) {
@@ -786,6 +869,7 @@ function progressStripHtml(p) {
 }
 
 let currentShownDay = null;
+let currentNavDates = [];
 
 function renderSchedule() {
   const now = new Date();
@@ -803,6 +887,7 @@ function renderSchedule() {
 
   const shown = (state.selectedDate && nav.find(d => d.date === state.selectedDate)) || auto;
   currentShownDay = shown || null;
+  currentNavDates = nav.map(d => d.date);
 
   let html = `<div class="pane">`;
   if (state.warn) html += `<div class="banner"><span style="color:var(--accent)">${IC.spark}</span><span>${esc(state.warn)}</span></div>`;
@@ -904,7 +989,31 @@ function renderSchedule() {
   </div>`;
 
   html += `<div class="cards">`;
+  const personal = eventsForDate(shown.date);
+  let evI = 0;
+  const emitEv = lim => {
+    let out = "";
+    while (evI < personal.length && evMinutes(personal[evI].t) <= lim) {
+      const ev = personal[evI++];
+      out += `<div class="ev-card" data-evid="${ev.id}">
+        <div class="ev-time">${esc(ev.t)}</div>
+        <div class="card-body">
+          <div class="card-title-row">
+            <div class="subj">${esc(ev.title)}</div>
+            <span class="pill" style="padding:2px 7px;font-size:10px">Личное</span>
+          </div>
+          ${ev.place ? `<div class="teacher" style="margin-top:4px"><span style="display:flex;color:var(--muted)">${IC.pin}</span><span>${esc(ev.place)}</span></div>` : ""}
+        </div>
+      </div>`;
+    }
+    return out;
+  };
+
   lessons.forEach((l, i) => {
+    const lh = halves(l);
+    const lStart = lh.length ? lh[0][0] : (l.n * 100 + 400);
+    html += emitEv(lStart);
+
     const st = states[i];
     const cls = st === "NOW" ? " now" : st === "NEXT" ? " next" : st === "PAST" ? " past" : "";
     const open = state.openLesson === l.n ? " open" : "";
@@ -934,8 +1043,29 @@ function renderSchedule() {
         <button class="note-btn" data-note="${shown.date}|${l.n}|${esc(l.subject)}">${IC.edit}<span>${note ? "Изменить заметку" : "Добавить заметку / домашку"}</span></button>
       </div>
     </div>`;
+
+    // Авто-плашка «Окно между парами»
+    const nextL = lessons[i + 1];
+    if (nextL) {
+      const nh = halves(nextL);
+      const cEnd = lh.length ? lh[lh.length - 1][1] : null;
+      const nStart = nh.length ? nh[0][0] : null;
+      const gap = (cEnd != null && nStart != null && nStart > cEnd) ? (nStart - cEnd) : 0;
+      if ((nextL.n - l.n) > 1 || gap >= 45) {
+        const dur = gap >= 60 ? (gap % 60 === 0 ? `${Math.floor(gap/60)} ч` : `${Math.floor(gap/60)} ч ${gap%60} мин`) : (gap > 0 ? `${gap} мин` : "свободная пара");
+        const inNow = diff === 0 && cEnd != null && nStart != null && nowMin >= cEnd && nowMin < nStart;
+        html += `<div class="gap-card${inNow ? " now" : ""}">
+          ${IC.coffee}<span>Окно · ${dur}</span>
+          ${inNow ? `<span class="gnow">сейчас</span>` : ""}
+          ${cEnd != null && nStart != null ? `<span class="gr">${fmtMin(cEnd)}–${fmtMin(nStart)}</span>` : ""}
+        </div>`;
+      }
+    }
   });
-  html += `</div><div class="foot">Тап по паре открывает подробности и заметки · группа ${esc(state.group)}</div></div>`;
+  html += emitEv(24 * 60);
+  html += `</div>
+    <button class="ev-add-btn" id="btnAddEv" data-evdate="${shown.date}">${IC.plus}<span>Добавить личное дело на этот день</span></button>
+    <div class="foot">Свайп влево/вправо меняет день · группа ${esc(state.group)}</div></div>`;
   return html;
 }
 
@@ -988,6 +1118,15 @@ function renderSettingsTab() {
   return `<div class="pane">
     <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.spark}</span> Оформление</h3>
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:7px">Готовые стили</div>
+      <div class="preset-row">
+        <button class="preset-chip" data-preset="" style="background:var(--badge-bg);color:var(--text);${!state.bgPreset ? "border-color:var(--accent);border-width:2px" : ""}">
+          <span class="pdot" style="background:var(--accent)"></span>Стандарт
+        </button>
+        ${DESIGN_PRESETS.map(p => `<button class="preset-chip" data-preset="${p.id}" style="background:${p.chip};color:${p.light ? "#0F172A" : "#F1F5F9"};${state.bgPreset === p.id ? `border-color:${p.acc};border-width:2px` : ""}">
+          <span class="pdot" style="background:${p.acc}"></span>${p.name}
+        </button>`).join("")}
+      </div>
       <div class="mode-grid">
         <button class="mode-btn${!state.light ? " on" : ""}" data-light="0">${IC.moon} Тёмная</button>
         <button class="mode-btn${state.light ? " on" : ""}" data-light="1">${IC.sun} Светлая</button>
@@ -1097,8 +1236,31 @@ function render() {
   }));
   host.querySelectorAll("[data-light]").forEach(el => el.addEventListener("click", () => {
     state.light = el.dataset.light === "1";
+    state.bgPreset = "";
     localStorage.setItem("chkpz_light", state.light ? "1" : "0");
+    localStorage.setItem("chkpz_bg_preset", "");
     applyTheme(); render();
+  }));
+  host.querySelectorAll("[data-preset]").forEach(el => el.addEventListener("click", () => {
+    const pid = el.dataset.preset;
+    state.bgPreset = pid;
+    localStorage.setItem("chkpz_bg_preset", pid);
+    const p = DESIGN_PRESETS.find(x => x.id === pid);
+    if (p) {
+      state.light = p.light;
+      state.accent = -1;
+      state.customColor = p.acc;
+      localStorage.setItem("chkpz_light", p.light ? "1" : "0");
+      localStorage.setItem("chkpz_accent", "-1");
+      localStorage.setItem("chkpz_custom_color", p.acc);
+    }
+    applyTheme(); render();
+  }));
+  const addEvBtn = document.getElementById("btnAddEv");
+  if (addEvBtn) addEvBtn.addEventListener("click", () => openEvModal(addEvBtn.dataset.evdate, null));
+  host.querySelectorAll("[data-evid]").forEach(el => el.addEventListener("click", () => {
+    const ev = loadEvents().find(x => x.id === Number(el.dataset.evid));
+    if (ev) openEvModal(ev.d, ev);
   }));
   host.querySelectorAll("[data-acc]").forEach(el => el.addEventListener("click", () => {
     state.accent = Number(el.dataset.acc);
@@ -1132,7 +1294,9 @@ function render() {
         try {
           const url = cv.toDataURL("image/jpeg", 0.78);
           localStorage.setItem("chkpz_bg_img", url);
+          localStorage.setItem("chkpz_bg_preset", "");
           state.bgImg = url;
+          state.bgPreset = "";
           applyBgPhoto();
           render();
           toast("Фоновое фото установлено");
@@ -1603,7 +1767,55 @@ document.getElementById("noteDel").addEventListener("click", () => {
   document.getElementById("noteBg").classList.remove("open");
   render();
 });
-["modalBg", "searchBg", "noteBg", "qrBg", "statsBg"].forEach(id => {
+let editEvCtx = null;
+function openEvModal(dateIso, ev) {
+  editEvCtx = { dateIso, id: ev ? ev.id : null };
+  document.getElementById("evModalTitle").textContent = ev ? "Редактировать дело" : "Новое дело";
+  document.getElementById("evTimeInp").value = ev ? ev.t : "16:00";
+  document.getElementById("evTitleInp").value = ev ? ev.title : "";
+  document.getElementById("evPlaceInp").value = ev ? (ev.place || "") : "";
+  document.getElementById("evDelBtn").style.display = ev ? "" : "none";
+  document.getElementById("evBg").classList.add("open");
+  setTimeout(() => document.getElementById("evTitleInp").focus(), 60);
+}
+document.getElementById("evSaveBtn").addEventListener("click", () => {
+  if (!editEvCtx) return;
+  const title = document.getElementById("evTitleInp").value.trim();
+  if (!title) { toast("Введите название дела"); return; }
+  const t = document.getElementById("evTimeInp").value || "16:00";
+  const place = document.getElementById("evPlaceInp").value.trim();
+  const list = loadEvents().filter(x => x.id !== editEvCtx.id);
+  list.push({ id: editEvCtx.id || Date.now(), d: editEvCtx.dateIso, t, title, place });
+  saveEvents(list);
+  document.getElementById("evBg").classList.remove("open");
+  render();
+});
+document.getElementById("evDelBtn").addEventListener("click", () => {
+  if (!editEvCtx || !editEvCtx.id) return;
+  saveEvents(loadEvents().filter(x => x.id !== editEvCtx.id));
+  document.getElementById("evBg").classList.remove("open");
+  render();
+});
+
+// Свайп влево/вправо для переключения дней на вкладке «Пары»
+let swX = 0, swY = 0, swOk = false;
+const hostEl = document.getElementById("host");
+hostEl.addEventListener("touchstart", e => {
+  if (state.tab !== 0 || e.touches.length !== 1 || e.target.closest("#daysRow")) { swOk = false; return; }
+  swX = e.touches[0].clientX; swY = e.touches[0].clientY; swOk = true;
+}, { passive: true });
+hostEl.addEventListener("touchend", e => {
+  if (!swOk || state.tab !== 0 || !currentShownDay || !currentNavDates.length) return;
+  swOk = false;
+  const dx = e.changedTouches[0].clientX - swX, dy = e.changedTouches[0].clientY - swY;
+  if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.6 && Math.abs(dy) < 75) {
+    const idx = currentNavDates.indexOf(currentShownDay.date);
+    const nxt = currentNavDates[dx < 0 ? idx + 1 : idx - 1];
+    if (nxt) { state.selectedDate = nxt; state.openLesson = null; render(); }
+  }
+}, { passive: true });
+
+["modalBg", "searchBg", "noteBg", "qrBg", "statsBg", "evBg"].forEach(id => {
   document.getElementById(id).addEventListener("click", e => {
     if (e.target.id === id) e.target.classList.remove("open");
   });

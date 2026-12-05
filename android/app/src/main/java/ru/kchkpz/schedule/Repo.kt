@@ -49,6 +49,18 @@ data class CustomReminder(
     val label: String
 )
 
+data class PersonalEvent(
+    val id: Int,
+    val dateIso: String, // YYYY-MM-DD
+    val hour: Int,
+    val minute: Int,
+    val title: String,
+    val place: String = ""
+) {
+    val minutesOfDay: Int get() = hour * 60 + minute
+    val timeText: String get() = "%02d:%02d".format(hour, minute)
+}
+
 data class SubjectStat(val subject: String, val count: Int, val minutes: Int)
 
 data class DayLoadStat(
@@ -260,6 +272,104 @@ object Repo {
     fun bgDim(c: Context): Int = prefs(c).getInt("bg_dim", 55).coerceIn(15, 85)
     fun setBgDim(c: Context, pct: Int) {
         prefs(c).edit().putInt("bg_dim", pct.coerceIn(15, 85)).apply()
+    }
+
+    /** Дизайнерский пресет оформления (пустая строка = стандарт / своё фото). */
+    fun bgPreset(c: Context): String = prefs(c).getString("bg_preset", "") ?: ""
+    fun setBgPreset(c: Context, id: String) {
+        prefs(c).edit().putString("bg_preset", id).apply()
+    }
+
+    /** Выбранный вариант иконки приложения на рабочем столе. */
+    fun appIconId(c: Context): String = prefs(c).getString("app_icon_id", "neon") ?: "neon"
+    fun setAppIconId(c: Context, id: String) {
+        prefs(c).edit().putString("app_icon_id", id).apply()
+    }
+
+    /** Тактильный отклик (лёгкая вибрация) при жестах и нажатиях. */
+    fun hapticsEnabled(c: Context): Boolean = prefs(c).getBoolean("haptics_on", true)
+    fun setHapticsEnabled(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean("haptics_on", on).apply()
+    }
+
+    // ---------- личные дела в расписании дня ----------
+
+    fun allPersonalEvents(c: Context): List<PersonalEvent> {
+        val raw = prefs(c).getString("personal_events", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val out = ArrayList<PersonalEvent>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                out.add(
+                    PersonalEvent(
+                        id = o.getInt("id"),
+                        dateIso = o.getString("d"),
+                        hour = o.getInt("h"),
+                        minute = o.getInt("m"),
+                        title = o.getString("t"),
+                        place = o.optString("p", "")
+                    )
+                )
+            }
+            out.sortWith(compareBy<PersonalEvent>({ it.dateIso }, { it.hour }, { it.minute }, { it.id }))
+            out
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun eventsForDate(c: Context, dateIso: String?): List<PersonalEvent> {
+        if (dateIso.isNullOrBlank()) return emptyList()
+        return allPersonalEvents(c).filter { it.dateIso == dateIso }
+    }
+
+    private fun savePersonalEvents(c: Context, list: List<PersonalEvent>) {
+        val arr = JSONArray()
+        for (e in list) {
+            arr.put(JSONObject().apply {
+                put("id", e.id)
+                put("d", e.dateIso)
+                put("h", e.hour)
+                put("m", e.minute)
+                put("t", e.title)
+                put("p", e.place)
+            })
+        }
+        prefs(c).edit().putString("personal_events", arr.toString()).apply()
+    }
+
+    fun savePersonalEvent(
+        c: Context,
+        existingId: Int?,
+        dateIso: String,
+        hour: Int,
+        minute: Int,
+        title: String,
+        place: String
+    ): PersonalEvent {
+        val list = allPersonalEvents(c).filter { it.id != existingId }.toMutableList()
+        val id = existingId ?: ((System.currentTimeMillis() % 1000000L).toInt()).coerceAtLeast(1)
+        val ev = PersonalEvent(id, dateIso, hour.coerceIn(0, 23), minute.coerceIn(0, 59), title.trim(), place.trim())
+        list.add(ev)
+        savePersonalEvents(c, list)
+        return ev
+    }
+
+    fun deletePersonalEvent(c: Context, id: Int) {
+        savePersonalEvents(c, allPersonalEvents(c).filter { it.id != id })
+    }
+
+    fun pruneOldEvents(c: Context) {
+        try {
+            val cutoff = LocalDate.now().minusDays(14)
+            val all = allPersonalEvents(c)
+            val kept = all.filter {
+                val d = try { LocalDate.parse(it.dateIso) } catch (_: Exception) { null }
+                d == null || !d.isBefore(cutoff)
+            }
+            if (kept.size != all.size) savePersonalEvents(c, kept)
+        } catch (_: Exception) {}
     }
 
     // ---------- уведомления и свои напоминания ----------

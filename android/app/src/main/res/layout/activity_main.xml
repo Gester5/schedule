@@ -292,6 +292,34 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Индикатор pull-to-refresh (раскрывается при потягивании вниз) -->
+    <LinearLayout
+        android:id="@+id/pull_indicator"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:alpha="0">
+
+        <ImageView
+            android:id="@+id/pull_ic"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_refresh" />
+
+        <TextView
+            android:id="@+id/pull_txt"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="8dp"
+            android:fontFamily="sans-serif-medium"
+            android:includeFontPadding="false"
+            android:text="Потяните для обновления"
+            android:textColor="@color/muted"
+            android:textSize="12sp" />
+    </LinearLayout>
+
     <!-- Контент активной вкладки -->
     <ScrollView
         android:id="@+id/scroll"

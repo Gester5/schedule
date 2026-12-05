@@ -1,13 +1,17 @@
 package ru.kchkpz.schedule
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.media.ExifInterface
@@ -15,12 +19,100 @@ import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
 
+data class DesignPreset(
+    val id: String,
+    val name: String,
+    val light: Boolean,
+    val accentHex: String,
+    val bgTop: Int,
+    val bgMid: Int,
+    val bgBot: Int,
+    val glow1: Int,
+    val glow2: Int
+)
+
+data class AppIconSpec(
+    val id: String,
+    val name: String,
+    val aliasSuffix: String,
+    val bgColor: Int,
+    val fgRes: Int
+)
+
 /**
- * Пользовательский фон (фото из галереи) для приложения и обоих виджетов.
+ * Пользовательский фон (фото из галереи), встроенные дизайнерские пресеты и смена иконки приложения.
  * Без внешних зависимостей: EXIF-поворот, 3-проходное гауссово размытие и скругление под glassmorphism.
  */
 object CustomBg {
     private const val FILE_NAME = "custom_bg.jpg"
+
+    val DESIGN_PRESETS = listOf(
+        DesignPreset(
+            id = "cyberpunk", name = "Киберпанк", light = false, accentHex = "#00E5FF",
+            bgTop = Color.parseColor("#060B1E"), bgMid = Color.parseColor("#130E35"), bgBot = Color.parseColor("#210A38"),
+            glow1 = Color.parseColor("#5200E5FF"), glow2 = Color.parseColor("#48D946EF")
+        ),
+        DesignPreset(
+            id = "crimson", name = "Алый неон", light = false, accentHex = "#F43F5E",
+            bgTop = Color.parseColor("#120509"), bgMid = Color.parseColor("#270A16"), bgBot = Color.parseColor("#13070B"),
+            glow1 = Color.parseColor("#58F43F5E"), glow2 = Color.parseColor("#40FB923C")
+        ),
+        DesignPreset(
+            id = "matrix", name = "Матрица", light = false, accentHex = "#10B981",
+            bgTop = Color.parseColor("#030D09"), bgMid = Color.parseColor("#062319"), bgBot = Color.parseColor("#04110D"),
+            glow1 = Color.parseColor("#5210B981"), glow2 = Color.parseColor("#3822D3EE")
+        ),
+        DesignPreset(
+            id = "sakura", name = "Сакура", light = false, accentHex = "#F472B6",
+            bgTop = Color.parseColor("#14091B"), bgMid = Color.parseColor("#291130"), bgBot = Color.parseColor("#180C22"),
+            glow1 = Color.parseColor("#54F472B6"), glow2 = Color.parseColor("#44A855F7")
+        ),
+        DesignPreset(
+            id = "snow", name = "Снежный", light = true, accentHex = "#0284C7",
+            bgTop = Color.parseColor("#EFF6FF"), bgMid = Color.parseColor("#E0F2FE"), bgBot = Color.parseColor("#EEF2FF"),
+            glow1 = Color.parseColor("#4438BDF8"), glow2 = Color.parseColor("#38818CF8")
+        )
+    )
+
+    val APP_ICONS = listOf(
+        AppIconSpec("neon", "Неон", ".IconNeon", Color.parseColor("#0F172A"), R.drawable.ic_launcher_fg),
+        AppIconSpec("crimson", "Алый", ".IconCrimson", Color.parseColor("#1A0910"), R.drawable.ic_launcher_fg_crimson),
+        AppIconSpec("emerald", "Изумруд", ".IconEmerald", Color.parseColor("#061A16"), R.drawable.ic_launcher_fg_emerald),
+        AppIconSpec("violet", "Фиолет", ".IconViolet", Color.parseColor("#140D26"), R.drawable.ic_launcher_fg_violet),
+        AppIconSpec("light", "Светлая", ".IconLight", Color.parseColor("#F8FAFC"), R.drawable.ic_launcher_fg_light)
+    )
+
+    fun switchAppIcon(c: Context, iconId: String): Boolean {
+        val target = APP_ICONS.firstOrNull { it.id == iconId } ?: return false
+        return try {
+            val pm = c.packageManager
+            val pkg = c.packageName
+            // Сначала включаем новую иконку, и только потом выключаем остальные — ярлык никогда не пропадёт
+            pm.setComponentEnabledSetting(
+                ComponentName(pkg, pkg + target.aliasSuffix),
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            )
+            for (ic in APP_ICONS) {
+                if (ic.id == target.id) continue
+                pm.setComponentEnabledSetting(
+                    ComponentName(pkg, pkg + ic.aliasSuffix),
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
+            Repo.setAppIconId(c, target.id)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun presetById(id: String): DesignPreset? = DESIGN_PRESETS.firstOrNull { it.id == id }
+
+    /** Есть ли активный фон для приложения (дизайнерский пресет или своё фото). */
+    fun hasActiveAppBackdrop(c: Context): Boolean =
+        presetById(Repo.bgPreset(c)) != null || (hasPhoto(c) && Repo.bgApplyApp(c))
 
     @Volatile private var cachedKey: String? = null
     @Volatile private var cachedSrc: Bitmap? = null
@@ -111,23 +203,76 @@ object CustomBg {
         return bmp
     }
 
-    /** Готовый размытый и затемнённый фон для окна приложения. */
+    /** Готовый размытый/затемнённый фон или дизайнерский градиент для окна приложения. */
     fun renderAppBackground(c: Context, wPx: Int, hPx: Int, light: Boolean): Bitmap? {
-        if (!Repo.bgApplyApp(c)) return null
-        val src = loadSource(c) ?: return null
         val tw = wPx.coerceIn(240, 720)
         val th = hPx.coerceIn(320, 1280)
+        val preset = presetById(Repo.bgPreset(c))
+        if (preset != null) {
+            return renderPresetBitmap(preset, tw, th, cornerRadiusPx = 0f)
+        }
+        if (!Repo.bgApplyApp(c)) return null
+        val src = loadSource(c) ?: return null
         return renderProcessed(src, tw, th, cornerRadiusPx = 0f, blur = Repo.bgBlur(c), dimPct = Repo.bgDim(c), light = light)
     }
 
     /** Компактный скруглённый фон для RemoteViews (гарантированно укладывается в лимит Binder). */
     fun renderWidgetBackground(c: Context, mini: Boolean, light: Boolean): Bitmap? {
-        if (!Repo.bgApplyWidget(c)) return null
-        val src = loadSource(c) ?: return null
         val w = if (mini) 400 else 380
         val h = if (mini) 112 else 320
-        val radius = if (mini) 28f else 28f
+        val radius = 28f
+        val preset = presetById(Repo.bgPreset(c))
+        if (preset != null) {
+            return renderPresetBitmap(preset, w, h, cornerRadiusPx = radius)
+        }
+        if (!Repo.bgApplyWidget(c)) return null
+        val src = loadSource(c) ?: return null
         return renderProcessed(src, w, h, cornerRadiusPx = radius, blur = Repo.bgBlur(c), dimPct = Repo.bgDim(c), light = light)
+    }
+
+    /** Процедурный градиентный фон с мягкими неоновыми сферами для дизайнерского пресета. */
+    fun renderPresetBitmap(p: DesignPreset, targetW: Int, targetH: Int, cornerRadiusPx: Float): Bitmap {
+        val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val wf = targetW.toFloat()
+        val hf = targetH.toFloat()
+        val rect = RectF(0f, 0f, wf, hf)
+
+        val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, wf * 0.65f, hf,
+                intArrayOf(p.bgTop, p.bgMid, p.bgBot),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        if (cornerRadiusPx > 0f) canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, basePaint)
+        else canvas.drawRect(rect, basePaint)
+
+        val g1 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                wf * 0.90f, hf * 0.12f, maxOf(wf, hf) * 0.72f,
+                intArrayOf(p.glow1, Color.TRANSPARENT),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        val g2 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                wf * 0.10f, hf * 0.88f, maxOf(wf, hf) * 0.68f,
+                intArrayOf(p.glow2, Color.TRANSPARENT),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        if (cornerRadiusPx > 0f) {
+            canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, g1)
+            canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, g2)
+        } else {
+            canvas.drawRect(rect, g1)
+            canvas.drawRect(rect, g2)
+        }
+        return out
     }
 
     /** Превью миниатюры для карточки «Оформление». */

@@ -16,4 +16,9 @@
     <color name="muted">#94A3B8</color>
     <color name="dim">#64748B</color>
     <color name="ripple">#3338BDF8</color>
+    <!-- Фоны для альтернативных иконок приложения -->
+    <color name="ic_bg_crimson">#1A0910</color>
+    <color name="ic_bg_emerald">#061A16</color>
+    <color name="ic_bg_violet">#140D26</color>
+    <color name="ic_bg_light">#F8FAFC</color>
 </resources>

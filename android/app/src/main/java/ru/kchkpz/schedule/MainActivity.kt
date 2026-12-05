@@ -28,6 +28,7 @@ import android.text.TextWatcher
 import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -97,7 +98,21 @@ class MainActivity : Activity() {
     private lateinit var btnRefresh: View
     private lateinit var icRefresh: ImageView
     private lateinit var segBar: View
+    private lateinit var pullIndicator: LinearLayout
+    private lateinit var pullIc: ImageView
+    private lateinit var pullTxt: TextView
+    private lateinit var scrollView: ScrollView
     private lateinit var contentHost: FrameLayout
+    private var daysStripView: View? = null
+    private var currentNavPrev: LocalDate? = null
+    private var currentNavNext: LocalDate? = null
+    private var swipeStartX = 0f
+    private var swipeStartY = 0f
+    private var swipeEligible = false
+    private var pullStartY = 0f
+    private var pullStartX = 0f
+    private var pullDragging = false
+    private var pullReady = false
     private var spinAnim: ObjectAnimator? = null
 
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -117,6 +132,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         FetchJobService.schedule(this)
         Repo.pruneOldNotes(this)
+        Repo.pruneOldEvents(this)
 
         pal = Theme.current(this)
         setContentView(R.layout.activity_main)
@@ -136,6 +152,10 @@ class MainActivity : Activity() {
         btnRefresh = findViewById(R.id.btn_refresh)
         icRefresh = findViewById(R.id.ic_refresh)
         segBar = findViewById(R.id.seg_bar)
+        pullIndicator = findViewById(R.id.pull_indicator)
+        pullIc = findViewById(R.id.pull_ic)
+        pullTxt = findViewById(R.id.pull_txt)
+        scrollView = findViewById(R.id.scroll)
         contentHost = findViewById(R.id.content_host)
 
         tabViews = listOf(
@@ -156,6 +176,7 @@ class MainActivity : Activity() {
         tabViews.forEachIndexed { idx, (box, _, _) ->
             box.setOnClickListener {
                 if (activeTab != idx) {
+                    haptic(box)
                     activeTab = idx
                     updateTabBar()
                     renderCurrentTab(animate = true)
@@ -164,16 +185,18 @@ class MainActivity : Activity() {
         }
 
         attachPressScale(btnGroup)
-        btnGroup.setOnClickListener { showGroupPicker() }
+        btnGroup.setOnClickListener { haptic(it); showGroupPicker() }
 
         attachPressScale(btnStats)
-        btnStats.setOnClickListener { showStatsDialog() }
+        btnStats.setOnClickListener { haptic(it); showStatsDialog() }
 
         attachPressScale(btnSearch)
-        btnSearch.setOnClickListener { showSearchDialog() }
+        btnSearch.setOnClickListener { haptic(it); showSearchDialog() }
 
         attachPressScale(btnRefresh)
-        btnRefresh.setOnClickListener { refreshNow() }
+        btnRefresh.setOnClickListener { haptic(it); refreshNow() }
+
+        setupPullToRefresh()
 
         applyChromeTheme()
         updateHeader()
@@ -241,6 +264,7 @@ class MainActivity : Activity() {
                 val ok = CustomBg.saveFromUri(this, uri)
                 runOnUiThread {
                     if (ok) {
+                        Repo.setBgPreset(this, "")
                         applyCustomAppBackground()
                         renderCurrentTab(animate = false)
                         ScheduleWidget.draw(this)
@@ -270,9 +294,127 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun haptic(v: View = rootView) {
+        if (Repo.hapticsEnabled(this)) {
+            try {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun isTouchInsideView(v: View?, rawX: Float, rawY: Float): Boolean {
+        if (v == null || !v.isShown) return false
+        val loc = IntArray(2)
+        v.getLocationOnScreen(loc)
+        return rawX >= loc[0] && rawX <= loc[0] + v.width && rawY >= loc[1] && rawY <= loc[1] + v.height
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (activeTab == 0) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    swipeStartX = ev.rawX
+                    swipeStartY = ev.rawY
+                    swipeEligible = !isTouchInsideView(daysStripView, ev.rawX, ev.rawY) &&
+                        isTouchInsideView(scrollView, ev.rawX, ev.rawY)
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (swipeEligible && !pullDragging) {
+                        val dx = ev.rawX - swipeStartX
+                        val dy = ev.rawY - swipeStartY
+                        if (kotlin.math.abs(dx) > dp(66) &&
+                            kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.65f &&
+                            kotlin.math.abs(dy) < dp(75)
+                        ) {
+                            val target = if (dx < 0) currentNavNext else currentNavPrev
+                            if (target != null) {
+                                haptic(scrollView)
+                                selectedDate = target
+                                expandedLessonN = null
+                                renderCurrentTab(animate = true, slideDir = if (dx < 0) 1 else -1)
+                                swipeEligible = false
+                                return true
+                            }
+                        }
+                    }
+                    swipeEligible = false
+                }
+                MotionEvent.ACTION_CANCEL -> swipeEligible = false
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun setupPullToRefresh() {
+        val thresholdPx = dp(62).toFloat()
+        val maxPullPx = dp(86).toFloat()
+
+        fun collapsePull() {
+            pullDragging = false
+            pullReady = false
+            val curH = pullIndicator.layoutParams.height
+            if (curH <= 0) return
+            ValueAnimator.ofInt(curH, 0).apply {
+                duration = 180
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { a ->
+                    val h = a.animatedValue as Int
+                    pullIndicator.layoutParams = pullIndicator.layoutParams.apply { height = h }
+                    pullIndicator.alpha = (h / thresholdPx).coerceIn(0f, 1f)
+                }
+                start()
+            }
+        }
+
+        scrollView.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    pullStartY = ev.rawY
+                    pullStartX = ev.rawX
+                    pullDragging = false
+                    pullReady = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dy = ev.rawY - pullStartY
+                    val dx = ev.rawX - pullStartX
+                    if (!pullDragging && !isFetching && scrollView.scrollY <= 0 &&
+                        dy > dp(14) && dy > kotlin.math.abs(dx) * 1.4f
+                    ) {
+                        pullDragging = true
+                    }
+                    if (pullDragging) {
+                        val pullPx = ((dy - dp(12)) * 0.48f).coerceIn(0f, maxPullPx)
+                        val h = pullPx.toInt()
+                        pullIndicator.layoutParams = pullIndicator.layoutParams.apply { height = h }
+                        pullIndicator.alpha = (pullPx / thresholdPx).coerceIn(0f, 1f)
+                        pullIc.rotation = pullPx * 3.2f
+                        val nowReady = pullPx >= thresholdPx
+                        if (nowReady != pullReady) {
+                            pullReady = nowReady
+                            if (nowReady) haptic(pullIndicator)
+                            pullTxt.text = if (nowReady) "Отпустите, чтобы обновить" else "Потяните для обновления"
+                            pullTxt.setTextColor(if (nowReady) pal.accent else pal.muted)
+                            pullIc.setColorFilter(if (nowReady) pal.accent else pal.muted)
+                        }
+                        return@setOnTouchListener true
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (pullDragging) {
+                        val shouldRefresh = pullReady && ev.actionMasked == MotionEvent.ACTION_UP
+                        collapsePull()
+                        if (shouldRefresh) refreshNow()
+                        return@setOnTouchListener true
+                    }
+                }
+            }
+            false
+        }
+    }
+
     private fun applyCustomAppBackground() {
         appContainer.setBackgroundColor(pal.bg)
-        if (CustomBg.hasPhoto(this) && Repo.bgApplyApp(this)) {
+        if (CustomBg.hasActiveAppBackdrop(this)) {
             val dm = resources.displayMetrics
             val bmp = CustomBg.renderAppBackground(this, dm.widthPixels, dm.heightPixels, pal.light)
             if (bmp != null) {
@@ -541,7 +683,7 @@ class MainActivity : Activity() {
         return box
     }
 
-    private fun renderCurrentTab(animate: Boolean) {
+    private fun renderCurrentTab(animate: Boolean, slideDir: Int = 0) {
         updProgBar = null
         updStatusTxt = null
         updBtnTxt = null
@@ -555,11 +697,18 @@ class MainActivity : Activity() {
         contentHost.addView(view)
         if (animate) {
             view.alpha = 0f
-            view.translationY = dp(10).toFloat()
+            if (slideDir != 0) {
+                view.translationX = dp(32 * slideDir).toFloat()
+                view.translationY = 0f
+            } else {
+                view.translationX = 0f
+                view.translationY = dp(10).toFloat()
+            }
             view.animate()
                 .alpha(1f)
+                .translationX(0f)
                 .translationY(0f)
-                .setDuration(220)
+                .setDuration(210)
                 .setInterpolator(DecelerateInterpolator())
                 .start()
         }
@@ -979,11 +1128,15 @@ class MainActivity : Activity() {
         }
 
         // Лента дат
+        currentNavPrev = v.prevDate
+        currentNavNext = v.nextDate
+        daysStripView = null
         if (v.navDates.isNotEmpty()) {
             val hsv = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
             }
+            daysStripView = hsv
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val today = LocalDate.now()
             var activeChip: View? = null
@@ -991,6 +1144,7 @@ class MainActivity : Activity() {
                 val active = d == v.date
                 val chip = buildDayChip(d, today, active) {
                     if (selectedDate != d) {
+                        haptic(hsv)
                         selectedDate = d
                         expandedLessonN = null
                         renderCurrentTab(animate = true)
@@ -1083,31 +1237,353 @@ class MainActivity : Activity() {
             root.addView(buildStatusCard(st), lpMatchWrap(bottom = dp(12)))
         }
 
-        if (v.lessons.isEmpty()) {
-            root.addView(buildEmptyCard(v.message ?: "На этот день пар нет"), lpMatchWrap(bottom = dp(12)))
+        val dateIso = v.date?.toString()
+        val personalEvents = Repo.eventsForDate(this, dateIso)
+
+        if (v.lessons.isEmpty() && personalEvents.isEmpty()) {
+            root.addView(buildEmptyCard(v.message ?: "На этот день пар нет"), lpMatchWrap(bottom = dp(10)))
         } else {
             val cardsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val dateIso = v.date?.toString()
-            v.lessons.forEachIndexed { i, lesson ->
-                val state = v.states.getOrNull(i) ?: LessonState.LATER
-                val card = buildLessonCard(
-                    lesson, state, if (state == LessonState.NOW) v.status else null,
-                    dateIso, v.group, cardsBox
-                )
-                cardsBox.addView(card, lpMatchWrap(bottom = dp(10)))
+            val today = LocalDate.now()
+            val nowT = java.time.LocalTime.now()
+            val isToday = v.date == today
+            var evIdx = 0
+
+            fun emitEventsBefore(limitMin: Int) {
+                while (evIdx < personalEvents.size && personalEvents[evIdx].minutesOfDay <= limitMin) {
+                    val ev = personalEvents[evIdx++]
+                    cardsBox.addView(buildPersonalEventCard(ev), lpMatchWrap(bottom = dp(10)))
+                }
             }
+
+            if (v.lessons.isEmpty()) {
+                cardsBox.addView(buildEmptyCard(v.message ?: "Пар нет · только личные дела"), lpMatchWrap(bottom = dp(10)))
+            } else {
+                v.lessons.forEachIndexed { i, lesson ->
+                    val startMin = lesson.start?.let { it.hour * 60 + it.minute } ?: (lesson.n * 100 + 400)
+                    emitEventsBefore(startMin)
+
+                    val state = v.states.getOrNull(i) ?: LessonState.LATER
+                    val card = buildLessonCard(
+                        lesson, state, if (state == LessonState.NOW) v.status else null,
+                        dateIso, v.group, cardsBox
+                    )
+                    cardsBox.addView(card, lpMatchWrap(bottom = dp(10)))
+
+                    // Авто-плашка «Окно между парами» при пропуске пары или перерыве >= 45 мин
+                    val next = v.lessons.getOrNull(i + 1)
+                    if (next != null) {
+                        val curEnd = lesson.end
+                        val nxtStart = next.start
+                        val gapMin = if (curEnd != null && nxtStart != null && nxtStart.isAfter(curEnd)) {
+                            java.time.Duration.between(curEnd, nxtStart).toMinutes().toInt()
+                        } else 0
+                        if ((next.n - lesson.n) > 1 || gapMin >= 45) {
+                            val nowInGap = isToday && curEnd != null && nxtStart != null &&
+                                !nowT.isBefore(curEnd) && nowT.isBefore(nxtStart)
+                            cardsBox.addView(
+                                buildWindowGapCard(curEnd, nxtStart, gapMin, nowInGap),
+                                lpMatchWrap(bottom = dp(10))
+                            )
+                        }
+                    }
+                }
+            }
+            emitEventsBefore(24 * 60)
             root.addView(cardsBox, lpMatchWrap())
         }
 
+        // Кнопка добавления личного дела в расписание выбранного дня
+        if (dateIso != null) {
+            val addEvBtn = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                background = pal.ripple(pal.box(pal.surfaceSoft, pal.accentAlpha(0x55), 14f, density))
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                isClickable = true
+                isFocusable = true
+            }
+            addEvBtn.addView(iconView(R.drawable.ic_plus, 15, pal.accent))
+            addEvBtn.addView(TextView(this).apply {
+                text = "Добавить личное дело на этот день"
+                textSize = 13f
+                setTextColor(pal.accent)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setPadding(dp(7), 0, 0, 0)
+            })
+            attachPressScale(addEvBtn)
+            addEvBtn.setOnClickListener {
+                haptic(it)
+                showPersonalEventDialog(dateIso, null)
+            }
+            root.addView(addEvBtn, lpMatchWrap(top = dp(2), bottom = dp(6)))
+        }
+
         root.addView(TextView(this).apply {
-            text = "Автообновление каждые 3 ч · тап по паре открывает подробности и заметки"
+            text = "Свайп влево/вправо меняет день · потяните вниз для обновления"
             textSize = 11.5f
             setTextColor(pal.dim)
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(4))
+            setPadding(0, dp(6), 0, dp(4))
         }, lpMatchWrap())
 
         return root
+    }
+
+    /** Автоматическая плашка «Окно между парами» при пропуске пары или длинном разрыве. */
+    private fun buildWindowGapCard(
+        start: java.time.LocalTime?,
+        end: java.time.LocalTime?,
+        gapMin: Int,
+        isNow: Boolean
+    ): View {
+        val durStr = when {
+            gapMin <= 0 -> "свободная пара"
+            gapMin >= 60 -> {
+                val h = gapMin / 60
+                val m = gapMin % 60
+                if (m == 0) "$h ч" else "$h ч $m мин"
+            }
+            else -> "$gapMin мин"
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = if (isNow) pal.nowCardBg(density)
+            else pal.box(pal.accentAlpha(if (pal.light) 0x16 else 0x1C), pal.accentAlpha(0x55), 14f, density)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+        }
+        box.addView(iconView(R.drawable.ic_coffee, 15, pal.accent))
+        box.addView(TextView(this).apply {
+            text = "Окно · $durStr"
+            textSize = 12.5f
+            setTextColor(pal.accent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(8), 0, dp(6), 0)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        if (isNow) {
+            box.addView(TextView(this).apply {
+                text = "сейчас"
+                textSize = 10.5f
+                setTextColor(pal.onAccent)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                background = pal.grad(99f, density)
+                setPadding(dp(7), dp(2), dp(7), dp(2))
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = dp(6) })
+        }
+        if (start != null && end != null) {
+            box.addView(TextView(this).apply {
+                text = "${Repo.fmt(start)}–${Repo.fmt(end)}"
+                textSize = 11.5f
+                setTextColor(pal.text2)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            })
+        }
+        return box
+    }
+
+    /** Карточка личного дела, встроенная в ленту выбранного дня. */
+    private fun buildPersonalEventCard(ev: PersonalEvent): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = pal.ripple(pal.nextCardBg(density))
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            elevation = dp(2).toFloat()
+            isClickable = true
+            isFocusable = true
+        }
+        card.addView(TextView(this).apply {
+            text = ev.timeText
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            setTextColor(pal.onAccent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.grad(10f, density, diag = true)
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+        }, LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val r1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        r1.addView(TextView(this).apply {
+            text = ev.title
+            textSize = 14.5f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        r1.addView(TextView(this).apply {
+            text = "Личное"
+            textSize = 10f
+            setTextColor(pal.accent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.pillBg(density)
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { leftMargin = dp(6) })
+        col.addView(r1)
+
+        if (ev.place.isNotBlank()) {
+            val r2 = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            r2.addView(iconView(R.drawable.ic_map_pin, 11, pal.muted))
+            r2.addView(TextView(this).apply {
+                text = ev.place
+                textSize = 12f
+                setTextColor(pal.muted)
+                setPadding(dp(4), 0, 0, 0)
+            })
+            col.addView(r2, lpMatchWrap(top = dp(4)))
+        }
+
+        card.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            leftMargin = dp(11)
+        })
+        attachPressScale(card)
+        card.setOnClickListener {
+            haptic(it)
+            showPersonalEventDialog(ev.dateIso, ev)
+        }
+        return card
+    }
+
+    /** Диалог добавления или редактирования личного дела на день. */
+    private fun showPersonalEventDialog(dateIso: String, existing: PersonalEvent?) {
+        val (dialog, card) = makeModalDialog(0.84f)
+        val initH = existing?.hour ?: 16
+        val initM = existing?.minute ?: 0
+
+        card.addView(TextView(this).apply {
+            text = if (existing == null) "Новое дело" else "Редактировать дело"
+            textSize = 18f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }, lpMatchWrap(bottom = dp(10)))
+
+        fun makeWheel(minV: Int, maxV: Int, curV: Int): NumberPicker = NumberPicker(this).apply {
+            minValue = minV
+            maxValue = maxV
+            value = curV.coerceIn(minV, maxV)
+            wrapSelectorWheel = true
+            descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
+            setFormatter { "%02d".format(it) }
+            if (Build.VERSION.SDK_INT >= 29) {
+                textColor = pal.text
+                textSize = 19f * density
+                selectionDividerHeight = dp(1)
+            } else {
+                for (i in 0 until childCount) (getChildAt(i) as? EditText)?.setTextColor(pal.text)
+            }
+        }
+        val npH = makeWheel(0, 23, initH)
+        val npM = makeWheel(0, 59, initM)
+
+        val wheelsBox = FrameLayout(this).apply {
+            background = pal.box(pal.surface, pal.border, 16f, density)
+            setPadding(dp(24), dp(2), dp(24), dp(2))
+        }
+        wheelsBox.addView(View(this).apply {
+            background = pal.box(pal.accentAlpha(0x1E), pal.accentAlpha(0x45), 10f, density)
+        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40), Gravity.CENTER_VERTICAL))
+
+        val wRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        wRow.addView(npH, LinearLayout.LayoutParams(dp(76), dp(136)))
+        wRow.addView(TextView(this).apply {
+            text = ":"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(pal.accent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }, LinearLayout.LayoutParams(dp(22), ViewGroup.LayoutParams.WRAP_CONTENT))
+        wRow.addView(npM, LinearLayout.LayoutParams(dp(76), dp(136)))
+        wheelsBox.addView(wRow)
+        card.addView(wheelsBox, lpMatchWrap(bottom = dp(12)))
+
+        val titleEdit = EditText(this).apply {
+            setText(existing?.title ?: "")
+            hint = "Название (например: Тренировка, Репетитор…)"
+            textSize = 14.5f
+            setTextColor(pal.text)
+            setHintTextColor(pal.dim)
+            isSingleLine = true
+            background = pal.box(pal.surface, pal.border, 13f, density)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        card.addView(titleEdit, lpMatchWrap(bottom = dp(10)))
+
+        val placeEdit = EditText(this).apply {
+            setText(existing?.place ?: "")
+            hint = "Место или заметка (необязательно)"
+            textSize = 14f
+            setTextColor(pal.text)
+            setHintTextColor(pal.dim)
+            isSingleLine = true
+            background = pal.box(pal.surface, pal.border, 13f, density)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        card.addView(placeEdit, lpMatchWrap(bottom = dp(14)))
+
+        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        if (existing != null) {
+            val del = TextView(this).apply {
+                text = "Удалить"
+                textSize = 13.5f
+                gravity = Gravity.CENTER
+                setTextColor(pal.muted)
+                background = pal.box(pal.surface, pal.border, 13f, density)
+                setPadding(dp(12), dp(11), dp(12), dp(11))
+                isClickable = true
+                isFocusable = true
+            }
+            attachPressScale(del)
+            del.setOnClickListener {
+                haptic(it)
+                Repo.deletePersonalEvent(this, existing.id)
+                dialog.dismiss()
+                renderCurrentTab(animate = false)
+            }
+            btns.addView(del, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
+        }
+        val save = TextView(this).apply {
+            text = "Сохранить"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(pal.onAccent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.grad(13f, density)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            isClickable = true
+            isFocusable = true
+        }
+        attachPressScale(save)
+        save.setOnClickListener {
+            val t = titleEdit.text.toString().trim()
+            if (t.isEmpty()) {
+                Toast.makeText(this, "Введите название дела", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            haptic(it)
+            Repo.savePersonalEvent(this, existing?.id, dateIso, npH.value, npM.value, t, placeEdit.text.toString())
+            dialog.dismiss()
+            renderCurrentTab(animate = false)
+        }
+        btns.addView(save, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f))
+        card.addView(btns, lpMatchWrap())
+        dialog.show()
     }
 
     private fun buildBanner(text: String): View = LinearLayout(this).apply {
@@ -1749,8 +2225,8 @@ class MainActivity : Activity() {
             layoutParams = lpMatchWrap()
         }
 
-        // 1. КАРТОЧКА: ОФОРМЛЕНИЕ (Тема + Акцент + Палитра + Свой фон)
-        val panelFill = if (CustomBg.hasPhoto(this) && Repo.bgApplyApp(this)) pal.surfaceSoft else pal.surface
+        // 1. КАРТОЧКА: ОФОРМЛЕНИЕ (Готовые стили + Тема + Акцент + Свой фон + Иконка)
+        val panelFill = if (CustomBg.hasActiveAppBackdrop(this)) pal.surfaceSoft else pal.surface
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = pal.box(panelFill, pal.border, 18f, density)
@@ -1769,7 +2245,91 @@ class MainActivity : Activity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setPadding(dp(8), 0, 0, 0)
         })
-        panel.addView(head, lpMatchWrap(bottom = dp(12)))
+        panel.addView(head, lpMatchWrap(bottom = dp(10)))
+
+        // Дизайнерские пресеты в 1 тап
+        panel.addView(TextView(this).apply {
+            text = "Готовые стили"
+            textSize = 12.5f
+            setTextColor(pal.muted)
+        }, lpMatchWrap(bottom = dp(8)))
+
+        val curPreset = Repo.bgPreset(this)
+        val hsvPresets = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val pRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+
+        fun addPresetChip(id: String, name: String, bgDr: android.graphics.drawable.Drawable, dotCol: Int, txtCol: Int, onPick: () -> Unit) {
+            val active = curPreset == id
+            val chip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = bgDr
+                setPadding(dp(10), dp(8), dp(11), dp(8))
+                isClickable = true
+                isFocusable = true
+            }
+            chip.addView(View(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(dotCol)
+                }
+            }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { rightMargin = dp(6) })
+            chip.addView(TextView(this).apply {
+                text = name
+                textSize = 12f
+                setTextColor(txtCol)
+                typeface = Typeface.create("sans-serif-medium", if (active) Typeface.BOLD else Typeface.NORMAL)
+            })
+            attachPressScale(chip)
+            chip.setOnClickListener {
+                haptic(it)
+                onPick()
+            }
+            pRow.addView(chip, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = dp(8) })
+        }
+
+        // «Стандарт» (сброс градиентного пресета)
+        addPresetChip(
+            id = "", name = "Стандарт",
+            bgDr = pal.box(pal.badgeBg, if (curPreset.isEmpty()) pal.accent else pal.border, 12f, density),
+            dotCol = pal.accent, txtCol = pal.text
+        ) {
+            if (Repo.bgPreset(this).isNotEmpty()) {
+                Repo.setBgPreset(this, "")
+                applyChromeTheme()
+                renderCurrentTab(animate = false)
+                ScheduleWidget.draw(this)
+            }
+        }
+        for (pr in CustomBg.DESIGN_PRESETS) {
+            val active = curPreset == pr.id
+            val grad = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(pr.bgTop, pr.bgMid, pr.bgBot)
+            ).apply {
+                cornerRadius = 12f * density
+                setStroke(
+                    dp(if (active) 2 else 1),
+                    if (active) Color.parseColor(pr.accentHex) else pal.border
+                )
+            }
+            addPresetChip(
+                id = pr.id, name = pr.name, bgDr = grad,
+                dotCol = Color.parseColor(pr.accentHex),
+                txtCol = if (pr.light) Color.parseColor("#0F172A") else Color.parseColor("#F1F5F9")
+            ) {
+                Repo.setLightTheme(this, pr.light)
+                Repo.setCustomAccent(this, Color.parseColor(pr.accentHex))
+                Repo.setBgPreset(this, pr.id)
+                applyChromeTheme()
+                renderCurrentTab(animate = false)
+                ScheduleWidget.draw(this)
+            }
+        }
+        hsvPresets.addView(pRow)
+        panel.addView(hsvPresets, lpMatchWrap(bottom = dp(14)))
 
         val modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(false to ("Тёмная" to R.drawable.ic_moon), true to ("Светлая" to R.drawable.ic_sun)).forEachIndexed { idx, (isLight, pair) ->
@@ -1792,8 +2352,10 @@ class MainActivity : Activity() {
             })
             attachPressScale(b)
             b.setOnClickListener {
-                if (Repo.lightTheme(this) != isLight) {
+                haptic(it)
+                if (Repo.lightTheme(this) != isLight || Repo.bgPreset(this).isNotEmpty()) {
                     Repo.setLightTheme(this, isLight)
+                    Repo.setBgPreset(this, "")
                     applyChromeTheme()
                     renderCurrentTab(animate = false)
                     ScheduleWidget.draw(this)
@@ -1831,6 +2393,7 @@ class MainActivity : Activity() {
             }
             attachPressScale(swatch)
             swatch.setOnClickListener {
+                haptic(it)
                 if (Repo.accentIdx(this) != i) {
                     Repo.setAccentIdx(this, i)
                     applyChromeTheme()
@@ -2015,6 +2578,74 @@ class MainActivity : Activity() {
             }, lpMatchWrap())
         }
 
+        // Смена иконки приложения на рабочем столе (5 вариантов)
+        panel.addView(hairline(), lpMatchWrap(top = dp(14), bottom = dp(12)))
+        panel.addView(TextView(this).apply {
+            text = "Иконка приложения"
+            textSize = 13.5f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }, lpMatchWrap(bottom = dp(10)))
+
+        val curIcon = Repo.appIconId(this)
+        val iconsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        CustomBg.APP_ICONS.forEachIndexed { idx, spec ->
+            val on = curIcon == spec.id
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                isClickable = true
+                isFocusable = true
+            }
+            val box = FrameLayout(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 15f * density
+                    setColor(spec.bgColor)
+                    setStroke(dp(if (on) 2 else 1), if (on) pal.accent else pal.border)
+                }
+                addView(ImageView(this@MainActivity).apply {
+                    setImageResource(spec.fgRes)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+            col.addView(box, LinearLayout.LayoutParams(dp(48), dp(48)))
+            col.addView(TextView(this).apply {
+                text = spec.name
+                textSize = 10.5f
+                gravity = Gravity.CENTER
+                setTextColor(if (on) pal.accent else pal.muted)
+                typeface = Typeface.create("sans-serif-medium", if (on) Typeface.BOLD else Typeface.NORMAL)
+                setPadding(0, dp(5), 0, 0)
+            })
+            attachPressScale(col)
+            col.setOnClickListener {
+                haptic(it)
+                if (Repo.appIconId(this) != spec.id) {
+                    if (CustomBg.switchAppIcon(this, spec.id)) {
+                        Toast.makeText(this, "Иконка «${spec.name}» применена (обновится через пару секунд)", Toast.LENGTH_SHORT).show()
+                        renderCurrentTab(animate = false)
+                    } else {
+                        Toast.makeText(this, "Не удалось сменить иконку", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            iconsRow.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx < CustomBg.APP_ICONS.lastIndex) rightMargin = dp(6)
+            })
+        }
+        panel.addView(iconsRow, lpMatchWrap(bottom = dp(12)))
+
+        // Тактильный отклик при жестах и нажатиях
+        panel.addView(hairline(), lpMatchWrap(bottom = dp(10)))
+        panel.addView(switchRow("Тактильный отклик (вибро)", Repo.hapticsEnabled(this)) { on ->
+            Repo.setHapticsEnabled(this, on)
+            if (on) haptic()
+        }, lpMatchWrap())
+
         root.addView(panel, lpMatchWrap(bottom = dp(14)))
 
         // 2. КАРТОЧКА: СТАТИСТИКА И QR-КОД ДЛЯ ОДНОГРУППНИКОВ
@@ -2030,7 +2661,7 @@ class MainActivity : Activity() {
     }
 
     private fun buildExtrasPanel(): View {
-        val fill = if (CustomBg.hasPhoto(this) && Repo.bgApplyApp(this)) pal.surfaceSoft else pal.surface
+        val fill = if (CustomBg.hasActiveAppBackdrop(this)) pal.surfaceSoft else pal.surface
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = pal.box(fill, pal.border, 18f, density)
