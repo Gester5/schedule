@@ -29,7 +29,7 @@ object Updater {
         "https://api.github.com/repos/Gester5/schedule/releases/latest"
     private const val DEFAULT_APK_URL =
         "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk"
-    private const val AUTO_CHECK_INTERVAL_MS = 2L * 60 * 60 * 1000 // 2 часа
+    private const val AUTO_CHECK_INTERVAL_MS = 5L * 60 * 1000 // 5 минут
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, 0)
 

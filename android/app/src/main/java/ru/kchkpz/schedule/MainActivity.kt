@@ -83,6 +83,12 @@ class MainActivity : Activity() {
     private var updProgBar: ProgressBar? = null
     private var updStatusTxt: TextView? = null
     private var updBtnTxt: TextView? = null
+    private var shownUpdateDialogKey: String? = null
+    private var updDialog: Dialog? = null
+    private var updDialogProg: ProgressBar? = null
+    private var updDialogStatus: TextView? = null
+    private var updDialogInstallBtn: View? = null
+    private var updDialogInstallTxt: TextView? = null
 
     private lateinit var pal: Palette
 
@@ -215,7 +221,7 @@ class MainActivity : Activity() {
         Notifier.scheduleNextReminder(this)
         Notifier.scheduleAllCustomReminders(this)
         refreshNow()
-        if (Updater.shouldAutoCheck(this)) {
+        if (Updater.autoCheckEnabled(this)) {
             checkForUpdates(silent = true)
         }
     }
@@ -577,6 +583,11 @@ class MainActivity : Activity() {
                     availableUpdate = rel
                     updateStatusMsg = "Доступна новая версия v${rel.versionName}"
                     renderCurrentTab(animate = false)
+                    val key = "${rel.versionCode}_${rel.versionName}"
+                    if (!isFinishing && !isDestroyed && (!silent || shownUpdateDialogKey != key)) {
+                        shownUpdateDialogKey = key
+                        showUpdateDialog(rel)
+                    }
                 } else if (err != null) {
                     if (!silent) {
                         updateStatusMsg = "Не удалось проверить обновления ($err)"
@@ -591,6 +602,153 @@ class MainActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    /** Всплывающее окно при входе: иконка скачивания, описание, слева «Позже», справа «Установить». */
+    private fun showUpdateDialog(rel: ReleaseInfo) {
+        if (updDialog?.isShowing == true) return
+        val (dialog, card) = makeModalDialog(0.75f)
+        updDialog = dialog
+        dialog.setOnDismissListener {
+            updDialog = null
+            updDialogProg = null
+            updDialogStatus = null
+            updDialogInstallBtn = null
+            updDialogInstallTxt = null
+        }
+
+        // Круглая неоновая иконка скачивания сверху по центру
+        val iconCircle = FrameLayout(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(pal.accentRaw, pal.accent2)
+            ).apply { shape = GradientDrawable.OVAL }
+            elevation = dp(6).toFloat()
+            addView(iconView(R.drawable.ic_download, 26, pal.onAccent).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER)
+            })
+        }
+        card.addView(iconCircle, LinearLayout.LayoutParams(dp(58), dp(58)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = dp(4)
+            bottomMargin = dp(12)
+        })
+
+        card.addView(TextView(this).apply {
+            text = "Доступно обновление"
+            textSize = 19f
+            gravity = Gravity.CENTER
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }, lpMatchWrap(bottom = dp(6)))
+
+        card.addView(TextView(this).apply {
+            text = "v${rel.versionName}"
+            textSize = 12.5f
+            setTextColor(pal.accent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.pillBg(density)
+            setPadding(dp(12), dp(4), dp(12), dp(4))
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = dp(12)
+        })
+
+        card.addView(TextView(this).apply {
+            text = rel.notes.ifBlank { "Новые функции, улучшения и исправления ошибок." }
+            textSize = 13.5f
+            gravity = Gravity.CENTER
+            setTextColor(pal.text2)
+            setLineSpacing(dp(3).toFloat(), 1f)
+            background = pal.box(pal.surface, pal.border, 14f, density)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }, lpMatchWrap(bottom = dp(12)))
+
+        // Прогресс загрузки прямо в окне
+        val dlgStatus = TextView(this).apply {
+            text = if (downloadPct >= 0) "Скачивание v${rel.versionName}… $downloadPct%" else ""
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(pal.accent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            visibility = if (downloadPct >= 0) View.VISIBLE else View.GONE
+        }
+        val dlgProg = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = downloadPct.coerceAtLeast(0)
+            progressDrawable = pal.progressDrawable(density)
+            visibility = if (downloadPct >= 0) View.VISIBLE else View.GONE
+        }
+        updDialogStatus = dlgStatus
+        updDialogProg = dlgProg
+        card.addView(dlgStatus, lpMatchWrap(bottom = dp(6)))
+        card.addView(dlgProg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)).apply {
+            bottomMargin = dp(14)
+        })
+
+        // Кнопки: слева «Позже», справа «Установить»
+        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+
+        val laterBtn = TextView(this).apply {
+            text = "Позже"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(pal.muted)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.ripple(pal.box(pal.surface, pal.border, 14f, density))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            isClickable = true
+            isFocusable = true
+        }
+        attachPressScale(laterBtn)
+        laterBtn.setOnClickListener {
+            haptic(it)
+            dialog.dismiss()
+        }
+
+        val installBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = pal.ripple(pal.grad(14f, density))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            isClickable = downloadPct < 0
+            isFocusable = true
+            alpha = if (downloadPct >= 0) 0.65f else 1f
+        }
+        installBtn.addView(iconView(R.drawable.ic_download, 16, pal.onAccent))
+        val installTxt = TextView(this).apply {
+            text = if (downloadPct >= 0) "Скачивание… $downloadPct%" else "Установить"
+            textSize = 14f
+            setTextColor(pal.onAccent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(7), 0, 0, 0)
+        }
+        installBtn.addView(installTxt)
+        updDialogInstallBtn = installBtn
+        updDialogInstallTxt = installTxt
+
+        attachPressScale(installBtn)
+        installBtn.setOnClickListener {
+            if (downloadPct >= 0) return@setOnClickListener
+            haptic(it)
+            dlgStatus.visibility = View.VISIBLE
+            dlgStatus.text = "Скачивание v${rel.versionName}… 0%"
+            dlgProg.visibility = View.VISIBLE
+            dlgProg.progress = 0
+            installBtn.isClickable = false
+            installBtn.alpha = 0.65f
+            installTxt.text = "Скачивание… 0%"
+            startUpdateDownload(rel)
+        }
+
+        btns.addView(laterBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            rightMargin = dp(8)
+        })
+        btns.addView(installBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f))
+        card.addView(btns, lpMatchWrap())
+        dialog.show()
     }
 
     private fun startUpdateDownload(rel: ReleaseInfo) {
@@ -608,12 +766,18 @@ class MainActivity : Activity() {
                             updProgBar?.progress = pct
                             updStatusTxt?.text = updateStatusMsg
                             updBtnTxt?.text = "Скачивание… $pct%"
+                            updDialogProg?.visibility = View.VISIBLE
+                            updDialogProg?.progress = pct
+                            updDialogStatus?.visibility = View.VISIBLE
+                            updDialogStatus?.text = updateStatusMsg
+                            updDialogInstallTxt?.text = "Скачивание… $pct%"
                         }
                     }
                 }
                 runOnUiThread {
                     downloadPct = -1
                     updateStatusMsg = "Версия v${rel.versionName} скачана"
+                    try { updDialog?.dismiss() } catch (_: Exception) {}
                     renderCurrentTab(animate = false)
                     if (Updater.canInstall(this)) {
                         Updater.launchInstall(this)
@@ -631,6 +795,11 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     downloadPct = -1
                     updateStatusMsg = "Ошибка скачивания: ${e.message ?: "нет сети"}"
+                    updDialogStatus?.text = updateStatusMsg
+                    updDialogProg?.visibility = View.GONE
+                    updDialogInstallBtn?.isClickable = true
+                    updDialogInstallBtn?.alpha = 1f
+                    updDialogInstallTxt?.text = "Повторить"
                     renderCurrentTab(animate = false)
                     Toast.makeText(this, "Не удалось скачать обновление", Toast.LENGTH_SHORT).show()
                 }

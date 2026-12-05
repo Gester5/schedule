@@ -31,12 +31,12 @@ jobs:
           gradle-version: "8.7"
       - name: Build
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleRelease --no-daemon
       - name: Prepare APK & version.json
         env:
           INPUT_NOTES: ${{ github.event.inputs.notes }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk schedule-chkpz.apk
+          cp android/app/build/outputs/apk/release/app-release.apk schedule-chkpz.apk
           export VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' android/app/build.gradle.kts)
           export CODE=$(grep -oP 'versionCode\s*=\s*\K\d+' android/app/build.gradle.kts)
           python3 -c '
