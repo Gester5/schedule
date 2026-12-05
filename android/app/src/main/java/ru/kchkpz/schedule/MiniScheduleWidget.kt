@@ -16,6 +16,7 @@ class MiniScheduleWidget : AppWidgetProvider() {
     override fun onEnabled(context: Context) {
         FetchJobService.schedule(context)
         Notifier.scheduleNextReminder(context)
+        ScheduleWidget.draw(context)
     }
 
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
@@ -28,7 +29,7 @@ class MiniScheduleWidget : AppWidgetProvider() {
             ACTION_REFRESH -> refresh(context, goAsync())
             Intent.ACTION_BOOT_COMPLETED -> {
                 FetchJobService.schedule(context)
-                draw(context)
+                ScheduleWidget.draw(context)
             }
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIME_CHANGED,
@@ -38,7 +39,7 @@ class MiniScheduleWidget : AppWidgetProvider() {
     }
 
     private fun doUpdate(context: Context, pending: BroadcastReceiver.PendingResult) {
-        draw(context)
+        ScheduleWidget.draw(context)
         Thread {
             try {
                 if (Repo.fetch(context, notifyIfChanged = true)) {

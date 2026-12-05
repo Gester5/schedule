@@ -916,11 +916,12 @@ object Repo {
         val d = days.firstOrNull { it.date == today && it.lessons.isNotEmpty() }
         if (d != null) {
             val bounds = d.lessons.flatMap { l -> l.halves.flatMap { listOf(it.first, it.second) } }
-            bounds.filter { it.isAfter(t) }.minOrNull()?.let { list.add(it.atDate(today).plusSeconds(5)) }
+            bounds.filter { it.isAfter(t) }.minOrNull()?.let { list.add(it.atDate(today).plusSeconds(2)) }
             val first = d.lessons.mapNotNull { it.start }.minOrNull()
             val last = dayEnd(d)
             if (first != null && last != null && !t.isBefore(first) && t.isBefore(last)) {
-                list.add(now.plusMinutes(2))
+                // Точный тик в начале каждой следующей минуты (:01), чтобы шкала и минуты обновлялись сами
+                list.add(now.truncatedTo(java.time.temporal.ChronoUnit.MINUTES).plusMinutes(1).plusSeconds(1))
             }
         }
         if (selExpires != null) {

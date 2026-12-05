@@ -19,8 +19,8 @@ const SCRIPT_URL = "https://github.com/Gester5/schedule/releases/latest/download
 const SCRIPT_FALLBACK_URL = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "1.0.9";
-const SCRIPT_CODE = 18;
+const SCRIPT_VERSION = "1.0.10";
+const SCRIPT_CODE = 19;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000; // автопроверка кода виджета раз в 12 часов
 
 const ACCENTS = [
@@ -414,7 +414,8 @@ function buildWidget(v, family, pal) {
 
   const w = new ListWidget();
   w.url = `${PWA_URL}?group=${encodeURIComponent(v.group)}`;
-  w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
+  const activeProg = !!(v.status && v.status.progress >= 0);
+  w.refreshAfterDate = new Date(Date.now() + (activeProg ? 2 : 15) * 60 * 1000);
 
   const grad = new LinearGradient();
   grad.colors = [pal.bgTop, pal.bgBot];

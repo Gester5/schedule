@@ -77,6 +77,17 @@ object Notifier {
         }
     }
 
+    private fun setExactWakeup(am: AlarmManager, ms: Long, pi: PendingIntent) {
+        val canExact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+        if (canExact) {
+            try {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
+                return
+            } catch (_: SecurityException) {}
+        }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
+    }
+
     /** Планирует ближайшее напоминание за N минут до начала пары. */
     fun scheduleNextReminder(c: Context, now: LocalDateTime = LocalDateTime.now()) {
         try {
@@ -128,7 +139,7 @@ object Notifier {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
                 val ms = bestTrigger.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
+                setExactWakeup(am, ms, pi)
             }
         } catch (_: Exception) {
         }
@@ -208,7 +219,7 @@ object Notifier {
             am.cancel(pi)
             if (fireAt != null) {
                 val ms = fireAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
+                setExactWakeup(am, ms, pi)
             }
         }
     }

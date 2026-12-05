@@ -9,6 +9,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import java.time.LocalDateTime
@@ -265,16 +266,24 @@ class ScheduleWidget : AppWidgetProvider() {
             Notifier.scheduleNextReminder(context)
         }
 
-        private fun scheduleRedraw(context: Context, at: LocalDateTime?) {
+        fun scheduleRedraw(context: Context, at: LocalDateTime?) {
             try {
                 val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
                 val pi = broadcast(context, ACTION_REDRAW, 1)
                 am.cancel(pi)
                 if (at != null) {
                     val ms = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                    am.setAndAllowWhileIdle(
-                        AlarmManager.RTC, ms.coerceAtLeast(System.currentTimeMillis() + 1000), pi
-                    )
+                        .coerceAtLeast(System.currentTimeMillis() + 1000)
+                    val canExact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+                    if (canExact) {
+                        try {
+                            am.setExact(AlarmManager.RTC, ms, pi)
+                        } catch (_: SecurityException) {
+                            am.setWindow(AlarmManager.RTC, ms, 15_000L, pi)
+                        }
+                    } else {
+                        am.setWindow(AlarmManager.RTC, ms, 15_000L, pi)
+                    }
                 }
             } catch (_: Exception) {
             }

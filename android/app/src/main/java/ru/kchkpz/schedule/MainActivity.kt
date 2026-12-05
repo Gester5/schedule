@@ -122,8 +122,12 @@ class MainActivity : Activity() {
     private val uiHandler = Handler(Looper.getMainLooper())
     private val liveTick = object : Runnable {
         override fun run() {
-            if (activeTab == 0) renderCurrentTab(animate = false)
-            uiHandler.postDelayed(this, 15_000L)
+            if (activeTab == 0 && !pullDragging) {
+                val sy = scrollView.scrollY
+                renderCurrentTab(animate = false)
+                scrollView.post { scrollView.scrollTo(0, sy) }
+            }
+            uiHandler.postDelayed(this, 5_000L)
         }
     }
 
@@ -218,8 +222,15 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Мгновенно актуализируем живую шкалу времени в приложении и виджетах при возврате из фона
+        if (activeTab == 0) {
+            val sy = scrollView.scrollY
+            renderCurrentTab(animate = false)
+            scrollView.post { scrollView.scrollTo(0, sy) }
+        }
+        ScheduleWidget.draw(this)
         uiHandler.removeCallbacks(liveTick)
-        uiHandler.postDelayed(liveTick, 15_000L)
+        uiHandler.postDelayed(liveTick, 5_000L)
         if (pendingInstallAfterPerm) {
             pendingInstallAfterPerm = false
             if (Updater.canInstall(this) && Updater.apkFile(this).exists()) {

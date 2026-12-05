@@ -1959,7 +1959,16 @@ applyTheme();
 updateHeader();
 render();
 fetchSchedule();
-setInterval(() => { if (state.tab === 0) render(); }, 15000);
+function liveRefreshSchedule() {
+  if (state.tab !== 0 || document.hidden) return;
+  const sy = window.scrollY;
+  render();
+  if (sy > 0) window.scrollTo(0, sy);
+}
+setInterval(liveRefreshSchedule, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) liveRefreshSchedule(); });
+window.addEventListener("focus", liveRefreshSchedule);
+window.addEventListener("pageshow", liveRefreshSchedule);
 </script>
 </body>
 </html>
