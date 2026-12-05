@@ -13,7 +13,6 @@
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <link rel="icon" type="image/png" sizes="180x180" href="./icon-180.png">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='28' fill='%230F172A'/%3E%3Crect x='24' y='28' width='72' height='68' rx='14' fill='%2338BDF8' fill-opacity='.14' stroke='%2338BDF8' stroke-width='6'/%3E%3Cpath d='M42 18v18M78 18v18M24 50h72' stroke='%2338BDF8' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M44 68h8M68 68h8M44 82h8M68 82h8' stroke='%23F1F5F9' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
-<script src="https://telegram.org/js/telegram-web-app.js" defer></script>
 <style>
   :root {
     --bg: #0F172A;
@@ -38,7 +37,7 @@
     --track: rgba(255, 255, 255, 0.12);
     --modal-bg: linear-gradient(180deg, #111C33, #0B1120);
   }
-  body.light {
+  html.light, body.light {
     --bg: #F1F5F9;
     --bg2: #E2E8F0;
     --card: rgba(255, 255, 255, 0.90);
@@ -55,24 +54,28 @@
     --modal-bg: linear-gradient(180deg, #FFFFFF, #F8FAFC);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body {
+  html {
     margin: 0; padding: 0; min-height: 100%;
-    background: var(--bg);
+    background: var(--bg2);
+    scrollbar-gutter: stable;
+    overscroll-behavior-y: none;
+  }
+  body {
+    margin: 0; padding: 0;
+    min-height: 100vh; min-height: 100dvh;
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Display", "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
     overscroll-behavior-y: none;
-  }
-  .seg button, .day-chip, .grp-btn, .icon-btn, .btn-primary, .btn-ghost, .tile-btn, .route-tile {
-    -webkit-touch-callout: none;
-    -webkit-user-select: none;
-    user-select: none;
-  }
-  body {
     background:
       radial-gradient(480px 320px at 95% 0%, var(--accent-soft), transparent 65%),
       linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
     background-attachment: fixed;
+  }
+  .seg button, .day-chip, .grp-btn, .icon-btn, .btn-primary, .btn-ghost, .tile-btn, .route-tile, .modal-close {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
   .app {
     max-width: 480px;
@@ -81,9 +84,10 @@
   }
 
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
-  .top-actions { display: flex; gap: 8px; }
-  .title-row { display: flex; align-items: center; gap: 8px; }
-  .title { font-size: 23px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+  .topbar > div:first-child { min-width: 0; flex: 1; }
+  .top-actions { display: flex; gap: 8px; flex-shrink: 0; }
+  .title-row { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; }
+  .title { font-size: clamp(20px, 5.4vw, 23px); font-weight: 700; letter-spacing: -0.02em; margin: 0; white-space: nowrap; }
   .grp-btn {
     display: inline-flex; align-items: center; gap: 4px;
     background: var(--accent-soft); border: 1px solid var(--accent-bdr);
@@ -136,10 +140,15 @@
     border-radius: 14px; padding: 9px 12px; font-size: 12px; color: var(--text2); margin-bottom: 12px;
   }
 
-  .days { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; scrollbar-width: none; }
+  .days {
+    display: flex; gap: 8px; overflow-x: auto;
+    margin: 0 -18px 12px; padding: 2px 18px 6px;
+    scroll-padding-inline: 18px; scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
   .days::-webkit-scrollbar { display: none; }
   .day-chip {
-    flex: 0 0 56px; height: 64px;
+    flex: 0 0 56px; height: 64px; scroll-snap-align: start;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
     border-radius: 16px; border: 1px solid var(--border-soft);
     background: var(--card); color: var(--text); cursor: pointer;
@@ -154,17 +163,18 @@
     background: linear-gradient(135deg, var(--accent-raw), var(--accent2));
     border-color: transparent; color: var(--on-accent);
   }
-  .day-chip.on .wd { color: rgba(15, 23, 42, 0.78); }
+  .day-chip.on .wd { color: var(--on-accent); opacity: .82; }
   .day-chip.on .dot { background: var(--on-accent); }
 
-  .day-head { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; }
-  .day-head .h { font-size: 20px; font-weight: 600; }
-  .day-head .d { font-size: 14px; color: var(--muted); }
-  .day-head .right { margin-left: auto; display: flex; align-items: center; gap: 7px; }
+  .day-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .day-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .day-head .h { font-size: 20px; font-weight: 700; line-height: 1.15; letter-spacing: -0.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .day-head .d { font-size: 13px; color: var(--muted); line-height: 1.2; white-space: nowrap; }
+  .day-head .right { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
   .pill {
     background: var(--accent-soft); border: 1px solid var(--accent-bdr);
     color: var(--accent); font-size: 11px; font-weight: 600;
-    padding: 4px 10px; border-radius: 999px;
+    padding: 4px 10px; border-radius: 999px; white-space: nowrap;
   }
 
   .status-card {
@@ -322,7 +332,17 @@
     border-radius: 24px; padding: 18px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
   }
   .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 8px; }
-  .modal-head h2 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+  .modal-head h2 { margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .modal-head-right { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+  .modal-close {
+    width: 30px; height: 30px; border-radius: 10px; flex-shrink: 0;
+    display: grid; place-items: center;
+    background: var(--badge-bg); border: 1px solid var(--border);
+    color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer;
+    transition: transform .12s ease, color .15s ease, border-color .15s ease;
+  }
+  .modal-close:hover { color: var(--text); border-color: var(--accent-bdr); }
+  .modal-close:active { transform: scale(.93); }
   .modal-scroll { overflow-y: auto; padding-right: 2px; }
   .course-lbl { font-size: 12px; font-weight: 600; color: var(--accent); margin: 10px 0 6px; }
   .grp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
@@ -338,7 +358,11 @@
     font: 500 14px/1.4 inherit; padding: 11px 13px; outline: none;
   }
   .search-input:focus, .note-area:focus { border-color: var(--accent); }
-  .q-chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 10px; scrollbar-width: none; }
+  .q-chips {
+    display: flex; gap: 6px; overflow-x: auto;
+    margin: 0 -18px; padding: 8px 18px 10px;
+    scroll-padding-inline: 18px; scrollbar-width: none;
+  }
   .q-chips::-webkit-scrollbar { display: none; }
   .q-chip {
     flex-shrink: 0; border: 1px solid var(--accent-bdr); border-radius: 999px;
@@ -409,10 +433,10 @@
   .kpi .kv { font-size: 17px; font-weight: 700; color: var(--accent); margin: 3px 0 2px; }
   .kpi .ks { font-size: 11px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .day-bars {
-    display: flex; align-items: flex-end; gap: 4px; overflow-x: auto; scrollbar-width: none;
-    background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 10px;
+    display: flex; align-items: flex-end; gap: 4px; overflow-x: auto;
+    scrollbar-width: thin; scrollbar-color: var(--accent-bdr) transparent;
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px;
   }
-  .day-bars::-webkit-scrollbar { display: none; }
   .dbar { flex: 0 0 36px; display: flex; flex-direction: column; align-items: center; }
   .dbar .dc { font-size: 11px; font-weight: 700; color: var(--text2); }
   .dbar .db { width: 18px; border-radius: 6px; margin: 4px 0 5px; background: var(--accent-bdr); }
@@ -454,15 +478,18 @@
     background: var(--card); color: var(--accent); font: 600 13px/1 inherit; cursor: pointer;
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   }
-  .preset-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; scrollbar-width: none; }
-  .preset-row::-webkit-scrollbar { display: none; }
+  .preset-row {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px; margin-bottom: 12px;
+  }
   .preset-chip {
-    flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px;
-    padding: 8px 11px; border-radius: 12px; border: 1px solid var(--border);
-    font: 600 12px/1 inherit; cursor: pointer; transition: transform .12s ease;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    min-width: 0; padding: 9px 6px; border-radius: 12px; border: 1px solid var(--border);
+    font: 600 11.5px/1 inherit; cursor: pointer; transition: transform .12s ease;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .preset-chip:active { transform: scale(.95); }
-  .preset-chip .pdot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .preset-chip .pdot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
   #confettiCanvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 95; display: none; }
   .route-tile {
     width: 100%; margin-top: 8px; display: flex; align-items: center; gap: 10px; text-align: left;
@@ -537,7 +564,10 @@
   <div class="modal" role="dialog" aria-modal="true">
     <div class="modal-head">
       <h2>Выберите группу</h2>
-      <span id="grpCount" style="font-size:12px;color:var(--muted)"></span>
+      <div class="modal-head-right">
+        <span id="grpCount" style="font-size:12px;color:var(--muted)"></span>
+        <button class="modal-close" data-close="modalBg" aria-label="Закрыть">&times;</button>
+      </div>
     </div>
     <div class="modal-scroll" id="modalList"></div>
   </div>
@@ -548,6 +578,7 @@
   <div class="modal" role="dialog" aria-modal="true">
     <div class="modal-head">
       <h2><span style="color:var(--accent);display:flex"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span> Где преподаватель?</h2>
+      <button class="modal-close" data-close="searchBg" aria-label="Закрыть">&times;</button>
     </div>
     <input class="search-input" id="searchInput" type="search" placeholder="Фамилия, кабинет (206) или предмет…">
     <div class="q-chips" id="searchChips"></div>
@@ -558,7 +589,10 @@
 <!-- Модальное окно заметки к паре -->
 <div class="modal-bg" id="noteBg">
   <div class="modal" role="dialog" aria-modal="true">
-    <div class="modal-head"><h2 id="noteTitle">Заметка</h2></div>
+    <div class="modal-head">
+      <h2 id="noteTitle">Заметка</h2>
+      <button class="modal-close" data-close="noteBg" aria-label="Закрыть">&times;</button>
+    </div>
     <textarea class="note-area" id="noteArea" rows="3" placeholder="Например: принести лабу №3, контрольная…"></textarea>
     <div style="display:flex;gap:8px;margin-top:12px">
       <button class="btn-ghost" id="noteDel" style="margin:0;flex:1">Удалить</button>
@@ -572,6 +606,7 @@
   <div class="modal" role="dialog" aria-modal="true">
     <div class="modal-head">
       <h2><span style="color:var(--accent);display:flex"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="16" y="3" width="5" height="5" rx="1"/><rect x="3" y="16" width="5" height="5" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3M21 21v.01M12 7v3a2 2 0 0 1-2 2H7M3 12h.01M12 3h.01M12 16v.01M16 12h1M21 12v.01M12 21v-1"/></svg></span> Поделиться с группой</h2>
+      <button class="modal-close" data-close="qrBg" aria-label="Закрыть">&times;</button>
     </div>
     <div class="mode-grid" style="margin-bottom:4px">
       <button class="mode-btn on" id="qrTabWeb">Веб · гр. 182</button>
@@ -592,7 +627,10 @@
   <div class="modal" role="dialog" aria-modal="true">
     <div class="modal-head">
       <h2><span style="color:var(--accent);display:flex"><svg class="ic" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></svg></span> Статистика учёбы</h2>
-      <span class="pill" id="statsGrpBadge">гр. 182</span>
+      <div class="modal-head-right">
+        <span class="pill" id="statsGrpBadge">гр. 182</span>
+        <button class="modal-close" data-close="statsBg" aria-label="Закрыть">&times;</button>
+      </div>
     </div>
     <div class="sub-seg" id="statsTabs" style="margin-bottom:10px"></div>
     <div class="modal-scroll" id="statsBody" style="max-height:58vh"></div>
@@ -602,7 +640,10 @@
 <!-- Модальное окно личного дела -->
 <div class="modal-bg" id="evBg">
   <div class="modal" role="dialog" aria-modal="true">
-    <div class="modal-head"><h2 id="evModalTitle">Новое дело</h2></div>
+    <div class="modal-head">
+      <h2 id="evModalTitle">Новое дело</h2>
+      <button class="modal-close" data-close="evBg" aria-label="Закрыть">&times;</button>
+    </div>
     <div style="display:flex;flex-direction:column;gap:10px">
       <input class="search-input" id="evTimeInp" type="time" value="16:00">
       <input class="search-input" id="evTitleInp" type="text" placeholder="Название (Тренировка, Репетитор…)">
@@ -620,6 +661,7 @@
   <div class="modal" role="dialog" aria-modal="true">
     <div class="modal-head">
       <h2><span style="color:var(--accent);display:flex"><svg class="ic" viewBox="0 0 24 24"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg></span> Маршрут до колледжа</h2>
+      <button class="modal-close" data-close="routeBg" aria-label="Закрыть">&times;</button>
     </div>
     <div style="font-size:13px;color:var(--text2);line-height:1.45;margin-bottom:12px">
       Политехническое отделение ПАО «ЧКПЗ» · ЮУрГУ<br><b>г. Челябинск, ул. Электростальская, 47а</b>
@@ -767,6 +809,7 @@ function customAccentObj(hex) {
 
 function applyTheme() {
   const a = state.accent === -1 ? customAccentObj(state.customColor) : (ACCENTS[state.accent] || ACCENTS[0]);
+  document.documentElement.classList.toggle("light", state.light);
   document.body.classList.toggle("light", state.light);
   const r = document.documentElement.style;
   r.setProperty("--accent", state.light ? a.ltxt : a.p);
@@ -1069,13 +1112,15 @@ function renderSchedule() {
   }
 
   html += `<div class="day-head">
-    <span class="h">${WDAYS[dt.getDay()]}</span>
-    <span class="d">· ${dt.getDate()} ${MONTHS[dt.getMonth()]}</span>
-    <span class="right">
+    <div class="day-title">
+      <span class="h">${WDAYS[dt.getDay()]}</span>
+      <span class="d">${dt.getDate()} ${MONTHS[dt.getMonth()]}</span>
+    </div>
+    <div class="right">
       ${rel ? `<span class="pill">${rel}</span>` : ""}
       ${shown.pdf ? `<a class="icon-btn muted sm" href="${esc(shown.pdf)}" target="_blank" rel="noopener" title="Оригинальный PDF дня" aria-label="Оригинальный PDF">${IC.pdf}</a>` : ""}
       <button class="icon-btn muted sm" id="btnShare" aria-label="Поделиться">${IC.share}</button>
-    </span>
+    </div>
   </div>`;
 
   html += `<div class="status-card"${stKind === "DONE" ? ' id="doneStatusCard" style="cursor:pointer"' : ""}>
@@ -2030,6 +2075,17 @@ document.getElementById("copyAddrBtn").addEventListener("click", async () => {
     if (e.target.id === id) e.target.classList.remove("open");
   });
 });
+document.querySelectorAll("[data-close]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const el = document.getElementById(btn.dataset.close);
+    if (el) el.classList.remove("open");
+  });
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    document.querySelectorAll(".modal-bg.open").forEach(m => m.classList.remove("open"));
+  }
+});
 document.getElementById("btnRefresh").addEventListener("click", fetchSchedule);
 document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
   const t = Number(b.dataset.tab);
@@ -2049,13 +2105,22 @@ function initTelegramApp() {
     syncTelegramTheme(state.light ? "#F1F5F9" : "#0F172A");
   } catch (_) {}
 }
-window.addEventListener("DOMContentLoaded", initTelegramApp);
-window.addEventListener("load", () => {
-  initTelegramApp();
-  if ("serviceWorker" in navigator) {
+function loadTelegramSdkIfNeeded() {
+  const inTg = location.hash.includes("tgWebApp") || /Telegram/i.test(navigator.userAgent) || !!window.TelegramWebviewProxy;
+  if (!inTg) return;
+  if (window.Telegram && window.Telegram.WebApp) { initTelegramApp(); return; }
+  const s = document.createElement("script");
+  s.src = "https://telegram.org/js/telegram-web-app.js";
+  s.async = true;
+  s.onload = initTelegramApp;
+  document.head.appendChild(s);
+}
+loadTelegramSdkIfNeeded();
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
-  }
-});
+  });
+}
 
 applyTheme();
 updateHeader();
