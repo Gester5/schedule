@@ -529,8 +529,9 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun applyChromeTheme() {
         pal = Theme.current(this)
-        window.statusBarColor = pal.bg
-        window.navigationBarColor = pal.bg
+        val barColor = LiveBgView.chromeBarColor(Repo.liveBg(this), pal.light) ?: pal.bg
+        window.statusBarColor = barColor
+        window.navigationBarColor = barColor
         val decor = window.decorView
         var flags = decor.systemUiVisibility
         flags = if (pal.light) {
@@ -1898,9 +1899,10 @@ class MainActivity : Activity() {
     }
 
     private fun buildStatusCard(st: Status): View {
+        val fill = if (CustomBg.hasActiveAppBackdrop(this)) pal.surfaceSoft else pal.surface
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = pal.box(pal.surface, pal.border, 18f, density)
+            background = pal.box(fill, pal.border, 18f, density)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             elevation = dp(3).toFloat()
         }
@@ -2273,9 +2275,10 @@ class MainActivity : Activity() {
     }
 
     private fun buildEmptyCard(msg: String): View = LinearLayout(this).apply {
+        val fill = if (CustomBg.hasActiveAppBackdrop(this@MainActivity)) pal.surfaceSoft else pal.surface
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        background = pal.box(pal.surface, pal.border, 18f, density)
+        background = pal.box(fill, pal.border, 18f, density)
         setPadding(dp(20), dp(28), dp(20), dp(28))
         addView(iconView(R.drawable.ic_sparkles, 28, pal.accent))
         addView(TextView(context).apply {
@@ -2451,9 +2454,10 @@ class MainActivity : Activity() {
         root.addView(pinBtn, lpMatchWrap(bottom = dp(14)))
 
         // Карточка параметров виджета
+        val panelFill = if (CustomBg.hasActiveAppBackdrop(this)) pal.surfaceSoft else pal.surface
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = pal.box(pal.surface, pal.border, 18f, density)
+            background = pal.box(panelFill, pal.border, 18f, density)
             setPadding(dp(16), dp(16), dp(16), dp(16))
             elevation = dp(3).toFloat()
         }
@@ -3749,9 +3753,10 @@ class MainActivity : Activity() {
     }
 
     private fun buildNotificationsPanel(): View {
+        val fill = if (CustomBg.hasActiveAppBackdrop(this)) pal.surfaceSoft else pal.surface
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = pal.box(pal.surface, pal.border, 18f, density)
+            background = pal.box(fill, pal.border, 18f, density)
             setPadding(dp(16), dp(15), dp(16), dp(15))
             elevation = dp(3).toFloat()
         }
@@ -4178,9 +4183,10 @@ class MainActivity : Activity() {
     }
 
     private fun buildUpdatesPanel(): View {
+        val fill = if (CustomBg.hasActiveAppBackdrop(this)) pal.surfaceSoft else pal.surface
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = pal.box(pal.surface, pal.border, 18f, density)
+            background = pal.box(fill, pal.border, 18f, density)
             setPadding(dp(16), dp(15), dp(16), dp(15))
             elevation = dp(3).toFloat()
         }

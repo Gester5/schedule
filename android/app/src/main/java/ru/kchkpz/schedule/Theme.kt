@@ -28,14 +28,30 @@ data class Palette(
     val light: Boolean,
     val accentIdx: Int, // 0..4 пресеты, -1 = свой цвет
     val widgetBucket: Int, // 0..4 ближайший пресет для XML-рамок виджета
-    val spec: AccentSpec
+    val spec: AccentSpec,
+    val hasLiveBg: Boolean = false
 ) {
     val bg: Int = if (light) Color.parseColor("#F1F5F9") else Color.parseColor("#0F172A")
     val surface: Int = if (light) Color.parseColor("#FFFFFF") else Color.parseColor("#1E293B")
-    val surfaceSoft: Int = if (light) Color.parseColor("#E6FFFFFF") else Color.parseColor("#B31E293B")
-    val surfacePast: Int = if (light) Color.parseColor("#80FFFFFF") else Color.parseColor("#661E293B")
+    val surfaceSoft: Int = when {
+        hasLiveBg && light -> Color.parseColor("#BAFFFFFF")
+        hasLiveBg -> Color.parseColor("#8F0E172A")
+        light -> Color.parseColor("#E6FFFFFF")
+        else -> Color.parseColor("#B31E293B")
+    }
+    val surfacePast: Int = when {
+        hasLiveBg && light -> Color.parseColor("#78FFFFFF")
+        hasLiveBg -> Color.parseColor("#540E172A")
+        light -> Color.parseColor("#80FFFFFF")
+        else -> Color.parseColor("#661E293B")
+    }
     val badgeBg: Int = if (light) Color.parseColor("#F1F5F9") else Color.parseColor("#0F172A")
-    val border: Int = if (light) Color.parseColor("#1A0F172A") else Color.parseColor("#1AFFFFFF")
+    val border: Int = when {
+        hasLiveBg && light -> Color.parseColor("#240F172A")
+        hasLiveBg -> Color.parseColor("#2BFFFFFF")
+        light -> Color.parseColor("#1A0F172A")
+        else -> Color.parseColor("#1AFFFFFF")
+    }
     val borderSoft: Int = if (light) Color.parseColor("#100F172A") else Color.parseColor("#12FFFFFF")
     val divider: Int = if (light) Color.parseColor("#140F172A") else Color.parseColor("#1AFFFFFF")
 
@@ -135,7 +151,7 @@ data class Palette(
         RippleDrawable(ColorStateList.valueOf(accentAlpha(0x38)), content, null)
 
     fun nowCardBg(d: Float): Drawable {
-        val base = box(surface, 0, 16f, d)
+        val base = box(if (hasLiveBg) surfaceSoft else surface, 0, 16f, d)
         val tint = GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
             intArrayOf(accentAlpha(if (light) 0x26 else 0x36), Color.argb(0x10, Color.red(accent2), Color.green(accent2), Color.blue(accent2)))
@@ -227,12 +243,13 @@ object Theme {
 
     fun current(c: Context): Palette {
         val light = Repo.lightTheme(c)
+        val live = Repo.liveBg(c).isNotBlank()
         val idx = Repo.accentIdx(c)
         if (idx == -1) {
             val custom = Repo.customAccent(c)
-            return Palette(light, -1, nearestBucket(custom), fromCustomColor(custom))
+            return Palette(light, -1, nearestBucket(custom), fromCustomColor(custom), live)
         }
         val safe = idx.coerceIn(0, ACCENTS.lastIndex)
-        return Palette(light, safe, safe, ACCENTS[safe])
+        return Palette(light, safe, safe, ACCENTS[safe], live)
     }
 }

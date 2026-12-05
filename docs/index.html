@@ -78,6 +78,8 @@
     user-select: none;
   }
   .app {
+    position: relative;
+    z-index: 1;
     max-width: 480px;
     margin: 0 auto;
     padding: calc(16px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom));
@@ -401,13 +403,38 @@
   .foot { text-align: center; font-size: 11.5px; color: var(--dim); margin-top: 14px; }
   svg.ic { width: 1em; height: 1em; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 
-  #bgLayer { position: fixed; inset: 0; z-index: -1; overflow: hidden; display: none; pointer-events: none; }
+  #bgLayer { position: fixed; inset: 0; z-index: 0; overflow: hidden; display: none; pointer-events: none; }
   #bgLayer.on { display: block; }
   #bgImg { position: absolute; inset: -24px; background-size: cover; background-position: center; transform: scale(1.04); }
   #bgDim { position: absolute; inset: 0; }
-  #liveBgCanvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; display: none; }
+  #liveBgCanvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; display: none; }
   #liveBgCanvas.on { display: block; }
-  body.has-bg .panel, body.has-bg .status-card { background: var(--card); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  body.has-bg { background: transparent !important; }
+  body.has-live-bg {
+    --card: rgba(14, 23, 42, 0.56);
+    --card-solid: rgba(14, 23, 42, 0.64);
+    --border: rgba(255, 255, 255, 0.16);
+  }
+  body.light.has-live-bg {
+    --card: rgba(255, 255, 255, 0.68);
+    --card-solid: rgba(255, 255, 255, 0.74);
+    --border: rgba(15, 23, 42, 0.14);
+  }
+  body.has-bg .panel,
+  body.has-bg .status-card,
+  body.has-bg .empty {
+    background: var(--card);
+    backdrop-filter: blur(11px);
+    -webkit-backdrop-filter: blur(11px);
+  }
+  body.has-live-bg .card,
+  body.has-live-bg .bell-row,
+  body.has-live-bg .day-chip:not(.on),
+  body.has-live-bg .seg,
+  body.has-live-bg .icon-btn {
+    backdrop-filter: blur(11px);
+    -webkit-backdrop-filter: blur(11px);
+  }
 
   .divider { height: 1px; background: var(--border); margin: 14px 0; }
   .range-row { margin-top: 10px; }
@@ -878,23 +905,117 @@ function tgHaptic(style = "light") {
   } catch (_) {}
 }
 
-// ---------- Живые анимированные фоны (Canvas) ----------
-const liveBg = { raf: 0, mode: "", w: 0, h: 0, t: 0, last: 0, pts: [], cols: [], drops: [], stars: [], shoot: { cd: 3.5, life: 0, x: 0, y: 0 } };
-const MATRIX_CHARS = "01アイウエオカキクケコ79ЧКПЗ#";
+// ---------- Детализированные живые анимированные фоны (Canvas) ----------
+const liveBg = {
+  raf: 0, mode: "", w: 0, h: 0, t: 0, last: 0,
+  pts: [], bokeh: [], pulses: [],
+  streams: [],
+  aStars: [],
+  cityBokeh: [], drops: [], gDrops: [], ripples: [], lightning: { cd: 5.5, life: 0 },
+  sFar: [], sMid: [], sHero: [], mwDust: [], meteors: [],
+  glowCache: new Map()
+};
+const MATRIX_CHARS = "0123456789ABCDEFｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝЧКПЗ#<>+*";
 function rgbaHex(hex, a) {
   const [r, g, b] = hexToRgb(hex || "#38BDF8");
   return `rgba(${r},${g},${b},${a})`;
 }
+function getGlowSprite(hex) {
+  const key = (hex || "#38BDF8").toUpperCase();
+  let sp = liveBg.glowCache.get(key);
+  if (sp) return sp;
+  const sz = 112, c = sz / 2;
+  sp = document.createElement("canvas");
+  sp.width = sz; sp.height = sz;
+  const gctx = sp.getContext("2d");
+  const rg = gctx.createRadialGradient(c, c, 0, c, c, c);
+  rg.addColorStop(0, rgbaHex(key, 1));
+  rg.addColorStop(0.18, rgbaHex(key, 0.76));
+  rg.addColorStop(0.44, rgbaHex(key, 0.36));
+  rg.addColorStop(0.72, rgbaHex(key, 0.10));
+  rg.addColorStop(1, rgbaHex(key, 0));
+  gctx.fillStyle = rg;
+  gctx.fillRect(0, 0, sz, sz);
+  if (liveBg.glowCache.size > 16) liveBg.glowCache.clear();
+  liveBg.glowCache.set(key, sp);
+  return sp;
+}
+function drawGlowSprite(ctx, hex, cx, cy, r, alpha) {
+  if (alpha <= 0.004 || r <= 0.5) return;
+  const sp = getGlowSprite(hex);
+  ctx.globalAlpha = Math.min(1, Math.max(0, alpha));
+  ctx.drawImage(sp, cx - r, cy - r, r * 2, r * 2);
+  ctx.globalAlpha = 1;
+}
+function liveBgEdgeColor(mode, lt) {
+  if (mode === "matrix") return "#010704";
+  if (mode === "stars") return "#02040D";
+  if (mode === "aurora") return lt ? "#D5E8FF" : "#020614";
+  if (mode === "rain") return lt ? "#C8D7E8" : "#050B16";
+  if (mode === "particles") return lt ? "#DCEBFF" : "#040816";
+  return lt ? "#F1F5F9" : "#0F172A";
+}
 function initLiveBgScene(w, h) {
   liveBg.w = w; liveBg.h = h;
-  liveBg.pts = Array.from({ length: 28 }, (_, i) => {
-    const ang = Math.random() * Math.PI * 2, spd = 16 + Math.random() * 24;
-    return { x: Math.random() * w, y: Math.random() * h, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: 2.2 + Math.random() * 3.2, alt: i % 3 === 0 };
+  // 1. Неон
+  liveBg.pts = Array.from({ length: 42 }, (_, i) => {
+    const ang = Math.random() * Math.PI * 2, spd = 12 + Math.random() * 20;
+    const kind = i % 7 === 0 ? 2 : i % 3 === 0 ? 1 : 0;
+    return { x: Math.random() * w, y: Math.random() * h, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: kind === 2 ? 3.4 + Math.random() * 1.8 : 1.8 + Math.random() * 2.0, ph: Math.random() * 6.28, kind };
   });
-  const cCount = Math.max(18, Math.min(34, Math.floor(w / 20)));
-  liveBg.cols = Array.from({ length: cCount }, () => ({ y: -Math.random() * h, spd: 70 + Math.random() * 110, len: 9 + Math.floor(Math.random() * 11), seed: Math.floor(Math.random() * 999) }));
-  liveBg.drops = Array.from({ length: 56 }, (_, i) => ({ x: Math.random() * w, y: Math.random() * h, spd: 280 + Math.random() * 260, len: 14 + Math.random() * 18, alt: i % 4 === 0 }));
-  liveBg.stars = Array.from({ length: 78 }, (_, i) => ({ x: Math.random() * w, y: Math.random() * h, r: 0.9 + Math.random() * 1.8, ph: Math.random() * 6.28, kind: i % 9 === 0 ? 1 : i % 13 === 0 ? 2 : 0 }));
+  liveBg.bokeh = Array.from({ length: 40 }, () => ({ x: Math.random() * w, y: Math.random() * h, spd: 6 + Math.random() * 14, r: 1.1 + Math.random() * 2.2, ph: Math.random() * 6.28 }));
+  liveBg.pulses = Array.from({ length: 14 }, () => ({ a: -1, b: -1, t: Math.random(), spd: 0.75 + Math.random() * 0.85 }));
+
+  // 2. Матрица (3 слоя глубины)
+  const makeStreams = (cnt, layer) => Array.from({ length: cnt }, (_, idx) => {
+    const span = w / cnt;
+    return {
+      layer,
+      x: (idx + 0.5) * span + (Math.random() - 0.5) * span * 0.35,
+      y: Math.random() * (h + 240) - 120,
+      spd: layer === 0 ? 42 + Math.random() * 55 : layer === 1 ? 78 + Math.random() * 90 : 125 + Math.random() * 115,
+      len: layer === 0 ? 14 + Math.floor(Math.random() * 10) : layer === 1 ? 10 + Math.floor(Math.random() * 9) : 8 + Math.floor(Math.random() * 7),
+      seed: Math.floor(Math.random() * 5000)
+    };
+  });
+  liveBg.streams = [...makeStreams(24, 0), ...makeStreams(20, 1), ...makeStreams(12, 2)];
+
+  // 3. Сияние
+  liveBg.aStars = Array.from({ length: 70 }, (_, i) => ({ x: Math.random() * w, y: Math.random() * h * 0.74, r: 0.7 + Math.random() * 1.5, ph: Math.random() * 6.28, hero: i % 11 === 0, blue: i % 7 === 0 }));
+
+  // 4. Дождь
+  liveBg.cityBokeh = Array.from({ length: 18 }, (_, i) => ({
+    x: Math.random() * w, y: h * (0.14 + Math.random() * 0.78),
+    r: 28 + Math.random() * 68, colIdx: i % 5, ph: Math.random() * 6.28, ring: i % 3 === 0
+  }));
+  const makeDrops = (cnt, layer) => Array.from({ length: cnt }, (_, i) => ({
+    layer, x: Math.random() * (w + 120), y: Math.random() * h,
+    spd: layer === 0 ? 210 + Math.random() * 140 : layer === 1 ? 360 + Math.random() * 210 : 540 + Math.random() * 260,
+    len: layer === 0 ? 9 + Math.random() * 9 : layer === 1 ? 17 + Math.random() * 14 : 28 + Math.random() * 20,
+    alt: i % 4 === 0, bright: layer === 2 && i % 5 === 0
+  }));
+  liveBg.drops = [...makeDrops(56, 0), ...makeDrops(48, 1), ...makeDrops(22, 2)];
+  liveBg.gDrops = Array.from({ length: 16 }, () => ({
+    x: w * (0.04 + Math.random() * 0.92), y: Math.random() * h,
+    r: 2.4 + Math.random() * 3.6, spd: 14 + Math.random() * 30, wait: Math.random() * 2.4, trail: 0
+  }));
+  liveBg.ripples = Array.from({ length: 8 }, () => ({
+    x: Math.random() * w, y: h * (0.76 + Math.random() * 0.22), t: Math.random(), maxR: 14 + Math.random() * 18
+  }));
+
+  // 5. Космос
+  const starPal = ["#FFFFFF", "#BAE6FD", "#FDE68A", "#E0E7FF", "#FBCFE8"];
+  liveBg.sFar = Array.from({ length: 90 }, (_, i) => ({ x: Math.random() * w, y: Math.random() * h, r: 0.55 + Math.random() * 0.85, a: 0.45 + (i % 7) * 0.05 }));
+  liveBg.sMid = Array.from({ length: 52 }, (_, i) => ({ x: Math.random() * w, y: Math.random() * h, r: 1.0 + Math.random() * 1.4, ph: Math.random() * 6.28, col: starPal[i % starPal.length] }));
+  liveBg.sHero = Array.from({ length: 12 }, (_, i) => ({ x: w * (0.05 + Math.random() * 0.9), y: h * (0.04 + Math.random() * 0.9), r: 1.7 + Math.random() * 1.3, ph: Math.random() * 6.28, col: starPal[i % starPal.length], acc: i % 3 === 0 }));
+  liveBg.mwDust = Array.from({ length: 88 }, () => {
+    const u = Math.random(), sp = (Math.random() + Math.random() - 1) * w * 0.26;
+    return { x: Math.max(0, Math.min(w, u * w + sp)), y: Math.max(0, Math.min(h, (1 - u) * h + sp * 0.45)), r: 0.5 + Math.random() * 1.15, a: 0.18 + Math.random() * 0.36 };
+  });
+  liveBg.meteors = [
+    { cd: 1.6, life: 0, maxLife: 0.85, x: 0, y: 0, vx: 0, vy: 0 },
+    { cd: 4.8, life: 0, maxLife: 0.85, x: 0, y: 0, vx: 0, vy: 0 }
+  ];
 }
 function stopLiveBg() {
   cancelAnimationFrame(liveBg.raf);
@@ -927,11 +1048,36 @@ function startLiveBg(mode) {
   liveBg.last = performance.now();
   const ctx = cv.getContext("2d");
 
+  function drawAuroraCurtain(W, H, t, baseFrac, heightFrac, f1, s1, f2, s2, edgeCol, midCol, topCol, alphaScale) {
+    const slices = 44, sliceW = W / slices, rW = sliceW + 1.8;
+    for (let i = 0; i < slices; i++) {
+      const u = i / slices, x = i * sliceW;
+      const wave = Math.sin(u * f1 + t * s1) * 0.55 + Math.sin(u * f2 + t * s2) * 0.30 + Math.cos(u * f1 * 1.6 - t * s1 * 0.7) * 0.15;
+      const baseY = H * (baseFrac + wave * 0.085);
+      const ray = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(u * 21 + t * 1.45) * Math.cos(u * 8.5 - t * 0.85));
+      const h = H * heightFrac * (0.72 + 0.42 * ray);
+      const fade = Math.pow(Math.sin(u * Math.PI), 0.45);
+      const inten = ray * fade * alphaScale;
+      ctx.fillStyle = rgbaHex(topCol, (inten * 0.18).toFixed(3));
+      ctx.fillRect(x, baseY - h, rW, h * 0.58);
+      ctx.fillStyle = rgbaHex(midCol, (inten * 0.32).toFixed(3));
+      ctx.fillRect(x, baseY - h * 0.62, rW, h * 0.50);
+      ctx.fillStyle = rgbaHex(edgeCol, (inten * 0.50).toFixed(3));
+      ctx.fillRect(x, baseY - h * 0.19, rW, h * 0.19 + 4);
+      if (ray > 0.74) {
+        ctx.strokeStyle = rgbaHex(edgeCol, ((ray - 0.74) * 1.65 * fade * alphaScale).toFixed(3));
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(x + sliceW * 0.5, baseY); ctx.lineTo(x + sliceW * 0.5, baseY - h * 0.88); ctx.stroke();
+      }
+    }
+  }
+
   function frame(now) {
     if (!liveBg.mode) return;
     if (document.hidden) { liveBg.last = now; liveBg.raf = requestAnimationFrame(frame); return; }
     const dt = Math.min(0.05, Math.max(0.001, (now - liveBg.last) / 1000));
     liveBg.last = now; liveBg.t += dt;
+    const t = liveBg.t;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const W = liveBg.w, H = liveBg.h;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -941,106 +1087,368 @@ function startLiveBg(mode) {
     const c2 = st.getPropertyValue("--accent2").trim() || "#818CF8";
     const lt = state.light;
 
-    const g = ctx.createLinearGradient(0, 0, W * 0.4, H);
-    if (liveBg.mode === "matrix") { g.addColorStop(0, "#020A06"); g.addColorStop(0.55, "#04160E"); g.addColorStop(1, "#020805"); }
-    else if (liveBg.mode === "stars") { g.addColorStop(0, "#050816"); g.addColorStop(0.55, "#0A1026"); g.addColorStop(1, "#040610"); }
+    const g = ctx.createLinearGradient(0, 0, W * 0.25, H);
+    if (liveBg.mode === "matrix") { g.addColorStop(0, "#010704"); g.addColorStop(0.52, "#03130A"); g.addColorStop(1, "#010503"); }
+    else if (liveBg.mode === "stars") { g.addColorStop(0, "#02040D"); g.addColorStop(0.52, "#060C20"); g.addColorStop(1, "#030510"); }
     else if (liveBg.mode === "rain") {
-      g.addColorStop(0, lt ? "#E2E8F0" : "#091120"); g.addColorStop(0.55, lt ? "#CBD5E1" : "#111D33"); g.addColorStop(1, lt ? "#DCE7F5" : "#070D19");
+      g.addColorStop(0, lt ? "#C8D7E8" : "#050B16"); g.addColorStop(0.52, lt ? "#D8E4F2" : "#0D192E"); g.addColorStop(1, lt ? "#C2D2E6" : "#071020");
     } else if (liveBg.mode === "aurora") {
-      g.addColorStop(0, lt ? "#EFF6FF" : "#060D1C"); g.addColorStop(0.55, lt ? "#E0F2FE" : "#0B162C"); g.addColorStop(1, lt ? "#EDE9FE" : "#0A0D20");
+      g.addColorStop(0, lt ? "#D5E8FF" : "#020614"); g.addColorStop(0.52, lt ? "#E0F2FE" : "#06162B"); g.addColorStop(1, lt ? "#E6E0FF" : "#0B2036");
     } else {
-      g.addColorStop(0, lt ? "#F1F5F9" : "#0A1122"); g.addColorStop(0.55, lt ? "#E8F0FE" : "#0F172A"); g.addColorStop(1, lt ? "#E2E8F0" : "#090E1C");
+      g.addColorStop(0, lt ? "#DCEBFF" : "#040816"); g.addColorStop(0.52, lt ? "#D0E2FF" : "#0A132B"); g.addColorStop(1, lt ? "#E1E6FF" : "#050918");
     }
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
     if (liveBg.mode === "particles") {
-      const linkD = 120;
-      for (const p of liveBg.pts) {
-        p.x += p.vx * dt; p.y += p.vy * dt;
-        if (p.x < -16) p.x = W + 16; else if (p.x > W + 16) p.x = -16;
-        if (p.y < -16) p.y = H + 16; else if (p.y > H + 16) p.y = -16;
+      // 1. Объёмные световые облака
+      const orbA = lt ? 0.30 : 0.42;
+      drawGlowSprite(ctx, c1, W * (0.18 + 0.16 * Math.sin(t * 0.31)), H * (0.20 + 0.09 * Math.cos(t * 0.27)), W * 0.68, orbA);
+      drawGlowSprite(ctx, c2, W * (0.82 + 0.14 * Math.cos(t * 0.26)), H * (0.76 + 0.10 * Math.sin(t * 0.33)), W * 0.72, orbA);
+      drawGlowSprite(ctx, "#22D3EE", W * (0.55 + 0.22 * Math.sin(t * 0.19 + 2)), H * (0.48 + 0.12 * Math.cos(t * 0.22)), W * 0.56, orbA * 0.5);
+
+      // 2. Перспективная кибер-сетка у нижнего горизонта
+      const horY = H * 0.62, gridH = H - horY;
+      ctx.lineWidth = 0.85;
+      ctx.strokeStyle = rgbaHex(c1, lt ? 0.10 : 0.09);
+      for (let i = -10; i <= 10; i++) {
+        ctx.beginPath(); ctx.moveTo(W * 0.5 + i * W * 0.045, horY); ctx.lineTo(W * 0.5 + i * W * 0.165, H); ctx.stroke();
       }
-      ctx.lineWidth = 1.1;
-      for (let i = 0; i < liveBg.pts.length; i++) {
-        const a = liveBg.pts[i];
-        for (let j = i + 1; j < liveBg.pts.length; j++) {
-          const b = liveBg.pts[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+      const scroll = (t * 0.55) % 1;
+      for (let k = 0; k < 8; k++) {
+        const z = Math.pow((k + scroll) / 8, 2.05), y = horY + z * gridH;
+        ctx.strokeStyle = rgbaHex(k % 2 === 0 ? c1 : c2, (z * 0.15).toFixed(3));
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+
+      // 3. Дальняя пыль-боке
+      for (let i = 0; i < liveBg.bokeh.length; i++) {
+        const b = liveBg.bokeh[i];
+        b.y -= b.spd * dt;
+        if (b.y < -10) { b.y = H + 10; b.x = Math.random() * W; }
+        const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.9 + b.ph));
+        drawGlowSprite(ctx, i % 2 === 0 ? c1 : c2, b.x, b.y, b.r * 3.8, tw * (lt ? 0.36 : 0.46));
+      }
+
+      // 4. Узлы, полигоны и двухслойные синапсы
+      const pts = liveBg.pts, linkD = 122, triD = 104, maxA = lt ? 0.46 : 0.56;
+      for (const p of pts) {
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        if (p.x < -20) p.x = W + 20; else if (p.x > W + 20) p.x = -20;
+        if (p.y < -20) p.y = H + 20; else if (p.y > H + 20) p.y = -20;
+      }
+      let triDrawn = 0;
+      ctx.lineCap = "round";
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        for (let j = i + 1; j < pts.length; j++) {
+          const b = pts[j];
+          if (Math.abs(a.x - b.x) > linkD || Math.abs(a.y - b.y) > linkD) continue;
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
           if (d < linkD) {
-            ctx.strokeStyle = rgbaHex(a.alt ? c2 : c1, ((1 - d / linkD) * (lt ? 0.28 : 0.36)).toFixed(3));
+            const ratio = 1 - d / linkD, col = a.kind === 1 ? c2 : c1;
+            ctx.lineWidth = 3 * ratio + 0.8;
+            ctx.strokeStyle = rgbaHex(col, (ratio * ratio * maxA * 0.32).toFixed(3));
             ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            ctx.lineWidth = 1.05;
+            ctx.strokeStyle = rgbaHex(col, (ratio * maxA).toFixed(3));
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            if (d < triD && triDrawn < 18) {
+              for (let k = j + 1; k < pts.length; k++) {
+                const c = pts[k], d2 = Math.hypot(a.x - c.x, a.y - c.y);
+                if (d2 >= triD) continue;
+                const d3 = Math.hypot(b.x - c.x, b.y - c.y);
+                if (d3 < triD) {
+                  const tr = 1 - Math.max(d, d2, d3) / triD;
+                  ctx.fillStyle = rgbaHex(col, (tr * 0.11).toFixed(3));
+                  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.closePath(); ctx.fill();
+                  triDrawn++; break;
+                }
+              }
+            }
           }
         }
       }
-      for (const p of liveBg.pts) {
-        const col = p.alt ? c2 : c1;
-        ctx.fillStyle = rgbaHex(col, lt ? 0.16 : 0.18);
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 2.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = rgbaHex(col, lt ? 0.65 : 0.85);
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-      }
-    } else if (liveBg.mode === "matrix") {
-      const colW = W / liveBg.cols.length, stepY = 17, tick = Math.floor(liveBg.t * 7);
-      ctx.font = "13px monospace"; ctx.textAlign = "center";
-      liveBg.cols.forEach((c, i) => {
-        c.y += c.spd * dt;
-        if (c.y - c.len * stepY > H + stepY) { c.y = -Math.random() * H * 0.45; c.spd = 70 + Math.random() * 110; }
-        const cx = (i + 0.5) * colW;
-        for (let k = 0; k < c.len; k++) {
-          const cy = c.y - k * stepY;
-          if (cy < -stepY || cy > H + stepY) continue;
-          const ch = MATRIX_CHARS[(c.seed + k * 5 + (k === 0 ? tick : Math.floor(tick / 3))) % MATRIX_CHARS.length];
-          ctx.fillStyle = k === 0 ? "rgba(167,243,208,0.9)" : `rgba(16,185,129,${Math.pow(1 - k / c.len, 2) * 0.72})`;
-          ctx.fillText(ch, cx, cy);
+
+      // 5. Бегущие импульсы по связям
+      liveBg.pulses.forEach((pl, idx) => {
+        let valid = pl.a >= 0 && pl.b >= 0 && Math.hypot(pts[pl.a].x - pts[pl.b].x, pts[pl.a].y - pts[pl.b].y) < linkD * 1.15;
+        if (valid) { pl.t += pl.spd * dt; if (pl.t >= 1) valid = false; }
+        if (!valid) {
+          const s = Math.floor(Math.random() * pts.length);
+          let found = -1;
+          for (let tries = 0; tries < 12; tries++) {
+            const cand = (s + 1 + Math.floor(Math.random() * (pts.length - 1))) % pts.length;
+            if (Math.hypot(pts[s].x - pts[cand].x, pts[s].y - pts[cand].y) < linkD) { found = cand; break; }
+          }
+          if (found >= 0) { pl.a = s; pl.b = found; pl.t = 0; pl.spd = 0.7 + Math.random() * 0.9; valid = true; }
+          else pl.a = -1;
+        }
+        if (valid) {
+          const pa = pts[pl.a], pb = pts[pl.b], u = pl.t, tu = Math.max(0, u - 0.2);
+          const ix = pa.x + (pb.x - pa.x) * u, iy = pa.y + (pb.y - pa.y) * u;
+          const tx = pa.x + (pb.x - pa.x) * tu, ty = pa.y + (pb.y - pa.y) * tu;
+          const col = idx % 2 === 0 ? c1 : c2;
+          ctx.lineWidth = 2; ctx.strokeStyle = rgbaHex(col, 0.85);
+          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(ix, iy); ctx.stroke();
+          drawGlowSprite(ctx, col, ix, iy, 11, 0.80);
+          ctx.fillStyle = "rgba(255,255,255,0.92)";
+          ctx.beginPath(); ctx.arc(ix, iy, 1.8, 0, Math.PI * 2); ctx.fill();
         }
       });
-    } else if (liveBg.mode === "aurora") {
-      const t = liveBg.t, maxA = lt ? 0.34 : 0.45;
-      const blobs = [
-        [W * (0.25 + 0.22 * Math.sin(t * 0.42)), H * (0.20 + 0.12 * Math.cos(t * 0.35)), Math.max(W, H) * 0.48, c1],
-        [W * (0.78 + 0.20 * Math.cos(t * 0.38)), H * (0.42 + 0.14 * Math.sin(t * 0.31)), Math.max(W, H) * 0.52, c2],
-        [W * (0.45 + 0.28 * Math.sin(t * 0.27 + 1.5)), H * (0.76 + 0.10 * Math.cos(t * 0.40)), Math.max(W, H) * 0.54, "#10B981"],
-        [W * (0.82 + 0.16 * Math.sin(t * 0.49 + 3.1)), H * (0.14 + 0.08 * Math.sin(t * 0.36)), Math.max(W, H) * 0.40, c1]
-      ];
-      for (const [bx, by, br, col] of blobs) {
-        const rg = ctx.createRadialGradient(bx, by, 0, bx, by, br);
-        rg.addColorStop(0, rgbaHex(col, maxA));
-        rg.addColorStop(0.5, rgbaHex(col, maxA * 0.32));
-        rg.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = rg;
-        ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+
+      // 6. Светящиеся узлы
+      for (const p of pts) {
+        const pulse = 0.85 + 0.25 * Math.sin(t * 2.2 + p.ph);
+        const col = p.kind === 1 ? c2 : c1, isHero = p.kind === 2;
+        drawGlowSprite(ctx, col, p.x, p.y, p.r * (isHero ? 5.2 : 3.6) * pulse, lt ? 0.50 : 0.62);
+        if (isHero) {
+          ctx.lineWidth = 1; ctx.strokeStyle = rgbaHex(col, lt ? 0.45 : 0.55);
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 2.05 * pulse, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.fillStyle = rgbaHex(col, lt ? 0.86 : 0.95);
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * pulse, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.9)";
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.45, 0, Math.PI * 2); ctx.fill();
       }
+    } else if (liveBg.mode === "matrix") {
+      drawGlowSprite(ctx, "#10B981", W * 0.5, H * 0.42, W * 0.85, 0.22);
+      drawGlowSprite(ctx, "#22D3EE", W * 0.82, H * 0.16, W * 0.48, 0.11);
+      // Цифровая микросетка
+      ctx.lineWidth = 0.7; ctx.strokeStyle = "rgba(16,185,129,0.05)";
+      for (let gx = 34; gx < W; gx += 34) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+      for (let gy = 34; gy < H; gy += 34) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+      // Полоса сканера
+      const scanY = ((t * 46) % (H + 140)) - 70;
+      for (let b = -2; b <= 2; b++) {
+        ctx.fillStyle = `rgba(52,211,153,${(0.08 - Math.abs(b) * 0.024).toFixed(3)})`;
+        ctx.fillRect(0, scanY + b * 12, W, 12);
+      }
+      ctx.textAlign = "center";
+      const tickFast = Math.floor(t * 9), tickSlow = Math.floor(t * 3.5);
+      for (const s of liveBg.streams) {
+        const stepY = s.layer === 0 ? 11.5 : s.layer === 1 ? 15.5 : 19.5;
+        ctx.font = s.layer === 0 ? "9.5px monospace" : s.layer === 1 ? "13px monospace" : "700 16.5px monospace";
+        s.y += s.spd * dt;
+        if (s.y - s.len * stepY > H + stepY) {
+          s.y = -Math.random() * H * 0.45;
+          s.spd = s.layer === 0 ? 42 + Math.random() * 55 : s.layer === 1 ? 78 + Math.random() * 90 : 125 + Math.random() * 115;
+          s.seed = Math.floor(Math.random() * 5000);
+        }
+        if (s.layer >= 1 && s.y > -stepY && s.y < H + stepY) {
+          drawGlowSprite(ctx, "#10B981", s.x, s.y - stepY * 0.25, s.layer === 2 ? 22 : 13, s.layer === 2 ? 0.62 : 0.34);
+          if (s.layer === 2) drawGlowSprite(ctx, "#FFFFFF", s.x, s.y - stepY * 0.25, 8.5, 0.50);
+        }
+        for (let k = 0; k < s.len; k++) {
+          const cy = s.y - k * stepY;
+          if (cy < -stepY || cy > H + stepY) continue;
+          const ch = MATRIX_CHARS[(s.seed + k * 7 + (k === 0 ? tickFast : tickSlow)) % MATRIX_CHARS.length];
+          const nearScan = Math.abs(cy - scanY) < 42 ? 0.16 : 0;
+          if (k === 0) {
+            ctx.fillStyle = s.layer === 0 ? "rgba(52,211,153,0.55)" : s.layer === 1 ? "rgba(236,253,245,0.88)" : "rgba(236,253,245,1)";
+          } else {
+            const ratio = 1 - k / s.len;
+            const glitch = s.layer === 2 && ((s.seed + k + tickFast) % 23 === 0);
+            if (glitch) ctx.fillStyle = `rgba(236,253,245,${Math.min(1, ratio * 0.85 + 0.15).toFixed(3)})`;
+            else {
+              const rgb = s.layer === 0 ? "4,120,87" : s.layer === 1 ? "16,185,129" : "52,211,153";
+              const maxA = s.layer === 0 ? 0.40 : s.layer === 1 ? 0.74 : 0.90;
+              ctx.fillStyle = `rgba(${rgb},${Math.min(1, ratio * ratio * maxA + nearScan).toFixed(3)})`;
+            }
+          }
+          ctx.fillText(ch, s.x, cy);
+        }
+      }
+      // Тонкие CRT-строки
+      ctx.fillStyle = "rgba(0,0,0,0.09)";
+      for (let sy = 0; sy < H; sy += 4) ctx.fillRect(0, sy, W, 1.1);
+    } else if (liveBg.mode === "aurora") {
+      // 1. Звёзды Арктики
+      for (const s of liveBg.aStars) {
+        const tw = 0.30 + 0.70 * (0.5 + 0.5 * Math.sin(t * (1.4 + s.r * 0.8) + s.ph));
+        ctx.fillStyle = rgbaHex(lt ? "#FFFFFF" : (s.blue ? "#BAE6FD" : "#FFFFFF"), (tw * (lt ? 0.65 : 0.82)).toFixed(3));
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+        if (!lt && s.hero) drawGlowSprite(ctx, "#FFFFFF", s.x, s.y, s.r * 4.5, tw * 0.38);
+      }
+      // 2. Три шелковые шторы полярного сияния
+      drawAuroraCurtain(W, H, t, 0.34, 0.32, 4.6, 0.42, 8.8, -0.31, "#EC4899", "#A855F7", c2, lt ? 0.56 : 0.72);
+      drawAuroraCurtain(W, H, t, 0.47, 0.38, 3.9, 0.56, 7.4, -0.44, "#2DD4BF", "#10B981", c1, lt ? 0.64 : 0.92);
+      drawAuroraCurtain(W, H, t, 0.61, 0.30, 5.2, -0.48, 9.6, 0.36, c1, c2, "#2DD4BF", lt ? 0.54 : 0.78);
+      // 3. Отражение на горизонте + силуэты гор
+      drawGlowSprite(ctx, "#10B981", W * 0.35, H * 0.90, W * 0.68, lt ? 0.24 : 0.28);
+      drawGlowSprite(ctx, c1, W * 0.74, H * 0.88, W * 0.60, lt ? 0.20 : 0.24);
+      const drawRidge = (pts, col) => {
+        ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, H);
+        for (let i = 0; i < pts.length; i += 2) ctx.lineTo(W * pts[i], H * pts[i + 1]);
+        ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+      };
+      drawRidge([0, 0.90, 0.10, 0.865, 0.22, 0.895, 0.36, 0.848, 0.49, 0.885, 0.63, 0.842, 0.77, 0.880, 0.90, 0.855, 1, 0.892], lt ? "rgba(148,178,214,0.38)" : "rgba(7,17,34,0.74)");
+      drawRidge([0, 0.935, 0.14, 0.905, 0.28, 0.942, 0.43, 0.892, 0.57, 0.935, 0.72, 0.898, 0.86, 0.932, 1, 0.908], lt ? "rgba(118,152,196,0.50)" : "rgba(4,10,22,0.92)");
     } else if (liveBg.mode === "rain") {
-      ctx.lineWidth = 1.4; ctx.lineCap = "round";
-      const slant = 0.22, a = lt ? 0.38 : 0.52;
+      // 1. Размытые огни ночного города (боке)
+      const bCols = ["#FBBF24", "#22D3EE", c2, "#EC4899", c1];
+      for (const b of liveBg.cityBokeh) {
+        const breath = 0.72 + 0.28 * Math.sin(t * (0.75 + (b.colIdx % 4) * 0.22) + b.ph);
+        const bx = b.x + Math.sin(t * 0.25 + b.ph) * 8, col = bCols[b.colIdx];
+        drawGlowSprite(ctx, col, bx, b.y, b.r, breath * (lt ? 0.25 : 0.38));
+        if (b.ring) {
+          ctx.lineWidth = 1.1; ctx.strokeStyle = rgbaHex(col, (breath * (lt ? 0.10 : 0.14)).toFixed(3));
+          ctx.beginPath(); ctx.arc(bx, b.y, b.r * 0.44, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+      // 2. Редкая мягкая зарница в верхних облаках
+      liveBg.lightning.cd -= dt;
+      if (liveBg.lightning.cd <= 0) { liveBg.lightning = { cd: 7.2 + Math.random() * 5.8, life: 0.55 }; }
+      if (liveBg.lightning.life > 0) {
+        liveBg.lightning.life -= dt;
+        const p = Math.max(0, Math.min(1, liveBg.lightning.life / 0.55));
+        const pulse = p > 0.62 ? (1 - (p - 0.62) / 0.38) : p > 0.35 ? 0.85 : p / 0.35;
+        drawGlowSprite(ctx, "#FFFFFF", W * 0.65, H * 0.08, W * 0.95, pulse * (lt ? 0.18 : 0.22));
+        drawGlowSprite(ctx, "#22D3EE", W * 0.32, H * 0.14, W * 0.78, pulse * (lt ? 0.14 : 0.19));
+      }
+      // 3. 3 слоя параллакс-ливня
+      const slant = 0.21;
+      ctx.lineCap = "round";
       for (const d of liveBg.drops) {
         d.y += d.spd * dt; d.x -= d.spd * slant * dt;
-        if (d.y > H + d.len) { d.y = -d.len - Math.random() * 40; d.x = Math.random() * (W + 80); }
-        if (d.x < -30) d.x = W + 30;
-        ctx.strokeStyle = rgbaHex(d.alt ? c2 : c1, a);
+        if (d.y > H + d.len) { d.y = -d.len - Math.random() * 48; d.x = Math.random() * (W + 140); }
+        if (d.x < -40) d.x = W + 40;
+        const col = d.bright ? "#FFFFFF" : d.alt ? c2 : c1;
+        ctx.lineWidth = d.layer === 0 ? 0.8 : d.layer === 1 ? 1.25 : 1.85;
+        const al = d.layer === 0 ? (lt ? 0.22 : 0.26) : d.layer === 1 ? (lt ? 0.42 : 0.50) : (lt ? 0.62 : 0.74);
+        ctx.strokeStyle = rgbaHex(col, al);
         ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x + d.len * slant, d.y - d.len); ctx.stroke();
+        if (d.layer === 2) {
+          ctx.fillStyle = lt ? "rgba(255,255,255,0.58)" : "rgba(255,255,255,0.70)";
+          ctx.beginPath(); ctx.arc(d.x, d.y, 1.15, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      // 4. Капли конденсата на стекле с бликами и следом
+      for (let i = 0; i < liveBg.gDrops.length; i++) {
+        const gd = liveBg.gDrops[i];
+        if (gd.wait > 0) gd.wait -= dt;
+        else {
+          const dy = gd.spd * dt;
+          gd.y += dy; gd.x += Math.sin(t * 2.5 + i) * 3.5 * dt;
+          gd.trail = Math.min(54, gd.trail + dy * 0.7);
+          if (Math.random() < 0.012) gd.wait = 0.5 + Math.random() * 1.9;
+        }
+        if (gd.y > H + 24) { gd.y = -Math.random() * 60; gd.x = W * (0.04 + Math.random() * 0.92); gd.trail = 0; gd.wait = Math.random() * 1.5; }
+        if (gd.trail > 4) {
+          ctx.lineWidth = gd.r * 0.65;
+          ctx.strokeStyle = lt ? "rgba(255,255,255,0.18)" : rgbaHex(c1, 0.13);
+          ctx.beginPath(); ctx.moveTo(gd.x, gd.y - gd.r); ctx.lineTo(gd.x, gd.y - gd.r - gd.trail); ctx.stroke();
+        }
+        ctx.fillStyle = lt ? "rgba(255,255,255,0.28)" : "rgba(186,230,253,0.22)";
+        ctx.strokeStyle = lt ? "rgba(100,116,139,0.38)" : "rgba(186,230,253,0.38)";
+        ctx.lineWidth = 0.85;
+        ctx.beginPath(); ctx.ellipse(gd.x, gd.y, gd.r * 0.85, gd.r * 1.15, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = lt ? "rgba(255,255,255,0.88)" : "rgba(255,255,255,0.84)";
+        ctx.beginPath(); ctx.arc(gd.x - gd.r * 0.28, gd.y - gd.r * 0.36, gd.r * 0.28, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = rgbaHex(c1, lt ? 0.45 : 0.62);
+        ctx.beginPath(); ctx.arc(gd.x + gd.r * 0.14, gd.y + gd.r * 0.52, gd.r * 0.22, 0, Math.PI * 2); ctx.fill();
+      }
+      // 5. Круги брызг
+      ctx.lineWidth = 1;
+      for (const rp of liveBg.ripples) {
+        rp.t += dt * 0.62;
+        if (rp.t >= 1) { rp.t = 0; rp.x = Math.random() * W; rp.y = H * (0.76 + Math.random() * 0.22); }
+        const rx = rp.maxR * rp.t, al = Math.pow(1 - rp.t, 2) * (lt ? 0.36 : 0.44);
+        ctx.strokeStyle = rgbaHex(c1, al.toFixed(3));
+        ctx.beginPath(); ctx.ellipse(rp.x, rp.y, rx, rx * 0.34, 0, 0, Math.PI * 2); ctx.stroke();
       }
     } else if (liveBg.mode === "stars") {
-      for (const s of liveBg.stars) {
-        s.y += (4 + s.r * 2.4) * dt;
-        if (s.y > H + 6) { s.y = -6; s.x = Math.random() * W; }
-        const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(liveBg.t * (1.8 + (s.r * 1.1)) + s.ph));
-        const col = s.kind === 1 ? c1 : s.kind === 2 ? c2 : "#FFFFFF";
-        ctx.fillStyle = rgbaHex(col, (tw * 0.92).toFixed(3));
+      // 1. Туманности Млечного пути
+      const b1 = 0.86 + 0.14 * Math.sin(t * 0.35), b2 = 0.86 + 0.14 * Math.cos(t * 0.28 + 1.2);
+      drawGlowSprite(ctx, "#8B5CF6", W * 0.22, H * 0.78, W * 0.72, 0.36 * b1);
+      drawGlowSprite(ctx, "#22D3EE", W * 0.52, H * 0.50, W * 0.66, 0.28 * b2);
+      drawGlowSprite(ctx, "#EC4899", W * 0.36, H * 0.64, W * 0.48, 0.23 * b1);
+      drawGlowSprite(ctx, c2, W * 0.76, H * 0.28, W * 0.62, 0.30 * b2);
+      drawGlowSprite(ctx, "#FBBF24", W * 0.44, H * 0.56, W * 0.32, 0.14 * b1);
+
+      // 2. Пыль Млечного пути
+      for (const d of liveBg.mwDust) {
+        ctx.fillStyle = `rgba(216,232,255,${d.a.toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // 3. Далёкая планета с кольцом
+      const plX = W * 0.80 + Math.sin(t * 0.15) * 3, plY = H * 0.19 + Math.cos(t * 0.12) * 2.5;
+      const plR = Math.min(W, H) * 0.135;
+      drawGlowSprite(ctx, c1, plX - plR * 0.25, plY - plR * 0.20, plR * 2.15, 0.42);
+      drawGlowSprite(ctx, c2, plX + plR * 0.20, plY + plR * 0.25, plR * 1.75, 0.22);
+      // Задняя часть кольца
+      ctx.save(); ctx.translate(plX, plY); ctx.rotate(-22 * Math.PI / 180);
+      ctx.strokeStyle = rgbaHex(c1, 0.18); ctx.lineWidth = plR * 0.18;
+      ctx.beginPath(); ctx.ellipse(0, 0, plR * 2.15, plR * 0.44, 0, Math.PI * 1.03, Math.PI * 1.97); ctx.stroke();
+      ctx.strokeStyle = "rgba(224,242,254,0.32)"; ctx.lineWidth = plR * 0.06;
+      ctx.beginPath(); ctx.ellipse(0, 0, plR * 2.15, plR * 0.44, 0, Math.PI * 1.03, Math.PI * 1.97); ctx.stroke();
+      ctx.restore();
+      // Сфера планеты + солнечный серп
+      const pg = ctx.createRadialGradient(plX - plR * 0.42, plY - plR * 0.36, plR * 0.08, plX, plY, plR * 1.15);
+      pg.addColorStop(0, "#475569"); pg.addColorStop(0.35, "#1E293B"); pg.addColorStop(0.72, "#0A1022"); pg.addColorStop(1, "#040712");
+      ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(plX, plY, plR, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = rgbaHex(c1, 0.58); ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(plX, plY, plR, Math.PI * 0.92, Math.PI * 1.56); ctx.stroke();
+      // Передняя часть кольца
+      ctx.save(); ctx.translate(plX, plY); ctx.rotate(-22 * Math.PI / 180);
+      ctx.strokeStyle = rgbaHex(c1, 0.30); ctx.lineWidth = plR * 0.20;
+      ctx.beginPath(); ctx.ellipse(0, 0, plR * 2.15, plR * 0.44, 0, 0.08, Math.PI - 0.08); ctx.stroke();
+      ctx.strokeStyle = "rgba(240,249,255,0.54)"; ctx.lineWidth = plR * 0.065;
+      ctx.beginPath(); ctx.ellipse(0, 0, plR * 2.15, plR * 0.44, 0, 0.12, Math.PI - 0.12); ctx.stroke();
+      ctx.restore();
+
+      // 4. Дальние и средние звёзды
+      for (const s of liveBg.sFar) {
+        s.y += 2.2 * dt; if (s.y > H + 4) { s.y = -4; s.x = Math.random() * W; }
+        ctx.fillStyle = `rgba(232,242,255,${s.a.toFixed(2)})`;
         ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
       }
-      liveBg.shoot.cd -= dt;
-      if (liveBg.shoot.cd <= 0) {
-        liveBg.shoot = { cd: 3.8 + Math.random() * 3.5, life: 0.75, x: W * (0.25 + Math.random() * 0.7), y: H * (0.06 + Math.random() * 0.35) };
+      for (const s of liveBg.sMid) {
+        s.y += (4.5 + s.r * 1.4) * dt; if (s.y > H + 6) { s.y = -6; s.x = Math.random() * W; }
+        const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * (1.7 + s.r * 0.8) + s.ph));
+        ctx.fillStyle = rgbaHex(s.col, (tw * 0.92).toFixed(3));
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
       }
-      if (liveBg.shoot.life > 0) {
-        liveBg.shoot.life -= dt;
-        liveBg.shoot.x -= 460 * dt; liveBg.shoot.y += 250 * dt;
-        const al = Math.max(0, Math.min(1, liveBg.shoot.life / 0.75)) * 0.9;
-        ctx.strokeStyle = rgbaHex(c1, al.toFixed(3)); ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(liveBg.shoot.x, liveBg.shoot.y); ctx.lineTo(liveBg.shoot.x + 48, liveBg.shoot.y - 26); ctx.stroke();
-        ctx.fillStyle = `rgba(255,255,255,${al.toFixed(3)})`;
-        ctx.beginPath(); ctx.arc(liveBg.shoot.x, liveBg.shoot.y, 2.2, 0, Math.PI * 2); ctx.fill();
+      // 5. Яркие главные звёзды с 4-лучевыми крестами
+      ctx.lineWidth = 1;
+      for (const s of liveBg.sHero) {
+        s.y += 6.5 * dt; if (s.y > H + 16) { s.y = -16; s.x = W * (0.05 + Math.random() * 0.9); }
+        const tw = 0.52 + 0.48 * Math.sin(t * (2.1 + s.r * 0.6) + s.ph);
+        drawGlowSprite(ctx, s.acc ? c1 : "#FFFFFF", s.x, s.y, s.r * 6 * tw, tw * 0.62);
+        const sp = s.r * (3.6 + 2.4 * tw);
+        ctx.strokeStyle = rgbaHex(s.col, (tw * 0.72).toFixed(3));
+        ctx.beginPath(); ctx.moveTo(s.x - sp, s.y); ctx.lineTo(s.x + sp, s.y); ctx.moveTo(s.x, s.y - sp); ctx.lineTo(s.x, s.y + sp); ctx.stroke();
+        ctx.fillStyle = `rgba(255,255,255,${(tw * 0.98).toFixed(2)})`;
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.85, 0, Math.PI * 2); ctx.fill();
       }
+      // 6. Два метеора с искрами
+      liveBg.meteors.forEach((m, idx) => {
+        m.cd -= dt;
+        if (m.cd <= 0) {
+          m.cd = 3.0 + Math.random() * 4.2; m.maxLife = 0.72 + Math.random() * 0.35; m.life = m.maxLife;
+          m.x = W * (0.28 + Math.random() * 0.70); m.y = H * (0.03 + Math.random() * 0.36);
+          const spd = 420 + Math.random() * 190, ang = 2.42 + Math.random() * 0.28;
+          m.vx = Math.cos(ang) * spd; m.vy = Math.sin(ang) * spd;
+        }
+        if (m.life > 0) {
+          m.life -= dt; m.x += m.vx * dt; m.y += m.vy * dt;
+          const p = Math.max(0, Math.min(1, m.life / m.maxLife)), al = Math.sin(p * Math.PI) * 0.95;
+          const ts = 0.16 + 0.08 * p, tx = m.x - m.vx * ts, ty = m.y - m.vy * ts;
+          ctx.lineCap = "round";
+          ctx.lineWidth = 4.2; ctx.strokeStyle = rgbaHex(idx === 0 ? c1 : c2, (al * 0.35).toFixed(3));
+          ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(tx, ty); ctx.stroke();
+          ctx.lineWidth = 1.6; ctx.strokeStyle = `rgba(255,255,255,${al.toFixed(3)})`;
+          ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x - m.vx * ts * 0.68, m.y - m.vy * ts * 0.68); ctx.stroke();
+          drawGlowSprite(ctx, idx === 0 ? c1 : "#FFFFFF", m.x, m.y, 14, al);
+          ctx.fillStyle = `rgba(255,255,255,${al.toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(m.x, m.y, 2.2, 0, Math.PI * 2); ctx.fill();
+          for (let sp = 1; sp <= 4; sp++) {
+            const f = sp * 0.2, jt = Math.sin(t * 28 + sp * 3.1 + idx) * 2.8;
+            ctx.fillStyle = rgbaHex("#FDE68A", (al * (1 - f)).toFixed(3));
+            ctx.beginPath(); ctx.arc(m.x - m.vx * ts * f + jt, m.y - m.vy * ts * f - jt * 0.6, 1.3 - f * 0.6, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      });
     }
     liveBg.raf = requestAnimationFrame(frame);
   }
@@ -1054,10 +1462,14 @@ function applyBgPhoto() {
   if (state.liveBg) {
     layer.classList.remove("on");
     img.style.backgroundImage = "";
-    document.body.classList.add("has-bg");
+    document.body.classList.add("has-bg", "has-live-bg");
+    const edgeHex = liveBgEdgeColor(state.liveBg, state.light);
+    document.getElementById("metaTheme").setAttribute("content", edgeHex);
+    syncTelegramTheme(edgeHex);
     startLiveBg(state.liveBg);
     return;
   }
+  document.body.classList.remove("has-live-bg");
   stopLiveBg();
   const preset = DESIGN_PRESETS.find(p => p.id === state.bgPreset);
   if (preset) {
