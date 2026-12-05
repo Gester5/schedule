@@ -10,11 +10,18 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
+/**
+ * Единый адаптивный виджет расписания:
+ * в обычном размере (4×2 / 4×3 / 4×4) показывает полный список пар,
+ * а при уменьшении по высоте до 1 строки (4×1) автоматически переключается в компактный мини-режим.
+ */
 class ScheduleWidget : AppWidgetProvider() {
 
     override fun onEnabled(context: Context) {
@@ -26,6 +33,16 @@ class ScheduleWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
         FetchJobService.schedule(context)
         doUpdate(context, goAsync())
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        mgr: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, mgr, appWidgetId, newOptions)
+        draw(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -72,7 +89,7 @@ class ScheduleWidget : AppWidgetProvider() {
     }
 
     private fun refresh(context: Context, pending: BroadcastReceiver.PendingResult) {
-        draw(context, note = "Обновляю расписание…", loading = true)
+        draw(context, note = "Обновление…", loading = true)
         Thread {
             val ok = try { Repo.fetch(context, notifyIfChanged = true) } catch (_: Exception) { false }
             try {
@@ -98,11 +115,11 @@ class ScheduleWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
 
-        private fun openApp(context: Context, dateIso: String? = null): PendingIntent {
+        private fun openApp(context: Context, dateIso: String? = null, reqCode: Int = 0): PendingIntent {
             val intent = Intent(context, MainActivity::class.java)
             if (dateIso != null) intent.putExtra("date", dateIso)
             return PendingIntent.getActivity(
-                context, 0, intent,
+                context, reqCode, intent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
         }
@@ -115,19 +132,100 @@ class ScheduleWidget : AppWidgetProvider() {
             StatusKind.DONE -> R.drawable.ic_check
         }
 
+        /** Компактный режим 4×1 (при уменьшении высоты виджета < 125 dp). */
+        private fun buildCompactMiniViews(
+            context: Context,
+            v: DayView,
+            pal: Palette,
+            bgAlpha: Int,
+            loading: Boolean
+        ): RemoteViews {
+            val rv = RemoteViews(context.packageName, R.layout.widget_mini)
+            val customMiniBg = CustomBg.renderWidgetBackground(context, mini = true, light = pal.light)
+            if (customMiniBg != null) {
+                rv.setImageViewBitmap(R.id.mini_bg, customMiniBg)
+            } else {
+                rv.setImageViewResource(R.id.mini_bg, pal.widgetBgRes)
+            }
+            rv.setInt(R.id.mini_bg, "setImageAlpha", bgAlpha)
+            rv.setImageViewResource(R.id.mini_border, pal.widgetBorderRes)
+
+            val activeIdx = v.states.indexOfFirst { it == LessonState.NOW || it == LessonState.NEXT }
+                .let { if (it >= 0) it else 0 }
+            val lesson = v.lessons.getOrNull(activeIdx)
+            val state = v.states.getOrNull(activeIdx) ?: LessonState.LATER
+            val isNow = state == LessonState.NOW
+            val st = v.status
+            val progBmp = if (st != null && st.progress >= 0) pal.progressBitmap(st.progress, 260, 10) else null
+
+            val grpBadgeText = when {
+                lesson == null || !lesson.isJoint -> v.group
+                lesson.jointGroups.size == 1 -> "${v.group}+${lesson.jointGroups[0]}"
+                else -> "${v.group}+${lesson.jointGroups.size}"
+            }
+            rv.setTextViewText(R.id.mini_group, grpBadgeText)
+            rv.setTextColor(R.id.mini_group, if (lesson?.isJoint == true) pal.accent else pal.muted)
+            rv.setInt(R.id.mini_group, "setBackgroundResource", pal.badgeBgRes)
+
+            rv.setInt(R.id.mini_refresh, "setBackgroundResource", pal.btnIconRes)
+            rv.setInt(R.id.mini_refresh, "setColorFilter", if (loading) pal.accent else pal.text2)
+            rv.setOnClickPendingIntent(R.id.mini_refresh, broadcast(context, ACTION_REFRESH, 13))
+            rv.setOnClickPendingIntent(R.id.mini_root, openApp(context, v.date?.toString(), 30))
+
+            if (lesson == null) {
+                rv.setTextViewText(R.id.mini_badge, "—")
+                rv.setInt(R.id.mini_badge, "setBackgroundResource", pal.badgeBgRes)
+                rv.setTextColor(R.id.mini_badge, pal.muted)
+                rv.setTextViewText(R.id.mini_title, v.message ?: "Пар нет")
+                rv.setTextColor(R.id.mini_title, pal.text)
+                rv.setViewVisibility(R.id.mini_pin, View.GONE)
+                rv.setViewVisibility(R.id.mini_room, View.GONE)
+                rv.setViewVisibility(R.id.mini_prog_row, View.GONE)
+                rv.setViewVisibility(R.id.mini_sub, View.VISIBLE)
+                rv.setTextViewText(R.id.mini_sub, "${v.weekday}, ${v.dateText}")
+                rv.setTextColor(R.id.mini_sub, pal.muted)
+            } else {
+                val note = Repo.note(context, v.date?.toString(), lesson.n, v.group)
+                rv.setTextViewText(R.id.mini_badge, lesson.n.toString())
+                rv.setInt(R.id.mini_badge, "setBackgroundResource", if (isNow) pal.badgeNowRes else pal.badgeBgRes)
+                rv.setTextColor(R.id.mini_badge, if (isNow) pal.onAccent else pal.accent)
+
+                rv.setTextViewText(R.id.mini_title, if (note.isNotBlank()) "${lesson.subject} ✎" else lesson.subject)
+                rv.setTextColor(R.id.mini_title, pal.text)
+
+                val hasRoom = lesson.room.isNotBlank()
+                rv.setViewVisibility(R.id.mini_pin, if (hasRoom) View.VISIBLE else View.GONE)
+                rv.setViewVisibility(R.id.mini_room, if (hasRoom) View.VISIBLE else View.GONE)
+                rv.setInt(R.id.mini_pin, "setColorFilter", pal.accent)
+                rv.setTextViewText(R.id.mini_room, lesson.room)
+                rv.setTextColor(R.id.mini_room, pal.text2)
+
+                if (progBmp != null && st != null) {
+                    rv.setViewVisibility(R.id.mini_sub, View.GONE)
+                    rv.setViewVisibility(R.id.mini_prog_row, View.VISIBLE)
+                    rv.setImageViewBitmap(R.id.mini_progress, progBmp)
+                    rv.setTextViewText(R.id.mini_elapsed, st.elapsed.replace("Прошло ", ""))
+                    rv.setTextColor(R.id.mini_elapsed, pal.muted)
+                    rv.setTextViewText(R.id.mini_remaining, st.remaining.replace("Осталось ", "ост. "))
+                    rv.setTextColor(R.id.mini_remaining, pal.accent)
+                } else {
+                    rv.setViewVisibility(R.id.mini_prog_row, View.GONE)
+                    rv.setViewVisibility(R.id.mini_sub, View.VISIBLE)
+                    val prefix = v.relative ?: Repo.weekdayShort(v.date ?: LocalDate.now())
+                    val times = lesson.times.joinToString(" · ")
+                    val joint = if (lesson.isJoint) "совм. ${lesson.jointGroups.joinToString(",")}" else ""
+                    val line = listOf(prefix, times, joint).filter { it.isNotBlank() }.joinToString("  ·  ")
+                    rv.setTextViewText(R.id.mini_sub, line)
+                    rv.setTextColor(R.id.mini_sub, pal.muted)
+                }
+            }
+            return rv
+        }
+
         fun draw(context: Context, note: String? = null, loading: Boolean = false) {
-            MiniScheduleWidget.draw(context, loading = loading)
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
-            if (ids.isEmpty()) {
-                val miniIds = mgr.getAppWidgetIds(ComponentName(context, MiniScheduleWidget::class.java))
-                if (miniIds.isNotEmpty()) {
-                    val v = try { Repo.view(context, selection = null) } catch (_: Exception) { null }
-                    scheduleRedraw(context, v?.redrawAt)
-                    Notifier.scheduleNextReminder(context)
-                }
-                return
-            }
+            if (ids.isEmpty()) return
 
             val v = try {
                 Repo.view(context)
@@ -137,16 +235,28 @@ class ScheduleWidget : AppWidgetProvider() {
                     null, "Ошибка чтения данных", null
                 )
             }
+            val vAuto by lazy {
+                try { Repo.view(context, selection = null) } catch (_: Exception) { v }
+            }
 
             val pal = Theme.current(context)
             val bgAlpha = (Repo.bgAlpha(context) * 255 / 100).coerceIn(85, 255)
-            val customBgBmp = CustomBg.renderWidgetBackground(context, mini = false, light = pal.light)
+            val customBgBmp by lazy { CustomBg.renderWidgetBackground(context, mini = false, light = pal.light) }
             val dateIso = v.date?.toString()
             val progBmp = if (note == null && v.status != null && v.status.progress >= 0) {
                 pal.progressBitmap(v.status.progress)
             } else null
 
+            val fullIds = ArrayList<Int>(ids.size)
             for (id in ids) {
+                val opts = mgr.getAppWidgetOptions(id)
+                val minH = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 180) ?: 180
+                if (minH in 1..125) {
+                    mgr.updateAppWidget(id, buildCompactMiniViews(context, vAuto, pal, bgAlpha, loading))
+                    continue
+                }
+                fullIds.add(id)
+
                 val views = RemoteViews(context.packageName, R.layout.widget)
                 if (customBgBmp != null) {
                     views.setImageViewBitmap(R.id.bg_fill, customBgBmp)
@@ -259,8 +369,10 @@ class ScheduleWidget : AppWidgetProvider() {
 
                 mgr.updateAppWidget(id, views)
             }
-            @Suppress("DEPRECATION")
-            mgr.notifyAppWidgetViewDataChanged(ids, R.id.list)
+            if (fullIds.isNotEmpty()) {
+                @Suppress("DEPRECATION")
+                mgr.notifyAppWidgetViewDataChanged(fullIds.toIntArray(), R.id.list)
+            }
 
             scheduleRedraw(context, v.redrawAt)
             Notifier.scheduleNextReminder(context)

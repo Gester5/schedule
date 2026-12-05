@@ -144,11 +144,41 @@ def main():
         except Exception as e:
             print("пропуск", d, e, file=sys.stderr)
 
-    all_groups = sorted({g for day_map in per_date.values() for g in day_map})
-    sorted_dates = sorted(per_date)
-    groups_data = {}
-    for g in all_groups:
-        groups_data[g] = [per_date[d][g] for d in sorted_dates if g in per_date[d]]
+    # Подмешиваем прошлые дни текущей и прошлой недели из существующего schedule.json,
+    # чтобы статистика «Эта неделя» всегда хранила все 6 учебных дней (даже когда сайт удаляет старые PDF).
+    import os
+    today = dt.date.today()
+    monday_this_week = today - dt.timedelta(days=today.weekday())
+    keep_from = (monday_this_week - dt.timedelta(days=7)).isoformat()
+
+    merged = {}
+    if os.path.isfile("schedule.json"):
+        try:
+            with open("schedule.json", encoding="utf-8") as f:
+                old_payload = json.load(f)
+            old_groups = old_payload.get("groups") or {}
+            if not old_groups and old_payload.get("days"):
+                old_groups = {old_payload.get("group", DEFAULT_GROUP): old_payload["days"]}
+            for g, old_days in old_groups.items():
+                g_map = merged.setdefault(g, {})
+                for d_obj in old_days or []:
+                    iso_d = d_obj.get("date", "")
+                    if iso_d >= keep_from:
+                        g_map[iso_d] = d_obj
+        except Exception as e:
+            print("архив не прочитан:", e, file=sys.stderr)
+
+    for d, day_map in per_date.items():
+        iso_d = d.isoformat()
+        for g, d_obj in day_map.items():
+            merged.setdefault(g, {})[iso_d] = d_obj
+
+    all_groups = sorted(merged)
+    groups_data = {
+        g: [merged[g][iso_d] for iso_d in sorted(merged[g]) if iso_d >= keep_from]
+        for g in all_groups
+    }
+    all_dates = sorted({d_obj["date"] for ds in groups_data.values() for d_obj in ds})
 
     updated = dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
     payload = {
@@ -159,11 +189,10 @@ def main():
     }
     with open("schedule.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
-    import os
     if os.path.isdir("docs"):
         with open(os.path.join("docs", "schedule.json"), "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"дней: {len(sorted_dates)}, групп: {len(all_groups)}")
+    print(f"дней: {len(all_dates)}, групп: {len(all_groups)}")
 
 if __name__ == "__main__":
     main()

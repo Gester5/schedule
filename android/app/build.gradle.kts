@@ -9,8 +9,8 @@ android {
         applicationId = "ru.kchkpz.schedule"
         minSdk = 26
         targetSdk = 34
-        versionCode = 22
-        versionName = "1.0.13"
+        versionCode = 23
+        versionName = "1.0.14"
     }
     signingConfigs {
         getByName("debug") {
@@ -19,12 +19,18 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        create("release") {
+            storeFile = file("release.keystore")
+            storePassword = "ChkpzSchedule2026"
+            keyAlias = "chkpz_release"
+            keyPassword = "ChkpzSchedule2026"
+        }
     }
     buildTypes {
         getByName("release") {
             isDebuggable = false
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {

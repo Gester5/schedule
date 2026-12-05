@@ -56,7 +56,6 @@ import java.util.Locale
 class MainActivity : Activity() {
 
     private var activeTab = 0 // 0 = Пары, 1 = Звонки, 2 = Виджет, 3 = Настройки
-    private var previewMini = false // false = Полный (4×3), true = Мини (4×1)
     private var selectedDate: LocalDate? = null
     private var selectedBellGroup = 0 // 0 = Обычные, 1 = Вторник, 2 = Суббота
     private var expandedLessonN: Int? = null
@@ -74,21 +73,13 @@ class MainActivity : Activity() {
         private const val COLLEGE_LON = "61.382638"
     }
 
-    // Состояние проверки и установки обновлений APK
+    // Состояние проверки обновлений APK
     private var availableUpdate: ReleaseInfo? = null
     private var updateStatusMsg: String? = null
     private var isCheckingUpdate = false
-    private var downloadPct = -1
-    private var pendingInstallAfterPerm = false
-    private var updProgBar: ProgressBar? = null
     private var updStatusTxt: TextView? = null
-    private var updBtnTxt: TextView? = null
     private var shownUpdateDialogKey: String? = null
     private var updDialog: Dialog? = null
-    private var updDialogProg: ProgressBar? = null
-    private var updDialogStatus: TextView? = null
-    private var updDialogInstallBtn: View? = null
-    private var updDialogInstallTxt: TextView? = null
 
     private lateinit var pal: Palette
 
@@ -114,6 +105,11 @@ class MainActivity : Activity() {
     private lateinit var scrollView: ScrollView
     private lateinit var contentHost: FrameLayout
     private var daysStripView: View? = null
+    private var scheduleDaysHsv: HorizontalScrollView? = null
+    private var scheduleDayHost: FrameLayout? = null
+    private var dayChipBoxes: LinkedHashMap<LocalDate, Triple<LinearLayout, TextView, TextView>> = LinkedHashMap()
+    private var dayChipDots: HashMap<LocalDate, View?> = HashMap()
+    private var lastShownDayIso: String? = null
     private var currentNavPrev: LocalDate? = null
     private var currentNavNext: LocalDate? = null
     private var swipeStartX = 0f
@@ -123,17 +119,19 @@ class MainActivity : Activity() {
     private var pullStartX = 0f
     private var pullDragging = false
     private var pullReady = false
+    private var pullRefreshing = false
+    private var pullSpinAnim: ObjectAnimator? = null
     private var spinAnim: ObjectAnimator? = null
 
     private val uiHandler = Handler(Looper.getMainLooper())
     private val liveTick = object : Runnable {
         override fun run() {
-            if (activeTab == 0 && !pullDragging) {
-                val sy = scrollView.scrollY
-                renderCurrentTab(animate = false)
-                scrollView.post { scrollView.scrollTo(0, sy) }
+            if (activeTab == 0 && !pullDragging && !pullRefreshing &&
+                lastShownDayIso == LocalDate.now().toString()
+            ) {
+                refreshScheduleDayInPlace()
             }
-            uiHandler.postDelayed(this, 5_000L)
+            uiHandler.postDelayed(this, 15_000L)
         }
     }
 
@@ -217,7 +215,6 @@ class MainActivity : Activity() {
         updateHeader()
         renderCurrentTab(animate = false)
 
-        Updater.cleanupOldApk(this)
         Notifier.scheduleNextReminder(this)
         Notifier.scheduleAllCustomReminders(this)
         refreshNow()
@@ -228,25 +225,13 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // Мгновенно актуализируем живую шкалу времени в приложении и виджетах при возврате из фона
+        // Мгновенно актуализируем живую шкалу времени в приложении и виджете при возврате из фона
         if (activeTab == 0) {
-            val sy = scrollView.scrollY
-            renderCurrentTab(animate = false)
-            scrollView.post { scrollView.scrollTo(0, sy) }
+            refreshScheduleDayInPlace()
         }
         ScheduleWidget.draw(this)
         uiHandler.removeCallbacks(liveTick)
-        uiHandler.postDelayed(liveTick, 5_000L)
-        if (pendingInstallAfterPerm) {
-            pendingInstallAfterPerm = false
-            if (Updater.canInstall(this) && Updater.apkFile(this).exists()) {
-                try {
-                    Updater.launchInstall(this)
-                } catch (e: Exception) {
-                    Toast.makeText(this, "Не удалось открыть установщик: ${e.message}", Toast.LENGTH_LONG).show()
-                }
-            }
-        }
+        uiHandler.postDelayed(liveTick, 15_000L)
     }
 
     override fun onPause() {
@@ -356,9 +341,7 @@ class MainActivity : Activity() {
                             val target = if (dx < 0) currentNavNext else currentNavPrev
                             if (target != null) {
                                 haptic(scrollView)
-                                selectedDate = target
-                                expandedLessonN = null
-                                renderCurrentTab(animate = true, slideDir = if (dx < 0) 1 else -1)
+                                switchScheduleDay(target, if (dx < 0) 1 else -1)
                                 swipeEligible = false
                                 return true
                             }
@@ -372,26 +355,68 @@ class MainActivity : Activity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    private fun setupPullToRefresh() {
+    private fun collapsePullIndicator() {
+        pullDragging = false
+        pullReady = false
+        pullRefreshing = false
+        pullSpinAnim?.cancel()
+        pullSpinAnim = null
+        val curH = pullIndicator.layoutParams.height
+        if (curH <= 0) {
+            pullIc.rotation = 0f
+            return
+        }
         val thresholdPx = dp(62).toFloat()
-        val maxPullPx = dp(86).toFloat()
+        ValueAnimator.ofInt(curH, 0).apply {
+            duration = 200
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { a ->
+                val h = a.animatedValue as Int
+                pullIndicator.layoutParams = pullIndicator.layoutParams.apply { height = h }
+                pullIndicator.alpha = (h / thresholdPx).coerceIn(0f, 1f)
+            }
+            start()
+        }
+        pullIc.animate().rotation(0f).setDuration(200).start()
+    }
 
-        fun collapsePull() {
-            pullDragging = false
-            pullReady = false
-            val curH = pullIndicator.layoutParams.height
-            if (curH <= 0) return
-            ValueAnimator.ofInt(curH, 0).apply {
-                duration = 180
+    private fun holdPullRefreshing() {
+        pullDragging = false
+        pullReady = false
+        pullRefreshing = true
+        val holdH = dp(44)
+        val curH = pullIndicator.layoutParams.height.coerceAtLeast(holdH)
+        pullTxt.text = "Обновление…"
+        pullTxt.setTextColor(pal.accent)
+        pullIc.setColorFilter(pal.accent)
+        pullIndicator.alpha = 1f
+        if (curH != holdH) {
+            ValueAnimator.ofInt(curH, holdH).apply {
+                duration = 160
                 interpolator = DecelerateInterpolator()
                 addUpdateListener { a ->
-                    val h = a.animatedValue as Int
-                    pullIndicator.layoutParams = pullIndicator.layoutParams.apply { height = h }
-                    pullIndicator.alpha = (h / thresholdPx).coerceIn(0f, 1f)
+                    pullIndicator.layoutParams = pullIndicator.layoutParams.apply {
+                        height = a.animatedValue as Int
+                    }
                 }
                 start()
             }
+        } else {
+            pullIndicator.layoutParams = pullIndicator.layoutParams.apply { height = holdH }
         }
+        pullSpinAnim?.cancel()
+        val startRot = pullIc.rotation % 360f
+        pullSpinAnim = ObjectAnimator.ofFloat(pullIc, View.ROTATION, startRot, startRot + 360f).apply {
+            duration = 800
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            start()
+        }
+    }
+
+    private fun setupPullToRefresh() {
+        val thresholdPx = dp(62).toFloat()
+        val maxPullPx = dp(86).toFloat()
 
         scrollView.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
@@ -404,10 +429,13 @@ class MainActivity : Activity() {
                 MotionEvent.ACTION_MOVE -> {
                     val dy = ev.rawY - pullStartY
                     val dx = ev.rawX - pullStartX
-                    if (!pullDragging && !isFetching && scrollView.scrollY <= 0 &&
+                    if (!pullDragging && !isFetching && !pullRefreshing && scrollView.scrollY <= 0 &&
                         dy > dp(14) && dy > kotlin.math.abs(dx) * 1.4f
                     ) {
                         pullDragging = true
+                        pullTxt.text = "Потяните для обновления"
+                        pullTxt.setTextColor(pal.muted)
+                        pullIc.setColorFilter(pal.muted)
                     }
                     if (pullDragging) {
                         val pullPx = ((dy - dp(12)) * 0.48f).coerceIn(0f, maxPullPx)
@@ -429,8 +457,12 @@ class MainActivity : Activity() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (pullDragging) {
                         val shouldRefresh = pullReady && ev.actionMasked == MotionEvent.ACTION_UP
-                        collapsePull()
-                        if (shouldRefresh) refreshNow()
+                        if (shouldRefresh) {
+                            holdPullRefreshing()
+                            refreshNow(fromPull = true)
+                        } else {
+                            collapsePullIndicator()
+                        }
                         return@setOnTouchListener true
                     }
                 }
@@ -543,19 +575,22 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun refreshNow() {
+    private fun refreshNow(fromPull: Boolean = false) {
         if (isFetching) return
+        val startedAt = System.currentTimeMillis()
         setLoading(true)
         Thread {
             val ok = try { Repo.fetch(this, notifyIfChanged = true) } catch (_: Exception) { false }
-            runOnUiThread {
+            val delay = if (fromPull) (380L - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0L) else 0L
+            uiHandler.postDelayed({
                 setLoading(false)
+                if (fromPull || pullRefreshing) collapsePullIndicator()
                 warnBanner = if (ok) null else "Не удалось обновить · показаны сохранённые данные"
                 updateHeader()
                 renderCurrentTab(animate = false)
                 ScheduleWidget.draw(this)
                 if (ok) Notifier.scheduleNextReminder(this)
-            }
+            }, delay)
         }.start()
     }
 
@@ -564,7 +599,7 @@ class MainActivity : Activity() {
     // =========================================================================
 
     private fun checkForUpdates(silent: Boolean) {
-        if (isCheckingUpdate || downloadPct >= 0) return
+        if (isCheckingUpdate) return
         isCheckingUpdate = true
         if (!silent) {
             updateStatusMsg = "Проверка обновлений…"
@@ -609,15 +644,8 @@ class MainActivity : Activity() {
         if (updDialog?.isShowing == true) return
         val (dialog, card) = makeModalDialog(0.75f)
         updDialog = dialog
-        dialog.setOnDismissListener {
-            updDialog = null
-            updDialogProg = null
-            updDialogStatus = null
-            updDialogInstallBtn = null
-            updDialogInstallTxt = null
-        }
+        dialog.setOnDismissListener { updDialog = null }
 
-        // Круглая неоновая иконка скачивания сверху по центру
         val iconCircle = FrameLayout(this).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
@@ -664,31 +692,8 @@ class MainActivity : Activity() {
             setLineSpacing(dp(3).toFloat(), 1f)
             background = pal.box(pal.surface, pal.border, 14f, density)
             setPadding(dp(12), dp(10), dp(12), dp(10))
-        }, lpMatchWrap(bottom = dp(12)))
+        }, lpMatchWrap(bottom = dp(14)))
 
-        // Прогресс загрузки прямо в окне
-        val dlgStatus = TextView(this).apply {
-            text = if (downloadPct >= 0) "Скачивание v${rel.versionName}… $downloadPct%" else ""
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(pal.accent)
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            visibility = if (downloadPct >= 0) View.VISIBLE else View.GONE
-        }
-        val dlgProg = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            progress = downloadPct.coerceAtLeast(0)
-            progressDrawable = pal.progressDrawable(density)
-            visibility = if (downloadPct >= 0) View.VISIBLE else View.GONE
-        }
-        updDialogStatus = dlgStatus
-        updDialogProg = dlgProg
-        card.addView(dlgStatus, lpMatchWrap(bottom = dp(6)))
-        card.addView(dlgProg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)).apply {
-            bottomMargin = dp(14)
-        })
-
-        // Кнопки: слева «Позже», справа «Установить»
         val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
 
         val laterBtn = TextView(this).apply {
@@ -713,34 +718,22 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             background = pal.ripple(pal.grad(14f, density))
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            isClickable = downloadPct < 0
+            isClickable = true
             isFocusable = true
-            alpha = if (downloadPct >= 0) 0.65f else 1f
         }
         installBtn.addView(iconView(R.drawable.ic_download, 16, pal.onAccent))
-        val installTxt = TextView(this).apply {
-            text = if (downloadPct >= 0) "Скачивание… $downloadPct%" else "Установить"
+        installBtn.addView(TextView(this).apply {
+            text = "Установить"
             textSize = 14f
             setTextColor(pal.onAccent)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setPadding(dp(7), 0, 0, 0)
-        }
-        installBtn.addView(installTxt)
-        updDialogInstallBtn = installBtn
-        updDialogInstallTxt = installTxt
-
+        })
         attachPressScale(installBtn)
         installBtn.setOnClickListener {
-            if (downloadPct >= 0) return@setOnClickListener
             haptic(it)
-            dlgStatus.visibility = View.VISIBLE
-            dlgStatus.text = "Скачивание v${rel.versionName}… 0%"
-            dlgProg.visibility = View.VISIBLE
-            dlgProg.progress = 0
-            installBtn.isClickable = false
-            installBtn.alpha = 0.65f
-            installTxt.text = "Скачивание… 0%"
-            startUpdateDownload(rel)
+            dialog.dismiss()
+            openUpdateDownload(rel)
         }
 
         btns.addView(laterBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -751,60 +744,13 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
-    private fun startUpdateDownload(rel: ReleaseInfo) {
-        if (downloadPct >= 0) return
-        downloadPct = 0
-        updateStatusMsg = "Скачивание v${rel.versionName}… 0%"
-        renderCurrentTab(animate = false)
-        Thread {
-            try {
-                Updater.downloadApk(this, rel.apkUrl) { pct ->
-                    runOnUiThread {
-                        if (downloadPct != pct) {
-                            downloadPct = pct
-                            updateStatusMsg = "Скачивание v${rel.versionName}… $pct%"
-                            updProgBar?.progress = pct
-                            updStatusTxt?.text = updateStatusMsg
-                            updBtnTxt?.text = "Скачивание… $pct%"
-                            updDialogProg?.visibility = View.VISIBLE
-                            updDialogProg?.progress = pct
-                            updDialogStatus?.visibility = View.VISIBLE
-                            updDialogStatus?.text = updateStatusMsg
-                            updDialogInstallTxt?.text = "Скачивание… $pct%"
-                        }
-                    }
-                }
-                runOnUiThread {
-                    downloadPct = -1
-                    updateStatusMsg = "Версия v${rel.versionName} скачана"
-                    try { updDialog?.dismiss() } catch (_: Exception) {}
-                    renderCurrentTab(animate = false)
-                    if (Updater.canInstall(this)) {
-                        Updater.launchInstall(this)
-                    } else {
-                        pendingInstallAfterPerm = true
-                        Toast.makeText(
-                            this,
-                            "Разрешите установку из этого источника — установка начнётся автоматически",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        Updater.openInstallPermission(this)
-                    }
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    downloadPct = -1
-                    updateStatusMsg = "Ошибка скачивания: ${e.message ?: "нет сети"}"
-                    updDialogStatus?.text = updateStatusMsg
-                    updDialogProg?.visibility = View.GONE
-                    updDialogInstallBtn?.isClickable = true
-                    updDialogInstallBtn?.alpha = 1f
-                    updDialogInstallTxt?.text = "Повторить"
-                    renderCurrentTab(animate = false)
-                    Toast.makeText(this, "Не удалось скачать обновление", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }.start()
+    private fun openUpdateDownload(rel: ReleaseInfo) {
+        try {
+            Updater.openDownload(this, rel.apkUrl)
+            Toast.makeText(this, "Открываю загрузку v${rel.versionName}…", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Не удалось открыть ссылку загрузки", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun buildUpdateBanner(rel: ReleaseInfo): View {
@@ -827,56 +773,36 @@ class MainActivity : Activity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         })
         col.addView(TextView(this).apply {
-            text = when {
-                downloadPct >= 0 -> "Скачивание… $downloadPct%"
-                rel.notes.isNotBlank() -> rel.notes
-                else -> "Нажмите «Обновить» для установки"
-            }
+            text = rel.notes.ifBlank { "Нажмите «Обновить» для скачивания" }
             textSize = 11.5f
             setTextColor(pal.text2)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, dp(2), 0, 0)
-            if (downloadPct >= 0) updStatusTxt = this
         })
         row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             leftMargin = dp(10)
             rightMargin = dp(8)
         })
-        if (downloadPct < 0) {
-            val btn = TextView(this).apply {
-                text = "Обновить"
-                textSize = 12f
-                setTextColor(pal.onAccent)
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                background = pal.grad(12f, density, diag = true)
-                setPadding(dp(12), dp(7), dp(12), dp(7))
-                isClickable = true
-                isFocusable = true
-            }
-            attachPressScale(btn)
-            btn.setOnClickListener { startUpdateDownload(rel) }
-            row.addView(btn)
+        val btn = TextView(this).apply {
+            text = "Обновить"
+            textSize = 12f
+            setTextColor(pal.onAccent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.grad(12f, density, diag = true)
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            isClickable = true
+            isFocusable = true
         }
+        attachPressScale(btn)
+        btn.setOnClickListener { openUpdateDownload(rel) }
+        row.addView(btn)
         box.addView(row)
-        if (downloadPct >= 0) {
-            val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 100
-                progress = downloadPct
-                progressDrawable = pal.progressDrawable(density)
-            }
-            updProgBar = bar
-            box.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
-                topMargin = dp(8)
-            })
-        }
         return box
     }
 
     private fun renderCurrentTab(animate: Boolean, slideDir: Int = 0) {
-        updProgBar = null
         updStatusTxt = null
-        updBtnTxt = null
         val view = when (activeTab) {
             0 -> buildScheduleTab()
             1 -> buildBellsTab()
@@ -942,11 +868,6 @@ class MainActivity : Activity() {
             setTextColor(pal.text)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        topRow.addView(TextView(this).apply {
-            text = "${groups.size} шт."
-            textSize = 12f
-            setTextColor(pal.muted)
         })
         card.addView(topRow, lpMatchWrap(bottom = dp(12)))
 
@@ -1024,7 +945,7 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
-    /** Поиск преподавателя, кабинета или предмета по всем 29 группам колледжа. */
+    /** Поиск преподавателя, кабинета или предмета по всем группам колледжа. */
     private fun showSearchDialog() {
         val (dialog, card) = makeModalDialog(0.84f)
 
@@ -1054,45 +975,59 @@ class MainActivity : Activity() {
         }
         card.addView(input, lpMatchWrap(bottom = dp(10)))
 
-        // Быстрые чипы преподавателей вашей группы
-        val teachers = Repo.groupTeachers(this)
+        // Быстрые чипы ВСЕХ преподавателей колледжа (вертикальный список в 2 колонки)
+        val teachers = Repo.allTeachers(this)
         if (teachers.isNotEmpty()) {
-            val hsv = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-            val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            for (t in teachers) {
-                val chip = TextView(this).apply {
-                    text = t
-                    textSize = 12f
-                    setTextColor(pal.accent)
-                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                    background = pal.pillBg(density)
-                    setPadding(dp(10), dp(6), dp(10), dp(6))
-                    isClickable = true
-                    isFocusable = true
+            val chipScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = true }
+            val chipGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            var ti = 0
+            while (ti < teachers.size) {
+                val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for (c in 0 until 2) {
+                    val t = teachers.getOrNull(ti + c)
+                    val cell: View = if (t == null) View(this) else {
+                        TextView(this).apply {
+                            text = t
+                            textSize = 12f
+                            gravity = Gravity.CENTER
+                            isSingleLine = true
+                            ellipsize = TextUtils.TruncateAt.END
+                            setTextColor(pal.accent)
+                            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                            background = pal.pillBg(density)
+                            setPadding(dp(8), dp(6), dp(8), dp(6))
+                            isClickable = true
+                            isFocusable = true
+                            attachPressScale(this)
+                            setOnClickListener {
+                                input.setText(t)
+                                input.setSelection(t.length)
+                            }
+                        }
+                    }
+                    r.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (c == 0) rightMargin = dp(6)
+                    })
                 }
-                attachPressScale(chip)
-                chip.setOnClickListener {
-                    input.setText(t)
-                    input.setSelection(t.length)
-                }
-                chips.addView(chip, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { rightMargin = dp(6) })
+                chipGrid.addView(r, lpMatchWrap(bottom = dp(6)))
+                ti += 2
             }
-            hsv.addView(chips)
-            card.addView(hsv, lpMatchWrap(bottom = dp(10)))
+            chipScroll.addView(chipGrid)
+            card.addView(chipScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(104)).apply {
+                bottomMargin = dp(10)
+            })
         }
 
         val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
         val resultsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(resultsBox)
-        card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(340)))
+        card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(290)))
 
         fun renderResults(q: String) {
             resultsBox.removeAllViews()
             if (q.trim().isEmpty()) {
                 resultsBox.addView(TextView(this).apply {
-                    text = "Введите фамилию преподавателя или номер кабинета — поиск идёт сразу по всем ${Repo.availableGroups(this@MainActivity).size} группам колледжа."
+                    text = "Введите фамилию преподавателя или номер кабинета — поиск идёт по всем группам колледжа."
                     textSize = 13f
                     setTextColor(pal.muted)
                     setPadding(dp(4), dp(12), dp(4), dp(12))
@@ -1318,29 +1253,35 @@ class MainActivity : Activity() {
             root.addView(buildBanner(note), lpMatchWrap(bottom = dp(12)))
         }
 
-        // Лента дат
+        // Лента дат (не пересоздаётся при свайпе между днями)
         currentNavPrev = v.prevDate
         currentNavNext = v.nextDate
         daysStripView = null
+        scheduleDaysHsv = null
+        dayChipBoxes.clear()
+        dayChipDots.clear()
         if (v.navDates.isNotEmpty()) {
             val hsv = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
             }
             daysStripView = hsv
+            scheduleDaysHsv = hsv
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val today = LocalDate.now()
             var activeChip: View? = null
             for (d in v.navDates) {
                 val active = d == v.date
-                val chip = buildDayChip(d, today, active) {
-                    if (selectedDate != d) {
+                val (chip, wdTv, dnTv, dotV) = buildDayChipFull(d, today, active) {
+                    if (selectedDate != d && v.date != d) {
                         haptic(hsv)
-                        selectedDate = d
-                        expandedLessonN = null
-                        renderCurrentTab(animate = true)
+                        val curD = selectedDate ?: v.date
+                        val dir = if (curD != null && d.isBefore(curD)) -1 else 1
+                        switchScheduleDay(d, dir)
                     }
                 }
+                dayChipBoxes[d] = Triple(chip, wdTv, dnTv)
+                dayChipDots[d] = dotV
                 if (active) activeChip = chip
                 row.addView(chip, LinearLayout.LayoutParams(dp(56), dp(64)).apply {
                     rightMargin = dp(8)
@@ -1351,37 +1292,128 @@ class MainActivity : Activity() {
             activeChip?.let { c ->
                 hsv.post {
                     val x = (c.left - hsv.width / 2 + c.width / 2).coerceAtLeast(0)
-                    hsv.smoothScrollTo(x, 0)
+                    hsv.scrollTo(x, 0)
                 }
             }
         }
 
-        // Заголовок дня + метка + кнопка «Поделиться»
+        val dayHost = FrameLayout(this)
+        scheduleDayHost = dayHost
+        lastShownDayIso = v.date?.toString()
+        dayHost.addView(buildScheduleDayContent(v))
+        root.addView(dayHost, lpMatchWrap())
+        return root
+    }
+
+    /** Плавно переключает только содержимое дня (шапка, статус и пары), не дёргая верхнюю ленту дат. */
+    private fun switchScheduleDay(target: LocalDate, slideDir: Int) {
+        selectedDate = target
+        expandedLessonN = null
+        val host = scheduleDayHost
+        if (activeTab != 0 || host == null) {
+            renderCurrentTab(animate = false)
+            return
+        }
+        val v = try {
+            Repo.view(this, selection = selectedDate)
+        } catch (_: Exception) {
+            renderCurrentTab(animate = false)
+            return
+        }
+        currentNavPrev = v.prevDate
+        currentNavNext = v.nextDate
+        lastShownDayIso = v.date?.toString()
+
+        // Подсвечиваем нужный чип дня и мягко центрируем ленту
+        var activeChipView: View? = null
+        for ((d, triple) in dayChipBoxes) {
+            val (box, wdTv, dnTv) = triple
+            val active = d == v.date
+            box.background = if (active) pal.grad(16f, density, diag = true)
+            else pal.ripple(pal.box(pal.surfaceSoft, pal.borderSoft, 16f, density))
+            box.elevation = if (active) dp(5).toFloat() else 0f
+            wdTv.setTextColor(if (active) pal.onAccent else pal.muted)
+            dnTv.setTextColor(if (active) pal.onAccent else pal.text)
+            dayChipDots[d]?.setBackgroundColor(if (active) pal.onAccent else pal.accent)
+            if (active) activeChipView = box
+        }
+        activeChipView?.let { c ->
+            scheduleDaysHsv?.post {
+                val hsv = scheduleDaysHsv ?: return@post
+                val x = (c.left - hsv.width / 2 + c.width / 2).coerceAtLeast(0)
+                hsv.smoothScrollTo(x, 0)
+            }
+        }
+
+        val nextView = buildScheduleDayContent(v)
+        host.animate().cancel()
+        host.removeAllViews()
+        host.addView(nextView)
+        if (scrollView.scrollY > 0) scrollView.smoothScrollTo(0, 0)
+
+        nextView.alpha = 0.45f
+        nextView.translationX = dp(24 * slideDir).toFloat()
+        nextView.animate()
+            .alpha(1f)
+            .translationX(0f)
+            .setDuration(165)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+    }
+
+    /** Тихо обновляет только живую шкалу/карточки текущего дня без мерцания и пересоздания ленты дат. */
+    private fun refreshScheduleDayInPlace() {
+        val host = scheduleDayHost ?: return
+        val v = try { Repo.view(this, selection = selectedDate) } catch (_: Exception) { return }
+        val sy = scrollView.scrollY
+        lastShownDayIso = v.date?.toString()
+        currentNavPrev = v.prevDate
+        currentNavNext = v.nextDate
+        host.removeAllViews()
+        host.addView(buildScheduleDayContent(v))
+        if (sy > 0) scrollView.post { scrollView.scrollTo(0, sy) }
+    }
+
+    private fun buildScheduleDayContent(v: DayView): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = lpMatchWrap()
+        }
+
+        // Заголовок дня в 2 строки слева + бейдж и кнопки PDF/Поделиться справа (никогда не вылезает за экран)
         val headRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        headRow.addView(TextView(this).apply {
+        val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleCol.addView(TextView(this).apply {
             text = v.weekday
             textSize = 20f
             setTextColor(pal.text)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
         })
-        headRow.addView(TextView(this).apply {
-            text = "·  ${v.dateText}"
-            textSize = 14f
+        titleCol.addView(TextView(this).apply {
+            text = v.dateText
+            textSize = 13f
             setTextColor(pal.muted)
-            setPadding(dp(7), 0, 0, 0)
+            setPadding(0, dp(2), 0, 0)
+            isSingleLine = true
         })
-        headRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        headRow.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            rightMargin = dp(8)
+        })
+
         if (v.relative != null) {
             headRow.addView(TextView(this).apply {
                 text = v.relative
                 textSize = 11f
                 setTextColor(pal.accent)
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                 background = pal.pillBg(density)
                 setPadding(dp(9), dp(4), dp(9), dp(4))
+                isSingleLine = true
             })
         }
         if (v.pdfUrl.isNotBlank()) {
@@ -1422,7 +1454,7 @@ class MainActivity : Activity() {
                 leftMargin = dp(7)
             })
         }
-        root.addView(headRow, lpMatchWrap(bottom = dp(10)))
+        root.addView(headRow, lpMatchWrap(bottom = dp(12)))
 
         v.status?.let { st ->
             root.addView(buildStatusCard(st), lpMatchWrap(bottom = dp(12)))
@@ -1515,16 +1547,8 @@ class MainActivity : Activity() {
                 haptic(it)
                 showPersonalEventDialog(dateIso, null)
             }
-            root.addView(addEvBtn, lpMatchWrap(top = dp(2), bottom = dp(6)))
+            root.addView(addEvBtn, lpMatchWrap(top = dp(2), bottom = dp(4)))
         }
-
-        root.addView(TextView(this).apply {
-            text = "Свайп влево/вправо меняет день · потяните вниз для обновления"
-            textSize = 11.5f
-            setTextColor(pal.dim)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, dp(4))
-        }, lpMatchWrap())
 
         return root
     }
@@ -1799,7 +1823,14 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun buildDayChip(d: LocalDate, today: LocalDate, active: Boolean, onClick: () -> Unit): View {
+    private data class DayChipViews(
+        val box: LinearLayout,
+        val wd: TextView,
+        val dn: TextView,
+        val dot: View?
+    )
+
+    private fun buildDayChipFull(d: LocalDate, today: LocalDate, active: Boolean, onClick: () -> Unit): DayChipViews {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -1812,32 +1843,36 @@ class MainActivity : Activity() {
         val wrap = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        box.addView(TextView(this).apply {
+        val wdTv = TextView(this).apply {
             text = Repo.weekdayShort(d)
             textSize = 11f
             gravity = Gravity.CENTER
             includeFontPadding = false
             setTextColor(if (active) pal.onAccent else pal.muted)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        }, wrap)
-        box.addView(TextView(this).apply {
+        }
+        box.addView(wdTv, wrap)
+        val dnTv = TextView(this).apply {
             text = d.dayOfMonth.toString()
             textSize = 18f
             gravity = Gravity.CENTER
             includeFontPadding = false
             setTextColor(if (active) pal.onAccent else pal.text)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        }, LinearLayout.LayoutParams(
+        }
+        box.addView(dnTv, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(4) })
+        var dotV: View? = null
         if (d == today) {
-            box.addView(View(this).apply {
+            dotV = View(this).apply {
                 setBackgroundColor(if (active) pal.onAccent else pal.accent)
-            }, LinearLayout.LayoutParams(dp(14), dp(2)).apply { topMargin = dp(4) })
+            }
+            box.addView(dotV, LinearLayout.LayoutParams(dp(14), dp(2)).apply { topMargin = dp(4) })
         }
         attachPressScale(box)
         box.setOnClickListener { onClick() }
-        return box
+        return DayChipViews(box, wdTv, dnTv, dotV)
     }
 
     private fun buildStatusCard(st: Status): View {
@@ -2355,35 +2390,6 @@ class MainActivity : Activity() {
             layoutParams = lpMatchWrap()
         }
 
-        // Переключатель размера виджета: Полный (4×3) / Мини (4×1)
-        val sizeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(false to "Полный (4×3)", true to "Мини (4×1)").forEachIndexed { idx, (mini, title) ->
-            val on = previewMini == mini
-            val btn = TextView(this).apply {
-                text = title
-                textSize = 13f
-                gravity = Gravity.CENTER
-                setTextColor(if (on) pal.onAccent else pal.text2)
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                background = if (on) pal.grad(13f, density)
-                else pal.ripple(pal.box(pal.surfaceSoft, pal.borderSoft, 13f, density))
-                setPadding(dp(10), dp(9), dp(10), dp(9))
-                isClickable = true
-                isFocusable = true
-            }
-            attachPressScale(btn)
-            btn.setOnClickListener {
-                if (previewMini != mini) {
-                    previewMini = mini
-                    renderCurrentTab(animate = true)
-                }
-            }
-            sizeRow.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (idx == 0) rightMargin = dp(8)
-            })
-        }
-        root.addView(sizeRow, lpMatchWrap(bottom = dp(12)))
-
         // Живое превью виджета
         val backdrop = FrameLayout(this).apply {
             setBackgroundResource(R.drawable.preview_backdrop)
@@ -2396,7 +2402,7 @@ class MainActivity : Activity() {
 
         fun rebuildPreview() {
             previewBox.removeAllViews()
-            previewBox.addView(if (previewMini) buildLiveMiniPreview() else buildLiveWidgetPreview())
+            previewBox.addView(buildLiveWidgetPreview())
         }
         rebuildPreview()
 
@@ -2412,14 +2418,14 @@ class MainActivity : Activity() {
         }
         pinBtn.addView(iconView(R.drawable.ic_plus, 18, pal.onAccent))
         pinBtn.addView(TextView(this).apply {
-            text = if (previewMini) "Добавить мини-виджет (4×1)" else "Добавить виджет на экран"
+            text = "Добавить виджет на экран"
             textSize = 15f
             setTextColor(pal.onAccent)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setPadding(dp(8), 0, 0, 0)
         })
         attachPressScale(pinBtn)
-        pinBtn.setOnClickListener { requestPinWidget(previewMini) }
+        pinBtn.setOnClickListener { requestPinWidget() }
         root.addView(pinBtn, lpMatchWrap(bottom = dp(14)))
 
         // Карточка параметров виджета
@@ -2472,7 +2478,7 @@ class MainActivity : Activity() {
         root.addView(panel, lpMatchWrap(bottom = dp(10)))
 
         root.addView(TextView(this).apply {
-            text = "Или вручную: долгое нажатие на экран → Виджеты → Расписание ЧКПЗ"
+            text = "На рабочем столе виджет можно уменьшить вплоть до компактной полоски 4×1"
             textSize = 12f
             setTextColor(pal.muted)
             gravity = Gravity.CENTER
@@ -2803,7 +2809,7 @@ class MainActivity : Activity() {
                 renderCurrentTab(animate = false)
             }, lpMatchWrap(bottom = dp(8)))
 
-            panel.addView(switchRow("Фон в виджетах (4×3 и 4×1)", Repo.bgApplyWidget(this)) { on ->
+            panel.addView(switchRow("Фон в виджете", Repo.bgApplyWidget(this)) { on ->
                 Repo.setBgApplyWidget(this, on)
                 ScheduleWidget.draw(this)
             }, lpMatchWrap(bottom = dp(10)))
@@ -3321,7 +3327,7 @@ class MainActivity : Activity() {
         val (dialog, card) = makeModalDialog(0.86f)
         val probe = Repo.computeStats(this, 0)
         if (statsPeriod < 0) {
-            statsPeriod = if (probe.daysCount >= 3) 0 else 2
+            statsPeriod = if (probe.hasThisWeek) 0 else 2
         }
 
         val head = LinearLayout(this).apply {
@@ -4091,19 +4097,7 @@ class MainActivity : Activity() {
             setTextColor(if (availableUpdate != null) pal.accent else pal.muted)
         }
         updStatusTxt = stView
-        box.addView(stView, lpMatchWrap(bottom = dp(if (downloadPct >= 0) 8 else 12)))
-
-        if (downloadPct >= 0) {
-            val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-                max = 100
-                progress = downloadPct
-                progressDrawable = pal.progressDrawable(density)
-            }
-            updProgBar = bar
-            box.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
-                bottomMargin = dp(12)
-            })
-        }
+        box.addView(stView, lpMatchWrap(bottom = dp(12)))
 
         val rel = availableUpdate
         val actBtn = LinearLayout(this).apply {
@@ -4112,18 +4106,17 @@ class MainActivity : Activity() {
             background = if (rel != null) pal.ripple(pal.grad(14f, density))
             else pal.ripple(pal.nextCardBg(density))
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            isClickable = downloadPct < 0 && !isCheckingUpdate
+            isClickable = !isCheckingUpdate
             isFocusable = true
-            alpha = if (downloadPct >= 0 || isCheckingUpdate) 0.6f else 1f
+            alpha = if (isCheckingUpdate) 0.6f else 1f
         }
         actBtn.addView(iconView(
             if (rel != null) R.drawable.ic_download else R.drawable.ic_refresh,
             16,
             if (rel != null) pal.onAccent else pal.accent
         ))
-        val btnLabel = TextView(this).apply {
+        actBtn.addView(TextView(this).apply {
             text = when {
-                downloadPct >= 0 -> "Скачивание… $downloadPct%"
                 isCheckingUpdate -> "Проверка…"
                 rel != null -> "Установить v${rel.versionName}"
                 else -> "Проверить обновления"
@@ -4132,12 +4125,10 @@ class MainActivity : Activity() {
             setTextColor(if (rel != null) pal.onAccent else pal.text)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setPadding(dp(8), 0, 0, 0)
-        }
-        updBtnTxt = btnLabel
-        actBtn.addView(btnLabel)
+        })
         attachPressScale(actBtn)
         actBtn.setOnClickListener {
-            if (rel != null) startUpdateDownload(rel) else checkForUpdates(silent = false)
+            if (rel != null) openUpdateDownload(rel) else checkForUpdates(silent = false)
         }
         box.addView(actBtn, lpMatchWrap())
         return box
@@ -4333,116 +4324,15 @@ class MainActivity : Activity() {
         return frame
     }
 
-    private fun buildLiveMiniPreview(): View {
-        val v = try { Repo.view(this, selection = null) } catch (_: Exception) {
-            DayView(null, "Среда", "9 декабря", "сегодня", emptyList(), emptyList(), null, null, null)
-        }
-        val bgAlpha = (Repo.bgAlpha(this) * 255 / 100).coerceIn(85, 255)
-        val idx = v.states.indexOfFirst { it == LessonState.NOW || it == LessonState.NEXT }.let { if (it >= 0) it else 0 }
-        val l = v.lessons.getOrNull(idx)
-        val previewSt = v.status?.takeIf { it.progress >= 0 }
-            ?: Status(StatusKind.NOW, "Идёт 2-я пара", "до 11:10", 333, "15 мин", "ост. 30 мин")
-
-        val frame = FrameLayout(this)
-        val customMiniBg = CustomBg.renderWidgetBackground(this, mini = true, light = pal.light)
-        frame.addView(ImageView(this).apply {
-            if (customMiniBg != null) setImageBitmap(customMiniBg) else setImageResource(pal.widgetBgRes)
-            scaleType = ImageView.ScaleType.FIT_XY
-            imageAlpha = bgAlpha
-        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        frame.addView(ImageView(this).apply {
-            setImageResource(pal.widgetBorderRes)
-            scaleType = ImageView.ScaleType.FIT_XY
-        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(10), dp(10))
-        }
-        row.addView(TextView(this).apply {
-            text = (l?.n ?: 2).toString()
-            textSize = 15f
-            gravity = Gravity.CENTER
-            setBackgroundResource(pal.badgeNowRes)
-            setTextColor(pal.onAccent)
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        }, LinearLayout.LayoutParams(dp(34), dp(34)))
-
-        val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val r1 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        r1.addView(TextView(this).apply {
-            text = l?.subject ?: "Математика"
-            textSize = 14f
-            setTextColor(pal.text)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            isSingleLine = true
-            ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        val room = l?.room?.ifBlank { null } ?: "205"
-        r1.addView(iconView(R.drawable.ic_map_pin, 11, pal.accent).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(11), dp(11)).apply { leftMargin = dp(6) }
-        })
-        r1.addView(TextView(this).apply {
-            text = room
-            textSize = 11.5f
-            setTextColor(pal.text2)
-            setPadding(dp(3), 0, 0, 0)
-        })
-        r1.addView(TextView(this).apply {
-            val miniGrp = when {
-                l == null || !l.isJoint -> v.group
-                l.jointGroups.size == 1 -> "${v.group}+${l.jointGroups[0]}"
-                else -> "${v.group}+${l.jointGroups.size}"
-            }
-            text = miniGrp
-            textSize = 10f
-            setTextColor(if (l?.isJoint == true) pal.accent else pal.muted)
-            setBackgroundResource(pal.badgeBgRes)
-            setPadding(dp(5), dp(1), dp(5), dp(1))
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { leftMargin = dp(6) })
-        mid.addView(r1)
-
-        mid.addView(
-            buildProgressStrip(
-                previewSt.progress,
-                previewSt.elapsed.replace("Прошло ", ""),
-                previewSt.remaining.replace("Осталось ", "ост. ")
-            ),
-            lpMatchWrap(top = dp(6))
-        )
-        row.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            leftMargin = dp(10)
-            rightMargin = dp(8)
-        })
-        row.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_refresh)
-            setColorFilter(pal.text2)
-            setBackgroundResource(pal.btnIconRes)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-        }, LinearLayout.LayoutParams(dp(30), dp(30)))
-
-        frame.addView(row, lpMatchWrap())
-        return frame
-    }
-
-    private fun requestPinWidget(mini: Boolean = false) {
+    private fun requestPinWidget() {
         val mgr = AppWidgetManager.getInstance(this)
-        val cls = if (mini) MiniScheduleWidget::class.java else ScheduleWidget::class.java
-        val provider = ComponentName(this, cls)
+        val provider = ComponentName(this, ScheduleWidget::class.java)
         if (mgr.isRequestPinAppWidgetSupported) {
             mgr.requestPinAppWidget(provider, null, null)
         } else {
-            val name = if (mini) "Расписание · Мини" else "Расписание ЧКПЗ"
             Toast.makeText(
                 this,
-                "Удерживайте пустое место на рабочем столе → Виджеты → $name",
+                "Удерживайте пустое место на рабочем столе → Виджеты → Расписание ЧКПЗ",
                 Toast.LENGTH_LONG
             ).show()
         }

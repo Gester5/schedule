@@ -258,7 +258,7 @@
 			<key>Label</key>
 			<string>Расписание ЧКПЗ</string>
 			<key>PayloadDescription</key>
-			<string>Полноэкранное приложение «Расписание ЧКПЗ» для всех 29 групп колледжа</string>
+			<string>Полноэкранное приложение «Расписание ЧКПЗ» для всех групп колледжа</string>
 			<key>PayloadDisplayName</key>
 			<string>Расписание ЧКПЗ</string>
 			<key>PayloadIdentifier</key>

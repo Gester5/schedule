@@ -1,5 +1,5 @@
 // Виджет «Расписание ЧКПЗ» для iPhone (Scriptable)
-// Стиль: тёмный неон (#0F172A, #1E293B, #38BDF8) · все 29 групп колледжа ЮУрГУ · ЧКПЗ
+// Стиль: тёмный неон (#0F172A, #1E293B, #38BDF8) · все группы колледжа ЮУрГУ · ЧКПЗ
 //
 // Установка на iPhone:
 // 1. Скачайте бесплатное приложение Scriptable из App Store.
@@ -19,8 +19,8 @@ const SCRIPT_URL = "https://github.com/Gester5/schedule/releases/latest/download
 const SCRIPT_FALLBACK_URL = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "1.0.13";
-const SCRIPT_CODE = 22;
+const SCRIPT_VERSION = "1.0.14";
+const SCRIPT_CODE = 23;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000; // автопроверка кода виджета раз в 12 часов
 
 const ACCENTS = [

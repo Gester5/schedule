@@ -186,7 +186,7 @@ object Repo {
         BellSlot(6, listOf("14:55–15:25", "15:30–16:00"))
     )
 
-    // Кэш разобранного JSON в памяти (чтобы не парсить 29 групп повторно)
+    // Кэш разобранного JSON в памяти (чтобы не парсить повторно)
     @Volatile private var cachedRaw: String? = null
     @Volatile private var cachedGroups: Map<String, List<Day>>? = null
 
@@ -500,11 +500,22 @@ object Repo {
         }
     }
 
-    // ---------- поиск по преподавателям и кабинетам (по всем 29 группам) ----------
+    // ---------- поиск по преподавателям и кабинетам (по всем группам колледжа) ----------
 
     fun groupTeachers(c: Context): List<String> {
         val days = loadDays(c) ?: return emptyList()
         return days.flatMap { it.lessons }
+            .map { it.teacher.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .sorted()
+    }
+
+    /** Все преподаватели колледжа (по всем группам, по алфавиту). */
+    fun allTeachers(c: Context): List<String> {
+        val all = loadAllGroups(c) ?: return groupTeachers(c)
+        return all.values
+            .flatMap { days -> days.flatMap { it.lessons } }
             .map { it.teacher.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
@@ -589,6 +600,7 @@ object Repo {
             .putString("json", body)
             .putLong("ts", System.currentTimeMillis())
             .apply()
+        mergeHistoryFromJson(c, body)
         cachedRaw = null
         cachedGroups = null
 
@@ -1039,6 +1051,87 @@ object Repo {
         )
     }
 
+    /** Сохраняет и объединяет прошедшие дни текущей и прошлой недели для полной статистики «Эта неделя». */
+    private fun mergeHistoryFromJson(c: Context, rawJson: String) {
+        try {
+            val cutoff = LocalDate.now().with(DayOfWeek.MONDAY).minusDays(7)
+            val histRoot = try {
+                JSONObject(prefs(c).getString("week_history", "{}") ?: "{}")
+            } catch (_: Exception) {
+                JSONObject()
+            }
+            val srcRoot = JSONObject(rawJson)
+            val srcGroups = srcRoot.optJSONObject("groups")
+
+            fun mergeGroupArray(grp: String, arr: JSONArray) {
+                val gObj = histRoot.optJSONObject(grp) ?: JSONObject()
+                for (i in 0 until arr.length()) {
+                    val dObj = arr.optJSONObject(i) ?: continue
+                    val iso = dObj.optString("date", "")
+                    val ld = try { LocalDate.parse(iso) } catch (_: Exception) { null } ?: continue
+                    if (!ld.isBefore(cutoff)) {
+                        gObj.put(iso, dObj)
+                    }
+                }
+                // Чистим дни старше прошлой недели, чтобы архив оставался компактным
+                val toDrop = ArrayList<String>()
+                val keys = gObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val ld = try { LocalDate.parse(k) } catch (_: Exception) { null }
+                    if (ld == null || ld.isBefore(cutoff)) toDrop.add(k)
+                }
+                for (k in toDrop) gObj.remove(k)
+                histRoot.put(grp, gObj)
+            }
+
+            if (srcGroups != null) {
+                val keys = srcGroups.keys()
+                while (keys.hasNext()) {
+                    val grp = keys.next()
+                    val arr = srcGroups.optJSONArray(grp) ?: continue
+                    mergeGroupArray(grp, arr)
+                }
+            } else {
+                val arr = srcRoot.optJSONArray("days")
+                val grp = srcRoot.optString("group", DEFAULT_GROUP).ifBlank { DEFAULT_GROUP }
+                if (arr != null) mergeGroupArray(grp, arr)
+            }
+            prefs(c).edit().putString("week_history", histRoot.toString()).apply()
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Все дни группы с учётом сохранённого архива текущей недели (для статистики). */
+    fun loadDaysWithHistory(c: Context, grp: String = group(c)): List<Day>? {
+        val live = loadDays(c, grp)
+        val rawHist = prefs(c).getString("week_history", null)
+        if (rawHist.isNullOrBlank()) {
+            val cached = prefs(c).getString("json", null)
+            if (!cached.isNullOrBlank()) mergeHistoryFromJson(c, cached)
+        }
+        val byDate = LinkedHashMap<LocalDate, Day>()
+        try {
+            val histRoot = JSONObject(prefs(c).getString("week_history", "{}") ?: "{}")
+            val gObj = histRoot.optJSONObject(grp)
+            if (gObj != null) {
+                val arr = JSONArray()
+                val keys = gObj.keys()
+                while (keys.hasNext()) {
+                    val dObj = gObj.optJSONObject(keys.next())
+                    if (dObj != null) arr.put(dObj)
+                }
+                for (d in parseDaysArray(arr)) byDate[d.date] = d
+            }
+        } catch (_: Exception) {
+        }
+        if (live != null) {
+            for (d in live) byDate[d.date] = d
+        }
+        if (byDate.isEmpty()) return live
+        return byDate.values.sortedBy { it.date }
+    }
+
     /**
      * Статистика учёбы для текущей группы:
      * period = 0 (Эта неделя), 1 (Следующая неделя), 2 (Все загруженные дни).
@@ -1047,7 +1140,7 @@ object Repo {
         val today = now.toLocalDate()
         val nowT = now.toLocalTime()
         val grp = group(c)
-        val allDays = (loadDays(c, grp) ?: sampleDays(today))
+        val allDays = (loadDaysWithHistory(c, grp) ?: sampleDays(today))
             .filter { it.lessons.isNotEmpty() }
             .sortedBy { it.date }
 

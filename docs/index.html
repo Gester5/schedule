@@ -131,8 +131,13 @@
   }
   .seg button:active { transform: scale(.97); }
 
-  .pane { animation: fadeUp .2s ease both; }
+  .pane {}
+  .pane.anim { animation: fadeUp .18s ease both; }
   @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .day-body.slide-l { animation: slideL .17s cubic-bezier(.22,.61,.36,1) both; }
+  .day-body.slide-r { animation: slideR .17s cubic-bezier(.22,.61,.36,1) both; }
+  @keyframes slideL { from { opacity: .45; transform: translateX(22px); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes slideR { from { opacity: .45; transform: translateX(-22px); } to { opacity: 1; transform: translateX(0); } }
 
   .banner {
     display: flex; align-items: center; gap: 8px;
@@ -359,15 +364,16 @@
   }
   .search-input:focus, .note-area:focus { border-color: var(--accent); }
   .q-chips {
-    display: flex; gap: 6px; overflow-x: auto;
-    padding: 8px 12px 10px 0; scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent);
-    mask-image: linear-gradient(90deg, #000 88%, transparent);
+    display: flex; flex-wrap: wrap; gap: 6px;
+    padding: 8px 2px 10px;
   }
-  .q-chips::-webkit-scrollbar { display: none; }
+  #searchChips {
+    max-height: 118px; overflow-y: auto; overflow-x: hidden;
+    scrollbar-width: thin; scrollbar-color: var(--accent-bdr) transparent;
+    align-content: flex-start;
+  }
   #statsBody .q-chips {
-    flex-wrap: wrap; overflow: visible; padding: 2px 0 4px;
-    -webkit-mask-image: none; mask-image: none;
+    padding: 2px 0 4px;
   }
   .q-chip {
     flex-shrink: 0; border: 1px solid var(--accent-bdr); border-radius: 999px;
@@ -569,10 +575,7 @@
   <div class="modal" role="dialog" aria-modal="true">
     <div class="modal-head">
       <h2>Выберите группу</h2>
-      <div class="modal-head-right">
-        <span id="grpCount" style="font-size:12px;color:var(--muted)"></span>
-        <button class="modal-close" data-close="modalBg" aria-label="Закрыть">&times;</button>
-      </div>
+      <button class="modal-close" data-close="modalBg" aria-label="Закрыть">&times;</button>
     </div>
     <div class="modal-scroll" id="modalList"></div>
   </div>
@@ -988,12 +991,48 @@ async function fetchSchedule() {
     state.warn = null;
     localStorage.setItem("chkpz_json", JSON.stringify(loaded));
     localStorage.setItem("chkpz_ts", String(state.updatedAt));
+    mergeWeekHistory(loaded);
   } else {
     state.warn = state.data ? "Нет сети · показаны сохранённые данные" : "Нет подключения к сети";
   }
   ic.classList.remove("spin");
   updateHeader();
-  render();
+  render({ animate: false, scrollDays: !document.getElementById("daysRow") });
+}
+
+function mergeWeekHistory(data) {
+  if (!data) return;
+  try {
+    const mon = mondayOf(new Date());
+    const cutoffDt = new Date(mon); cutoffDt.setDate(mon.getDate() - 7);
+    const cutoff = iso(cutoffDt);
+    const hist = JSON.parse(localStorage.getItem("chkpz_history") || "{}");
+    const groupsObj = data.groups || (data.days ? { [data.group || "182"]: data.days } : {});
+    for (const [g, days] of Object.entries(groupsObj)) {
+      const gMap = hist[g] || {};
+      for (const d of (days || [])) {
+        if (d && d.date && d.date >= cutoff) gMap[d.date] = d;
+      }
+      for (const k of Object.keys(gMap)) {
+        if (k < cutoff) delete gMap[k];
+      }
+      hist[g] = gMap;
+    }
+    localStorage.setItem("chkpz_history", JSON.stringify(hist));
+  } catch (_) {}
+}
+
+function getStatsDays(grp = state.group) {
+  if (state.data && !localStorage.getItem("chkpz_history")) mergeWeekHistory(state.data);
+  const byDate = {};
+  try {
+    const hist = JSON.parse(localStorage.getItem("chkpz_history") || "{}");
+    for (const [k, d] of Object.entries(hist[grp] || {})) byDate[k] = d;
+  } catch (_) {}
+  for (const d of (getDays(grp) || [])) {
+    if (d && d.date) byDate[d.date] = d;
+  }
+  return Object.values(byDate).filter(d => d.lessons && d.lessons.length).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function makeProgress(s, e, nowMin) {
@@ -1013,48 +1052,12 @@ function progressStripHtml(p) {
 
 let currentShownDay = null;
 let currentNavDates = [];
+let lastLiveSig = "";
 
-function renderSchedule() {
+function computeDayModel(shown) {
   const now = new Date();
   const todayIso = iso(now);
   const nowMin = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
-  const raw = getDays() || [];
-  const nav = raw.filter(d => d.date >= todayIso && d.lessons && d.lessons.length > 0)
-                 .sort((a, b) => a.date.localeCompare(b.date));
-
-  let auto = nav.find(d => {
-    if (d.date !== todayIso) return true;
-    const ends = d.lessons.map(l => { const h = halves(l); return h.length ? h[h.length - 1][1] : null; }).filter(x => x != null);
-    return !ends.length || nowMin < Math.max(...ends);
-  }) || nav[0];
-
-  const shown = (state.selectedDate && nav.find(d => d.date === state.selectedDate)) || auto;
-  currentShownDay = shown || null;
-  currentNavDates = nav.map(d => d.date);
-
-  let html = `<div class="pane">`;
-  if (state.warn) html += `<div class="banner"><span style="color:var(--accent)">${IC.spark}</span><span>${esc(state.warn)}</span></div>`;
-
-  if (nav.length) {
-    html += `<div class="days" id="daysRow">`;
-    for (const d of nav) {
-      const dt = parseIso(d.date);
-      const on = shown && d.date === shown.date;
-      const isToday = d.date === todayIso;
-      html += `<button class="day-chip${on ? " on" : ""}" data-date="${d.date}">
-        <span class="wd">${WSHORT[dt.getDay()]}</span>
-        <span class="dn">${dt.getDate()}</span>
-        ${isToday ? '<span class="dot"></span>' : ""}
-      </button>`;
-    }
-    html += `</div>`;
-  }
-
-  if (!shown) {
-    html += `<div class="empty">${IC.spark}<div style="margin-top:8px">${state.data ? "Ближайшего расписания пока нет" : "Загружаем расписание…"}</div></div></div>`;
-    return html;
-  }
-
   const dt = parseIso(shown.date);
   const diff = Math.round((dt - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
   const rel = diff === 0 ? "сегодня" : diff === 1 ? "завтра" : diff === 2 ? "послезавтра" : null;
@@ -1111,12 +1114,21 @@ function renderSchedule() {
       } else { stKind = "DONE"; stIcon = IC.check; stText = "Пары на сегодня закончились"; }
     }
   }
+  const sig = `${shown.date}|${stKind}|${stText}|${stRight}|${states.join(",")}`;
+  return { dt, todayIso, nowMin, diff, rel, lessons, states, stIcon, stText, stRight, stProg, stKind, sig };
+}
+
+function renderScheduleDayBody(shown) {
+  const m = computeDayModel(shown);
+  lastLiveSig = m.sig;
+  const { dt, todayIso, nowMin, diff, rel, lessons, states, stIcon, stText, stRight, stProg, stKind } = m;
+
   if (stKind === "DONE" && diff === 0 && state.confetti && localStorage.getItem("chkpz_confetti_day") !== todayIso) {
     localStorage.setItem("chkpz_confetti_day", todayIso);
     setTimeout(fireConfetti, 120);
   }
 
-  html += `<div class="day-head">
+  let html = `<div class="day-head">
     <div class="day-title">
       <span class="h">${WDAYS[dt.getDay()]}</span>
       <span class="d">${dt.getDate()} ${MONTHS[dt.getMonth()]}</span>
@@ -1136,7 +1148,7 @@ function renderSchedule() {
       ${stKind === "BEFORE" ? `<button class="q-chip" id="morningRouteBtn" style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;font-size:11.5px">${IC.nav} Маршрут</button>` : ""}
       ${stKind === "DONE" ? `<span style="margin-left:auto;color:var(--accent);display:flex">${IC.spark}</span>` : ""}
     </div>
-    ${stProg ? progressStripHtml(stProg) : ""}
+    ${stProg ? `<div data-live-prog="status">${progressStripHtml(stProg)}</div>` : ""}
   </div>`;
 
   html += `<div class="cards">`;
@@ -1190,7 +1202,7 @@ function renderSchedule() {
           ${note ? `<div class="note-chip">${IC.edit}<span>${esc(note)}</span></div>` : ""}
         </div>
       </div>
-      ${st === "NOW" && stProg ? `<div class="card-prog">${progressStripHtml(stProg)}</div>` : ""}
+      ${st === "NOW" && stProg ? `<div class="card-prog" data-live-prog="card">${progressStripHtml(stProg)}</div>` : ""}
       <div class="details">
         <div class="st">${stLbl}</div>
         ${times.map((t, k) => `<div>${times.length > 1 ? `${k + 1}-я половина` : "Занятие целиком"}: ${esc(t)}</div>`).join("")}
@@ -1219,14 +1231,58 @@ function renderSchedule() {
   });
   html += emitEv(24 * 60);
   html += `</div>
-    <button class="ev-add-btn" id="btnAddEv" data-evdate="${shown.date}">${IC.plus}<span>Добавить личное дело на этот день</span></button>
-    <div class="foot">Свайп влево/вправо меняет день · группа ${esc(state.group)}</div></div>`;
+    <button class="ev-add-btn" id="btnAddEv" data-evdate="${shown.date}">${IC.plus}<span>Добавить личное дело на этот день</span></button>`;
   return html;
 }
 
-function renderBells() {
+function renderSchedule(anim) {
+  const now = new Date();
+  const todayIso = iso(now);
+  const nowMin = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  const raw = getDays() || [];
+  const nav = raw.filter(d => d.date >= todayIso && d.lessons && d.lessons.length > 0)
+                 .sort((a, b) => a.date.localeCompare(b.date));
+
+  let auto = nav.find(d => {
+    if (d.date !== todayIso) return true;
+    const ends = d.lessons.map(l => { const h = halves(l); return h.length ? h[h.length - 1][1] : null; }).filter(x => x != null);
+    return !ends.length || nowMin < Math.max(...ends);
+  }) || nav[0];
+
+  const shown = (state.selectedDate && nav.find(d => d.date === state.selectedDate)) || auto;
+  currentShownDay = shown || null;
+  currentNavDates = nav.map(d => d.date);
+
+  let html = `<div class="pane${anim ? " anim" : ""}">`;
+  if (state.warn) html += `<div class="banner"><span style="color:var(--accent)">${IC.spark}</span><span>${esc(state.warn)}</span></div>`;
+
+  if (nav.length) {
+    html += `<div class="days" id="daysRow">`;
+    for (const d of nav) {
+      const dt = parseIso(d.date);
+      const on = shown && d.date === shown.date;
+      const isToday = d.date === todayIso;
+      html += `<button class="day-chip${on ? " on" : ""}" data-date="${d.date}">
+        <span class="wd">${WSHORT[dt.getDay()]}</span>
+        <span class="dn">${dt.getDate()}</span>
+        ${isToday ? '<span class="dot"></span>' : ""}
+      </button>`;
+    }
+    html += `</div>`;
+  }
+
+  if (!shown) {
+    html += `<div class="empty">${IC.spark}<div style="margin-top:8px">${state.data ? "Ближайшего расписания пока нет" : "Загружаем расписание…"}</div></div></div>`;
+    return html;
+  }
+
+  html += `<div id="dayBody" class="day-body">${renderScheduleDayBody(shown)}</div></div>`;
+  return html;
+}
+
+function renderBells(anim) {
   const b = BELLS[state.bellTab];
-  let html = `<div class="pane"><div class="sub-seg">`;
+  let html = `<div class="pane${anim ? " anim" : ""}"><div class="sub-seg">`;
   BELLS.forEach((g, i) => { html += `<button class="${i === state.bellTab ? "on" : ""}" data-bell="${i}">${g.name}</button>`; });
   html += `</div><div style="font-size:12.5px;color:var(--muted);margin-bottom:12px">${b.sub}</div>`;
   for (const s of b.slots) {
@@ -1242,10 +1298,10 @@ function renderBells() {
   return html;
 }
 
-function renderWidgetTab() {
+function renderWidgetTab(anim) {
   const isStandalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   const isTg = !!(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
-  return `<div class="pane">
+  return `<div class="pane${anim ? " anim" : ""}">
     <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.dl}</span> Приложение на iPhone (без ПК и Safari)</h3>
       ${isStandalone
@@ -1263,7 +1319,7 @@ function renderWidgetTab() {
 
     <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.calendar}</span> Виджет на экран iPhone (Scriptable)</h3>
-      <p>Бесплатный живой виджет для рабочего стола (<b>2×2, 4×2, 4×4</b>) и экрана блокировки: все 29 групп, светлая/тёмная тема, ровная адаптивная вёрстка и <b>автообновление кода</b>.</p>
+      <p>Бесплатный живой виджет для рабочего стола (<b>2×2, 4×2, 4×4</b>) и экрана блокировки: все группы колледжа, светлая/тёмная тема, ровная адаптивная вёрстка и <b>автообновление кода</b>.</p>
       <ol>
         <li>Установите бесплатное приложение <b>Scriptable</b> из App Store.</li>
         <li>Нажмите кнопку ниже — скрипт виджета скопируется в буфер обмена.</li>
@@ -1276,15 +1332,15 @@ function renderWidgetTab() {
 
     <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.dl}</span> Приложение для Android (APK)</h3>
-      <p>Нативное приложение для Android с двумя живыми виджетами (4×3 и 4×1), уведомлениями о заменах, напоминаниями до пары и автообновлением.</p>
+      <p>Нативное приложение для Android с живым адаптивным виджетом (от 4×3 до 4×1), уведомлениями о заменах, напоминаниями до пары и проверкой обновлений.</p>
       <a class="btn-primary" href="${APK_URL}">${IC.dl}<span>Скачать APK для Android</span></a>
     </div>
   </div>`;
 }
 
-function renderSettingsTab() {
+function renderSettingsTab(anim) {
   const hasBg = !!state.bgImg;
-  return `<div class="pane">
+  return `<div class="pane${anim ? " anim" : ""}">
     <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.spark}</span> Оформление</h3>
       <div style="font-size:12.5px;color:var(--muted);margin-bottom:7px">Готовые стили</div>
@@ -1397,37 +1453,98 @@ function openNoteModal(dateIso, n, subj) {
   setTimeout(() => area.focus(), 60);
 }
 
-function render() {
-  const host = document.getElementById("host");
-  host.innerHTML = state.tab === 0 ? renderSchedule() : state.tab === 1 ? renderBells() : state.tab === 2 ? renderWidgetTab() : renderSettingsTab();
-
-  host.querySelectorAll("[data-date]").forEach(el => el.addEventListener("click", () => {
-    state.selectedDate = el.dataset.date;
-    state.openLesson = null;
-    tgHaptic("light");
-    render();
-  }));
-  host.querySelectorAll("[data-lesson]").forEach(el => el.addEventListener("click", e => {
+function bindDayBodyEvents(scope) {
+  if (!scope) return;
+  scope.querySelectorAll("[data-lesson]").forEach(el => el.addEventListener("click", e => {
     if (e.target.closest("[data-note]")) return;
     const n = Number(el.dataset.lesson);
     state.openLesson = state.openLesson === n ? null : n;
     el.classList.toggle("open");
   }));
-  host.querySelectorAll("[data-note]").forEach(el => el.addEventListener("click", e => {
+  scope.querySelectorAll("[data-note]").forEach(el => el.addEventListener("click", e => {
     e.stopPropagation();
     const [d, n, ...s] = el.dataset.note.split("|");
     openNoteModal(d, Number(n), s.join("|"));
   }));
+  const addEvBtn = scope.querySelector("#btnAddEv");
+  if (addEvBtn) addEvBtn.addEventListener("click", () => openEvModal(addEvBtn.dataset.evdate, null));
+  scope.querySelectorAll("[data-evid]").forEach(el => el.addEventListener("click", () => {
+    const ev = loadEvents().find(x => x.id === Number(el.dataset.evid));
+    if (ev) openEvModal(ev.d, ev);
+  }));
+  const mRt = scope.querySelector("#morningRouteBtn");
+  if (mRt) mRt.addEventListener("click", () => document.getElementById("routeBg").classList.add("open"));
+  const doneCard = scope.querySelector("#doneStatusCard");
+  if (doneCard) doneCard.addEventListener("click", fireConfetti);
+  const shareBtn = scope.querySelector("#btnShare");
+  if (shareBtn) shareBtn.addEventListener("click", shareCurrentDay);
+}
+
+function switchDay(targetDate, slideDir = 0) {
+  if (!targetDate || (currentShownDay && currentShownDay.date === targetDate)) return;
+  const raw = getDays() || [];
+  const nextShown = raw.find(d => d.date === targetDate);
+  const body = document.getElementById("dayBody");
+  if (!nextShown || !body) {
+    state.selectedDate = targetDate;
+    state.openLesson = null;
+    render({ animate: false, scrollDays: true });
+    return;
+  }
+  const prevIdx = currentShownDay ? currentNavDates.indexOf(currentShownDay.date) : -1;
+  const nextIdx = currentNavDates.indexOf(targetDate);
+  const dir = slideDir !== 0 ? slideDir : (prevIdx >= 0 && nextIdx >= 0 && nextIdx < prevIdx ? -1 : 1);
+
+  state.selectedDate = targetDate;
+  state.openLesson = null;
+  currentShownDay = nextShown;
+
+  const daysRow = document.getElementById("daysRow");
+  if (daysRow) {
+    daysRow.querySelectorAll("[data-date]").forEach(btn => {
+      const on = btn.dataset.date === targetDate;
+      btn.classList.toggle("on", on);
+      if (on) btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    });
+  }
+
+  body.classList.remove("slide-l", "slide-r");
+  body.innerHTML = renderScheduleDayBody(nextShown);
+  void body.offsetWidth;
+  body.classList.add(dir < 0 ? "slide-r" : "slide-l");
+  bindDayBodyEvents(body);
+}
+
+function render(opts = {}) {
+  const anim = !!opts.animate;
+  const scrollDays = opts.scrollDays !== false;
+  const host = document.getElementById("host");
+  host.innerHTML = state.tab === 0 ? renderSchedule(anim) : state.tab === 1 ? renderBells(anim) : state.tab === 2 ? renderWidgetTab(anim) : renderSettingsTab(anim);
+
+  const daysRow = document.getElementById("daysRow");
+  if (daysRow) {
+    daysRow.addEventListener("wheel", e => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        daysRow.scrollLeft += e.deltaY;
+      }
+    }, { passive: false });
+    daysRow.querySelectorAll("[data-date]").forEach(el => el.addEventListener("click", () => {
+      tgHaptic("light");
+      switchDay(el.dataset.date, 0);
+    }));
+  }
+  bindDayBodyEvents(document.getElementById("dayBody"));
   host.querySelectorAll("[data-bell]").forEach(el => el.addEventListener("click", () => {
     state.bellTab = Number(el.dataset.bell);
-    render();
+    render({ animate: false });
   }));
   host.querySelectorAll("[data-light]").forEach(el => el.addEventListener("click", () => {
     state.light = el.dataset.light === "1";
     state.bgPreset = "";
     localStorage.setItem("chkpz_light", state.light ? "1" : "0");
     localStorage.setItem("chkpz_bg_preset", "");
-    applyTheme(); render();
+    applyTheme(); render({ animate: false });
   }));
   host.querySelectorAll("[data-preset]").forEach(el => el.addEventListener("click", () => {
     const pid = el.dataset.preset;
@@ -1442,13 +1559,7 @@ function render() {
       localStorage.setItem("chkpz_accent", "-1");
       localStorage.setItem("chkpz_custom_color", p.acc);
     }
-    applyTheme(); render();
-  }));
-  const addEvBtn = document.getElementById("btnAddEv");
-  if (addEvBtn) addEvBtn.addEventListener("click", () => openEvModal(addEvBtn.dataset.evdate, null));
-  host.querySelectorAll("[data-evid]").forEach(el => el.addEventListener("click", () => {
-    const ev = loadEvents().find(x => x.id === Number(el.dataset.evid));
-    if (ev) openEvModal(ev.d, ev);
+    applyTheme(); render({ animate: false });
   }));
   host.querySelectorAll("[data-acc]").forEach(el => el.addEventListener("click", () => {
     state.accent = Number(el.dataset.acc);
@@ -1526,10 +1637,6 @@ function render() {
   if (qrTile) qrTile.addEventListener("click", openQrModal);
   const rtTile = document.getElementById("openRouteTile");
   if (rtTile) rtTile.addEventListener("click", () => document.getElementById("routeBg").classList.add("open"));
-  const mRt = document.getElementById("morningRouteBtn");
-  if (mRt) mRt.addEventListener("click", () => document.getElementById("routeBg").classList.add("open"));
-  const doneCard = document.getElementById("doneStatusCard");
-  if (doneCard) doneCard.addEventListener("click", fireConfetti);
   const testConf = document.getElementById("testConfBtn");
   if (testConf) testConf.addEventListener("click", fireConfetti);
   const togConf = document.getElementById("toggleConfBtn");
@@ -1537,14 +1644,13 @@ function render() {
     state.confetti = !state.confetti;
     localStorage.setItem("chkpz_confetti", state.confetti ? "1" : "0");
     if (state.confetti) fireConfetti();
-    render();
+    render({ animate: false });
   });
 
-  const shareBtn = document.getElementById("btnShare");
-  if (shareBtn) shareBtn.addEventListener("click", shareCurrentDay);
-
-  const activeDay = host.querySelector(".day-chip.on");
-  if (activeDay) activeDay.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  if (scrollDays) {
+    const activeDay = host.querySelector(".day-chip.on");
+    if (activeDay) activeDay.scrollIntoView({ behavior: "auto", inline: "center", block: "nearest" });
+  }
 
   const copyBtn = document.getElementById("btnCopyIos");
   if (copyBtn) copyBtn.addEventListener("click", async () => {
@@ -1566,7 +1672,6 @@ function render() {
 // Модальное окно выбора группы
 function openGroupModal() {
   const groups = getGroups();
-  document.getElementById("grpCount").textContent = `${groups.length} шт.`;
   const byCourse = {};
   for (const g of groups) {
     const c = /^\d/.test(g) ? `${g[0]} курс` : "Другие";
@@ -1596,7 +1701,7 @@ function renderSearch(q) {
   const box = document.getElementById("searchResults");
   const clean = (q || "").trim().toLowerCase();
   if (!clean) {
-    box.innerHTML = `<div style="font-size:13px;color:var(--muted);padding:12px 2px">Введите фамилию преподавателя или номер кабинета — поиск идёт по всем ${getGroups().length} группам колледжа.</div>`;
+    box.innerHTML = `<div style="font-size:13px;color:var(--muted);padding:12px 2px">Введите фамилию преподавателя или номер кабинета — поиск идёт по всем группам колледжа.</div>`;
     return;
   }
   const now = new Date(), todayIso = iso(now), nowMin = now.getHours() * 60 + now.getMinutes();
@@ -1646,8 +1751,11 @@ function renderSearch(q) {
 }
 
 function openSearchModal() {
-  const days = getDays() || [];
-  const teachers = [...new Set(days.flatMap(d => d.lessons || []).map(l => (l.teacher || "").trim()).filter(Boolean))].sort();
+  const all = (state.data && state.data.groups) || { [state.group]: getDays() || [] };
+  const allDays = Object.values(all).flat();
+  const teachers = [...new Set(
+    allDays.flatMap(d => (d && d.lessons) || []).map(l => (l.teacher || "").trim()).filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b, "ru"));
   const chips = document.getElementById("searchChips");
   chips.innerHTML = teachers.map(t => `<button class="q-chip" data-t="${esc(t)}">${esc(t)}</button>`).join("");
   const inp = document.getElementById("searchInput");
@@ -1844,7 +1952,7 @@ function mondayOf(d) {
 }
 function renderStatsModal() {
   const now = new Date(), todayIso = iso(now), nowMin = now.getHours() * 60 + now.getMinutes();
-  const allDays = (getDays() || []).filter(d => d.lessons && d.lessons.length).sort((a, b) => a.date.localeCompare(b.date));
+  const allDays = getStatsDays(state.group);
   const mon = mondayOf(now);
   const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
   const nMon = new Date(mon); nMon.setDate(mon.getDate() + 7);
@@ -1852,7 +1960,7 @@ function renderStatsModal() {
   const w1 = allDays.filter(d => d.date >= iso(mon) && d.date <= iso(sun));
   const w2 = allDays.filter(d => d.date >= iso(nMon) && d.date <= iso(nSun));
 
-  if (state.statsPeriod < 0) state.statsPeriod = w1.length >= 3 ? 0 : 2;
+  if (state.statsPeriod < 0) state.statsPeriod = w1.length ? 0 : 2;
   document.getElementById("statsGrpBadge").textContent = `гр. ${state.group}`;
 
   const tabs = [
@@ -2015,7 +2123,7 @@ hostEl.addEventListener("touchend", e => {
   if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.6 && Math.abs(dy) < 75) {
     const idx = currentNavDates.indexOf(currentShownDay.date);
     const nxt = currentNavDates[dx < 0 ? idx + 1 : idx - 1];
-    if (nxt) { state.selectedDate = nxt; state.openLesson = null; render(); }
+    if (nxt) switchDay(nxt, dx < 0 ? 1 : -1);
   }
 }, { passive: true });
 
@@ -2098,7 +2206,7 @@ document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click"
   state.tab = t;
   tgHaptic("light");
   document.querySelectorAll(".seg button").forEach(x => x.classList.toggle("on", Number(x.dataset.tab) === t));
-  render();
+  render({ animate: true });
 }));
 
 function initTelegramApp() {
@@ -2129,15 +2237,35 @@ if ("serviceWorker" in navigator) {
 
 applyTheme();
 updateHeader();
-render();
+render({ animate: false, scrollDays: true });
 fetchSchedule();
+
+// Тихое обновление шкалы времени БЕЗ перерисовки страницы и БЕЗ мигания
 function liveRefreshSchedule() {
-  if (state.tab !== 0 || document.hidden) return;
-  const sy = window.scrollY;
-  render();
-  if (sy > 0) window.scrollTo(0, sy);
+  if (state.tab !== 0 || document.hidden || !currentShownDay) return;
+  const todayIso = iso(new Date());
+  if (currentShownDay.date !== todayIso) return;
+  const m = computeDayModel(currentShownDay);
+  if (m.sig !== lastLiveSig) {
+    const body = document.getElementById("dayBody");
+    if (!body) return;
+    body.classList.remove("slide-l", "slide-r");
+    body.innerHTML = renderScheduleDayBody(currentShownDay);
+    bindDayBodyEvents(body);
+    return;
+  }
+  if (m.stProg) {
+    document.querySelectorAll("[data-live-prog]").forEach(wrap => {
+      const el = wrap.querySelector(".prog-el");
+      const rem = wrap.querySelector(".prog-rem");
+      const bar = wrap.querySelector(".pbar > i");
+      if (el) el.textContent = m.stProg.el;
+      if (rem) rem.textContent = m.stProg.rem;
+      if (bar) bar.style.width = `${m.stProg.pct.toFixed(1)}%`;
+    });
+  }
 }
-setInterval(liveRefreshSchedule, 5000);
+setInterval(liveRefreshSchedule, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) liveRefreshSchedule(); });
 window.addEventListener("focus", liveRefreshSchedule);
 window.addEventListener("pageshow", liveRefreshSchedule);

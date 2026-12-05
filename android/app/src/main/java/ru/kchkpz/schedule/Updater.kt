@@ -4,12 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import org.json.JSONObject
-import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 
 data class ReleaseInfo(
     val versionCode: Int,
@@ -18,7 +13,7 @@ data class ReleaseInfo(
     val notes: String
 )
 
-/** Проверка, скачивание и установка обновлений приложения из GitHub Releases (устойчиво к VPN). */
+/** Проверка наличия обновлений через GitHub Releases и безопасное открытие загрузки в браузере. */
 object Updater {
     private const val PREFS = "schedule"
     private const val VERSION_URL =
@@ -76,16 +71,10 @@ object Updater {
         return 0
     }
 
-    /**
-     * Проверяет наличие новой версии (3 независимых способа, работает с VPN и без):
-     * 1) version.json из Latest Release,
-     * 2) редирект /releases/latest -> /tag/vX.Y,
-     * 3) GitHub API /releases/latest.
-     */
+    /** Проверяет наличие новой версии (3 независимых способа, работает с VPN и без). */
     fun checkLatest(c: Context): ReleaseInfo? {
         prefs(c).edit().putLong("upd_check_ts", System.currentTimeMillis()).apply()
 
-        // 1. version.json из Releases
         try {
             val conn = Net.openFollow(c, VERSION_URL, 10000, 12000)
             try {
@@ -106,7 +95,6 @@ object Updater {
         } catch (_: Exception) {
         }
 
-        // 2. Редирект /releases/latest
         try {
             val conn = Net.openFollow(c, LATEST_PAGE, 10000, 10000, followRedirects = false)
             try {
@@ -124,7 +112,6 @@ object Updater {
         } catch (_: Exception) {
         }
 
-        // 3. GitHub API fallback
         val conn = Net.openFollow(c, API_LATEST, 10000, 12000)
         try {
             if (conn.responseCode == 200) {
@@ -140,84 +127,10 @@ object Updater {
         }
     }
 
-    fun apkFile(c: Context): File = File(File(c.cacheDir, "update"), "schedule-chkpz.apk")
-
-    fun cleanupOldApk(c: Context) {
-        try {
-            val f = apkFile(c)
-            if (f.exists()) f.delete()
-        } catch (_: Exception) {
-        }
-    }
-
-    /** Скачивает APK в кэш с передачей прогресса 0..100% и автоматическим повтором при обрыве VPN. */
-    fun downloadApk(c: Context, url: String, onProgress: (Int) -> Unit): File {
-        val dir = File(c.cacheDir, "update")
-        if (!dir.exists()) dir.mkdirs()
-        val target = apkFile(c)
-        val tmp = File(dir, "schedule-chkpz.apk.part")
-
-        var lastErr: Exception? = null
-        for (attempt in 0..1) {
-            if (tmp.exists()) tmp.delete()
-            try {
-                val conn = Net.openFollow(c, url, connectTimeoutMs = 15000, readTimeoutMs = 35000)
-                try {
-                    if (conn.responseCode != 200) throw Exception("HTTP ${conn.responseCode}")
-                    val total = conn.contentLengthLong
-                    var readTotal = 0L
-                    var lastPct = -1
-                    conn.inputStream.use { inp ->
-                        FileOutputStream(tmp).use { out ->
-                            val buf = ByteArray(16 * 1024)
-                            while (true) {
-                                val n = inp.read(buf)
-                                if (n <= 0) break
-                                out.write(buf, 0, n)
-                                readTotal += n
-                                if (total > 0) {
-                                    val pct = ((readTotal * 100) / total).toInt().coerceIn(0, 100)
-                                    if (pct != lastPct) {
-                                        lastPct = pct
-                                        onProgress(pct)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (target.exists()) target.delete()
-                    if (!tmp.renameTo(target)) {
-                        tmp.copyTo(target, overwrite = true)
-                        tmp.delete()
-                    }
-                    onProgress(100)
-                    return target
-                } finally {
-                    conn.disconnect()
-                }
-            } catch (e: Exception) {
-                lastErr = e
-            }
-        }
-        throw lastErr ?: Exception("Не удалось скачать APK")
-    }
-
-    fun canInstall(c: Context): Boolean = c.packageManager.canRequestPackageInstalls()
-
-    fun openInstallPermission(c: Context) {
-        val intent = Intent(
-            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-            Uri.parse("package:${c.packageName}")
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        c.startActivity(intent)
-    }
-
-    fun launchInstall(c: Context) {
-        val uri = Uri.parse("content://${c.packageName}.apkprovider/update.apk")
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
+    /** Открывает прямую загрузку новой версии APK в системном браузере (без разрешения REQUEST_INSTALL_PACKAGES). */
+    fun openDownload(c: Context, url: String) {
+        val target = url.ifBlank { DEFAULT_APK_URL }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         c.startActivity(intent)
     }
 }
