@@ -19,8 +19,8 @@ const SCRIPT_URL = "https://github.com/Gester5/schedule/releases/latest/download
 const SCRIPT_FALLBACK_URL = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "1.1.1";
-const SCRIPT_CODE = 25;
+const SCRIPT_VERSION = "1.2.0";
+const SCRIPT_CODE = 26;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000; // автопроверка кода виджета раз в 12 часов
 
 const ACCENTS = [

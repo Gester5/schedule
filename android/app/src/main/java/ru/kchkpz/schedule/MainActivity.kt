@@ -50,12 +50,23 @@ import android.widget.Toast
 import java.text.SimpleDateFormat
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
 import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
 
+    private var mainSection = 0 // 0 = Расписание (слева), 1 = Сетевой город (справа)
     private var activeTab = 0 // 0 = Пары, 1 = Звонки, 2 = Виджет, 3 = Настройки
+    private var sgoTab = 0 // 0 = Оценки, 1 = Дневник, 2 = Долги, 3 = Лента
+    private var sgoSnapshot: SgoSnapshot? = null
+    private var sgoBusy = false
+    private var sgoLoginError: String? = null
+    private var sgoDiaryWeek: LocalDate = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    private val sgoExtraWeeks = HashMap<LocalDate, List<SgoDay>>()
+    private var sgoWeekLoading = false
+    private var sgoAutoRefreshed = false
+    private lateinit var sgoUi: NetSchoolUi
     private var selectedDate: LocalDate? = null
     private var selectedBellGroup = 0 // 0 = Обычные, 1 = Вторник, 2 = Суббота
     private var expandedLessonN: Int? = null
@@ -97,9 +108,19 @@ class MainActivity : Activity() {
     private lateinit var icStats: ImageView
     private lateinit var btnSearch: View
     private lateinit var icSearch: ImageView
+    private lateinit var btnSgoLogout: View
+    private lateinit var icSgoLogout: ImageView
     private lateinit var btnRefresh: View
     private lateinit var icRefresh: ImageView
     private lateinit var segBar: View
+    private lateinit var sgoSegBar: View
+    private lateinit var bottomDock: View
+    private lateinit var navSchedule: View
+    private lateinit var navScheduleIc: ImageView
+    private lateinit var navScheduleTxt: TextView
+    private lateinit var navSgo: View
+    private lateinit var navSgoIc: ImageView
+    private lateinit var navSgoTxt: TextView
     private lateinit var pullIndicator: LinearLayout
     private lateinit var pullIc: ImageView
     private lateinit var pullTxt: TextView
@@ -131,7 +152,7 @@ class MainActivity : Activity() {
                 applyChromeTheme()
                 renderCurrentTab(animate = false)
                 ScheduleWidget.draw(this@MainActivity)
-            } else if (activeTab == 0 && !pullDragging && !pullRefreshing &&
+            } else if (mainSection == 0 && activeTab == 0 && !pullDragging && !pullRefreshing &&
                 lastShownDayIso == LocalDate.now().toString()
             ) {
                 refreshScheduleDayInPlace()
@@ -141,6 +162,7 @@ class MainActivity : Activity() {
     }
 
     private lateinit var tabViews: List<Triple<View, ImageView, TextView>>
+    private lateinit var sgoTabViews: List<Triple<View, ImageView, TextView>>
 
     private val density get() = resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).toInt()
@@ -168,9 +190,19 @@ class MainActivity : Activity() {
         icStats = findViewById(R.id.ic_stats)
         btnSearch = findViewById(R.id.btn_search)
         icSearch = findViewById(R.id.ic_search)
+        btnSgoLogout = findViewById(R.id.btn_sgo_logout)
+        icSgoLogout = findViewById(R.id.ic_sgo_logout)
         btnRefresh = findViewById(R.id.btn_refresh)
         icRefresh = findViewById(R.id.ic_refresh)
         segBar = findViewById(R.id.seg_bar)
+        sgoSegBar = findViewById(R.id.sgo_seg_bar)
+        bottomDock = findViewById(R.id.bottom_dock)
+        navSchedule = findViewById(R.id.nav_schedule)
+        navScheduleIc = findViewById(R.id.nav_schedule_ic)
+        navScheduleTxt = findViewById(R.id.nav_schedule_txt)
+        navSgo = findViewById(R.id.nav_sgo)
+        navSgoIc = findViewById(R.id.nav_sgo_ic)
+        navSgoTxt = findViewById(R.id.nav_sgo_txt)
         pullIndicator = findViewById(R.id.pull_indicator)
         pullIc = findViewById(R.id.pull_ic)
         pullTxt = findViewById(R.id.pull_txt)
@@ -182,6 +214,24 @@ class MainActivity : Activity() {
             Triple(findViewById(R.id.tab_bells), findViewById(R.id.tab_bells_ic), findViewById(R.id.tab_bells_txt)),
             Triple(findViewById(R.id.tab_widget), findViewById(R.id.tab_widget_ic), findViewById(R.id.tab_widget_txt)),
             Triple(findViewById(R.id.tab_settings), findViewById(R.id.tab_settings_ic), findViewById(R.id.tab_settings_txt))
+        )
+        sgoTabViews = listOf(
+            Triple(findViewById(R.id.sgo_tab_grades), findViewById(R.id.sgo_tab_grades_ic), findViewById(R.id.sgo_tab_grades_txt)),
+            Triple(findViewById(R.id.sgo_tab_diary), findViewById(R.id.sgo_tab_diary_ic), findViewById(R.id.sgo_tab_diary_txt)),
+            Triple(findViewById(R.id.sgo_tab_debts), findViewById(R.id.sgo_tab_debts_ic), findViewById(R.id.sgo_tab_debts_txt)),
+            Triple(findViewById(R.id.sgo_tab_feed), findViewById(R.id.sgo_tab_feed_ic), findViewById(R.id.sgo_tab_feed_txt))
+        )
+
+        sgoSnapshot = NetSchoolStore.loadSnapshot(this)
+        sgoUi = NetSchoolUi(
+            act = this,
+            getPal = { pal },
+            hasBackdrop = { CustomBg.hasActiveAppBackdrop(this) },
+            haptic = { v -> haptic(v) },
+            onLoginSubmit = { un, pw, scid, rem -> performSgoLogin(un, pw, scid, rem) },
+            onStartDemo = { startSgoDemo() },
+            onExitDemoOrLogout = { handleSgoExitOrLogout() },
+            onSelectWeek = { wk -> selectSgoDiaryWeek(wk) }
         )
 
         selectedBellGroup = when (LocalDate.now().dayOfWeek) {
@@ -202,6 +252,24 @@ class MainActivity : Activity() {
                 }
             }
         }
+        sgoTabViews.forEachIndexed { idx, (box, _, _) ->
+            box.setOnClickListener {
+                if (sgoTab != idx) {
+                    haptic(box)
+                    sgoTab = idx
+                    updateTabBar()
+                    renderCurrentTab(animate = true)
+                }
+            }
+        }
+
+        attachPressScale(navSchedule)
+        navSchedule.setOnClickListener { switchMainSection(0) }
+        attachPressScale(navSgo)
+        navSgo.setOnClickListener { switchMainSection(1) }
+
+        attachPressScale(btnSgoLogout)
+        btnSgoLogout.setOnClickListener { haptic(it); handleSgoExitOrLogout() }
 
         attachPressScale(btnGroup)
         btnGroup.setOnClickListener { haptic(it); showGroupPicker() }
@@ -235,7 +303,7 @@ class MainActivity : Activity() {
         if (pal.light != Repo.lightTheme(this)) {
             applyChromeTheme()
             renderCurrentTab(animate = false)
-        } else if (activeTab == 0) {
+        } else if (mainSection == 0 && activeTab == 0) {
             refreshScheduleDayInPlace()
         }
         liveBgView.setRunning(true)
@@ -254,7 +322,9 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (readDateFromIntent(intent)) {
+            mainSection = 0
             activeTab = 0
+            updateBottomDock()
             updateTabBar()
             renderCurrentTab(animate = true)
         }
@@ -334,7 +404,7 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (activeTab == 0) {
+        if (mainSection == 0 && activeTab == 0) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     swipeStartX = ev.rawX
@@ -552,11 +622,58 @@ class MainActivity : Activity() {
         icStats.setColorFilter(pal.text2)
         btnSearch.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 13f, density))
         icSearch.setColorFilter(pal.text2)
+        btnSgoLogout.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 13f, density))
+        icSgoLogout.setColorFilter(pal.text2)
         btnRefresh.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 13f, density))
         icRefresh.setColorFilter(pal.accent)
 
         segBar.background = pal.box(pal.surfaceSoft, pal.border, 16f, density)
+        sgoSegBar.background = pal.box(pal.surfaceSoft, pal.border, 16f, density)
+        bottomDock.background = pal.box(pal.surfaceSoft, pal.border, 20f, density)
+        updateBottomDock()
         updateTabBar()
+    }
+
+    private fun updateBottomDock() {
+        val onSched = mainSection == 0
+        navSchedule.background = if (onSched) pal.grad(15f, density) else null
+        navScheduleIc.setColorFilter(if (onSched) pal.onAccent else pal.muted)
+        navScheduleTxt.setTextColor(if (onSched) pal.onAccent else pal.muted)
+
+        navSgo.background = if (!onSched) pal.grad(15f, density) else null
+        navSgoIc.setColorFilter(if (!onSched) pal.onAccent else pal.muted)
+        navSgoTxt.setTextColor(if (!onSched) pal.onAccent else pal.muted)
+    }
+
+    private fun switchMainSection(target: Int) {
+        if (mainSection == target) return
+        haptic(bottomDock)
+        val dir = if (target > mainSection) 1 else -1
+        mainSection = target
+        updateBottomDock()
+        updateTabBar()
+        updateSectionChrome()
+        updateHeader()
+        renderCurrentTab(animate = true, slideDir = dir)
+        scrollView.smoothScrollTo(0, 0)
+        // Тихое автообновление оценок при первом входе в Сетевой город
+        if (mainSection == 1 && !sgoAutoRefreshed && NetSchoolStore.isLoggedIn(this) && sgoSnapshot?.isDemo != true) {
+            sgoAutoRefreshed = true
+            refreshSgoNow(silent = true)
+        }
+    }
+
+    private fun updateSectionChrome() {
+        val inSched = mainSection == 0
+        val hasSgo = sgoSnapshot != null
+        topTitle.text = if (inSched) "Расписание" else "Сетевой город"
+        btnGroup.visibility = if (inSched) View.VISIBLE else View.GONE
+        btnStats.visibility = if (inSched) View.VISIBLE else View.GONE
+        btnSearch.visibility = if (inSched) View.VISIBLE else View.GONE
+        btnSgoLogout.visibility = if (!inSched && hasSgo) View.VISIBLE else View.GONE
+        btnRefresh.visibility = if (inSched || (hasSgo && sgoSnapshot?.isDemo != true)) View.VISIBLE else View.GONE
+        segBar.visibility = if (inSched) View.VISIBLE else View.GONE
+        sgoSegBar.visibility = if (!inSched && hasSgo) View.VISIBLE else View.GONE
     }
 
     private fun updateTabBar() {
@@ -567,9 +684,28 @@ class MainActivity : Activity() {
             ic.setColorFilter(col)
             txt.setTextColor(col)
         }
+        sgoTabViews.forEachIndexed { idx, (box, ic, txt) ->
+            val on = idx == sgoTab
+            box.background = if (on) pal.grad(12f, density) else null
+            val col = if (on) pal.onAccent else pal.muted
+            ic.setColorFilter(col)
+            txt.setTextColor(col)
+        }
     }
 
     private fun updateHeader() {
+        if (mainSection == 1) {
+            val snap = sgoSnapshot
+            topSubtitle.text = if (snap == null) {
+                "ЮУрГУ · poo.susu.ru · электронный дневник"
+            } else if (snap.isDemo) {
+                "Демо-режим · ${snap.schoolName}"
+            } else {
+                val t = if (snap.updatedAt > 0L) SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(snap.updatedAt)) else ""
+                listOf(snap.studentName, snap.className, t).filter { it.isNotBlank() }.joinToString(" · ")
+            }
+            return
+        }
         groupLabel.text = Repo.group(this)
         val ts = Repo.updatedAt(this)
         val cnt = Repo.daysCount(this)
@@ -579,6 +715,137 @@ class MainActivity : Activity() {
             val t = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(ts))
             "ЮУрГУ · ЧКПЗ · $cnt дн. · $t"
         }
+    }
+
+    private fun performSgoLogin(username: String, password: String, schoolId: Int, remember: Boolean) {
+        if (sgoBusy) return
+        sgoBusy = true
+        sgoLoginError = null
+        setLoading(true)
+        renderCurrentTab(animate = false)
+        Thread {
+            try {
+                val snap = NetSchoolApi.loginAndLoadAll(this, username, password, schoolId, remember)
+                runOnUiThread {
+                    sgoBusy = false
+                    setLoading(false)
+                    sgoSnapshot = snap
+                    sgoExtraWeeks.clear()
+                    sgoTab = 0
+                    sgoAutoRefreshed = true
+                    updateSectionChrome()
+                    updateTabBar()
+                    updateHeader()
+                    renderCurrentTab(animate = true)
+                    Toast.makeText(this, "Вход выполнен!", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Не удалось подключиться к poo.susu.ru"
+                runOnUiThread {
+                    sgoBusy = false
+                    setLoading(false)
+                    sgoLoginError = msg
+                    renderCurrentTab(animate = false)
+                }
+            }
+        }.start()
+    }
+
+    private fun startSgoDemo() {
+        sgoLoginError = null
+        sgoSnapshot = NetSchoolApi.demoSnapshot()
+        sgoExtraWeeks.clear()
+        sgoTab = 0
+        updateSectionChrome()
+        updateTabBar()
+        updateHeader()
+        renderCurrentTab(animate = true)
+    }
+
+    private fun handleSgoExitOrLogout() {
+        val snap = sgoSnapshot
+        if (snap == null) return
+        if (snap.isDemo) {
+            sgoSnapshot = NetSchoolStore.loadSnapshot(this)
+            sgoLoginError = null
+            updateSectionChrome()
+            updateHeader()
+            renderCurrentTab(animate = true)
+            return
+        }
+        Thread { NetSchoolApi.logout(this) }.start()
+        sgoSnapshot = null
+        sgoExtraWeeks.clear()
+        sgoLoginError = null
+        sgoAutoRefreshed = false
+        updateSectionChrome()
+        updateHeader()
+        renderCurrentTab(animate = true)
+        Toast.makeText(this, "Вы вышли из Сетевого города", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun selectSgoDiaryWeek(weekStart: LocalDate) {
+        sgoDiaryWeek = weekStart
+        val snap = sgoSnapshot ?: return
+        if (snap.isDemo || sgoExtraWeeks.containsKey(weekStart)) {
+            renderCurrentTab(animate = false)
+            return
+        }
+        val startIso = weekStart.toString()
+        val endIso = weekStart.plusDays(6).toString()
+        val alreadyInSnap = snap.days.any { it.dateIso in startIso..endIso }
+        if (alreadyInSnap) {
+            renderCurrentTab(animate = false)
+            return
+        }
+        sgoWeekLoading = true
+        renderCurrentTab(animate = false)
+        Thread {
+            val fetched = try { NetSchoolApi.fetchWeek(this, weekStart) } catch (_: Exception) { emptyList() }
+            runOnUiThread {
+                sgoWeekLoading = false
+                sgoExtraWeeks[weekStart] = fetched
+                if (mainSection == 1 && sgoTab == 1) renderCurrentTab(animate = false)
+            }
+        }.start()
+    }
+
+    private fun refreshSgoNow(fromPull: Boolean = false, silent: Boolean = false) {
+        if (sgoBusy || isFetching) {
+            if (fromPull) collapsePullIndicator()
+            return
+        }
+        val startedAt = System.currentTimeMillis()
+        sgoBusy = true
+        setLoading(true)
+        Thread {
+            var errMsg: String? = null
+            val fresh = try {
+                NetSchoolApi.refreshWithSaved(this)
+            } catch (e: NetSchoolAuthException) {
+                errMsg = e.message
+                null
+            } catch (e: Exception) {
+                errMsg = e.message ?: "Не удалось обновить данные СГО"
+                null
+            }
+            val delay = if (fromPull) (380L - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0L) else 0L
+            uiHandler.postDelayed({
+                sgoBusy = false
+                setLoading(false)
+                if (fromPull || pullRefreshing) collapsePullIndicator()
+                if (fresh != null) {
+                    sgoSnapshot = fresh
+                    sgoExtraWeeks.clear()
+                    sgoLoginError = null
+                    updateSectionChrome()
+                    updateHeader()
+                    if (mainSection == 1) renderCurrentTab(animate = false)
+                } else if (!silent && !errMsg.isNullOrBlank()) {
+                    Toast.makeText(this, errMsg, Toast.LENGTH_SHORT).show()
+                }
+            }, delay)
+        }.start()
     }
 
     private fun setLoading(loading: Boolean) {
@@ -599,6 +866,14 @@ class MainActivity : Activity() {
     }
 
     private fun refreshNow(fromPull: Boolean = false) {
+        if (mainSection == 1) {
+            if (sgoSnapshot != null && sgoSnapshot?.isDemo != true) {
+                refreshSgoNow(fromPull = fromPull, silent = false)
+            } else if (fromPull) {
+                collapsePullIndicator()
+            }
+            return
+        }
         if (isFetching) return
         val startedAt = System.currentTimeMillis()
         setLoading(true)
@@ -826,11 +1101,26 @@ class MainActivity : Activity() {
 
     private fun renderCurrentTab(animate: Boolean, slideDir: Int = 0) {
         updStatusTxt = null
-        val view = when (activeTab) {
-            0 -> buildScheduleTab()
-            1 -> buildBellsTab()
-            2 -> buildWidgetTab()
-            else -> buildSettingsTab()
+        updateSectionChrome()
+        val view = if (mainSection == 1) {
+            val snap = sgoSnapshot
+            if (snap == null) {
+                sgoUi.buildLoginView(sgoBusy, sgoLoginError)
+            } else {
+                when (sgoTab) {
+                    0 -> sgoUi.buildGradesTab(snap)
+                    1 -> sgoUi.buildDiaryTab(snap, sgoDiaryWeek, sgoExtraWeeks[sgoDiaryWeek], sgoWeekLoading)
+                    2 -> sgoUi.buildDebtsTab(snap)
+                    else -> sgoUi.buildFeedTab(snap)
+                }
+            }
+        } else {
+            when (activeTab) {
+                0 -> buildScheduleTab()
+                1 -> buildBellsTab()
+                2 -> buildWidgetTab()
+                else -> buildSettingsTab()
+            }
         }
         contentHost.removeAllViews()
         contentHost.addView(view)

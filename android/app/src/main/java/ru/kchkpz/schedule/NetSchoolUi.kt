@@ -1,0 +1,1662 @@
+package ru.kchkpz.schedule
+
+import android.app.Activity
+import android.app.Dialog
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.text.InputType
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import java.util.Date
+import java.util.Locale
+import kotlin.math.ceil
+
+/**
+ * Современный UI Сетевого города в стиле awwe:
+ * - Красивый стеклянный вход (poo.susu.ru, выбор отделения, глаз пароля, демо-режим)
+ * - «Оценки»: дашборд среднего балла, распределение 5/4/3/2, последние оценки,
+ *   предметы со средневзвешенным баллом и интерактивный Калькулятор оценок
+ * - «Дневник»: недели, уроки, ДЗ, оценки, карточка подробностей задания
+ * - «Долги»: просроченные обязательные работы («точки») и пропуски
+ * - «Лента»: аккаунт, объявления колледжа и сообщения СГО
+ */
+class NetSchoolUi(
+    private val act: Activity,
+    private val getPal: () -> Palette,
+    private val hasBackdrop: () -> Boolean,
+    private val haptic: (View) -> Unit,
+    private val onLoginSubmit: (username: String, password: String, schoolId: Int, remember: Boolean) -> Unit,
+    private val onStartDemo: () -> Unit,
+    private val onExitDemoOrLogout: () -> Unit,
+    private val onSelectWeek: (LocalDate) -> Unit
+) {
+    private val density = act.resources.displayMetrics.density
+    private fun dp(v: Int): Int = (v * density).toInt()
+    private fun lpMatchWrap(top: Int = 0, bottom: Int = 0) =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = top; bottomMargin = bottom
+        }
+
+    private val pal: Palette get() = getPal()
+    private val cardFill: Int get() = if (hasBackdrop()) pal.surfaceSoft else pal.surface
+
+    private val monthsGen = arrayOf(
+        "января", "февраля", "марта", "апреля", "мая", "июня",
+        "июля", "августа", "сентября", "октября", "ноября", "декабря"
+    )
+    private val monthsShort = arrayOf(
+        "янв", "фев", "мар", "апр", "май", "июн",
+        "июл", "авг", "сен", "окт", "ноя", "дек"
+    )
+    private val daysFull = arrayOf(
+        "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"
+    )
+
+    private fun iconView(resId: Int, sizeDp: Int, tint: Int): ImageView =
+        ImageView(act).apply {
+            setImageResource(resId)
+            setColorFilter(tint)
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+        }
+
+    private fun attachPressScale(v: View) {
+        v.setOnTouchListener { view, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.97f).scaleY(0.97f).setDuration(90).start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+            }
+            false
+        }
+    }
+
+    // ---------- Цвета оценок (как в awwe) ----------
+    private fun gradeColor(mark: Double?): Int {
+        if (mark == null) return Color.parseColor("#818CF8")
+        return when {
+            mark >= 4.5 -> Color.parseColor("#10B981") // Изумрудный (5)
+            mark >= 3.5 -> Color.parseColor("#38BDF8") // Небесный (4)
+            mark >= 2.5 -> Color.parseColor("#F59E0B") // Янтарный (3)
+            else -> Color.parseColor("#F43F5E")        // Алый (2 / долг)
+        }
+    }
+
+    private fun gradeTextColor(base: Int): Int {
+        if (!pal.light) {
+            return when (base) {
+                Color.parseColor("#10B981") -> Color.parseColor("#34D399")
+                Color.parseColor("#38BDF8") -> Color.parseColor("#38BDF8")
+                Color.parseColor("#F59E0B") -> Color.parseColor("#FBBF24")
+                Color.parseColor("#F43F5E") -> Color.parseColor("#FB7185")
+                else -> Color.parseColor("#A5B4FC")
+            }
+        }
+        return when (base) {
+            Color.parseColor("#10B981") -> Color.parseColor("#047857")
+            Color.parseColor("#38BDF8") -> Color.parseColor("#0369A1")
+            Color.parseColor("#F59E0B") -> Color.parseColor("#B45309")
+            Color.parseColor("#F43F5E") -> Color.parseColor("#BE123C")
+            else -> Color.parseColor("#4F46E5")
+        }
+    }
+
+    private fun alphaCol(col: Int, a: Int): Int =
+        Color.argb(a.coerceIn(0, 255), Color.red(col), Color.green(col), Color.blue(col))
+
+    private fun markPill(text: String, numeric: Int?, isDuty: Boolean, weight: Double = 1.0, big: Boolean = false): View {
+        val base = when {
+            isDuty -> Color.parseColor("#F43F5E")
+            numeric != null -> gradeColor(numeric.toDouble())
+            else -> Color.parseColor("#818CF8")
+        }
+        val txtC = gradeTextColor(base)
+        val fillA = if (pal.light) 0x24 else 0x2C
+        val bdrA = if (pal.light) 0x68 else 0x62
+
+        val box = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = pal.box(alphaCol(base, fillA), alphaCol(base, bdrA), if (big) 12f else 9f, density)
+            setPadding(dp(if (big) 11 else 8), dp(if (big) 6 else 4), dp(if (big) 11 else 8), dp(if (big) 6 else 4))
+            minimumWidth = dp(if (big) 36 else 28)
+        }
+        box.addView(TextView(act).apply {
+            this.text = if (isDuty && text.isBlank()) "•" else text
+            textSize = if (big) 16f else 13f
+            setTextColor(txtC)
+            includeFontPadding = false
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        })
+        if (weight > 1.05 && numeric != null) {
+            val wLabel = if (weight % 1.0 == 0.0) "×${weight.toInt()}" else String.format(Locale.US, "×%.1f", weight)
+            box.addView(TextView(act).apply {
+                this.text = wLabel
+                textSize = if (big) 10f else 9f
+                setTextColor(alphaCol(txtC, 200))
+                includeFontPadding = false
+                setPadding(dp(2), 0, 0, 0)
+            })
+        }
+        return box
+    }
+
+    private fun fmtShortDate(iso: String): String = try {
+        val d = LocalDate.parse(iso)
+        "${d.dayOfMonth} ${monthsShort[d.monthValue - 1]}"
+    } catch (_: Exception) { iso }
+
+    private fun fmtDayTitle(iso: String): Pair<String, String> = try {
+        val d = LocalDate.parse(iso)
+        daysFull[d.dayOfWeek.value - 1] to "${d.dayOfMonth} ${monthsGen[d.monthValue - 1]}"
+    } catch (_: Exception) { iso to "" }
+
+    private fun openPortalInBrowser() {
+        try {
+            act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(NetSchoolApi.PORTAL_URL)))
+        } catch (_: Exception) {
+            Toast.makeText(act, "Не удалось открыть браузер", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // =========================================================================
+    // 1. ЭКРАН ВХОДА В СЕТЕВОЙ ГОРОД (poo.susu.ru)
+    // =========================================================================
+    fun buildLoginView(isBusy: Boolean, errorMsg: String?): View {
+        val root = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = lpMatchWrap()
+        }
+
+        val card = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.box(cardFill, pal.border, 22f, density)
+            setPadding(dp(18), dp(20), dp(18), dp(18))
+            elevation = dp(4).toFloat()
+        }
+
+        // Шапка карточки входа
+        val heroRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val badge = FrameLayout(act).apply {
+            background = pal.grad(16f, density, diag = true)
+            addView(iconView(R.drawable.ic_graduation, 26, pal.onAccent).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER)
+            })
+        }
+        heroRow.addView(badge, LinearLayout.LayoutParams(dp(52), dp(52)))
+
+        val heroTxt = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+        }
+        heroTxt.addView(TextView(act).apply {
+            text = "Сетевой город · ЮУрГУ"
+            textSize = 18f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            includeFontPadding = false
+        })
+        heroTxt.addView(TextView(act).apply {
+            text = "Оценки, калькулятор, дневник и долги"
+            textSize = 12.5f
+            setTextColor(pal.muted)
+            setPadding(0, dp(4), 0, 0)
+        })
+        heroRow.addView(heroTxt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        card.addView(heroRow, lpMatchWrap(bottom = dp(16)))
+
+        // Плашка ошибки, если есть
+        if (!errorMsg.isNullOrBlank()) {
+            val errCol = Color.parseColor("#F43F5E")
+            val errBox = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = pal.box(alphaCol(errCol, if (pal.light) 0x1A else 0x26), alphaCol(errCol, 0x70), 13f, density)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            errBox.addView(iconView(R.drawable.ic_alert, 16, gradeTextColor(errCol)))
+            errBox.addView(TextView(act).apply {
+                text = errorMsg
+                textSize = 12.5f
+                setTextColor(gradeTextColor(errCol))
+                setPadding(dp(8), 0, 0, 0)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            card.addView(errBox, lpMatchWrap(bottom = dp(12)))
+        }
+
+        // Выбор отделения (Политех ЧКПЗ / МпК ЮУрГУ)
+        card.addView(TextView(act).apply {
+            text = "Учебное заведение"
+            textSize = 12f
+            setTextColor(pal.muted)
+        }, lpMatchWrap(bottom = dp(7)))
+
+        var selectedSchoolId = NetSchoolStore.lastSchoolId(act)
+        val schoolRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        val schools = listOf(3 to "Политех.отделение МпК", 2 to "МпК ЮУрГУ")
+        val schoolBtns = ArrayList<Pair<Int, TextView>>()
+        fun updateSchoolBtns() {
+            for ((sid, tv) in schoolBtns) {
+                val on = sid == selectedSchoolId
+                tv.background = if (on) pal.grad(12f, density) else pal.box(pal.badgeBg, pal.border, 12f, density)
+                tv.setTextColor(if (on) pal.onAccent else pal.text2)
+                tv.typeface = Typeface.create("sans-serif-medium", if (on) Typeface.BOLD else Typeface.NORMAL)
+            }
+        }
+        schools.forEachIndexed { idx, (sid, label) ->
+            val tv = TextView(act).apply {
+                text = label
+                textSize = 12f
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    haptic(it)
+                    selectedSchoolId = sid
+                    updateSchoolBtns()
+                }
+            }
+            attachPressScale(tv)
+            schoolBtns.add(sid to tv)
+            schoolRow.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx == 0) rightMargin = dp(8)
+            })
+        }
+        updateSchoolBtns()
+        card.addView(schoolRow, lpMatchWrap(bottom = dp(14)))
+
+        // Поле Логин
+        card.addView(TextView(act).apply {
+            text = "Логин Сетевого города"
+            textSize = 12f
+            setTextColor(pal.muted)
+        }, lpMatchWrap(bottom = dp(6)))
+
+        val loginInput = EditText(act).apply {
+            hint = "Например: ИвановИ"
+            setText(NetSchoolStore.lastUsername(act))
+            setTextColor(pal.text)
+            setHintTextColor(pal.dim)
+            textSize = 14.5f
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_NEXT
+            background = pal.box(pal.badgeBg, pal.border, 13f, density)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        card.addView(loginInput, lpMatchWrap(bottom = dp(12)))
+
+        // Поле Пароль + кнопка «показать/скрыть»
+        card.addView(TextView(act).apply {
+            text = "Пароль"
+            textSize = 12f
+            setTextColor(pal.muted)
+        }, lpMatchWrap(bottom = dp(6)))
+
+        var passVisible = false
+        val passWrap = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = pal.box(pal.badgeBg, pal.border, 13f, density)
+        }
+        val passInput = EditText(act).apply {
+            hint = "Введите пароль"
+            setTextColor(pal.text)
+            setHintTextColor(pal.dim)
+            textSize = 14.5f
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            background = null
+            setPadding(dp(14), dp(12), dp(8), dp(12))
+        }
+        val eyeBtn = FrameLayout(act).apply {
+            setPadding(dp(10), dp(10), dp(12), dp(10))
+            isClickable = true
+            isFocusable = true
+        }
+        val eyeIc = iconView(R.drawable.ic_eye, 18, pal.muted)
+        eyeBtn.addView(eyeIc)
+        eyeBtn.setOnClickListener {
+            passVisible = !passVisible
+            val pos = passInput.selectionEnd
+            passInput.inputType = if (passVisible) {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            } else {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            passInput.typeface = Typeface.DEFAULT
+            if (pos >= 0) passInput.setSelection(pos)
+            eyeIc.setImageResource(if (passVisible) R.drawable.ic_eye_off else R.drawable.ic_eye)
+            eyeIc.setColorFilter(if (passVisible) pal.accent else pal.muted)
+        }
+        passWrap.addView(passInput, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        passWrap.addView(eyeBtn)
+        card.addView(passWrap, lpMatchWrap(bottom = dp(12)))
+
+        // Переключатель «Запомнить вход»
+        val remRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        remRow.addView(TextView(act).apply {
+            text = "Запомнить логин и пароль на телефоне"
+            textSize = 12.5f
+            setTextColor(pal.text2)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val remSwitch = Switch(act).apply {
+            isChecked = true
+        }
+        remRow.addView(remSwitch)
+        card.addView(remRow, lpMatchWrap(bottom = dp(16)))
+
+        fun triggerLogin() {
+            if (isBusy) return
+            val un = loginInput.text.toString().trim()
+            val pw = passInput.text.toString()
+            if (un.isBlank() || pw.isBlank()) {
+                Toast.makeText(act, "Введите логин и пароль", Toast.LENGTH_SHORT).show()
+                return
+            }
+            onLoginSubmit(un, pw, selectedSchoolId, remSwitch.isChecked)
+        }
+        passInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                triggerLogin(); true
+            } else false
+        }
+
+        // Кнопка «Войти»
+        val submitBtn = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = pal.ripple(pal.grad(14f, density))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            isClickable = !isBusy
+            isFocusable = !isBusy
+            alpha = if (isBusy) 0.72f else 1f
+        }
+        submitBtn.addView(TextView(act).apply {
+            text = if (isBusy) "Подключаемся к poo.susu.ru…" else "Войти в Сетевой город"
+            textSize = 15f
+            setTextColor(pal.onAccent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            includeFontPadding = false
+        })
+        attachPressScale(submitBtn)
+        submitBtn.setOnClickListener {
+            haptic(it)
+            triggerLogin()
+        }
+        card.addView(submitBtn, lpMatchWrap())
+
+        root.addView(card, lpMatchWrap(bottom = dp(12)))
+
+        // Вспомогательные кнопки: Демо-режим + Открыть сайт
+        val auxRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        val demoBtn = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = pal.ripple(pal.box(cardFill, pal.border, 14f, density))
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+            isClickable = true
+            isFocusable = true
+        }
+        demoBtn.addView(iconView(R.drawable.ic_sparkles, 15, pal.accent))
+        demoBtn.addView(TextView(act).apply {
+            text = "Демо-режим"
+            textSize = 13f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setPadding(dp(7), 0, 0, 0)
+        })
+        attachPressScale(demoBtn)
+        demoBtn.setOnClickListener { haptic(it); onStartDemo() }
+
+        val webBtn = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = pal.ripple(pal.box(cardFill, pal.border, 14f, density))
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+            isClickable = true
+            isFocusable = true
+        }
+        webBtn.addView(iconView(R.drawable.ic_navigation, 15, pal.muted))
+        webBtn.addView(TextView(act).apply {
+            text = "Открыть сайт"
+            textSize = 13f
+            setTextColor(pal.text2)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dp(7), 0, 0, 0)
+        })
+        attachPressScale(webBtn)
+        webBtn.setOnClickListener { haptic(it); openPortalInBrowser() }
+
+        auxRow.addView(demoBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
+        auxRow.addView(webBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(auxRow, lpMatchWrap(bottom = dp(10)))
+
+        root.addView(TextView(act).apply {
+            text = "Прямое HTTPS-соединение с poo.susu.ru · данные хранятся только на вашем телефоне"
+            textSize = 11.5f
+            setTextColor(pal.dim)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(2), dp(8), dp(4))
+        }, lpMatchWrap())
+
+        return root
+    }
+
+    // =========================================================================
+    // 2. ВКЛАДКА «ОЦЕНКИ» (AWWE-ДАШБОРД + ПРЕДМЕТЫ + КАЛЬКУЛЯТОР)
+    // =========================================================================
+    fun buildGradesTab(snap: SgoSnapshot): View {
+        val root = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = lpMatchWrap()
+        }
+
+        if (snap.isDemo) {
+            root.addView(buildDemoBanner(), lpMatchWrap(bottom = dp(12)))
+        }
+
+        val summaries = snap.subjectSummaries()
+        val allMarks = snap.allMarks()
+        val numericMarks = allMarks.filter { it.numericMark != null }
+        val counts = snap.markCounts()
+        val gpa = snap.overallGpa()
+        val debtsCount = snap.allDebts().size
+
+        // --- HERO КАРТОЧКА СРЕДНЕГО БАЛЛА ---
+        val hero = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.box(cardFill, pal.border, 20f, density)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            elevation = dp(3).toFloat()
+        }
+
+        val topRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val gpaCol = gradeColor(gpa)
+        val gpaBox = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = pal.box(alphaCol(gpaCol, if (pal.light) 0x22 else 0x2E), alphaCol(gpaCol, 0x80), 18f, density)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+        }
+        gpaBox.addView(TextView(act).apply {
+            text = if (gpa != null) String.format(Locale.US, "%.2f", gpa) else "—"
+            textSize = 27f
+            setTextColor(gradeTextColor(gpaCol))
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            includeFontPadding = false
+        })
+        gpaBox.addView(TextView(act).apply {
+            text = "ср. балл"
+            textSize = 10.5f
+            setTextColor(gradeTextColor(gpaCol))
+            setPadding(0, dp(2), 0, 0)
+        })
+        topRow.addView(gpaBox, LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val statsCol = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+        }
+        statsCol.addView(TextView(act).apply {
+            text = snap.termName.ifBlank { "Текущий семестр" }
+            textSize = 15.5f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        statsCol.addView(TextView(act).apply {
+            text = "${numericMarks.size} оценок · ${summaries.size} предметов"
+            textSize = 12.5f
+            setTextColor(pal.muted)
+            setPadding(0, dp(3), 0, dp(7))
+        })
+        val debtBadgeCol = if (debtsCount == 0) Color.parseColor("#10B981") else Color.parseColor("#F43F5E")
+        val debtPill = TextView(act).apply {
+            text = if (debtsCount == 0) "Без долгов" else "Долгов: $debtsCount"
+            textSize = 11.5f
+            setTextColor(gradeTextColor(debtBadgeCol))
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.box(alphaCol(debtBadgeCol, if (pal.light) 0x20 else 0x28), alphaCol(debtBadgeCol, 0x66), 99f, density)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        }
+        statsCol.addView(debtPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        topRow.addView(statsCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        hero.addView(topRow, lpMatchWrap(bottom = dp(14)))
+
+        // Распределение оценок 5 / 4 / 3 / 2
+        val totalN = numericMarks.size.coerceAtLeast(1)
+        val distRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        val labels = arrayOf("5", "4", "3", "2")
+        val cols = intArrayOf(
+            Color.parseColor("#10B981"),
+            Color.parseColor("#38BDF8"),
+            Color.parseColor("#F59E0B"),
+            Color.parseColor("#F43F5E")
+        )
+        for (i in 0 until 4) {
+            val cell = LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL
+                background = pal.box(alphaCol(cols[i], if (pal.light) 0x16 else 0x20), alphaCol(cols[i], 0x45), 12f, density)
+                setPadding(dp(8), dp(7), dp(8), dp(7))
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            cell.addView(TextView(act).apply {
+                text = counts[i].toString()
+                textSize = 16f
+                setTextColor(gradeTextColor(cols[i]))
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                includeFontPadding = false
+            })
+            val barTrack = FrameLayout(act).apply {
+                background = pal.box(pal.track, 0, 99f, density)
+            }
+            val pct = (counts[i].toFloat() / totalN).coerceIn(0f, 1f)
+            if (pct > 0f) {
+                val fill = View(act).apply { background = pal.box(cols[i], 0, 99f, density) }
+                barTrack.addView(fill, FrameLayout.LayoutParams((dp(52) * pct).toInt().coerceAtLeast(dp(6)), dp(4)))
+            }
+            cell.addView(barTrack, LinearLayout.LayoutParams(dp(52), dp(4)).apply { topMargin = dp(5); bottomMargin = dp(4) })
+            cell.addView(TextView(act).apply {
+                text = "«${labels[i]}»"
+                textSize = 10.5f
+                setTextColor(pal.muted)
+                includeFontPadding = false
+            })
+            distRow.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (i < 3) rightMargin = dp(6)
+            })
+        }
+        hero.addView(distRow, lpMatchWrap())
+        root.addView(hero, lpMatchWrap(bottom = dp(14)))
+
+        // --- ПОСЛЕДНИЕ ОЦЕНКИ (горизонтальная лента) ---
+        val recent = allMarks.filter { it.numericMark != null || it.isDuty }.take(10)
+        if (recent.isNotEmpty()) {
+            root.addView(TextView(act).apply {
+                text = "Последние оценки"
+                textSize = 13.5f
+                setTextColor(pal.text2)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            }, lpMatchWrap(bottom = dp(8)))
+
+            val hsv = HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false }
+            val rRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            recent.forEachIndexed { idx, m ->
+                val mini = LinearLayout(act).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = pal.box(cardFill, pal.border, 15f, density)
+                    setPadding(dp(11), dp(10), dp(11), dp(10))
+                    isClickable = true
+                    isFocusable = true
+                }
+                val top = LinearLayout(act).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                top.addView(markPill(m.markText, m.numericMark, m.isDuty, m.weight))
+                top.addView(TextView(act).apply {
+                    text = fmtShortDate(m.dateIso)
+                    textSize = 10.5f
+                    setTextColor(pal.dim)
+                    setPadding(dp(6), 0, 0, 0)
+                })
+                mini.addView(top, lpMatchWrap(bottom = dp(6)))
+                mini.addView(TextView(act).apply {
+                    text = m.subject
+                    textSize = 12.5f
+                    setTextColor(pal.text)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+                mini.addView(TextView(act).apply {
+                    text = m.typeName
+                    textSize = 10.5f
+                    setTextColor(pal.muted)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(0, dp(2), 0, 0)
+                })
+                attachPressScale(mini)
+                mini.setOnClickListener {
+                    haptic(it)
+                    val s = summaries.firstOrNull { sub -> sub.subject == m.subject }
+                    if (s != null) showSubjectCalculatorDialog(s)
+                }
+                rRow.addView(mini, LinearLayout.LayoutParams(dp(146), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    if (idx < recent.lastIndex) rightMargin = dp(8)
+                })
+            }
+            hsv.addView(rRow)
+            root.addView(hsv, lpMatchWrap(bottom = dp(14)))
+        }
+
+        // --- СПИСОК ПРЕДМЕТОВ (с открытием калькулятора оценок по тапу) ---
+        val headRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headRow.addView(TextView(act).apply {
+            text = "Предметы"
+            textSize = 13.5f
+            setTextColor(pal.text2)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        headRow.addView(TextView(act).apply {
+            text = "Тап → калькулятор"
+            textSize = 11.5f
+            setTextColor(pal.accent)
+        })
+        root.addView(headRow, lpMatchWrap(bottom = dp(8)))
+
+        if (summaries.isEmpty()) {
+            root.addView(buildEmptyBox("Оценок за этот семестр пока нет"), lpMatchWrap())
+        } else {
+            for (s in summaries) {
+                root.addView(buildSubjectCard(s), lpMatchWrap(bottom = dp(9)))
+            }
+        }
+        return root
+    }
+
+    private fun buildSubjectCard(s: SgoSubjectSummary): View {
+        val card = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.ripple(pal.box(cardFill, pal.border, 17f, density))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            elevation = dp(2).toFloat()
+            isClickable = true
+            isFocusable = true
+        }
+
+        val top = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titleCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        titleCol.addView(TextView(act).apply {
+            text = s.subject
+            textSize = 15f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        val meta = buildString {
+            append(if (s.numericCount == 0) "Пока нет оценок" else "${s.numericCount} оц.")
+            if (s.dutyCount > 0) append(" · долгов: ${s.dutyCount}")
+        }
+        titleCol.addView(TextView(act).apply {
+            text = meta
+            textSize = 11.5f
+            setTextColor(if (s.dutyCount > 0) gradeTextColor(Color.parseColor("#F43F5E")) else pal.muted)
+            setPadding(0, dp(2), 0, 0)
+        })
+        top.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        // Средневзвешенный балл справа
+        val avgCol = gradeColor(s.weightedAvg)
+        val avgBadge = TextView(act).apply {
+            text = if (s.weightedAvg != null) String.format(Locale.US, "%.2f", s.weightedAvg) else "—"
+            textSize = 14.5f
+            setTextColor(gradeTextColor(avgCol))
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.box(alphaCol(avgCol, if (pal.light) 0x20 else 0x2A), alphaCol(avgCol, 0x70), 11f, density)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+        }
+        top.addView(avgBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = dp(8)
+        })
+        card.addView(top, lpMatchWrap())
+
+        // Лента оценок предмета
+        if (s.marks.isNotEmpty()) {
+            val hsv = HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false }
+            val mRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            s.marks.forEachIndexed { idx, m ->
+                mRow.addView(markPill(m.markText, m.numericMark, m.isDuty, m.weight), LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (idx < s.marks.lastIndex) rightMargin = dp(5)
+                })
+            }
+            hsv.addView(mRow)
+            card.addView(hsv, lpMatchWrap(top = dp(9)))
+        }
+
+        attachPressScale(card)
+        card.setOnClickListener {
+            haptic(it)
+            showSubjectCalculatorDialog(s)
+        }
+        return card
+    }
+
+    // =========================================================================
+    // ИНТЕРАКТИВНЫЙ КАЛЬКУЛЯТОР ОЦЕНОК (как в awwe!)
+    // =========================================================================
+    private fun showSubjectCalculatorDialog(s: SgoSubjectSummary) {
+        val dlg = Dialog(act)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val modalBg = if (pal.light) Color.parseColor("#FFFFFF") else Color.parseColor("#0F172A")
+        val card = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.box(modalBg, pal.border, 22f, density)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+
+        val head = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(TextView(act).apply {
+            text = s.subject
+            textSize = 17f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val closeBtn = TextView(act).apply {
+            text = "×"
+            textSize = 20f
+            setTextColor(pal.muted)
+            gravity = Gravity.CENTER
+            background = pal.box(pal.badgeBg, pal.border, 10f, density)
+            setOnClickListener { dlg.dismiss() }
+        }
+        head.addView(closeBtn, LinearLayout.LayoutParams(dp(32), dp(32)).apply { leftMargin = dp(8) })
+        card.addView(head, lpMatchWrap(bottom = dp(12)))
+
+        // Состояние симулятора: виртуальные добавленные оценки (mark, weight)
+        val simMarks = ArrayList<Pair<Int, Double>>()
+        var simWeight = 1.0
+
+        val avgDisplay = TextView(act).apply {
+            textSize = 30f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            includeFontPadding = false
+        }
+        val goalHint = TextView(act).apply {
+            textSize = 12.5f
+            setTextColor(pal.text2)
+            setPadding(0, dp(4), 0, 0)
+        }
+        val avgCard = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        avgCard.addView(avgDisplay)
+        avgCard.addView(goalHint)
+        card.addView(avgCard, lpMatchWrap(bottom = dp(12)))
+
+        val simChipsWrap = HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false }
+        val simChipsRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        simChipsWrap.addView(simChipsRow)
+        card.addView(simChipsWrap, lpMatchWrap(bottom = dp(10)))
+
+        fun updateCalc() {
+            val realNums = s.marks.filter { it.numericMark != null }
+            val wSum = realNums.sumOf { (it.numericMark ?: 0) * it.weight } + simMarks.sumOf { it.first * it.second }
+            val wTot = realNums.sumOf { it.weight } + simMarks.sumOf { it.second }
+            val avg = if (wTot > 0.0) wSum / wTot else null
+            val col = gradeColor(avg)
+            avgCard.background = pal.box(alphaCol(col, if (pal.light) 0x1E else 0x28), alphaCol(col, 0x70), 16f, density)
+            avgDisplay.setTextColor(gradeTextColor(col))
+            avgDisplay.text = if (avg != null) String.format(Locale.US, "%.2f", avg) else "—"
+
+            // Умная подсказка цели (как в awwe!)
+            goalHint.text = when {
+                avg == null -> "Нажимайте +5 / +4 ниже, чтобы прикинуть средний балл"
+                avg >= 4.5 -> "Идёт на «5»! Отличный результат"
+                avg >= 3.5 -> {
+                    val need5 = ceil(((4.5 * wTot) - wSum) / (5.0 - 4.5)).toInt().coerceAtLeast(1)
+                    "Идёт на «4» · до «5» (4.50) нужно пятёрок: $need5"
+                }
+                avg >= 2.5 -> {
+                    val need4 = ceil(((3.5 * wTot) - wSum) / (4.0 - 3.5)).toInt().coerceAtLeast(1)
+                    val need5 = ceil(((3.5 * wTot) - wSum) / (5.0 - 3.5)).toInt().coerceAtLeast(1)
+                    "Идёт на «3» · до «4» (3.50): $need5×«5» или $need4×«4»"
+                }
+                else -> {
+                    val need4 = ceil(((2.5 * wTot) - wSum) / (4.0 - 2.5)).toInt().coerceAtLeast(1)
+                    "Нужно исправлять · до «3» (2.50): минимум $need4×«4»"
+                }
+            }
+
+            simChipsRow.removeAllViews()
+            if (simMarks.isNotEmpty()) {
+                simChipsWrap.visibility = View.VISIBLE
+                simMarks.forEachIndexed { idx, (mk, wt) ->
+                    val chip = markPill("+$mk", mk, false, wt)
+                    chip.setOnClickListener {
+                        haptic(it)
+                        simMarks.removeAt(idx)
+                        updateCalc()
+                    }
+                    simChipsRow.addView(chip, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { rightMargin = dp(6) })
+                }
+                val clearChip = TextView(act).apply {
+                    text = "Сброс"
+                    textSize = 11.5f
+                    setTextColor(pal.muted)
+                    background = pal.box(pal.badgeBg, pal.border, 9f, density)
+                    setPadding(dp(10), dp(5), dp(10), dp(5))
+                    setOnClickListener { haptic(it); simMarks.clear(); updateCalc() }
+                }
+                simChipsRow.addView(clearChip)
+            } else {
+                simChipsWrap.visibility = View.GONE
+            }
+        }
+
+        // Выбор веса виртуальной оценки (×1, ×1.5, ×2, ×3)
+        val wRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        wRow.addView(TextView(act).apply {
+            text = "Вес:"
+            textSize = 12f
+            setTextColor(pal.muted)
+            setPadding(0, 0, dp(8), 0)
+        })
+        val weights = listOf(1.0 to "×1", 1.5 to "×1.5", 2.0 to "×2", 3.0 to "×3")
+        val wBtns = ArrayList<Pair<Double, TextView>>()
+        fun updateWBtns() {
+            for ((wv, tv) in wBtns) {
+                val on = wv == simWeight
+                tv.background = if (on) pal.grad(9f, density) else pal.box(pal.badgeBg, pal.border, 9f, density)
+                tv.setTextColor(if (on) pal.onAccent else pal.text2)
+            }
+        }
+        weights.forEachIndexed { idx, (wv, lbl) ->
+            val tv = TextView(act).apply {
+                text = lbl
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                setOnClickListener { haptic(it); simWeight = wv; updateWBtns() }
+            }
+            wBtns.add(wv to tv)
+            wRow.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx < weights.lastIndex) rightMargin = dp(6)
+            })
+        }
+        updateWBtns()
+        card.addView(wRow, lpMatchWrap(bottom = dp(10)))
+
+        // Кнопки симулятора +5 / +4 / +3 / +2
+        val addRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(5, 4, 3, 2).forEachIndexed { idx, mk ->
+            val col = gradeColor(mk.toDouble())
+            val btn = TextView(act).apply {
+                text = "+$mk"
+                textSize = 16f
+                gravity = Gravity.CENTER
+                setTextColor(gradeTextColor(col))
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                background = pal.ripple(pal.box(alphaCol(col, if (pal.light) 0x22 else 0x2C), alphaCol(col, 0x78), 13f, density))
+                setPadding(0, dp(10), 0, dp(10))
+                setOnClickListener {
+                    haptic(it)
+                    if (simMarks.size < 20) {
+                        simMarks.add(mk to simWeight)
+                        updateCalc()
+                    }
+                }
+            }
+            attachPressScale(btn)
+            addRow.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx < 3) rightMargin = dp(7)
+            })
+        }
+        card.addView(addRow, lpMatchWrap(bottom = dp(14)))
+        updateCalc()
+
+        // История реальных оценок предмета
+        card.addView(TextView(act).apply {
+            text = "Все оценки (${s.marks.size})"
+            textSize = 12.5f
+            setTextColor(pal.muted)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }, lpMatchWrap(bottom = dp(8)))
+
+        val scroll = ScrollView(act).apply { isVerticalScrollBarEnabled = true }
+        val hist = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        if (s.marks.isEmpty()) {
+            hist.addView(TextView(act).apply {
+                text = "Оценок по этому предмету пока нет"
+                textSize = 13f
+                setTextColor(pal.muted)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(14), 0, dp(14))
+            })
+        } else {
+            for (m in s.marks.reversed()) {
+                val row = LinearLayout(act).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = pal.box(pal.badgeBg, pal.borderSoft, 13f, density)
+                    setPadding(dp(11), dp(9), dp(11), dp(9))
+                }
+                val info = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+                info.addView(TextView(act).apply {
+                    text = m.title.ifBlank { m.typeName }
+                    textSize = 13f
+                    setTextColor(pal.text)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+                val sub = buildString {
+                    append(fmtShortDate(m.dateIso))
+                    append(" · ")
+                    append(m.typeName)
+                    if (m.comment.isNotBlank()) append("\n«${m.comment}»")
+                }
+                info.addView(TextView(act).apply {
+                    text = sub
+                    textSize = 11.5f
+                    setTextColor(pal.muted)
+                    setPadding(0, dp(2), 0, 0)
+                })
+                row.addView(info, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    rightMargin = dp(8)
+                })
+                row.addView(markPill(m.markText, m.numericMark, m.isDuty, m.weight, big = true))
+                hist.addView(row, lpMatchWrap(bottom = dp(6)))
+            }
+        }
+        scroll.addView(hist)
+        card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(250)))
+
+        dlg.setContentView(card)
+        dlg.window?.setLayout((act.resources.displayMetrics.widthPixels * 0.93f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        dlg.show()
+    }
+
+    // =========================================================================
+    // 3. ВКЛАДКА «ДНЕВНИК» (НЕДЕЛИ, ДОМАШНИЕ ЗАДАНИЯ И ОЦЕНКИ ПО ДНЯМ)
+    // =========================================================================
+    fun buildDiaryTab(snap: SgoSnapshot, weekStart: LocalDate, weekDaysOverride: List<SgoDay>?, isWeekLoading: Boolean): View {
+        val root = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = lpMatchWrap()
+        }
+        if (snap.isDemo) root.addView(buildDemoBanner(), lpMatchWrap(bottom = dp(12)))
+
+        val weekEnd = weekStart.plusDays(6)
+        val thisMon = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val isThisWeek = weekStart == thisMon
+
+        // Переключатель недель
+        val nav = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = pal.box(cardFill, pal.border, 16f, density)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        val prevBtn = FrameLayout(act).apply {
+            background = pal.ripple(pal.box(pal.badgeBg, pal.border, 11f, density))
+            addView(iconView(R.drawable.ic_chevron_left, 18, pal.accent).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
+            })
+            setOnClickListener { haptic(it); onSelectWeek(weekStart.minusWeeks(1)) }
+        }
+        val nextBtn = FrameLayout(act).apply {
+            background = pal.ripple(pal.box(pal.badgeBg, pal.border, 11f, density))
+            addView(iconView(R.drawable.ic_chevron_right, 18, pal.accent).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
+            })
+            setOnClickListener { haptic(it); onSelectWeek(weekStart.plusWeeks(1)) }
+        }
+        val mid = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setOnClickListener {
+                if (!isThisWeek) { haptic(it); onSelectWeek(thisMon) }
+            }
+        }
+        val rangeTxt = "${weekStart.dayOfMonth} ${monthsShort[weekStart.monthValue - 1]} – ${weekEnd.dayOfMonth} ${monthsShort[weekEnd.monthValue - 1]}"
+        mid.addView(TextView(act).apply {
+            text = rangeTxt
+            textSize = 14.5f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        })
+        mid.addView(TextView(act).apply {
+            text = when {
+                isThisWeek -> "Эта неделя"
+                weekStart == thisMon.minusWeeks(1) -> "Прошлая неделя · тап → сегодня"
+                weekStart == thisMon.plusWeeks(1) -> "Следующая неделя · тап → сегодня"
+                else -> "Нажмите, чтобы вернуться к текущей"
+            }
+            textSize = 11f
+            setTextColor(if (isThisWeek) pal.accent else pal.muted)
+            setPadding(0, dp(2), 0, 0)
+        })
+
+        nav.addView(prevBtn, LinearLayout.LayoutParams(dp(38), dp(38)))
+        nav.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        nav.addView(nextBtn, LinearLayout.LayoutParams(dp(38), dp(38)))
+        root.addView(nav, lpMatchWrap(bottom = dp(12)))
+
+        if (isWeekLoading) {
+            root.addView(buildEmptyBox("Загружаем дневник за выбранную неделю…"), lpMatchWrap())
+            return root
+        }
+
+        val startIso = weekStart.format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val endIso = weekEnd.format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val daysInWeek = (weekDaysOverride ?: snap.days.filter { it.dateIso in startIso..endIso })
+            .filter { it.lessons.isNotEmpty() }
+            .sortedBy { it.dateIso }
+
+        if (daysInWeek.isEmpty()) {
+            root.addView(buildEmptyBox("За эту неделю в Сетевом городе занятий и заданий нет"), lpMatchWrap())
+            return root
+        }
+
+        val todayIso = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+        for (d in daysInWeek) {
+            val (wd, dt) = fmtDayTitle(d.dateIso)
+            val dHead = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            dHead.addView(TextView(act).apply {
+                text = "$wd · $dt"
+                textSize = 14.5f
+                setTextColor(if (d.dateIso == todayIso) pal.accent else pal.text)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            if (d.dateIso == todayIso) {
+                dHead.addView(TextView(act).apply {
+                    text = "сегодня"
+                    textSize = 11f
+                    setTextColor(pal.accent)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    background = pal.pillBg(density)
+                    setPadding(dp(9), dp(3), dp(9), dp(3))
+                })
+            }
+            root.addView(dHead, lpMatchWrap(top = dp(4), bottom = dp(7)))
+
+            for (l in d.lessons) {
+                root.addView(buildDiaryLessonCard(l, snap.isDemo), lpMatchWrap(bottom = dp(8)))
+            }
+        }
+        return root
+    }
+
+    private fun buildDiaryLessonCard(l: SgoLesson, isDemo: Boolean): View {
+        val card = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.box(cardFill, pal.border, 16f, density)
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            elevation = dp(2).toFloat()
+        }
+
+        val top = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(TextView(act).apply {
+            text = l.number.toString()
+            textSize = 13.5f
+            gravity = Gravity.CENTER
+            setTextColor(pal.accent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.box(pal.badgeBg, pal.border, 10f, density)
+        }, LinearLayout.LayoutParams(dp(30), dp(30)))
+
+        val mid = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), 0, dp(6), 0)
+        }
+        mid.addView(TextView(act).apply {
+            text = l.subject
+            textSize = 14.5f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        val sub = buildString {
+            if (l.startTime.isNotBlank()) {
+                append(l.startTime)
+                if (l.endTime.isNotBlank()) append("–${l.endTime}")
+            }
+            if (l.room.isNotBlank()) {
+                if (isNotEmpty()) append(" · ")
+                append("каб. ${l.room}")
+            }
+        }
+        if (sub.isNotBlank()) {
+            mid.addView(TextView(act).apply {
+                text = sub
+                textSize = 11.5f
+                setTextColor(pal.muted)
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
+        top.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        if (l.attendance.isNotBlank()) {
+            top.addView(markPill(l.attendance, null, false))
+        }
+        card.addView(top, lpMatchWrap())
+
+        // Домашние задания и работы по уроку
+        for (a in l.assignments) {
+            val aRow = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = pal.ripple(pal.box(pal.badgeBg, pal.borderSoft, 12f, density))
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                isClickable = true
+                isFocusable = true
+            }
+            val typeTag = TextView(act).apply {
+                text = a.typeAbbr.ifBlank { "ДЗ" }
+                textSize = 10.5f
+                setTextColor(pal.accent)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                background = pal.pillBg(density)
+                setPadding(dp(7), dp(3), dp(7), dp(3))
+            }
+            aRow.addView(typeTag, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                rightMargin = dp(8)
+            })
+
+            val txtCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+            txtCol.addView(TextView(act).apply {
+                text = a.title.ifBlank { a.typeName }
+                textSize = 12.5f
+                setTextColor(pal.text)
+                maxLines = 3
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            if (a.comment.isNotBlank()) {
+                txtCol.addView(TextView(act).apply {
+                    text = "Комментарий: ${a.comment}"
+                    textSize = 11f
+                    setTextColor(pal.muted)
+                    setPadding(0, dp(2), 0, 0)
+                })
+            }
+            aRow.addView(txtCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+            if (a.markText != null || a.isDuty) {
+                aRow.addView(
+                    markPill(a.markText ?: "•", a.numericMark, a.isDuty, a.weight),
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        leftMargin = dp(8)
+                    }
+                )
+            }
+            aRow.setOnClickListener {
+                haptic(it)
+                showAssignmentDetailDialog(l.subject, a, isDemo)
+            }
+            card.addView(aRow, lpMatchWrap(top = dp(7)))
+        }
+        return card
+    }
+
+    private fun showAssignmentDetailDialog(subject: String, a: SgoAssignment, isDemo: Boolean) {
+        val dlg = Dialog(act)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val modalBg = if (pal.light) Color.parseColor("#FFFFFF") else Color.parseColor("#0F172A")
+        val card = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.box(modalBg, pal.border, 22f, density)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+        card.addView(TextView(act).apply {
+            text = subject
+            textSize = 16.5f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }, lpMatchWrap(bottom = dp(4)))
+        card.addView(TextView(act).apply {
+            text = "${a.typeName} · срок ${fmtShortDate(a.dueDateIso)} · вес ×${if (a.weight % 1.0 == 0.0) a.weight.toInt() else a.weight}"
+            textSize = 12f
+            setTextColor(pal.accent)
+        }, lpMatchWrap(bottom = dp(12)))
+
+        val bodyTv = TextView(act).apply {
+            text = a.title.ifBlank { "Без описания" }
+            textSize = 14f
+            setTextColor(pal.text)
+            setLineSpacing(dp(2).toFloat(), 1f)
+        }
+        card.addView(bodyTv, lpMatchWrap(bottom = dp(10)))
+
+        val extraHost = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        card.addView(extraHost, lpMatchWrap(bottom = dp(12)))
+
+        if (!isDemo && a.id > 0) {
+            val loadingTv = TextView(act).apply {
+                text = "Загружаем подробности и файлы…"
+                textSize = 11.5f
+                setTextColor(pal.muted)
+            }
+            extraHost.addView(loadingTv)
+            Thread {
+                val det = try { NetSchoolApi.fetchAssignmentDetail(act, a.id) } catch (_: Exception) { null }
+                act.runOnUiThread {
+                    if (!dlg.isShowing) return@runOnUiThread
+                    extraHost.removeAllViews()
+                    if (det != null) {
+                        if (det.description.isNotBlank() && det.description != a.title) {
+                            extraHost.addView(TextView(act).apply {
+                                text = det.description
+                                textSize = 13f
+                                setTextColor(pal.text2)
+                                setPadding(0, 0, 0, dp(6))
+                            })
+                        }
+                        if (det.teacher.isNotBlank()) {
+                            extraHost.addView(TextView(act).apply {
+                                text = "Преподаватель: ${det.teacher}"
+                                textSize = 12f
+                                setTextColor(pal.muted)
+                            })
+                        }
+                        if (det.attachments.isNotEmpty()) {
+                            extraHost.addView(TextView(act).apply {
+                                text = "Вложения: " + det.attachments.joinToString(", ") { it.second }
+                                textSize = 12f
+                                setTextColor(pal.accent)
+                                setPadding(0, dp(4), 0, 0)
+                            })
+                        }
+                    }
+                }
+            }.start()
+        }
+
+        val okBtn = TextView(act).apply {
+            text = "Понятно"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(pal.onAccent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.grad(13f, density)
+            setPadding(0, dp(11), 0, dp(11))
+            setOnClickListener { dlg.dismiss() }
+        }
+        card.addView(okBtn, lpMatchWrap())
+
+        dlg.setContentView(card)
+        dlg.window?.setLayout((act.resources.displayMetrics.widthPixels * 0.90f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        dlg.show()
+    }
+
+    // =========================================================================
+    // 4. ВКЛАДКА «ДОЛГИ» (ПРОСРОЧЕННЫЕ РАБОТЫ + ТОЧКИ + ПРОПУСКИ)
+    // =========================================================================
+    fun buildDebtsTab(snap: SgoSnapshot): View {
+        val root = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = lpMatchWrap()
+        }
+        if (snap.isDemo) root.addView(buildDemoBanner(), lpMatchWrap(bottom = dp(12)))
+
+        val debts = snap.allDebts()
+        if (debts.isEmpty()) {
+            val okCol = Color.parseColor("#10B981")
+            val okCard = LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                background = pal.box(alphaCol(okCol, if (pal.light) 0x1A else 0x24), alphaCol(okCol, 0x68), 18f, density)
+                setPadding(dp(20), dp(24), dp(20), dp(24))
+            }
+            okCard.addView(iconView(R.drawable.ic_check, 32, gradeTextColor(okCol)))
+            okCard.addView(TextView(act).apply {
+                text = "Долгов нет!"
+                textSize = 17f
+                setTextColor(gradeTextColor(okCol))
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setPadding(0, dp(10), 0, dp(4))
+            })
+            okCard.addView(TextView(act).apply {
+                text = "Все обязательные работы сданы вовремя"
+                textSize = 13f
+                setTextColor(pal.text2)
+                gravity = Gravity.CENTER
+            })
+            root.addView(okCard, lpMatchWrap(bottom = dp(14)))
+        } else {
+            root.addView(TextView(act).apply {
+                text = "Несданные работы и «точки» (${debts.size})"
+                textSize = 13.5f
+                setTextColor(gradeTextColor(Color.parseColor("#F43F5E")))
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            }, lpMatchWrap(bottom = dp(8)))
+
+            val rose = Color.parseColor("#F43F5E")
+            for (o in debts) {
+                val box = LinearLayout(act).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = pal.box(cardFill, alphaCol(rose, 0x66), 16f, density)
+                    setPadding(dp(13), dp(11), dp(13), dp(11))
+                }
+                box.addView(markPill(o.typeAbbr.ifBlank { "•" }, null, true))
+                val col = LinearLayout(act).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(11), 0, 0, 0)
+                }
+                col.addView(TextView(act).apply {
+                    text = o.subject
+                    textSize = 14.5f
+                    setTextColor(pal.text)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                })
+                col.addView(TextView(act).apply {
+                    text = o.title
+                    textSize = 12.5f
+                    setTextColor(pal.text2)
+                    setPadding(0, dp(2), 0, 0)
+                })
+                if (o.dueDateIso.isNotBlank()) {
+                    col.addView(TextView(act).apply {
+                        text = "${o.typeName} · срок ${fmtShortDate(o.dueDateIso)}"
+                        textSize = 11.5f
+                        setTextColor(gradeTextColor(rose))
+                        setPadding(0, dp(3), 0, 0)
+                    })
+                }
+                box.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                root.addView(box, lpMatchWrap(bottom = dp(8)))
+            }
+        }
+
+        // Пропуски (если есть)
+        val abs = snap.absences()
+        root.addView(TextView(act).apply {
+            text = "Посещаемость (${abs.size})"
+            textSize = 13.5f
+            setTextColor(pal.text2)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }, lpMatchWrap(top = dp(6), bottom = dp(8)))
+
+        if (abs.isEmpty()) {
+            root.addView(buildEmptyBox("Пропусков за загруженный период не отмечено"), lpMatchWrap())
+        } else {
+            for (a in abs.take(25)) {
+                val row = LinearLayout(act).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = pal.box(cardFill, pal.border, 14f, density)
+                    setPadding(dp(12), dp(9), dp(12), dp(9))
+                }
+                row.addView(markPill(a.markText, null, false))
+                val c = LinearLayout(act).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), 0, 0, 0)
+                }
+                c.addView(TextView(act).apply {
+                    text = a.subject
+                    textSize = 13.5f
+                    setTextColor(pal.text)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                })
+                c.addView(TextView(act).apply {
+                    text = fmtShortDate(a.dateIso)
+                    textSize = 11.5f
+                    setTextColor(pal.muted)
+                })
+                row.addView(c, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                root.addView(row, lpMatchWrap(bottom = dp(6)))
+            }
+        }
+        return root
+    }
+
+    // =========================================================================
+    // 5. ВКЛАДКА «ЛЕНТА» (АККАУНТ, ОБЪЯВЛЕНИЯ КОЛЛЕДЖА И ПОЧТА СГО)
+    // =========================================================================
+    fun buildFeedTab(snap: SgoSnapshot): View {
+        val root = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = lpMatchWrap()
+        }
+
+        // Карточка профиля студента
+        val prof = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.box(cardFill, pal.border, 18f, density)
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+        }
+        val pTop = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val av = FrameLayout(act).apply {
+            background = pal.grad(14f, density, diag = true)
+            addView(iconView(R.drawable.ic_user, 22, pal.onAccent).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
+            })
+        }
+        pTop.addView(av, LinearLayout.LayoutParams(dp(44), dp(44)))
+        val pTxt = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        pTxt.addView(TextView(act).apply {
+            text = snap.studentName
+            textSize = 15.5f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        })
+        val syncStr = if (snap.updatedAt > 0L) SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(snap.updatedAt)) else "—"
+        pTxt.addView(TextView(act).apply {
+            text = listOf(snap.schoolName, snap.className, "обн. $syncStr").filter { it.isNotBlank() }.joinToString(" · ")
+            textSize = 12f
+            setTextColor(pal.muted)
+            setPadding(0, dp(2), 0, 0)
+        })
+        pTop.addView(pTxt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        prof.addView(pTop, lpMatchWrap(bottom = dp(12)))
+
+        val pBtns = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        val portalBtn = TextView(act).apply {
+            text = "Открыть poo.susu.ru"
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            setTextColor(pal.accent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.ripple(pal.box(pal.badgeBg, pal.border, 12f, density))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setOnClickListener { haptic(it); openPortalInBrowser() }
+        }
+        val exitBtn = TextView(act).apply {
+            text = if (snap.isDemo) "Войти в аккаунт" else "Выйти"
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            val exitCol = if (snap.isDemo) pal.onAccent else gradeTextColor(Color.parseColor("#F43F5E"))
+            setTextColor(exitCol)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = if (snap.isDemo) pal.ripple(pal.grad(12f, density))
+            else pal.ripple(pal.box(alphaCol(Color.parseColor("#F43F5E"), 0x20), alphaCol(Color.parseColor("#F43F5E"), 0x60), 12f, density))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setOnClickListener { haptic(it); onExitDemoOrLogout() }
+        }
+        pBtns.addView(portalBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f).apply { rightMargin = dp(8) })
+        pBtns.addView(exitBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.85f))
+        prof.addView(pBtns, lpMatchWrap())
+        root.addView(prof, lpMatchWrap(bottom = dp(14)))
+
+        // Объявления колледжа
+        root.addView(TextView(act).apply {
+            text = "Объявления колледжа (${snap.announcements.size})"
+            textSize = 13.5f
+            setTextColor(pal.text2)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        }, lpMatchWrap(bottom = dp(8)))
+
+        if (snap.announcements.isEmpty()) {
+            root.addView(buildEmptyBox("Объявлений пока нет"), lpMatchWrap(bottom = dp(12)))
+        } else {
+            for (a in snap.announcements) {
+                val card = LinearLayout(act).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = pal.box(cardFill, pal.border, 16f, density)
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                }
+                card.addView(TextView(act).apply {
+                    text = a.title
+                    textSize = 14.5f
+                    setTextColor(pal.text)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                })
+                val meta = listOf(a.author, fmtShortDate(a.dateIso)).filter { it.isNotBlank() }.joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    card.addView(TextView(act).apply {
+                        text = meta
+                        textSize = 11.5f
+                        setTextColor(pal.accent)
+                        setPadding(0, dp(2), 0, dp(6))
+                    })
+                }
+                if (a.content.isNotBlank()) {
+                    card.addView(TextView(act).apply {
+                        text = a.content
+                        textSize = 13f
+                        setTextColor(pal.text2)
+                        setLineSpacing(dp(2).toFloat(), 1f)
+                    })
+                }
+                root.addView(card, lpMatchWrap(bottom = dp(9)))
+            }
+        }
+
+        // Сообщения (почта СГО), если есть
+        if (snap.mails.isNotEmpty()) {
+            root.addView(TextView(act).apply {
+                text = "Сообщения Сетевого города (${snap.mails.size})"
+                textSize = 13.5f
+                setTextColor(pal.text2)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            }, lpMatchWrap(top = dp(6), bottom = dp(8)))
+
+            for (m in snap.mails) {
+                val box = LinearLayout(act).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = pal.box(cardFill, if (m.unread) pal.accentAlpha(0x70) else pal.border, 14f, density)
+                    setPadding(dp(13), dp(10), dp(13), dp(10))
+                }
+                box.addView(TextView(act).apply {
+                    text = (if (m.unread) "● " else "") + m.subject
+                    textSize = 13.5f
+                    setTextColor(pal.text)
+                    typeface = Typeface.create("sans-serif-medium", if (m.unread) Typeface.BOLD else Typeface.NORMAL)
+                })
+                box.addView(TextView(act).apply {
+                    text = listOf(m.author, fmtShortDate(m.dateIso)).filter { it.isNotBlank() }.joinToString(" · ")
+                    textSize = 11.5f
+                    setTextColor(pal.muted)
+                    setPadding(0, dp(2), 0, 0)
+                })
+                root.addView(box, lpMatchWrap(bottom = dp(7)))
+            }
+        }
+        return root
+    }
+
+    private fun buildDemoBanner(): View {
+        val row = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = pal.pillBg(density)
+            setPadding(dp(12), dp(8), dp(10), dp(8))
+        }
+        row.addView(iconView(R.drawable.ic_sparkles, 15, pal.accent))
+        row.addView(TextView(act).apply {
+            text = "Демо-режим · пример интерфейса"
+            textSize = 12f
+            setTextColor(pal.text)
+            setPadding(dp(7), 0, dp(6), 0)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val btn = TextView(act).apply {
+            text = "Войти"
+            textSize = 12f
+            setTextColor(pal.onAccent)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = pal.grad(99f, density)
+            setPadding(dp(11), dp(5), dp(11), dp(5))
+            setOnClickListener { haptic(it); onExitDemoOrLogout() }
+        }
+        row.addView(btn)
+        return row
+    }
+
+    private fun buildEmptyBox(msg: String): View = LinearLayout(act).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        background = pal.box(cardFill, pal.border, 18f, density)
+        setPadding(dp(18), dp(26), dp(18), dp(26))
+        addView(iconView(R.drawable.ic_graduation, 26, pal.accent))
+        addView(TextView(act).apply {
+            text = msg
+            textSize = 13.5f
+            setTextColor(pal.muted)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, 0)
+        })
+    }
+}
