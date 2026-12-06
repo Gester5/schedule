@@ -63,9 +63,9 @@ object CustomBg {
 
     val LIVE_BGS = listOf(
         LiveBgSpec("particles", "Неон", Color.parseColor("#0B1328"), Color.parseColor("#3B82F6")),
-        LiveBgSpec("matrix", "Матрица", Color.parseColor("#03140B"), Color.parseColor("#10B981"), darkOnly = true),
+        LiveBgSpec("ocean", "Океан", Color.parseColor("#051428"), Color.parseColor("#38BDF8"), darkOnly = true),
         LiveBgSpec("aurora", "Сияние", Color.parseColor("#061923"), Color.parseColor("#22D3EE"), darkOnly = true),
-        LiveBgSpec("rain", "Дождь", Color.parseColor("#0C1524"), Color.parseColor("#F59E0B"), darkOnly = true),
+        LiveBgSpec("lava", "Лава", Color.parseColor("#1C0804"), Color.parseColor("#F97316"), darkOnly = true),
         LiveBgSpec("stars", "Космос", Color.parseColor("#050714"), Color.parseColor("#93C5FD"), darkOnly = true)
     )
 
@@ -331,13 +331,11 @@ object CustomBg {
         }
 
         val bgCols = when (mode) {
-            "matrix" -> intArrayOf(Color.parseColor("#010704"), Color.parseColor("#03140B"), Color.parseColor("#010503"))
+            "ocean" -> intArrayOf(Color.parseColor("#020612"), Color.parseColor("#091C36"), Color.parseColor("#030D1E"))
+            "lava" -> intArrayOf(Color.parseColor("#0B0505"), Color.parseColor("#1D0A06"), Color.parseColor("#0A0404"))
             "stars" -> intArrayOf(Color.parseColor("#02040D"), Color.parseColor("#060C20"), Color.parseColor("#030510"))
-            "rain" -> if (light) intArrayOf(Color.parseColor("#C8D7E8"), Color.parseColor("#D8E4F2"), Color.parseColor("#C2D2E6"))
-                else intArrayOf(Color.parseColor("#050B16"), Color.parseColor("#0D192E"), Color.parseColor("#071020"))
-            "aurora" -> if (light) intArrayOf(Color.parseColor("#D5E8FF"), Color.parseColor("#E0F2FE"), Color.parseColor("#E6E0FF"))
-                else intArrayOf(Color.parseColor("#020614"), Color.parseColor("#06162B"), Color.parseColor("#0B2036"))
-            else -> if (light) intArrayOf(Color.parseColor("#DCEBFF"), Color.parseColor("#D0E2FF"), Color.parseColor("#E1E6FF"))
+            "aurora" -> intArrayOf(Color.parseColor("#020614"), Color.parseColor("#06162B"), Color.parseColor("#0B2036"))
+            else -> if (light) intArrayOf(Color.parseColor("#ECECE9"), Color.parseColor("#E6EAF2"), Color.parseColor("#F5F5F4"))
                 else intArrayOf(Color.parseColor("#040816"), Color.parseColor("#0A132B"), Color.parseColor("#050918"))
         }
         val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -350,23 +348,41 @@ object CustomBg {
         val strokeP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
 
         when (mode) {
-            "matrix" -> {
-                radial(wf * 0.5f, hf * 0.45f, wf * 0.65f, Color.parseColor("#10B981"), 52)
-                val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE; textAlign = Paint.Align.CENTER; textSize = 12f }
-                val glyphs = "01アイウエオカキ79ЧКПЗ#"
-                val cols = 22
-                val cw = wf / cols
-                for (i in 0 until cols) {
-                    val cx = (i + 0.5f) * cw
-                    val headY = hf * (0.25f + rng.nextFloat() * 0.85f)
-                    val len = 6 + rng.nextInt(8)
-                    for (k in 0 until len) {
-                        val cy = headY - k * 14f
-                        if (cy < -12f || cy > hf + 12f) continue
-                        val ch = glyphs[(i * 7 + k * 5) % glyphs.length].toString()
-                        tp.color = if (k == 0) Color.argb(215, 236, 253, 245) else Color.argb(((1f - k.toFloat() / len) * 140).toInt(), 16, 185, 129)
-                        canvas.drawText(ch, cx, cy, tp)
-                    }
+            "ocean" -> {
+                val mx = wf * 0.62f; val my = hf * 0.28f; val mr = (if (wf < hf) wf else hf) * 0.13f
+                radial(mx, my, mr * 4.5f, Color.parseColor("#60A5FA"), 72)
+                radial(mx, my, mr * 2.2f, Color.parseColor("#DBEAFE"), 96)
+                fillP.color = Color.parseColor("#E2E8F0")
+                canvas.drawCircle(mx, my, mr, fillP)
+                for (i in 0 until 22) {
+                    fillP.color = alphaC(Color.WHITE, 140)
+                    canvas.drawCircle(rng.nextFloat() * wf, rng.nextFloat() * hf * 0.50f, 0.9f + rng.nextFloat() * 1.1f, fillP)
+                }
+                // Лунная дорожка на воде
+                strokeP.strokeWidth = 2.0f
+                for (i in 0 until 26) {
+                    val f = i / 25f
+                    val wy = hf * (0.56f + f * 0.42f)
+                    val span = wf * (0.06f + f * 0.30f)
+                    strokeP.color = alphaC(Color.parseColor("#BAE6FD"), (165 - f * 80).toInt())
+                    canvas.drawLine(mx - span * 0.5f, wy, mx + span * 0.5f, wy, strokeP)
+                }
+            }
+            "lava" -> {
+                radial(wf * 0.28f, hf * 0.32f, wf * 0.55f, Color.parseColor("#EA580C"), 88)
+                radial(wf * 0.72f, hf * 0.72f, wf * 0.58f, Color.parseColor("#DC2626"), 78)
+                val veins = listOf(
+                    floatArrayOf(0f, hf * 0.25f, wf * 0.35f, hf * 0.48f, wf * 0.65f, hf * 0.22f, wf, hf * 0.40f),
+                    floatArrayOf(0f, hf * 0.78f, wf * 0.30f, hf * 0.56f, wf * 0.72f, hf * 0.85f, wf, hf * 0.62f)
+                )
+                for (v in veins) {
+                    val p = Path().apply { moveTo(v[0], v[1]); cubicTo(v[2], v[3], v[4], v[5], v[6], v[7]) }
+                    strokeP.strokeWidth = 7f; strokeP.color = alphaC(Color.parseColor("#EA580C"), 115); canvas.drawPath(p, strokeP)
+                    strokeP.strokeWidth = 2.6f; strokeP.color = alphaC(Color.parseColor("#FDE047"), 215); canvas.drawPath(p, strokeP)
+                }
+                for (i in 0 until 18) {
+                    fillP.color = alphaC(Color.parseColor("#FDBA74"), 145 + rng.nextInt(95))
+                    canvas.drawCircle(rng.nextFloat() * wf, rng.nextFloat() * hf, 1.0f + rng.nextFloat() * 1.4f, fillP)
                 }
             }
             "aurora" -> {
@@ -407,24 +423,6 @@ object CustomBg {
                 fillP.color = Color.parseColor("#040812")
                 canvas.drawPath(mPath, fillP)
                 radial(wf * 0.55f, hf * 0.90f, wf * 0.46f, em, 54)
-            }
-            "rain" -> {
-                val bokehCols = intArrayOf(
-                    Color.parseColor("#F59E0B"), Color.parseColor("#22D3EE"),
-                    Color.parseColor("#FB7185"), Color.parseColor("#3B82F6"), Color.parseColor("#FBBF24")
-                )
-                for (i in 0 until 11) {
-                    radial(rng.nextFloat() * wf, rng.nextFloat() * hf, 28f + rng.nextFloat() * 48f, bokehCols[i % bokehCols.size], 92)
-                }
-                for (i in 0 until 22) {
-                    val dx = rng.nextFloat() * wf
-                    val dy = rng.nextFloat() * hf
-                    val dr = 2.6f + rng.nextFloat() * 4.4f
-                    fillP.color = alphaC(Color.BLACK, 64)
-                    canvas.drawCircle(dx, dy + 1f, dr, fillP)
-                    fillP.color = alphaC(Color.WHITE, 128)
-                    canvas.drawCircle(dx - dr * 0.28f, dy - dr * 0.28f, dr * 0.34f, fillP)
-                }
             }
             "stars" -> {
                 radial(wf * 0.24f, hf * 0.72f, wf * 0.58f, Color.parseColor("#6D28D9"), 92)

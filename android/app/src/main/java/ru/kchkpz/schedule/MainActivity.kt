@@ -303,6 +303,9 @@ class MainActivity : Activity() {
         ScheduleWidget.draw(this)
         uiHandler.removeCallbacks(liveTick)
         uiHandler.postDelayed(liveTick, 15_000L)
+        if (Updater.autoCheckEnabled(this) && Updater.shouldAutoCheck(this)) {
+            checkForUpdates(silent = true)
+        }
     }
 
     override fun onPause() {
@@ -971,18 +974,8 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
             gravity = Gravity.CENTER_HORIZONTAL
-            bottomMargin = dp(12)
+            bottomMargin = dp(18)
         })
-
-        card.addView(TextView(this).apply {
-            text = rel.notes.ifBlank { "Новые функции, улучшения и исправления ошибок." }
-            textSize = 13.5f
-            gravity = Gravity.CENTER
-            setTextColor(pal.text2)
-            setLineSpacing(dp(3).toFloat(), 1f)
-            background = pal.box(pal.surface, pal.border, 14f, density)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-        }, lpMatchWrap(bottom = dp(14)))
 
         val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
 
@@ -1061,14 +1054,6 @@ class MainActivity : Activity() {
             textSize = 13.5f
             setTextColor(pal.text)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        })
-        col.addView(TextView(this).apply {
-            text = rel.notes.ifBlank { "Нажмите «Обновить» для скачивания" }
-            textSize = 11.5f
-            setTextColor(pal.text2)
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(2), 0, 0)
         })
         row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             leftMargin = dp(10)
@@ -2878,18 +2863,19 @@ class MainActivity : Activity() {
             ).apply { rightMargin = dp(8) })
         }
 
-        // «Стандарт» (сброс градиентного пресета)
+        // «Стандарт» (полный сброс пресета, живого фона, цвета акцента и темы на стандартные)
         addPresetChip(
             id = "", name = "Стандарт",
-            bgDr = pal.box(pal.badgeBg, if (curPreset.isEmpty()) pal.accent else pal.border, 12f, density),
+            bgDr = pal.box(pal.badgeBg, if (curPreset.isEmpty() && Repo.liveBg(this).isEmpty()) pal.accent else pal.border, 12f, density),
             dotCol = pal.accent, txtCol = pal.text
         ) {
-            if (Repo.bgPreset(this).isNotEmpty()) {
-                Repo.setBgPreset(this, "")
-                applyChromeTheme()
-                renderCurrentTab(animate = false)
-                ScheduleWidget.draw(this)
-            }
+            Repo.setBgPreset(this, "")
+            Repo.setLiveBg(this, "")
+            Repo.setAccentIdx(this, 0)
+            Repo.setThemeMode(this, Repo.THEME_DARK)
+            applyChromeTheme()
+            renderCurrentTab(animate = false)
+            ScheduleWidget.draw(this)
         }
         for (pr in CustomBg.DESIGN_PRESETS) {
             val active = curPreset == pr.id

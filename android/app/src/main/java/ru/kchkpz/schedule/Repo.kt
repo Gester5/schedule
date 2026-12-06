@@ -276,7 +276,10 @@ object Repo {
     }
 
     /** Активный живой анимированный фон ("" = выкл, "particles", "matrix", "aurora", "rain", "stars"). */
-    fun liveBg(c: Context): String = prefs(c).getString("live_bg", "") ?: ""
+    fun liveBg(c: Context): String {
+        val id = prefs(c).getString("live_bg", "") ?: ""
+        return if (CustomBg.LIVE_BGS.any { it.id == id }) id else ""
+    }
     fun setLiveBg(c: Context, id: String) {
         prefs(c).edit().putString("live_bg", id).apply()
     }

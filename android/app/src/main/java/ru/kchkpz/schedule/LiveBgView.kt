@@ -1,20 +1,14 @@
 package ru.kchkpz.schedule
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BlurMaskFilter
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.SurfaceTexture
-import android.graphics.Typeface
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES20
-import android.opengl.GLUtils
 import android.util.AttributeSet
 import android.view.TextureView
 import android.view.View
@@ -27,8 +21,8 @@ import kotlin.math.roundToInt
 /**
  * Нативный GPU-рендерер живых обоев на OpenGL ES 2.0 (TextureView + EGL14).
  * 5 объёмных шейдеров: Космос (Star Nest), Полярное сияние с отражением в воде,
- * 3D-Матрица с оптическим bloom-атласом катаканы 512x512, Дождь на стекле (Heartfelt)
- * и Жидкий шёлк (Неон). Автоматически уходит в сон (0% CPU/GPU) при паузе или выключении.
+ * Ночной 3D-Океан с полной луной, Вулканическая Лава с искрами и Жидкий шёлк (Неон).
+ * Автоматически уходит в сон (0% CPU/GPU) при паузе или выключении живого фона.
  */
 class LiveBgView @JvmOverloads constructor(
     context: Context,
@@ -37,15 +31,13 @@ class LiveBgView @JvmOverloads constructor(
 
     companion object {
         fun chromeBarColor(mode: String, light: Boolean): Int? = when (mode) {
-            "matrix" -> Color.parseColor("#010603")
+            "ocean" -> Color.parseColor("#020612")
+            "lava" -> Color.parseColor("#0A0403")
             "stars" -> Color.parseColor("#03040A")
             "aurora" -> Color.parseColor("#020610")
-            "rain" -> Color.parseColor("#050B16")
             "particles" -> Color.parseColor(if (light) "#ECECE9" else "#06070D")
             else -> null
         }
-
-        private const val MATRIX_ATLAS_CHARS = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン0123456789:=*+-<>¦"
 
         private const val VERTEX_SHADER = """attribute vec2 aPos;
 void main() {
@@ -120,7 +112,6 @@ void main() {
         a *= a * a;
         if (r > 5) fade *= 1.0 - dm;
         v += vec3(0.016, 0.028, 0.068) * fade;
-        // Rich sapphire-cobalt-violet cosmic gas with warm gold starlight cores
         v += vec3(s * 0.82, s * s * 1.18, s * s * s * s * 1.85) * a * 0.00185 * fade;
         fade *= 0.745;
         s += 0.115;
@@ -129,18 +120,15 @@ void main() {
     v = mix(vec3(length(v)), v, 0.88);
     vec3 col = v * 0.0155;
 
-    // Subtle deep-space Hubble nebula clouds (cobalt + violet + warm galactic band)
     vec2 q = gl_FragCoord.xy / uRes;
     float neb1 = exp(-length((q - vec2(0.70, 0.72)) * vec2(1.0, 1.25)) * 2.1);
     float neb2 = exp(-length((q - vec2(0.24, 0.34)) * vec2(1.1, 1.30)) * 2.4);
     col += vec3(0.045, 0.095, 0.240) * neb1 + vec3(0.115, 0.045, 0.185) * neb2;
 
-    // Crisp foreground parallax stars with diffraction glints
     float fgStars = starField(uv * 7.2 + vec2(uTime * 0.018, uTime * 0.010), uTime)
                   + starField(uv * 12.5 - vec2(uTime * 0.011, -uTime * 0.008) + 19.3, uTime + 4.0) * 0.58;
     col += vec3(0.88, 0.94, 1.0) * fgStars * 0.62;
 
-    // Filmic rolloff and velvety midnight floor
     col = col / (1.0 + col * 0.28);
     col = pow(max(col, vec3(0.0)), vec3(0.92));
     col = max(col, vec3(0.008, 0.012, 0.032));
@@ -208,7 +196,6 @@ vec4 auroraCurtains(vec3 ro, vec3 rd) {
         vec2 p = bpos.zx;
         float rzt = triNoise2d(p, 0.064);
         vec4 col2 = vec4(0.0, 0.0, 0.0, rzt);
-        // Full altitude spectrum: emerald bottom -> cyan mid -> luminous violet-magenta top
         vec3 band = mix(
             vec3(0.08, 0.98, 0.55),
             mix(vec3(0.08, 0.78, 0.98), vec3(0.68, 0.26, 0.98), smoothstep(8.0, 22.0, fi)),
@@ -303,7 +290,7 @@ void main() {
     gl_FragColor = vec4(col, 1.0);
 }
 """,
-            "matrix" to """#ifdef GL_FRAGMENT_PRECISION_HIGH
+            "ocean" to """#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
@@ -313,258 +300,339 @@ uniform float uTime;
 uniform vec3 uAcc1;
 uniform vec3 uAcc2;
 uniform float uLight;
-
-uniform sampler2D uTex;
-
-float hash11(float p) {
-    p = fract(p * 0.1031);
-    p *= p + 33.33;
-    p *= p + p;
-    return fract(p);
-}
 
 float hash21(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.345);
+    return fract(p.x * p.y);
 }
 
-vec3 sampleGlyph(vec2 gv, float idx) {
-    float g = floor(mod(idx, 64.0));
-    float gx = mod(g, 8.0);
-    float gy = floor(g / 8.0);
-    vec2 cellUv = clamp(gv, 0.02, 0.98);
-    vec2 uv = (vec2(gx, gy) + cellUv) / 8.0;
-    return texture2D(uTex, uv).rgb;
+float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-vec3 matrixLayer(vec2 uv, float cols, float speedMul, float density, float seed, float bright) {
-    float aspect = uRes.y / max(uRes.x, 1.0);
-    vec2 grid = vec2(cols, cols * aspect * 0.94);
-    vec2 st = uv * grid;
-    vec2 id = floor(st);
-    vec2 gv = fract(st);
-
-    float colR = hash11(id.x * 1.37 + seed);
-    if (colR > density) return vec3(0.0);
-
-    float colR2 = hash11(id.x * 3.91 + seed + 17.1);
-    float colR3 = hash11(id.x * 7.13 + seed + 53.7);
-    float period = 15.0 + floor(colR2 * 16.0);
-    float spd = (0.14 + colR3 * 0.25) * speedMul;
-
-    float phase = fract(id.y / period + uTime * spd + colR * 7.3);
-    float tailLen = 0.46 + colR2 * 0.36;
-    float head = smoothstep(0.075, 0.0, phase);
-    float tail = pow(clamp(1.0 - phase / tailLen, 0.0, 1.0), 1.95) * step(phase, tailLen);
-
-    float pulse = 0.82 + 0.18 * sin(uTime * (2.5 + colR3 * 3.0) + id.y * 0.6 + id.x);
-    float inten = tail * pulse;
-    if (inten + head < 0.008) return vec3(0.0);
-
-    float cellSeed = hash21(id + seed);
-    float flickRate = mix(0.6 + cellSeed * 2.2, 9.5, head);
-    float tick = floor(uTime * flickRate + cellSeed * 23.0);
-    float glyphIdx = floor(hash21(vec2(id.x + seed, id.y * 1.13 + tick * 0.37)) * 64.0);
-
-    vec3 g = sampleGlyph(gv, glyphIdx);
-
-    vec3 sharpCol = vec3(0.12, 0.98, 0.44) * g.r * inten;
-    vec3 glowCol = vec3(0.04, 0.86, 0.35) * (g.g * 0.98 + g.b * 0.62) * (inten + head * 1.40);
-    vec3 headCol = vec3(0.88, 1.00, 0.94) * (g.r * 1.38 + g.g * 0.85) * head;
-
-    return (sharpCol + glowCol + headCol) * bright;
+float fbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+    for (int i = 0; i < 4; i++) {
+        v += a * noise(p);
+        p = rot * p * 2.03 + vec2(17.1, 31.7);
+        a *= 0.5;
+    }
+    return v;
 }
 
-void main() {
-    vec2 uv = gl_FragCoord.xy / uRes;
-    vec3 col = mix(vec3(0.004, 0.015, 0.008), vec3(0.008, 0.036, 0.020), smoothstep(0.85, 0.15, length(uv - vec2(0.5, 0.48))));
-
-    // 3 parallax 3D depth layers
-    col += matrixLayer(uv + vec2(0.013, 0.0), 32.0, 0.72, 0.94, 11.3, 0.38);
-    col += matrixLayer(uv + vec2(-0.007, 0.0), 19.5, 1.00, 0.88, 47.9, 0.84);
-    col += matrixLayer(uv, 12.0, 1.26, 0.48, 93.1, 1.08);
-
-    float scan = 0.96 + 0.04 * sin(gl_FragCoord.y * 2.1);
-    col *= scan;
-    float vig = 1.0 - 0.30 * dot(uv - 0.5, uv - 0.5) * 2.2;
-    col *= clamp(vig, 0.58, 1.0);
-
-    col = col / (1.0 + col * 0.28);
-    gl_FragColor = vec4(col, 1.0);
-}
-""",
-            "rain" to """#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-uniform vec2 uRes;
-uniform float uTime;
-uniform vec3 uAcc1;
-uniform vec3 uAcc2;
-uniform float uLight;
-
-float N11(float t) {
-    return fract(sin(t * 12345.564) * 7658.76);
+// Choppy Seascape-style wave octave
+float seaOctave(vec2 uv, float choppy) {
+    uv += noise(uv) * 1.15;
+    vec2 wv = 1.0 - abs(sin(uv));
+    vec2 swv = abs(cos(uv));
+    wv = mix(wv, swv, wv);
+    return pow(max(1.0 - pow(max(wv.x * wv.y, 0.0001), 0.65), 0.0001), choppy);
 }
 
-vec2 N22(vec2 p) {
-    vec3 a = fract(p.xyx * vec3(123.34, 234.34, 345.65));
-    a += dot(a, a + 34.45);
-    return fract(vec2(a.x * a.y, a.y * a.z));
+float seaHeight(vec2 p, float t) {
+    float freq = 0.34;
+    float amp = 0.62;
+    float choppy = 2.6;
+    vec2 uv = p;
+    uv.x *= 0.78;
+    float h = 0.0;
+    mat2 octM = mat2(1.60, 1.20, -1.20, 1.60);
+    for (int i = 0; i < 4; i++) {
+        float d = seaOctave((uv + vec2(0.0, t * 0.72)) * freq, choppy);
+        d += seaOctave((uv - vec2(t * 0.38, t * 0.55)) * freq, choppy);
+        h += d * amp;
+        uv = octM * uv;
+        freq *= 1.85;
+        amp *= 0.26;
+        choppy = mix(choppy, 1.0, 0.25);
+    }
+    return h;
 }
 
-float bokehOrb(vec2 uv, vec2 pos, float rad, float blur) {
-    float d = length(uv - pos);
-    float r = rad * (0.46 + blur * 0.88);
-    float soft = 0.022 + blur * r * 0.62;
-    float disc = smoothstep(r + soft, r - soft * 0.55, d);
-    float ring = smoothstep(r * 0.52, r * 0.92, d) * disc * (0.26 + 0.22 * (1.0 - blur));
-    return (disc * 0.64 + ring) / (0.68 + blur * 1.08);
+float nightStars(vec2 uv) {
+    float s = 0.0;
+    for (int k = 0; k < 2; k++) {
+        float fk = float(k);
+        vec2 st = uv * (28.0 + fk * 26.0) + fk * 13.7;
+        vec2 id = floor(st);
+        vec2 gv = fract(st) - 0.5;
+        float n = hash21(id + fk * 57.3);
+        if (n > 0.93) {
+            vec2 off = vec2(fract(n * 43.1) - 0.5, fract(n * 19.7) - 0.5) * 0.56;
+            float d = length(gv - off);
+            float tw = 0.55 + 0.45 * sin(uTime * (1.4 + n * 3.5) + n * 29.0);
+            s += smoothstep(0.18, 0.02, d) * tw * (1.0 - fk * 0.35);
+        }
+    }
+    return s;
 }
 
-vec3 sampleCity(vec2 uv, float blur) {
-    // Clamp sample coords smoothly so refraction never hits a dark edge
-    vec2 p = vec2(clamp(uv.x, -0.55, 0.55), clamp(uv.y, 0.02, 0.98));
-    vec3 skyTop = vec3(0.022, 0.044, 0.095);
-    vec3 skyMid = vec3(0.058, 0.112, 0.195);
-    vec3 street = vec3(0.028, 0.045, 0.078);
-    float hor = 0.34;
-    vec3 col = p.y > hor
-        ? mix(skyMid, skyTop, smoothstep(hor, 0.95, p.y))
-        : mix(skyMid * 0.78, street, smoothstep(hor, 0.0, p.y));
+vec3 renderSky(vec3 rd, vec3 moonDir, float t, bool withDetails) {
+    float elev = clamp(rd.y, 0.0, 1.0);
+    vec3 col = mix(vec3(0.045, 0.115, 0.215), vec3(0.008, 0.018, 0.048), pow(elev, 0.55));
 
-    // Soft blurred skyline
-    float bx = floor((p.x + 1.0) * 10.0);
-    float bh = hor + 0.05 + N11(bx * 7.3) * 0.13;
-    float bMask = smoothstep(bh + 0.03 + blur * 0.06, bh - 0.02, p.y) * smoothstep(hor - 0.02, hor + 0.02, p.y);
-    col = mix(col, vec3(0.020, 0.035, 0.062), bMask * 0.52);
+    float md = max(dot(rd, moonDir), 0.0);
+    // Atmospheric lunar scatter halo
+    col += vec3(0.16, 0.30, 0.48) * pow(md, 7.0) * 0.65;
+    col += vec3(0.55, 0.72, 0.95) * pow(md, 42.0) * 0.62;
+    col += vec3(0.88, 0.94, 1.00) * pow(md, 220.0) * 0.85;
 
-    // Rich warm amber, crimson taillight, and cyan-cobalt night city bokeh orbs
-    float drift = sin(uTime * 0.16) * 0.014;
-    col += vec3(1.00, 0.66, 0.24) * bokehOrb(p, vec2(-0.26 + drift, 0.54), 0.120, blur) * 1.05;
-    col += vec3(1.00, 0.78, 0.36) * bokehOrb(p, vec2( 0.24 - drift, 0.64), 0.135, blur) * 1.00;
-    col += vec3(0.22, 0.74, 1.00) * bokehOrb(p, vec2(-0.06 + drift, 0.72), 0.145, blur) * 0.98;
-    col += vec3(1.00, 0.26, 0.34) * bokehOrb(p, vec2( 0.16 + drift, 0.37), 0.110, blur) * 1.05;
-    col += vec3(1.00, 0.30, 0.24) * bokehOrb(p, vec2(-0.18 - drift, 0.35), 0.100, blur) * 0.96;
-    col += vec3(0.20, 0.85, 0.90) * bokehOrb(p, vec2( 0.32 + drift, 0.45), 0.105, blur) * 0.88;
-    col += vec3(0.56, 0.44, 1.00) * bokehOrb(p, vec2(-0.32 - drift, 0.66), 0.125, blur) * 0.78;
-    col += vec3(1.00, 0.72, 0.32) * bokehOrb(p, vec2( 0.04 - drift, 0.46), 0.090, blur) * 0.92;
-    col += vec3(0.32, 0.66, 1.00) * bokehOrb(p, vec2(-0.20 + drift, 0.22), 0.115, blur) * 0.82;
-    col += vec3(1.00, 0.58, 0.24) * bokehOrb(p, vec2( 0.22 - drift, 0.20), 0.125, blur) * 0.86;
-    col += vec3(1.00, 0.32, 0.44) * bokehOrb(p, vec2(-0.02 + drift, 0.16), 0.095, blur) * 0.78;
-    col += vec3(0.45, 0.82, 1.00) * bokehOrb(p, vec2( 0.08 + drift, 0.85), 0.120, blur) * 0.68;
+    if (withDetails) {
+        // Crisp stars
+        vec2 suv = rd.xz / max(rd.y + 0.35, 0.15);
+        float st = nightStars(rd.xy * 1.4);
+        col += vec3(0.84, 0.91, 1.0) * st * smoothstep(0.04, 0.26, rd.y) * 0.85;
 
-    float roadGlow = smoothstep(hor, 0.0, p.y) * (0.45 + 0.55 * sin(p.x * 16.0 + uTime * 0.6));
-    col += vec3(0.12, 0.16, 0.25) * roadGlow * 0.35;
+        // Luminous full moon disc with subtle lunar maria craters
+        float moonAng = acos(clamp(md, -1.0, 1.0));
+        float moonR = 0.068;
+        if (moonAng < moonR * 1.15) {
+            float disc = smoothstep(moonR, moonR * 0.88, moonAng);
+            vec2 mUv = (rd.xy - moonDir.xy) / moonR;
+            float maria = fbm(mUv * 2.6 + vec2(3.1, 1.7));
+            float limb = smoothstep(1.05, 0.15, length(mUv));
+            vec3 moonCol = mix(vec3(0.72, 0.79, 0.88), vec3(0.98, 0.99, 1.00), smoothstep(0.32, 0.72, maria)) * (0.86 + 0.16 * limb);
+            col = mix(col, moonCol, disc);
+        }
 
-    float flash = pow(max(sin(uTime * 0.52) * sin(uTime * 1.41 + 1.1) * sin(uTime * 2.3), 0.0), 14.0);
-    col += vec3(0.30, 0.44, 0.70) * flash * smoothstep(0.25, 0.95, p.y) * 0.62;
-
+        // Drifting moonlit night clouds
+        vec2 cUv = rd.xz / max(rd.y + 0.18, 0.06) * 0.55;
+        float cl = fbm(cUv + vec2(t * 0.022, t * 0.008));
+        float cl2 = fbm(cUv * 1.9 - vec2(t * 0.015, 0.0));
+        float cloudMask = smoothstep(0.46, 0.82, cl * 0.72 + cl2 * 0.35) * smoothstep(0.01, 0.22, rd.y) * smoothstep(0.88, 0.30, rd.y);
+        vec3 cloudBase = vec3(0.025, 0.048, 0.088);
+        vec3 cloudLit = vec3(0.44, 0.60, 0.80) * (0.28 + 0.95 * pow(md, 4.5));
+        vec3 cloudCol = mix(cloudBase, cloudLit, smoothstep(0.28, 0.78, cl2) * 0.65 + pow(md, 6.0) * 0.55);
+        col = mix(col, cloudCol, cloudMask * 0.72);
+    }
     return col;
-}
-
-float staticDrops(vec2 uv, float t) {
-    uv *= 30.0;
-    vec2 id = floor(uv);
-    uv = fract(uv) - 0.5;
-    vec2 n = N22(id);
-    vec2 p = (n - 0.5) * 0.64;
-    float d = length(uv - p);
-    float fade = smoothstep(0.025, 0.0, abs(fract(t * 0.04 + n.x) - 0.5) - 0.34);
-    float dome = max(0.0, 1.0 - d / 0.27);
-    return dome * dome * smoothstep(0.35, 0.95, fract(n.x * 10.0)) * (0.5 + 0.5 * fade);
-}
-
-// Returns vec3(smoothDomeHeight, dropMask, trailClearMask)
-vec3 dropLayer(vec2 uv, float t) {
-    vec2 UV = uv;
-    uv.y += t * 0.58;
-    vec2 a = vec2(5.5, 1.0);
-    vec2 grid = a * 1.85;
-    vec2 id = floor(uv * grid);
-    float colShift = N11(id.x);
-    uv.y += colShift;
-    id = floor(uv * grid);
-    vec2 n = N22(id);
-    vec2 st = fract(uv * grid) - vec2(0.5, 0.0);
-
-    float x = n.x - 0.5;
-    float y = UV.y * 18.0;
-    float wiggle = sin(y + sin(y));
-    x += wiggle * (0.48 - abs(x)) * (n.y - 0.5);
-    x *= 0.68;
-    float ti = fract(t + n.y);
-    y = (smoothstep(0.0, 0.85, ti) * smoothstep(1.0, 0.85, ti) - 0.5) * 0.86 + 0.5;
-    vec2 p = vec2(x, y);
-
-    // Smooth teardrop water dome
-    vec2 dp = (st - p) * a.yx;
-    dp.y *= 1.15;
-    float d = length(dp);
-    float mainDome = smoothstep(0.36, 0.0, d);
-    float mainMask = smoothstep(0.35, 0.20, d);
-
-    // Wet clear trail behind the falling drop
-    float r = sqrt(smoothstep(1.0, y, st.y));
-    float cd = abs(st.x - x);
-    float trail = smoothstep(0.22 * r, 0.11 * r * r, cd);
-    float trailFront = smoothstep(-0.02, 0.03, st.y - y);
-    trail *= trailFront * r * r;
-
-    // Residual micro-beads properly masked INSIDE the wet trail only!
-    float subY = fract(UV.y * 11.0 + n.x * 5.0) - 0.5;
-    float subD = length(vec2((st.x - x) * 1.4, subY * 0.42));
-    float trailZone = smoothstep(0.20 * r, 0.04 * r, cd) * trailFront * r;
-    float microDome = smoothstep(0.22, 0.0, subD) * trailZone * (0.45 + 0.55 * n.y);
-    float microMask = smoothstep(0.21, 0.10, subD) * trailZone;
-
-    float height = max(mainDome * mainDome, microDome * microDome * 0.72);
-    float mask = clamp(mainMask + microMask * 0.85, 0.0, 1.0);
-    return vec3(height, mask, trail);
-}
-
-vec3 dropsField(vec2 uv, float t) {
-    float s = staticDrops(uv, t) * 0.58;
-    vec3 m1 = dropLayer(uv, t * 0.22);
-    vec3 m2 = dropLayer(uv * 1.58 + vec2(3.7, 1.9), t * 0.18);
-    float h = max(max(m1.x, m2.x * 0.82), s * 0.65);
-    float mask = clamp(max(max(m1.y, m2.y * 0.85), smoothstep(0.12, 0.45, s)), 0.0, 1.0);
-    float trail = max(m1.z, m2.z * 0.82);
-    return vec3(h, mask, trail);
 }
 
 void main() {
     vec2 q = gl_FragCoord.xy / uRes;
-    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
-    float t = uTime * 0.92;
+    float horizon = 0.43;
+    float sc = min(uRes.x, uRes.y);
+    vec2 uv = (gl_FragCoord.xy - vec2(0.5 * uRes.x, horizon * uRes.y)) / sc;
+    float t = uTime * 0.85;
 
-    vec3 c = dropsField(uv, t);
-    vec2 e = vec2(0.0028, 0.0);
-    float hx = dropsField(uv + e, t).x;
-    float hy = dropsField(uv + e.yx, t).x;
-    // Smooth clamped optical lens normal
-    vec2 n = clamp(vec2(hx - c.x, hy - c.x) * 4.5, vec2(-0.22), vec2(0.22));
+    // Equal isotropic X/Y focal scale so the full moon is always a perfect circle on any screen ratio
+    vec3 rd = normalize(vec3(uv.x * 0.88, uv.y * 0.88, 1.15));
+    vec3 moonDir = normalize(vec3(0.11, 0.48, 1.15));
 
-    // Foggy condensation clears cleanly inside droplets and along their wet trails
-    float fog = clamp(1.0 - max(c.z * 0.85, c.y), 0.0, 1.0);
-    vec2 cityUv = vec2(uv.x, q.y) - n * 0.55;
-    vec3 col = sampleCity(cityUv, fog);
+    vec3 col;
+    if (rd.y >= 0.0) {
+        col = renderSky(rd, moonDir, t, true);
+    } else {
+        // 3D ocean plane intersection
+        float camH = 2.8;
+        float dist = camH / max(-rd.y, 0.004);
+        vec2 seaPos = rd.xz * dist;
+        // Gently smooth normal sampling at distance to eliminate horizon shimmer artifacts
+        float eps = 0.08 + dist * 0.014;
+        float h = seaHeight(seaPos, t);
+        float hx = seaHeight(seaPos + vec2(eps, 0.0), t);
+        float hz = seaHeight(seaPos + vec2(0.0, eps), t);
 
-    // Subtle internal glass brightness & cool specular rim highlight on droplets
-    vec3 norm3 = normalize(vec3(n * 3.8, 0.55));
-    float specTop = pow(max(dot(norm3, normalize(vec3(-0.35, 0.72, 0.60))), 0.0), 14.0);
-    float rimBot = pow(max(dot(norm3, normalize(vec3(0.25, -0.78, 0.55))), 0.0), 8.0);
-    col += vec3(0.82, 0.92, 1.0) * specTop * c.y * 0.58;
-    col += vec3(1.00, 0.80, 0.55) * rimBot * c.y * 0.24;
-    // Subtle dark glass meniscus ring around outer edge of big drops for crisp realism
-    float edgeShadow = c.y * (1.0 - smoothstep(0.0, 0.28, c.x)) * 0.28;
-    col *= 1.0 - edgeShadow;
+        float distFade = exp(-dist * 0.022);
+        vec3 N = normalize(vec3((h - hx) * (1.25 * distFade + 0.28), eps * 1.55, (h - hz) * (1.25 * distFade + 0.28)));
 
-    col *= 1.0 - 0.18 * dot(q - 0.5, q - 0.5) * 2.0;
-    col = col / (1.0 + col * 0.24);
+        float ndv = clamp(dot(N, -rd), 0.0, 1.0);
+        float fresnel = 0.05 + 0.95 * pow(1.0 - ndv, 4.0);
+
+        vec3 reflDir = reflect(rd, N);
+        reflDir.y = max(reflDir.y, 0.01);
+        vec3 reflSky = renderSky(reflDir, moonDir, t, false);
+
+        // Abyssal ocean water + subtle teal subsurface scatter on wave crests
+        vec3 deepWater = vec3(0.008, 0.032, 0.068);
+        vec3 crestScatter = vec3(0.04, 0.22, 0.34) * smoothstep(0.6, 1.8, h) * (0.28 + 0.72 * pow(max(dot(rd, moonDir), 0.0), 4.0));
+        vec3 waterCol = deepWater + crestScatter * 0.55;
+
+        col = mix(waterCol, reflSky * 1.15, fresnel * 0.86);
+
+        // Sparkling silver-cyan moonlight reflection trail dancing across rolling waves
+        vec3 H = normalize(moonDir - rd);
+        float specBroad = pow(max(dot(N, H), 0.0), 22.0);
+        float specSharp = pow(max(dot(N, H), 0.0), 180.0);
+        col += vec3(0.45, 0.68, 0.92) * specBroad * 0.52;
+        col += vec3(0.95, 0.98, 1.00) * specSharp * 1.65;
+
+        // Soft atmospheric horizon mist blending water smoothly into sky
+        float fog = 1.0 - exp(-dist * 0.015);
+        vec3 horCol = renderSky(normalize(vec3(rd.x, 0.005, rd.z)), moonDir, t, false);
+        col = mix(col, horCol, clamp(fog, 0.0, 0.95));
+    }
+
+    col = col / (1.0 + col * 0.25);
+    col = pow(max(col, vec3(0.0)), vec3(0.95));
     gl_FragColor = vec4(col, 1.0);
+}
+""",
+            "lava" to """#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 uRes;
+uniform float uTime;
+uniform vec3 uAcc1;
+uniform vec3 uAcc2;
+uniform float uLight;
+
+vec2 hash22(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
+}
+
+float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.345);
+    return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float fbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+    for (int i = 0; i < 4; i++) {
+        v += a * noise(p);
+        p = rot * p * 2.02 + vec2(13.4, 27.9);
+        a *= 0.5;
+    }
+    return v;
+}
+
+// Voronoi tectonic plate distance-to-fissure border (x = edge distance, y = cell hash)
+vec2 voronoiCrack(vec2 x, float t) {
+    vec2 n = floor(x);
+    vec2 f = fract(x);
+    vec2 mr = vec2(0.0);
+    float md = 8.0;
+    float md2 = 8.0;
+    float cid = 0.0;
+    for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 o = hash22(n + g);
+            o = 0.5 + 0.38 * sin(t * 0.28 + 6.2831 * o);
+            vec2 r = g + o - f;
+            float d = dot(r, r);
+            if (d < md) {
+                md2 = md;
+                md = d;
+                mr = r;
+                cid = o.x;
+            } else if (d < md2) {
+                md2 = d;
+            }
+        }
+    }
+    return vec2(sqrt(md2) - sqrt(md), cid);
+}
+
+// Rising glowing volcanic embers / sparks
+float emberLayer(vec2 uv, float scale, float speed, float seed) {
+    vec2 st = uv * scale;
+    st.y -= uTime * speed;
+    st.x += sin(st.y * 0.6 + uTime * 0.8 + seed) * 0.45;
+    vec2 id = floor(st);
+    vec2 gv = fract(st) - 0.5;
+    float r = hash21(id + seed);
+    if (r < 0.78) return 0.0;
+    vec2 off = (hash22(id + seed * 3.1) - 0.5) * 0.65;
+    float d = length(gv - off);
+    float flick = 0.55 + 0.45 * sin(uTime * (3.5 + r * 5.0) + r * 43.0);
+    return smoothstep(0.14, 0.015, d) * flick;
+}
+
+// Physical blackbody volcanic magma ramp
+vec3 magmaColor(float heat) {
+    vec3 c0 = vec3(0.04, 0.01, 0.01);
+    vec3 c1 = vec3(0.45, 0.04, 0.01);
+    vec3 c2 = vec3(0.95, 0.24, 0.03);
+    vec3 c3 = vec3(1.00, 0.66, 0.12);
+    vec3 c4 = vec3(1.00, 0.94, 0.72);
+    vec3 col = mix(c0, c1, smoothstep(0.00, 0.24, heat));
+    col = mix(col, c2, smoothstep(0.24, 0.52, heat));
+    col = mix(col, c3, smoothstep(0.52, 0.80, heat));
+    col = mix(col, c4, smoothstep(0.80, 1.00, heat));
+    return col;
+}
+
+void main() {
+    vec2 q = gl_FragCoord.xy / uRes;
+    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
+    float t = uTime * 0.45;
+
+    // Slow viscous tectonic magma convection drift
+    vec2 flow = vec2(t * 0.08, -t * 0.11);
+    vec2 p = uv * 2.15 + flow;
+
+    // Organic distortion of lava veins so rock plates look natural and jagged
+    vec2 warp = vec2(
+        fbm(p * 1.25 + vec2(0.0, t * 0.16)),
+        fbm(p * 1.25 + vec2(4.7, 2.1) - vec2(t * 0.12, 0.0))
+    );
+    vec2 wp = p + (warp - 0.5) * 1.15;
+
+    vec2 vc1 = voronoiCrack(wp * 1.35, t);
+    vec2 vc2 = voronoiCrack(wp * 2.75 + vec2(5.2, 8.3), t * 1.2);
+
+    // Primary glowing magma rivers + secondary glowing micro-fissures
+    float river = smoothstep(0.24, 0.015, vc1.x);
+    float subCrack = smoothstep(0.14, 0.01, vc2.x) * 0.58;
+    float pulse = 0.78 + 0.22 * sin(t * 1.4 + warp.x * 5.0 + vc1.y * 6.28);
+    float magmaFlow = fbm(wp * 3.1 - vec2(0.0, t * 0.55));
+
+    float heat = clamp((river * (0.72 + 0.42 * magmaFlow) + subCrack * magmaFlow) * pulse, 0.0, 1.0);
+    // Wide warm radiant glow spilling onto dark obsidian plate edges
+    float halo = smoothstep(0.46, 0.02, vc1.x) * 0.36 + smoothstep(0.26, 0.02, vc2.x) * 0.14;
+
+    // Cooled dark volcanic basalt crust texture with rocky roughness
+    float rockTex = fbm(wp * 5.4);
+    float rockTex2 = fbm(wp * 5.4 + vec2(0.04, 0.03));
+    float rockBump = clamp(0.65 + (rockTex - rockTex2) * 4.5, 0.35, 1.25);
+    vec3 crust = mix(vec3(0.026, 0.020, 0.024), vec3(0.072, 0.052, 0.056), rockTex) * rockBump;
+
+    // Warm rim under-lighting on dark basalt plates adjacent to molten cracks
+    crust += vec3(0.55, 0.11, 0.02) * halo * (0.55 + 0.45 * rockTex);
+
+    // Blend cooled obsidian plates with incandescent molten magma rivers
+    float moltenMask = smoothstep(0.18, 0.52, heat);
+    vec3 col = mix(crust, magmaColor(heat), moltenMask);
+    // Extra core white-hot vein bloom
+    col += vec3(1.00, 0.52, 0.10) * pow(max(heat, 0.0), 3.0) * 0.55;
+
+    // Rising glowing embers drifting upward
+    float em = emberLayer(uv, 10.5, 0.45, 7.1) + emberLayer(uv + 3.4, 17.0, 0.68, 29.3) * 0.65;
+    col += vec3(1.00, 0.62, 0.18) * em * 0.85;
+
+    // Subtle volcanic depth vignette & filmic tone map
+    col *= 1.0 - 0.24 * dot(q - 0.5, q - 0.5) * 2.0;
+    col = col / (1.0 + col * 0.28);
+    gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 """,
             "particles" to """#ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -612,7 +680,6 @@ void main() {
     float t = uTime * 0.42;
     vec2 p = uv * 1.15;
 
-    // Smooth domain-warped silk flow
     vec2 q = vec2(
         fbm(p + vec2(t * 0.14, -t * 0.09)),
         fbm(p + vec2(4.1, 1.9) + vec2(-t * 0.11, t * 0.12))
@@ -622,7 +689,6 @@ void main() {
         fbm(p + 2.2 * q + vec2(6.3, 2.4) - vec2(t * 0.08, t * 0.10))
     );
 
-    // Flowing luminous silk curtains / harmonic ribbons (broad sweeping curves like flagship live wallpapers)
     float w1 = sin(p.x * 2.1 - p.y * 1.45 + r.x * 4.2 + q.y * 2.0 + t * 0.55);
     float w2 = sin(p.x * 1.6 + p.y * 2.15 - r.y * 3.8 + q.x * 2.4 - t * 0.45);
     float w3 = sin((p.x + p.y) * 2.8 + (r.x - r.y) * 3.2 + t * 0.35);
@@ -632,23 +698,18 @@ void main() {
     float band3 = pow(clamp(1.0 - abs(w3), 0.0, 1.0), 4.5);
     float silkFold = smoothstep(-0.6, 0.9, w1 * 0.55 + w2 * 0.45);
 
-    // Rich harmonious palette anchored to user's accent color uAcc1
     vec3 secCol = mix(vec3(0.06, 0.78, 0.96), vec3(0.42, 0.36, 0.98), 0.42);
-    // Blend secondary towards accent luminance so Monochrome & Coral/Amber stay harmonious
     vec3 cMain = max(uAcc1, vec3(0.18, 0.38, 0.78) * (1.0 - uLight) * 0.35);
     vec3 cGlow = mix(cMain, secCol, 0.40);
     vec3 cSpec = mix(cMain, vec3(0.92, 0.97, 1.0), 0.65);
 
-    // Dark velvet obsidian + glowing liquid silk ribbons
     vec3 darkCol = mix(vec3(0.018, 0.024, 0.048), cMain * 0.36 + vec3(0.02, 0.03, 0.07), silkFold);
     darkCol += cMain * band1 * 0.72;
     darkCol += cGlow * band2 * 0.62;
     darkCol += cSpec * (band1 * band2 * 0.85 + band3 * 0.38);
-    // Soft ambient radial depth glow
     float centerGlow = exp(-dot(uv * vec2(0.9, 0.7), uv * vec2(0.9, 0.7)) * 1.4);
     darkCol += cMain * centerGlow * 0.16;
 
-    // Light pearlescent warm alabaster + soft tinted flowing silk ribbons
     vec3 lightCol = mix(vec3(0.92, 0.92, 0.91), mix(vec3(0.95, 0.96, 0.99), cMain, 0.24), silkFold);
     lightCol = mix(lightCol, mix(vec3(0.96, 0.98, 1.0), cMain, 0.40), band1 * 0.52);
     lightCol = mix(lightCol, mix(vec3(0.96, 0.97, 1.0), cGlow, 0.34), band2 * 0.42);
@@ -765,8 +826,7 @@ void main() {
         val uTime: Int,
         val uAcc1: Int,
         val uAcc2: Int,
-        val uLight: Int,
-        val uTex: Int
+        val uLight: Int
     )
 
     private inner class RenderThread(
@@ -779,7 +839,6 @@ void main() {
         private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
         private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
         private val programs = HashMap<String, GlProgram>()
-        private var glyphTexId: Int = 0
         private var quadBuffer: FloatBuffer? = null
 
         fun requestStop() {
@@ -844,9 +903,6 @@ void main() {
                     elapsed += dt
 
                     val prog = getOrCompileProgram(curMode) ?: continue
-                    if (curMode == "matrix" && glyphTexId == 0) {
-                        glyphTexId = createMatrixGlyphTexture()
-                    }
 
                     EGL14.eglQuerySurface(eglDisplay, eglSurface, EGL14.EGL_WIDTH, dimBuf, 0)
                     val gw = max(1, dimBuf[0])
@@ -876,11 +932,6 @@ void main() {
                         Color.blue(curA2) / 255f
                     )
                     if (prog.uLight >= 0) GLES20.glUniform1f(prog.uLight, if (curLight) 1f else 0f)
-                    if (prog.uTex >= 0 && glyphTexId != 0) {
-                        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glyphTexId)
-                        GLES20.glUniform1i(prog.uTex, 0)
-                    }
 
                     GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                     EGL14.eglSwapBuffers(eglDisplay, eglSurface)
@@ -981,8 +1032,7 @@ void main() {
                 uTime = GLES20.glGetUniformLocation(prog, "uTime"),
                 uAcc1 = GLES20.glGetUniformLocation(prog, "uAcc1"),
                 uAcc2 = GLES20.glGetUniformLocation(prog, "uAcc2"),
-                uLight = GLES20.glGetUniformLocation(prog, "uLight"),
-                uTex = GLES20.glGetUniformLocation(prog, "uTex")
+                uLight = GLES20.glGetUniformLocation(prog, "uLight")
             )
             programs[key] = entry
             return entry
@@ -1002,80 +1052,6 @@ void main() {
             return sh
         }
 
-        /**
-         * Генерирует атлас 512x512 (8x8 = 64 символа катаканы и цифр):
-         * R = чёткий глиф, G = плотный оптический bloom, B = широкий фосфорный ореол.
-         * Вертикальный переворот согласован с WebGL UNPACK_FLIP_Y_WEBGL.
-         */
-        private fun createMatrixGlyphTexture(): Int {
-            val size = 512
-            val cell = 64
-
-            fun renderLayer(blurRadius: Float): IntArray {
-                val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bmp)
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.WHITE
-                    textAlign = Paint.Align.CENTER
-                    textSize = 40f
-                    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                    if (blurRadius > 0f) {
-                        maskFilter = BlurMaskFilter(blurRadius, BlurMaskFilter.Blur.NORMAL)
-                    }
-                }
-                val fm = paint.fontMetrics
-                val yOff = -(fm.ascent + fm.descent) * 0.5f
-                for (i in 0 until 64) {
-                    val ch = MATRIX_ATLAS_CHARS[i % MATRIX_ATLAS_CHARS.length].toString()
-                    val gx = i % 8
-                    val gy = i / 8
-                    val cx = gx * cell + cell * 0.5f
-                    val cy = gy * cell + cell * 0.5f + yOff
-                    canvas.save()
-                    canvas.translate(cx, cy)
-                    if (i % 3 != 0) canvas.scale(-1f, 1f)
-                    canvas.drawText(ch, 0f, 0f, paint)
-                    if (blurRadius > 0f) canvas.drawText(ch, 0f, 0f, paint)
-                    canvas.restore()
-                }
-                val px = IntArray(size * size)
-                bmp.getPixels(px, 0, size, 0, 0, size, size)
-                bmp.recycle()
-                return px
-            }
-
-            val sharp = renderLayer(0f)
-            val glow1 = renderLayer(6f)
-            val glow2 = renderLayer(14f)
-            val packed = IntArray(size * size)
-            for (y in 0 until size) {
-                val srcRow = y * size
-                val dstRow = (size - 1 - y) * size
-                for (x in 0 until size) {
-                    val sIdx = srcRow + x
-                    val r = (sharp[sIdx] ushr 24) and 0xFF
-                    val g = (glow1[sIdx] ushr 24) and 0xFF
-                    val b = (glow2[sIdx] ushr 24) and 0xFF
-                    packed[dstRow + x] = Color.argb(255, r, g, b)
-                }
-            }
-
-            val atlasBmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            atlasBmp.setPixels(packed, 0, size, 0, 0, size, size)
-
-            val texIds = IntArray(1)
-            GLES20.glGenTextures(1, texIds, 0)
-            val texId = texIds[0]
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, atlasBmp, 0)
-            atlasBmp.recycle()
-            return texId
-        }
-
         private fun releaseEgl() {
             try {
                 if (eglDisplay != EGL14.EGL_NO_DISPLAY && eglContext != EGL14.EGL_NO_CONTEXT) {
@@ -1083,10 +1059,6 @@ void main() {
                         GLES20.glDeleteProgram(p.id)
                     }
                     programs.clear()
-                    if (glyphTexId != 0) {
-                        GLES20.glDeleteTextures(1, intArrayOf(glyphTexId), 0)
-                        glyphTexId = 0
-                    }
                     EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                 }
                 if (eglSurface != EGL14.EGL_NO_SURFACE) {
