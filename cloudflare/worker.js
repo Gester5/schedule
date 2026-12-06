@@ -143,16 +143,16 @@ async function handleSgoProxy(request, env, url) {
   const ct = request.headers.get("Content-Type");
   if (ct && request.method === "POST") fwdHeaders.set("Content-Type", ct);
 
-  let bodyBuf = undefined;
+  let bodyStream = undefined;
   if (request.method === "POST") {
-    bodyBuf = await request.arrayBuffer();
+    bodyStream = request.body;
   }
 
   try {
     const upstream = await fetch(upstreamUrl, {
       method: request.method,
       headers: fwdHeaders,
-      body: bodyBuf,
+      body: bodyStream,
       redirect: "manual"
     });
 
@@ -166,8 +166,7 @@ async function handleSgoProxy(request, env, url) {
       respHeaders.set("X-Sgo-Set-Cookie", JSON.stringify(setCookies));
     }
 
-    const respBody = await upstream.arrayBuffer();
-    return new Response(respBody, { status: upstream.status, headers: respHeaders });
+    return new Response(upstream.body, { status: upstream.status, headers: respHeaders });
   } catch (err) {
     return jsonResp({ error: "Upstream poo.susu.ru unavailable", detail: String(err && err.message || err) }, 502, ch);
   }

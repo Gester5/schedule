@@ -34,7 +34,7 @@ https://chkpz-schedule-worker.<твой-субдомен>.workers.dev/tg/setup?s
 - При открытии Mini App из бота адрес твоего Cloudflare Worker автоматически передаётся в `?sgoProxy=...`, поэтому **настоящий Сетевой город на iPhone сразу заработает у каждого, кто откроет бота**!
 
 ### Шаг 4. (По желанию) Вшить адрес воркера в сайт для тех, кто заходит не через Telegram
-В `docs/index.html` в константе `DEFAULT_SGO_PROXY` можно указать `https://chkpz-schedule-worker.<твой-субдомен>.workers.dev` — тогда прямой вход в СГО заработает и при открытии `gester5.github.io/schedule/` напрямую в Safari/PWA (а можно также ввести его прямо на экране входа в «Сетевой город» → «Настроить сервер-мост»).
+В `docs/index.html` в константе `DEFAULT_SGO_PROXY` уже указан рабочий воркер `https://chkpz-schedule-worker.chkpz-schedule.workers.dev` (при необходимости его можно заменить своим адресом прямо на экране входа в «Сетевой город» → «Мост Cloudflare → Настроить»).
 
 ---
 
