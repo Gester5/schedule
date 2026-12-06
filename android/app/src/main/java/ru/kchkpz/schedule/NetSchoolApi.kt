@@ -13,6 +13,10 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 // =============================================================================
 // МОДЕЛИ ДАННЫХ СЕТЕВОГО ГОРОДА (poo.susu.ru · NetSchool 5.23)
@@ -28,13 +32,17 @@ data class SgoMarkItem(
     val dateIso: String,
     val markText: String,       // "5", "4", "3", "2", "•", "Н", "ЗЧ" и т.д.
     val numericMark: Int?,      // 2..5 если числовая оценка
-    val weight: Double,         // 1.0, 1.5, 2.0, 3.0...
+    val weight: Int,            // Шкала СГО: 10, 20, 30, 40, 50 (или 0 — без веса)
     val typeName: String,
     val typeAbbr: String,
     val title: String,
     val comment: String,
     val isDuty: Boolean
-)
+) {
+    /** Эффективное значение в средневзвешенном балле СГО (просроченная «точка» считается как 2). */
+    val effectiveValue: Int?
+        get() = numericMark ?: if (isDuty) 2 else null
+}
 
 data class SgoSubjectSummary(
     val subject: String,
@@ -55,7 +63,7 @@ data class SgoAssignment(
     val markText: String?,
     val numericMark: Int?,
     val isDuty: Boolean,
-    val weight: Double,
+    val weight: Int,            // 10, 20, 30, 40, 50 (или -1 до загрузки из /assigns/{id})
     val comment: String
 )
 
@@ -80,7 +88,8 @@ data class SgoOverdue(
     val title: String,
     val typeName: String,
     val typeAbbr: String,
-    val dueDateIso: String
+    val dueDateIso: String,
+    val weight: Int = 10
 )
 
 data class SgoAnnouncement(
@@ -106,7 +115,7 @@ data class SgoAssignDetail(
     val teacher: String,
     val typeName: String,
     val dueDateIso: String,
-    val weight: Double,
+    val weight: Int,
     val attachments: List<Pair<Long, String>>
 )
 
@@ -120,10 +129,12 @@ data class SgoSnapshot(
     val days: List<SgoDay>,
     val overdues: List<SgoOverdue>,
     val announcements: List<SgoAnnouncement>,
-    val mails: List<SgoMailMsg>
+    val mails: List<SgoMailMsg>,
+    val weightsSynced: Boolean = true
 ) {
     fun allMarks(): List<SgoMarkItem> {
         val out = ArrayList<SgoMarkItem>()
+        val seenAssignIds = HashSet<Long>()
         for (d in days) {
             for (l in d.lessons) {
                 if (l.attendance.isNotBlank()) {
@@ -134,7 +145,7 @@ data class SgoSnapshot(
                             dateIso = d.dateIso,
                             markText = l.attendance,
                             numericMark = null,
-                            weight = 1.0,
+                            weight = 0,
                             typeName = "Посещаемость",
                             typeAbbr = l.attendance,
                             title = "Отметка посещаемости",
@@ -146,6 +157,8 @@ data class SgoSnapshot(
                 for (a in l.assignments) {
                     val mt = a.markText?.takeIf { it.isNotBlank() } ?: if (a.isDuty) "•" else null
                     if (mt != null) {
+                        if (a.id > 0L && !seenAssignIds.add(a.id)) continue
+                        val safeW = if (a.weight >= 0) a.weight else 10
                         out.add(
                             SgoMarkItem(
                                 id = a.id,
@@ -153,7 +166,7 @@ data class SgoSnapshot(
                                 dateIso = a.dueDateIso.ifBlank { d.dateIso },
                                 markText = mt,
                                 numericMark = a.numericMark,
-                                weight = a.weight,
+                                weight = safeW,
                                 typeName = a.typeName,
                                 typeAbbr = a.typeAbbr,
                                 title = a.title,
@@ -170,6 +183,7 @@ data class SgoSnapshot(
 
     fun subjectSummaries(): List<SgoSubjectSummary> {
         val bySubj = LinkedHashMap<String, MutableList<SgoMarkItem>>()
+        val seenIdsBySubj = HashMap<String, HashSet<Long>>()
         // Сохраняем предметы даже без оценок (из дневника)
         for (d in days) {
             for (l in d.lessons) {
@@ -181,19 +195,69 @@ data class SgoSnapshot(
         for (m in allMarks()) {
             if (m.numericMark != null || m.isDuty || m.markText in setOf("ЗЧ", "НЗ", "ЗАЧ", "Н/А")) {
                 bySubj.getOrPut(m.subject) { ArrayList() }.add(m)
+                if (m.id > 0L) seenIdsBySubj.getOrPut(m.subject.lowercase()) { HashSet() }.add(m.id)
             }
+        }
+        // Долги из pastMandatory, если вдруг не попали в дневник (дедупликация по assignId)
+        val seenKeysBySubj = HashMap<String, HashSet<String>>()
+        for ((subj, items) in bySubj) {
+            val kset = seenKeysBySubj.getOrPut(subj.lowercase()) { HashSet() }
+            for (m in items) kset.add("${m.dateIso}|${m.title}")
+        }
+        for (o in overdues) {
+            val key = o.subject.lowercase()
+            val seen = seenIdsBySubj.getOrPut(key) { HashSet() }
+            val kseen = seenKeysBySubj.getOrPut(key) { HashSet() }
+            if (o.id > 0L) {
+                if (!seen.add(o.id)) continue
+            } else {
+                if (!kseen.add("${o.dueDateIso}|${o.title}")) continue
+            }
+            val existingSubj = bySubj.keys.firstOrNull { it.equals(o.subject, ignoreCase = true) } ?: o.subject
+            bySubj.getOrPut(existingSubj) { ArrayList() }.add(
+                SgoMarkItem(
+                    id = o.id,
+                    subject = existingSubj,
+                    dateIso = o.dueDateIso,
+                    markText = "•",
+                    numericMark = null,
+                    weight = if (o.weight >= 0) o.weight else 10,
+                    typeName = o.typeName.ifBlank { "Обязательная работа" },
+                    typeAbbr = o.typeAbbr.ifBlank { "•" },
+                    title = o.title,
+                    comment = "",
+                    isDuty = true
+                )
+            )
         }
         return bySubj.entries.map { (subj, list) ->
             val sorted = list.sortedBy { it.dateIso }
-            val nums = sorted.filter { it.numericMark != null }
-            val wSum = nums.sumOf { (it.numericMark ?: 0) * it.weight }
-            val wTot = nums.sumOf { it.weight }
-            val wAvg = if (wTot > 0.0) wSum / wTot else null
-            val sAvg = if (nums.isNotEmpty()) nums.sumOf { it.numericMark ?: 0 }.toDouble() / nums.size else null
-            val duties = sorted.count { it.isDuty } + overdues.count { it.subject.equals(subj, ignoreCase = true) }
-            SgoSubjectSummary(subj, sorted, wAvg, sAvg, nums.size, duties)
+            // Точная формула Сетевого города: числовые оценки + просроченные «точки» (считаются как 2)
+            // с их реальными весами (10 / 20 / 30 / 40 / 50)
+            var wSum = 0.0
+            var wTot = 0.0
+            var sSum = 0
+            var sCnt = 0
+            var numCnt = 0
+            var dutyCnt = 0
+            for (m in sorted) {
+                if (m.numericMark != null) numCnt++
+                if (m.isDuty && m.numericMark == null) dutyCnt++
+                val eff = m.effectiveValue
+                if (eff != null) {
+                    sSum += eff
+                    sCnt++
+                    if (m.weight > 0) {
+                        wSum += eff.toDouble() * m.weight.toDouble()
+                        wTot += m.weight.toDouble()
+                    }
+                }
+            }
+            val wAvg = if (wTot > 0.0) wSum / wTot else if (sCnt > 0) sSum.toDouble() / sCnt else null
+            val sAvg = if (sCnt > 0) sSum.toDouble() / sCnt else null
+            SgoSubjectSummary(subj, sorted, wAvg, sAvg, numCnt, dutyCnt)
         }.sortedWith(
-            compareByDescending<SgoSubjectSummary> { it.numericCount > 0 }
+            compareByDescending<SgoSubjectSummary> { it.weightedAvg != null }
                 .thenByDescending { it.weightedAvg ?: -1.0 }
                 .thenBy { it.subject.lowercase() }
         )
@@ -219,20 +283,21 @@ data class SgoSnapshot(
     }
 
     fun absences(): List<SgoMarkItem> =
-        allMarks().filter { it.markText.uppercase() in setOf("Н", "У", "Б", "О", "ОТ", "ОП") }
+        allMarks().filter { it.markText.uppercase() in setOf("Н", "У", "Б", "О", "ОТ", "ОП", "УП", "НП", "ОСВ") }
 
     fun allDebts(): List<SgoOverdue> {
-        val seen = HashSet<String>()
+        val seenIds = HashSet<Long>()
+        val seenKeys = HashSet<String>()
         val out = ArrayList<SgoOverdue>()
         for (o in overdues) {
-            val k = "${o.id}|${o.subject}|${o.dueDateIso}"
-            if (seen.add(k)) out.add(o)
+            val ok = if (o.id > 0L) seenIds.add(o.id) else seenKeys.add("${o.subject}|${o.dueDateIso}|${o.title}")
+            if (ok) out.add(o)
         }
         for (m in allMarks()) {
-            if (m.isDuty) {
-                val k = "${m.id}|${m.subject}|${m.dateIso}"
-                if (seen.add(k)) {
-                    out.add(SgoOverdue(m.id, m.subject, m.title.ifBlank { m.typeName }, m.typeName, m.typeAbbr, m.dateIso))
+            if (m.isDuty && m.numericMark == null) {
+                val ok = if (m.id > 0L) seenIds.add(m.id) else seenKeys.add("${m.subject}|${m.dateIso}|${m.title}")
+                if (ok) {
+                    out.add(SgoOverdue(m.id, m.subject, m.title.ifBlank { m.typeName }, m.typeName, m.typeAbbr, m.dateIso, m.weight))
                 }
             }
         }
@@ -422,7 +487,7 @@ object NetSchoolApi {
     ): SgoSnapshot {
         performLogin(username.trim(), password, schoolId)
         NetSchoolStore.saveCredentials(context, username.trim(), if (remember) password else "", schoolId, remember)
-        val snap = loadFullSnapshot(schoolId)
+        val snap = loadFullSnapshot(context, schoolId)
         NetSchoolStore.saveSnapshot(context, snap)
         return snap
     }
@@ -437,13 +502,13 @@ object NetSchoolApi {
             performLogin(creds.username, creds.password, creds.schoolId)
         }
         return try {
-            val snap = loadFullSnapshot(creds.schoolId)
+            val snap = loadFullSnapshot(context, creds.schoolId)
             NetSchoolStore.saveSnapshot(context, snap)
             snap
         } catch (e: NetSchoolAuthException) {
             if (creds.password.isNotBlank()) {
                 performLogin(creds.username, creds.password, creds.schoolId)
-                val snap = loadFullSnapshot(creds.schoolId)
+                val snap = loadFullSnapshot(context, creds.schoolId)
                 NetSchoolStore.saveSnapshot(context, snap)
                 snap
             } else throw e
@@ -454,7 +519,8 @@ object NetSchoolApi {
         ensureSession(context)
         val weekEnd = weekStart.plusDays(6)
         val (_, _, days) = fetchDiaryRange(weekStart, weekEnd)
-        return days
+        val (hydratedDays, _, _) = hydrateAssignmentWeights(context, days, emptyList())
+        return hydratedDays
     }
 
     fun fetchAssignmentDetail(context: Context, assignId: Long): SgoAssignDetail? {
@@ -472,7 +538,12 @@ object NetSchoolApi {
         val typeId = j.optInt("typeId", 0)
         val typeName = j.optString("typeName", "").ifBlank { assignTypes[typeId]?.name ?: "Задание" }
         val due = cleanIsoDate(j.optString("date", j.optString("dueDate", "")))
-        val w = normalizeWeight(j.optDouble("weight", 10.0))
+        val w = parseWeightInt(j) ?: 10
+        if (id > 0L && j.has("weight") && !j.isNull("weight")) {
+            val cache = NetSchoolStore.loadWeightCache(context)
+            cache[id] = w
+            NetSchoolStore.saveWeightCache(context, cache)
+        }
 
         val files = ArrayList<Pair<Long, String>>()
         val inlineAtt = j.optJSONArray("attachments")
@@ -666,11 +737,11 @@ object NetSchoolApi {
         } catch (_: Exception) {}
     }
 
-    private fun loadFullSnapshot(schoolId: Int): SgoSnapshot {
+    private fun loadFullSnapshot(context: Context, schoolId: Int): SgoSnapshot {
         val today = LocalDate.now()
         val termStart = when {
             today.monthValue >= 9 -> LocalDate.of(today.year, 9, 1)
-            today.monthValue == 1 && today.dayOfMonth <= 14 -> LocalDate.of(today.year - 1, 9, 1)
+            today.monthValue == 1 && today.dayOfMonth <= 10 -> LocalDate.of(today.year - 1, 9, 1)
             else -> LocalDate.of(today.year, 1, 1)
         }
         val termEnd = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)).plusDays(7)
@@ -685,7 +756,7 @@ object NetSchoolApi {
         if (c1.isNotBlank()) className = c1
         for (d in bulkDays) mergedDays[d.dateIso] = d
 
-        // 2. Если сервер ограничил диапазон 1 неделей, догружаем последние 9 недель + следующую
+        // 2. Если сервер ограничил диапазон 1 неделей, догружаем весь семестр (до 22 недель)
         val spanDays = if (bulkDays.size >= 2) {
             try {
                 val minD = LocalDate.parse(bulkDays.minOf { it.dateIso })
@@ -696,7 +767,7 @@ object NetSchoolApi {
 
         if (spanDays <= 10L) {
             val thisMon = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            for (wOffset in 1 downTo -9) {
+            for (wOffset in 1 downTo -22) {
                 val ws = thisMon.plusWeeks(wOffset.toLong())
                 if (ws.isBefore(termStart.minusDays(6))) break
                 try {
@@ -709,15 +780,21 @@ object NetSchoolApi {
         }
 
         // 3. Долги (pastMandatory)
-        val overdues = fetchOverdues(termStart, termEnd)
+        val rawOverdues = fetchOverdues(termStart, termEnd)
 
-        // 4. Объявления колледжа
+        // 4. Подгружаем реальные веса (10 / 20 / 30 / 40 / 50) из /assigns/{id} (параллельно + локальный кэш)
+        val (hydratedDays, hydratedOverdues, weightsOk) = hydrateAssignmentWeights(
+            context,
+            mergedDays.values.sortedBy { it.dateIso },
+            rawOverdues
+        )
+
+        // 5. Объявления колледжа
         val announcements = fetchAnnouncements()
 
-        // 5. Сообщения (почта СГО, если доступна)
+        // 6. Сообщения (почта СГО, если доступна)
         val mails = fetchMails()
 
-        val sortedDays = mergedDays.values.sortedBy { it.dateIso }
         return SgoSnapshot(
             studentName = studentName.ifBlank { "Студент" },
             className = className,
@@ -725,11 +802,126 @@ object NetSchoolApi {
             schoolName = schoolName.ifBlank { if (schoolId == 2) "МпК ЮУрГУ" else "Политех.отделение МпК" },
             updatedAt = System.currentTimeMillis(),
             isDemo = false,
-            days = sortedDays,
-            overdues = overdues,
+            days = hydratedDays,
+            overdues = hydratedOverdues,
             announcements = announcements,
-            mails = mails
+            mails = mails,
+            weightsSynced = weightsOk
         )
+    }
+
+    /**
+     * В NetSchool 5.23 эндпоинт /webapi/student/diary не отдаёт вес задания —
+     * реальный вес (10 / 20 / 30 / 40 / 50) лежит в /webapi/student/diary/assigns/{id}.
+     * Догружаем неизвестные веса параллельно в 6 потоков и кэшируем их локально навсегда.
+     */
+    private fun hydrateAssignmentWeights(
+        context: Context,
+        days: List<SgoDay>,
+        overdues: List<SgoOverdue>
+    ): Triple<List<SgoDay>, List<SgoOverdue>, Boolean> {
+        val cache = NetSchoolStore.loadWeightCache(context)
+        val toFetch = LinkedHashSet<Long>()
+        var cacheDirty = false
+
+        for (d in days) {
+            for (l in d.lessons) {
+                for (a in l.assignments) {
+                    if (a.id <= 0L) continue
+                    val needsWeight = a.numericMark != null || a.isDuty || !a.markText.isNullOrBlank()
+                    if (a.weight > 0) {
+                        if (cache[a.id] != a.weight) {
+                            cache[a.id] = a.weight
+                            cacheDirty = true
+                        }
+                    } else if (needsWeight && !cache.containsKey(a.id)) {
+                        toFetch.add(a.id)
+                    }
+                }
+            }
+        }
+        for (o in overdues) {
+            if (o.id <= 0L) continue
+            if (o.weight > 0) {
+                if (cache[o.id] != o.weight) {
+                    cache[o.id] = o.weight
+                    cacheDirty = true
+                }
+            } else if (!cache.containsKey(o.id)) {
+                toFetch.add(o.id)
+            }
+        }
+
+        var allResolved = true
+        if (toFetch.isNotEmpty() && studentId > 0 && accessToken.isNotBlank()) {
+            val fetched = ConcurrentHashMap<Long, Int>()
+            val pool = Executors.newFixedThreadPool(8)
+            try {
+                val tasks = toFetch.map { aid ->
+                    pool.submit {
+                        val w = fetchSingleAssignWeight(aid)
+                        if (w != null) fetched[aid] = w
+                    }
+                }
+                val deadline = System.currentTimeMillis() + 25_000L
+                for (f in tasks) {
+                    val left = (deadline - System.currentTimeMillis()).coerceAtLeast(100L)
+                    try {
+                        f.get(left, TimeUnit.MILLISECONDS)
+                    } catch (_: Exception) {
+                        allResolved = false
+                    }
+                }
+            } finally {
+                pool.shutdownNow()
+            }
+            if (fetched.isNotEmpty()) {
+                cache.putAll(fetched)
+                cacheDirty = true
+            }
+            if (fetched.size < toFetch.size) allResolved = false
+        }
+
+        if (cacheDirty) {
+            NetSchoolStore.saveWeightCache(context, cache)
+        }
+
+        val outDays = days.map { d ->
+            d.copy(
+                lessons = d.lessons.map { l ->
+                    l.copy(
+                        assignments = l.assignments.map { a ->
+                            val resolved = when {
+                                a.weight > 0 -> a.weight
+                                a.id > 0L && cache.containsKey(a.id) -> cache[a.id] ?: 10
+                                else -> 10
+                            }
+                            if (resolved == a.weight) a else a.copy(weight = resolved)
+                        }
+                    )
+                }
+            )
+        }
+        val outOverdues = overdues.map { o ->
+            val resolved = when {
+                o.weight > 0 -> o.weight
+                o.id > 0L && cache.containsKey(o.id) -> cache[o.id] ?: 10
+                else -> 10
+            }
+            if (resolved == o.weight) o else o.copy(weight = resolved)
+        }
+        return Triple(outDays, outOverdues, allResolved)
+    }
+
+    private fun fetchSingleAssignWeight(assignId: Long): Int? {
+        return try {
+            val r = request("/webapi/student/diary/assigns/$assignId?studentId=$studentId", "GET")
+            if (r.code != 200 || r.body.isBlank()) return null
+            val j = JSONObject(r.body)
+            parseWeightInt(j) ?: 10
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun fetchDiaryRange(start: LocalDate, end: LocalDate): Triple<String, String, List<SgoDay>> {
@@ -772,16 +964,19 @@ object NetSchoolApi {
                             val typeAbbr = spec?.abbr ?: "Р"
                             val title = aj.optString("assignmentName", "").trim()
                             val due = cleanIsoDate(aj.optString("dueDate", dateIso)).ifBlank { dateIso }
-                            val weight = normalizeWeight(aj.optDouble("weight", 10.0))
+                            val rawW = parseWeightInt(aj)
+                            // В diary поле weight часто отсутствует или 0 — помечаем -1 для догрузки из /assigns/{id}
+                            val weight = if (rawW != null && rawW > 0) rawW else -1
 
                             val markObj = aj.optJSONObject("mark")
                             val rawMarkStr = when {
                                 markObj != null -> {
                                     val mv = markObj.opt("mark")
                                     val rs = markObj.opt("resultScore")
+                                    val rsStr = if (rs != null && rs != JSONObject.NULL) rs.toString().trim() else ""
                                     when {
                                         mv != null && mv != JSONObject.NULL && mv.toString().isNotBlank() -> mv.toString().trim()
-                                        rs != null && rs != JSONObject.NULL && rs.toString().isNotBlank() -> rs.toString().trim()
+                                        rsStr.isNotBlank() && rsStr != "0" && rsStr != "0.0" -> rsStr
                                         else -> null
                                     }
                                 }
@@ -845,8 +1040,10 @@ object NetSchoolApi {
                 val tid = o.optInt("typeId", 0)
                 val spec = assignTypes[tid]
                 val due = cleanIsoDate(o.optString("dueDate", ""))
+                val rawW = parseWeightInt(o)
+                val w = if (rawW != null && rawW > 0) rawW else -1
                 if (subj.isNotBlank() || title.isNotBlank()) {
-                    out.add(SgoOverdue(id, subj.ifBlank { "Предмет" }, title.ifBlank { spec?.name ?: "Обязательная работа" }, spec?.name ?: "Работа", spec?.abbr ?: "!", due))
+                    out.add(SgoOverdue(id, subj.ifBlank { "Предмет" }, title.ifBlank { spec?.name ?: "Обязательная работа" }, spec?.name ?: "Работа", spec?.abbr ?: "!", due, w))
                 }
             }
             out
@@ -900,9 +1097,14 @@ object NetSchoolApi {
         }
     }
 
-    private fun normalizeWeight(raw: Double): Double {
-        if (raw.isNaN() || raw <= 0.0) return 1.0
-        return if (raw >= 5.0) (raw / 10.0).coerceIn(0.5, 5.0) else raw.coerceIn(0.5, 5.0)
+    private fun parseWeightInt(obj: JSONObject): Int? {
+        if (!obj.has("weight") || obj.isNull("weight")) return null
+        val raw = obj.optDouble("weight", Double.NaN)
+        if (raw.isNaN() || raw < 0.0) return null
+        if (raw == 0.0) return 0
+        // В СГО веса всегда 10, 20, 30, 40, 50 (если вдруг пришло 1.0..5.0 — переводим в 10..50)
+        return if (raw <= 5.5) (raw * 10.0).roundToInt().coerceIn(5, 50)
+        else raw.roundToInt().coerceIn(1, 100)
     }
 
     private fun cleanIsoDate(raw: String): String {
@@ -933,61 +1135,61 @@ object NetSchoolApi {
         val days = listOf(
             SgoDay(d(-7), listOf(
                 SgoLesson(1, "Математика", "08:30", "10:05", "205", "", listOf(
-                    SgoAssignment(101, 4, "Контрольная работа", "К", "Пределы и производные", d(-7), "5", 5, false, 2.0, "Отличное решение")
+                    SgoAssignment(101, 4, "Контрольная работа", "К", "Пределы и производные", d(-7), "5", 5, false, 30, "Отличное решение")
                 )),
                 SgoLesson(2, "Информатика", "10:25", "12:00", "301", "", listOf(
-                    SgoAssignment(102, 1, "Практическая работа", "ПР", "Алгоритмы сортировки", d(-7), "5", 5, false, 1.5, "")
+                    SgoAssignment(102, 1, "Практическая работа", "ПР", "Алгоритмы сортировки", d(-7), "5", 5, false, 20, "")
                 )),
                 SgoLesson(3, "Физика", "12:30", "14:05", "210", "", listOf(
-                    SgoAssignment(103, 6, "Лабораторная работа", "Л", "Закон Ома для полной цепи", d(-7), "4", 4, false, 1.5, "")
+                    SgoAssignment(103, 6, "Лабораторная работа", "Л", "Закон Ома для полной цепи", d(-7), "4", 4, false, 20, "")
                 ))
             )),
             SgoDay(d(-5), listOf(
                 SgoLesson(1, "История", "08:30", "10:05", "108", "", listOf(
-                    SgoAssignment(104, 10, "Ответ на уроке", "О", "Реформы XIX века", d(-5), "4", 4, false, 1.0, "")
+                    SgoAssignment(104, 10, "Ответ на уроке", "О", "Реформы XIX века", d(-5), "4", 4, false, 10, "")
                 )),
                 SgoLesson(2, "Иностранный язык", "10:25", "12:00", "204", "", listOf(
-                    SgoAssignment(105, 5, "Самостоятельная работа", "С", "Past Perfect & Passive Voice", d(-5), "3", 3, false, 1.0, "Повторить неправильные глаголы")
+                    SgoAssignment(105, 5, "Самостоятельная работа", "С", "Past Perfect & Passive Voice", d(-5), "3", 3, false, 20, "Повторить неправильные глаголы")
                 )),
                 SgoLesson(3, "Математика", "12:30", "14:05", "205", "", listOf(
-                    SgoAssignment(106, 3, "Домашнее задание", "ДЗ", "Задачи № 412–418", d(-5), "4", 4, false, 1.0, "")
+                    SgoAssignment(106, 3, "Домашнее задание", "ДЗ", "Задачи № 412–418", d(-5), "4", 4, false, 10, "")
                 ))
             )),
             SgoDay(d(0), listOf(
                 SgoLesson(1, "Математика", "08:30", "10:05", "205", "", listOf(
-                    SgoAssignment(201, 10, "Ответ на уроке", "О", "Исследование функций", d(0), "5", 5, false, 1.0, ""),
-                    SgoAssignment(202, 3, "Домашнее задание", "ДЗ", "Стр. 84, упр. 12–16 (подготовиться к проверочной)", d(0), null, null, false, 1.0, "")
+                    SgoAssignment(201, 10, "Ответ на уроке", "О", "Исследование функций", d(0), "5", 5, false, 10, ""),
+                    SgoAssignment(202, 3, "Домашнее задание", "ДЗ", "Стр. 84, упр. 12–16 (подготовиться к проверочной)", d(0), null, null, false, 10, "")
                 )),
                 SgoLesson(2, "Информатика", "10:25", "12:00", "301", "", listOf(
-                    SgoAssignment(203, 1, "Практическая работа", "ПР", "Таблицы и диаграммы", d(0), "5", 5, false, 2.0, "Сдано досрочно")
+                    SgoAssignment(203, 1, "Практическая работа", "ПР", "Таблицы и диаграммы", d(0), "5", 5, false, 30, "Сдано досрочно")
                 )),
                 SgoLesson(3, "Введение в специальность", "12:30", "14:05", "203", "", listOf(
-                    SgoAssignment(204, 7, "Проект", "П", "Презентация по производству ЧКПЗ", d(0), "5", 5, false, 2.0, "")
+                    SgoAssignment(204, 7, "Проект", "П", "Презентация по производству ЧКПЗ", d(0), "5", 5, false, 30, "")
                 ))
             )),
             SgoDay(d(1), listOf(
                 SgoLesson(1, "Физика", "08:30", "10:05", "210", "", listOf(
-                    SgoAssignment(205, 4, "Контрольная работа", "К", "Электродинамика", d(1), "4", 4, false, 2.0, "")
+                    SgoAssignment(205, 4, "Контрольная работа", "К", "Электродинамика", d(1), "4", 4, false, 40, "")
                 )),
                 SgoLesson(2, "Иностранный язык", "10:25", "12:00", "204", "", listOf(
-                    SgoAssignment(206, 10, "Ответ на уроке", "О", "Чтение и перевод технического текста", d(1), "5", 5, false, 1.0, "")
+                    SgoAssignment(206, 10, "Ответ на уроке", "О", "Чтение и перевод технического текста", d(1), "5", 5, false, 10, "")
                 )),
                 SgoLesson(3, "Русский язык", "12:30", "14:05", "114", "", listOf(
-                    SgoAssignment(207, 8, "Диктант", "Д", "Орфография и пунктуация", d(1), "4", 4, false, 1.5, "")
+                    SgoAssignment(207, 8, "Диктант", "Д", "Орфография и пунктуация", d(1), "4", 4, false, 20, "")
                 ))
             )),
             SgoDay(d(2), listOf(
                 SgoLesson(1, "История", "08:30", "10:05", "108", "", listOf(
-                    SgoAssignment(208, 3, "Домашнее задание", "ДЗ", "Конспект § 18, таблица дат", d(2), null, null, false, 1.0, "")
+                    SgoAssignment(208, 3, "Домашнее задание", "ДЗ", "Конспект § 18, таблица дат", d(2), null, null, false, 10, "")
                 )),
                 SgoLesson(2, "Физика", "10:25", "12:00", "210", "", listOf(
-                    SgoAssignment(209, 6, "Лабораторная работа", "Л", "Оформление отчёта по лаб. работе № 4", d(2), "•", null, true, 1.5, "Сдать на следующей паре")
+                    SgoAssignment(209, 6, "Лабораторная работа", "Л", "Оформление отчёта по лаб. работе № 4", d(2), "•", null, true, 20, "Сдать на следующей паре")
                 ))
             ))
         )
 
         val overdues = listOf(
-            SgoOverdue(209, "Физика", "Оформление отчёта по лаб. работе № 4", "Лабораторная работа", "Л", d(-2))
+            SgoOverdue(209, "Физика", "Оформление отчёта по лаб. работе № 4", "Лабораторная работа", "Л", d(-2), 20)
         )
         val anns = listOf(
             SgoAnnouncement("График промежуточной аттестации", "Учебная часть ЧКПЗ", d(-1), "Опубликовано расписание зачётов и дифференцированных зачётов на декабрь. Проверьте наличие сданных практических и лабораторных работ."),
@@ -1051,6 +1253,32 @@ object NetSchoolStore {
     fun lastSchoolId(c: Context): Int = prefs(c).getInt("scid", 3)
     fun isLoggedIn(c: Context): Boolean = prefs(c).getBoolean("logged_in", false)
 
+    fun loadWeightCache(c: Context): MutableMap<Long, Int> {
+        val out = LinkedHashMap<Long, Int>()
+        val raw = prefs(c).getString("assign_weights_json", null) ?: return out
+        try {
+            val j = JSONObject(raw)
+            val it = j.keys()
+            while (it.hasNext()) {
+                val k = it.next()
+                val id = k.toLongOrNull() ?: continue
+                val w = j.optInt(k, -1)
+                if (w >= 0) out[id] = w
+            }
+        } catch (_: Exception) {}
+        return out
+    }
+
+    fun saveWeightCache(c: Context, map: Map<Long, Int>) {
+        try {
+            val j = JSONObject()
+            for ((k, v) in map) {
+                if (k > 0L && v >= 0) j.put(k.toString(), v)
+            }
+            prefs(c).edit().putString("assign_weights_json", j.toString()).apply()
+        } catch (_: Exception) {}
+    }
+
     fun saveSnapshot(c: Context, snap: SgoSnapshot) {
         if (snap.isDemo) return
         try {
@@ -1060,6 +1288,7 @@ object NetSchoolStore {
                 put("termName", snap.termName)
                 put("schoolName", snap.schoolName)
                 put("updatedAt", snap.updatedAt)
+                put("weightsSynced", snap.weightsSynced)
                 put("days", JSONArray().apply {
                     for (d in snap.days) {
                         put(JSONObject().apply {
@@ -1100,7 +1329,7 @@ object NetSchoolStore {
                     for (o in snap.overdues) {
                         put(JSONObject().apply {
                             put("id", o.id); put("s", o.subject); put("t", o.title)
-                            put("tn", o.typeName); put("ta", o.typeAbbr); put("due", o.dueDateIso)
+                            put("tn", o.typeName); put("ta", o.typeAbbr); put("due", o.dueDateIso); put("w", o.weight)
                         })
                     }
                 })
@@ -1144,6 +1373,13 @@ object NetSchoolStore {
                                     val aj = aa.optJSONObject(ai) ?: continue
                                     val m = if (aj.has("m")) aj.optString("m", "").ifBlank { null } else null
                                     val nm = if (aj.has("nm")) aj.optInt("nm", -1).takeIf { it in 1..5 } else null
+                                    val rawW = aj.optDouble("w", 10.0)
+                                    val wInt = when {
+                                        rawW.isNaN() || rawW < 0.0 -> 10
+                                        rawW == 0.0 -> 0
+                                        rawW <= 5.5 -> (rawW * 10.0).roundToInt().coerceIn(5, 50)
+                                        else -> rawW.roundToInt().coerceIn(1, 100)
+                                    }
                                     assigns.add(
                                         SgoAssignment(
                                             aj.optLong("id", 0L),
@@ -1154,7 +1390,7 @@ object NetSchoolStore {
                                             aj.optString("due", ""),
                                             m, nm,
                                             aj.optBoolean("du", false),
-                                            aj.optDouble("w", 1.0),
+                                            wInt,
                                             aj.optString("cm", "")
                                         )
                                     )
@@ -1181,7 +1417,8 @@ object NetSchoolStore {
             if (oa != null) {
                 for (i in 0 until oa.length()) {
                     val o = oa.optJSONObject(i) ?: continue
-                    overdues.add(SgoOverdue(o.optLong("id", i.toLong()), o.optString("s", ""), o.optString("t", ""), o.optString("tn", ""), o.optString("ta", "!"), o.optString("due", "")))
+                    val ow = o.optInt("w", 10)
+                    overdues.add(SgoOverdue(o.optLong("id", i.toLong()), o.optString("s", ""), o.optString("t", ""), o.optString("tn", ""), o.optString("ta", "!"), o.optString("due", ""), ow))
                 }
             }
             val anns = ArrayList<SgoAnnouncement>()
@@ -1210,7 +1447,8 @@ object NetSchoolStore {
                 days = days,
                 overdues = overdues,
                 announcements = anns,
-                mails = mails
+                mails = mails,
+                weightsSynced = j.optBoolean("weightsSynced", false)
             )
         } catch (_: Exception) {
             null

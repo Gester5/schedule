@@ -665,9 +665,10 @@ class MainActivity : Activity() {
         updateHeader()
         renderCurrentTab(animate = true, slideDir = dir)
         scrollView.smoothScrollTo(0, 0)
-        // Тихое автообновление оценок при первом входе в Сетевой город
-        if (mainSection == 1 && !sgoAutoRefreshed && NetSchoolStore.isLoggedIn(this) && sgoSnapshot?.isDemo != true) {
-            sgoAutoRefreshed = true
+        // Тихое автообновление оценок и весов при первом входе в Сетевой город
+        if (mainSection == 1 && (!sgoAutoRefreshed || sgoSnapshot?.weightsSynced == false) &&
+            NetSchoolStore.isLoggedIn(this) && sgoSnapshot?.isDemo != true
+        ) {
             refreshSgoNow(silent = true)
         }
     }
@@ -819,13 +820,12 @@ class MainActivity : Activity() {
     }
 
     private fun refreshSgoNow(fromPull: Boolean = false, silent: Boolean = false) {
-        if (sgoBusy || isFetching) {
+        if (sgoBusy) {
             if (fromPull) collapsePullIndicator()
             return
         }
         val startedAt = System.currentTimeMillis()
         sgoBusy = true
-        setLoading(true)
         Thread {
             var errMsg: String? = null
             val fresh = try {
@@ -840,12 +840,12 @@ class MainActivity : Activity() {
             val delay = if (fromPull) (380L - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0L) else 0L
             uiHandler.postDelayed({
                 sgoBusy = false
-                setLoading(false)
                 if (fromPull || pullRefreshing) collapsePullIndicator()
                 if (fresh != null) {
                     sgoSnapshot = fresh
                     sgoExtraWeeks.clear()
                     sgoLoginError = null
+                    sgoAutoRefreshed = fresh.weightsSynced
                     updateSectionChrome()
                     updateHeader()
                     if (mainSection == 1) renderCurrentTab(animate = false)

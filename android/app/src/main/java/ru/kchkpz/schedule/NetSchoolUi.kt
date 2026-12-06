@@ -126,39 +126,40 @@ class NetSchoolUi(
     private fun alphaCol(col: Int, a: Int): Int =
         Color.argb(a.coerceIn(0, 255), Color.red(col), Color.green(col), Color.blue(col))
 
-    private fun markPill(text: String, numeric: Int?, isDuty: Boolean, weight: Double = 1.0, big: Boolean = false): View {
+    private fun markPill(text: String, numeric: Int?, isDuty: Boolean, weight: Int = 0, big: Boolean = false): View {
         val base = when {
-            isDuty -> Color.parseColor("#EF4444")
             numeric != null -> gradeColor(numeric.toDouble())
+            isDuty -> Color.parseColor("#EF4444")
             else -> Color.parseColor("#818CF8")
         }
         val txtC = gradeTextColor(base)
         val fillA = if (pal.light) 0x1A else 0x20
         val bdrA = if (pal.light) 0x44 else 0x42
 
+        val showWeight = weight > 0 && (numeric != null || isDuty)
         val box = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL or Gravity.CENTER_HORIZONTAL
             background = pal.box(alphaCol(base, fillA), alphaCol(base, bdrA), if (big) 10f else 7f, density)
-            setPadding(dp(if (big) 10 else 7), dp(if (big) 5 else 4), dp(if (big) 10 else 7), dp(if (big) 5 else 4))
-            minimumWidth = dp(if (big) 34 else 28)
+            setPadding(dp(if (big) 9 else 6), dp(if (big) 5 else 4), dp(if (big) 9 else 6), dp(if (big) 5 else 4))
+            minimumWidth = dp(if (big) 36 else 28)
         }
         box.addView(TextView(act).apply {
             this.text = if (isDuty && text.isBlank()) "•" else text
-            textSize = if (big) 15.5f else 12.5f
+            textSize = if (big) 15.5f else 13f
             setTextColor(txtC)
             includeFontPadding = false
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         })
-        if (weight > 1.05 && numeric != null) {
-            val wLabel = if (weight % 1.0 == 0.0) "×${weight.toInt()}" else String.format(Locale.US, "×%.1f", weight)
+        if (showWeight) {
+            val hi = weight >= 20
             box.addView(TextView(act).apply {
-                this.text = wLabel
-                textSize = if (big) 10f else 9f
-                setTextColor(alphaCol(txtC, 195))
+                this.text = weight.toString()
+                textSize = if (big) 9.5f else 8.5f
+                setTextColor(alphaCol(txtC, if (hi) 235 else 165))
                 includeFontPadding = false
-                typeface = Typeface.MONOSPACE
-                setPadding(dp(2), 0, 0, 0)
+                typeface = Typeface.create(Typeface.MONOSPACE, if (hi) Typeface.BOLD else Typeface.NORMAL)
+                setPadding(dp(2), dp(if (big) 6 else 5), 0, 0)
             })
         }
         return box
@@ -731,8 +732,14 @@ class NetSchoolUi(
             ellipsize = TextUtils.TruncateAt.END
         })
         val meta = buildString {
-            append(if (s.numericCount == 0) "Пока нет оценок" else "${s.numericCount} оц.")
-            if (s.dutyCount > 0) append(" · долгов: ${s.dutyCount}")
+            when {
+                s.numericCount == 0 && s.dutyCount > 0 -> append("Долгов: ${s.dutyCount} (в ср. как 2)")
+                s.numericCount == 0 -> append("Пока нет оценок")
+                else -> {
+                    append("${s.numericCount} оц.")
+                    if (s.dutyCount > 0) append(" · долгов: ${s.dutyCount}")
+                }
+            }
         }
         titleCol.addView(TextView(act).apply {
             text = meta
@@ -786,7 +793,7 @@ class NetSchoolUi(
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
-        val modalBg = if (pal.light) Color.parseColor("#FFFFFF") else Color.parseColor("#0F172A")
+        val modalBg = pal.surface
         val card = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             background = pal.box(modalBg, pal.border, 22f, density)
@@ -817,18 +824,19 @@ class NetSchoolUi(
         head.addView(closeBtn, LinearLayout.LayoutParams(dp(32), dp(32)).apply { leftMargin = dp(8) })
         card.addView(head, lpMatchWrap(bottom = dp(12)))
 
-        // Состояние симулятора: виртуальные добавленные оценки (mark, weight)
-        val simMarks = ArrayList<Pair<Int, Double>>()
-        var simWeight = 1.0
+        // Состояние симулятора: виртуальные добавленные оценки (mark, weight 10..50)
+        val simMarks = ArrayList<Pair<Int, Int>>()
+        var simWeight = 10
 
         val avgDisplay = TextView(act).apply {
             textSize = 30f
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             includeFontPadding = false
         }
         val goalHint = TextView(act).apply {
             textSize = 12.5f
             setTextColor(pal.text2)
+            gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, 0)
         }
         val avgCard = LinearLayout(act).apply {
@@ -846,31 +854,54 @@ class NetSchoolUi(
         card.addView(simChipsWrap, lpMatchWrap(bottom = dp(10)))
 
         fun updateCalc() {
-            val realNums = s.marks.filter { it.numericMark != null }
-            val wSum = realNums.sumOf { (it.numericMark ?: 0) * it.weight } + simMarks.sumOf { it.first * it.second }
-            val wTot = realNums.sumOf { it.weight } + simMarks.sumOf { it.second }
-            val avg = if (wTot > 0.0) wSum / wTot else null
+            var wSum = 0.0
+            var wTot = 0.0
+            var sSum = 0.0
+            var sCnt = 0
+            for (m in s.marks) {
+                val eff = m.effectiveValue ?: continue
+                sSum += eff
+                sCnt++
+                if (m.weight > 0) {
+                    wSum += eff * m.weight.toDouble()
+                    wTot += m.weight.toDouble()
+                }
+            }
+            for ((mk, wt) in simMarks) {
+                wSum += mk * wt.toDouble()
+                wTot += wt.toDouble()
+                sSum += mk
+                sCnt++
+            }
+            val avg = if (wTot > 0.0) wSum / wTot else if (sCnt > 0) sSum / sCnt else null
             val col = gradeColor(avg)
             avgCard.background = pal.box(alphaCol(col, if (pal.light) 0x1E else 0x28), alphaCol(col, 0x70), 16f, density)
             avgDisplay.setTextColor(gradeTextColor(col))
             avgDisplay.text = if (avg != null) String.format(Locale.US, "%.2f", avg) else "—"
 
-            // Умная подсказка цели
+            fun needMarks(target: Double, addMark: Double): Int {
+                val denom = simWeight.toDouble() * (addMark - target)
+                if (denom <= 0.0) return 1
+                val raw = ((target * wTot) - wSum) / denom
+                return ceil(raw - 1e-9).toInt().coerceAtLeast(1)
+            }
+
+            // Умная подсказка цели с учётом выбранного веса 10..50
             goalHint.text = when {
                 avg == null -> "Нажимайте +5 / +4 ниже, чтобы прикинуть средний балл"
                 avg >= 4.5 -> "Идёт на «5» — уверенный запас"
                 avg >= 3.5 -> {
-                    val need5 = ceil(((4.5 * wTot) - wSum) / (5.0 - 4.5)).toInt().coerceAtLeast(1)
-                    "Идёт на «4» · до «5» (4.50) нужно пятёрок: $need5"
+                    val need5 = needMarks(4.5, 5.0)
+                    "Идёт на «4» · до 4.50 с весом $simWeight нужно: $need5×«5»"
                 }
                 avg >= 2.5 -> {
-                    val need4 = ceil(((3.5 * wTot) - wSum) / (4.0 - 3.5)).toInt().coerceAtLeast(1)
-                    val need5 = ceil(((3.5 * wTot) - wSum) / (5.0 - 3.5)).toInt().coerceAtLeast(1)
-                    "Идёт на «3» · до «4» (3.50): $need5×«5» или $need4×«4»"
+                    val need5 = needMarks(3.5, 5.0)
+                    val need4 = needMarks(3.5, 4.0)
+                    "Идёт на «3» · до 3.50 (вес $simWeight): $need5×«5» или $need4×«4»"
                 }
                 else -> {
-                    val need4 = ceil(((2.5 * wTot) - wSum) / (4.0 - 2.5)).toInt().coerceAtLeast(1)
-                    "Нужно исправлять · до «3» (2.50): минимум $need4×«4»"
+                    val need4 = needMarks(2.5, 4.0)
+                    "Нужно исправлять · до 2.50 (вес $simWeight): $need4×«4»"
                 }
             }
 
@@ -902,7 +933,7 @@ class NetSchoolUi(
             }
         }
 
-        // Выбор веса виртуальной оценки (×1, ×1.5, ×2, ×3)
+        // Выбор веса виртуальной оценки (шкала Сетевого города: 10, 20, 30, 40, 50)
         val wRow = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -911,28 +942,30 @@ class NetSchoolUi(
             text = "Вес:"
             textSize = 12f
             setTextColor(pal.muted)
-            setPadding(0, 0, dp(8), 0)
+            setPadding(0, 0, dp(6), 0)
         })
-        val weights = listOf(1.0 to "×1", 1.5 to "×1.5", 2.0 to "×2", 3.0 to "×3")
-        val wBtns = ArrayList<Pair<Double, TextView>>()
+        val weights = listOf(10, 20, 30, 40, 50)
+        val wBtns = ArrayList<Pair<Int, TextView>>()
         fun updateWBtns() {
             for ((wv, tv) in wBtns) {
                 val on = wv == simWeight
-                tv.background = if (on) pal.grad(9f, density) else pal.box(pal.badgeBg, pal.border, 9f, density)
-                tv.setTextColor(if (on) pal.onAccent else pal.text2)
+                tv.background = if (on) pal.primaryBtnBg(9f, density) else pal.box(pal.badgeBg, pal.border, 9f, density)
+                tv.setTextColor(if (on) pal.primaryFg else pal.text2)
+                tv.typeface = Typeface.create(Typeface.MONOSPACE, if (on) Typeface.BOLD else Typeface.NORMAL)
             }
         }
-        weights.forEachIndexed { idx, (wv, lbl) ->
+        weights.forEachIndexed { idx, wv ->
             val tv = TextView(act).apply {
-                text = lbl
+                text = wv.toString()
                 textSize = 12f
                 gravity = Gravity.CENTER
-                setPadding(dp(10), dp(6), dp(10), dp(6))
-                setOnClickListener { haptic(it); simWeight = wv; updateWBtns() }
+                includeFontPadding = false
+                setPadding(dp(4), dp(7), dp(4), dp(7))
+                setOnClickListener { haptic(it); simWeight = wv; updateWBtns(); updateCalc() }
             }
             wBtns.add(wv to tv)
             wRow.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (idx < weights.lastIndex) rightMargin = dp(6)
+                if (idx < weights.lastIndex) rightMargin = dp(5)
             })
         }
         updateWBtns()
@@ -947,7 +980,7 @@ class NetSchoolUi(
                 textSize = 16f
                 gravity = Gravity.CENTER
                 setTextColor(gradeTextColor(col))
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                 background = pal.ripple(pal.box(alphaCol(col, if (pal.light) 0x22 else 0x2C), alphaCol(col, 0x78), 13f, density))
                 setPadding(0, dp(10), 0, dp(10))
                 setOnClickListener {
@@ -1005,6 +1038,8 @@ class NetSchoolUi(
                     append(fmtShortDate(m.dateIso))
                     append(" · ")
                     append(m.typeName)
+                    if (m.weight > 0) append(" · вес ${m.weight}")
+                    if (m.isDuty && m.numericMark == null) append(" · долг (=2)")
                     if (m.comment.isNotBlank()) append("\n«${m.comment}»")
                 }
                 info.addView(TextView(act).apply {
@@ -1263,7 +1298,7 @@ class NetSchoolUi(
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
-        val modalBg = if (pal.light) Color.parseColor("#FFFFFF") else Color.parseColor("#0F172A")
+        val modalBg = pal.surface
         val card = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             background = pal.box(modalBg, pal.border, 22f, density)
@@ -1275,11 +1310,13 @@ class NetSchoolUi(
             setTextColor(pal.text)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         }, lpMatchWrap(bottom = dp(4)))
-        card.addView(TextView(act).apply {
-            text = "${a.typeName} · срок ${fmtShortDate(a.dueDateIso)} · вес ×${if (a.weight % 1.0 == 0.0) a.weight.toInt() else a.weight}"
+        val initWeight = if (a.weight >= 0) a.weight else 10
+        val metaTv = TextView(act).apply {
+            text = "${a.typeName} · срок ${fmtShortDate(a.dueDateIso)} · вес $initWeight"
             textSize = 12f
             setTextColor(pal.accent)
-        }, lpMatchWrap(bottom = dp(12)))
+        }
+        card.addView(metaTv, lpMatchWrap(bottom = dp(12)))
 
         val bodyTv = TextView(act).apply {
             text = a.title.ifBlank { "Без описания" }
@@ -1305,6 +1342,7 @@ class NetSchoolUi(
                     if (!dlg.isShowing) return@runOnUiThread
                     extraHost.removeAllViews()
                     if (det != null) {
+                        metaTv.text = "${det.typeName.ifBlank { a.typeName }} · срок ${fmtShortDate(det.dueDateIso.ifBlank { a.dueDateIso })} · вес ${det.weight}"
                         if (det.description.isNotBlank() && det.description != a.title) {
                             extraHost.addView(TextView(act).apply {
                                 text = det.description
@@ -1400,7 +1438,7 @@ class NetSchoolUi(
                     background = pal.box(cardFill, alphaCol(rose, 0x66), 16f, density)
                     setPadding(dp(13), dp(11), dp(13), dp(11))
                 }
-                box.addView(markPill(o.typeAbbr.ifBlank { "•" }, null, true))
+                box.addView(markPill(o.typeAbbr.ifBlank { "•" }, null, true, o.weight))
                 val col = LinearLayout(act).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(11), 0, 0, 0)
@@ -1419,7 +1457,7 @@ class NetSchoolUi(
                 })
                 if (o.dueDateIso.isNotBlank()) {
                     col.addView(TextView(act).apply {
-                        text = "${o.typeName} · срок ${fmtShortDate(o.dueDateIso)}"
+                        text = "${o.typeName} · срок ${fmtShortDate(o.dueDateIso)}" + if (o.weight > 0) " · вес ${o.weight}" else ""
                         textSize = 11.5f
                         setTextColor(gradeTextColor(rose))
                         setPadding(0, dp(3), 0, 0)

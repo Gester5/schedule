@@ -621,12 +621,14 @@
     box-shadow: var(--card-shadow);
   }
   .sgo-mark {
-    display: inline-flex; align-items: baseline; justify-content: center; gap: 2px;
-    min-width: 28px; padding: 4px 7px; border-radius: 7px; border: 1px solid;
+    display: inline-flex; align-items: baseline; justify-content: center; gap: 1px;
+    min-width: 28px; padding: 4px 6px; border-radius: 7px; border: 1px solid;
     font: 600 12.5px/1 var(--font-mono); font-variant-numeric: tabular-nums; flex-shrink: 0;
   }
-  .sgo-mark.big { min-width: 34px; padding: 5px 10px; border-radius: 9px; font-size: 15px; }
-  .sgo-mark sub { font-size: 9px; font-weight: 500; opacity: .82; }
+  .sgo-mark.big { min-width: 36px; padding: 5px 9px; border-radius: 9px; font-size: 15px; }
+  .sgo-mark sub { font-size: 8.5px; font-weight: 500; opacity: .64; line-height: 1; position: relative; top: 2.5px; margin-left: 1px; }
+  .sgo-mark.big sub { font-size: 9.5px; top: 3px; }
+  .sgo-mark sub.hi { font-weight: 700; opacity: .94; }
   .g5 { background: rgba(34,197,94,.12); border-color: rgba(34,197,94,.28); color: #4ADE80; }
   .g4 { background: rgba(59,130,246,.12); border-color: rgba(59,130,246,.28); color: #60A5FA; }
   .g3 { background: rgba(234,179,8,.12); border-color: rgba(234,179,8,.28); color: #FACC15; }
@@ -663,7 +665,7 @@
     cursor: pointer; text-align: center; transition: transform .12s var(--ease);
   }
   .sgo-calc-btn:active { transform: scale(.95); }
-  .sgo-w-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .sgo-w-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 7px; }
   .sgo-w-btn {
     border-radius: 8px; border: 1px solid var(--border); background: var(--badge-bg);
     color: var(--text2); font: 600 12px/1 var(--font-mono); padding: 7px 0; cursor: pointer;
@@ -1950,32 +1952,32 @@ function switchDay(targetDate, slideDir = 0) {
 // ---------- Сетевой город (awwe-стиль + интерактивный калькулятор оценок) ----------
 const SGO_DEMO_DATA = {
   subjects: [
-    { name: "Информатика", marks: [{ v: 5, w: 2, d: "5 дек", t: "Практическая работа", c: "Таблицы и диаграммы" }, { v: 5, w: 1.5, d: "28 ноя", t: "Практическая работа", c: "Алгоритмы сортировки" }, { v: 5, w: 1, d: "21 ноя", t: "Ответ на уроке", c: "Системы счисления" }] },
-    { name: "Математика", marks: [{ v: 5, w: 1, d: "5 дек", t: "Ответ на уроке", c: "Исследование функций" }, { v: 4, w: 1, d: "2 дек", t: "Домашнее задание", c: "Задачи № 412–418" }, { v: 5, w: 2, d: "28 ноя", t: "Контрольная работа", c: "Пределы и производные" }] },
-    { name: "Введение в специальность", marks: [{ v: 5, w: 2, d: "5 дек", t: "Проект", c: "Презентация по производству ЧКПЗ" }, { v: 4, w: 1, d: "24 ноя", t: "Ответ на уроке", c: "Техника безопасности" }] },
-    { name: "Физика", duty: 1, marks: [{ v: 4, w: 2, d: "4 дек", t: "Контрольная работа", c: "Электродинамика" }, { v: 4, w: 1.5, d: "28 ноя", t: "Лабораторная работа", c: "Закон Ома для полной цепи" }, { v: "•", w: 1.5, d: "3 дек", t: "Лабораторная работа", c: "Сдать отчёт по лаб. № 4", duty: true }] },
-    { name: "Русский язык", marks: [{ v: 4, w: 1.5, d: "4 дек", t: "Диктант", c: "Орфография и пунктуация" }, { v: 5, w: 1, d: "25 ноя", t: "Ответ на уроке", c: "Стилистика текста" }] },
-    { name: "Иностранный язык", marks: [{ v: 5, w: 1, d: "4 дек", t: "Ответ на уроке", c: "Технический перевод" }, { v: 3, w: 1, d: "2 дек", t: "Самостоятельная работа", c: "Past Perfect & Passive Voice" }] },
-    { name: "История", marks: [{ v: 4, w: 1, d: "2 дек", t: "Ответ на уроке", c: "Реформы XIX века" }] }
+    { name: "Информатика", marks: [{ v: 5, w: 30, d: "5 дек", t: "Практическая работа", c: "Таблицы и диаграммы" }, { v: 5, w: 20, d: "28 ноя", t: "Практическая работа", c: "Алгоритмы сортировки" }, { v: 5, w: 10, d: "21 ноя", t: "Ответ на уроке", c: "Системы счисления" }] },
+    { name: "Математика", marks: [{ v: 5, w: 10, d: "5 дек", t: "Ответ на уроке", c: "Исследование функций" }, { v: 4, w: 10, d: "2 дек", t: "Домашнее задание", c: "Задачи № 412–418" }, { v: 5, w: 30, d: "28 ноя", t: "Контрольная работа", c: "Пределы и производные" }] },
+    { name: "Введение в специальность", marks: [{ v: 5, w: 30, d: "5 дек", t: "Проект", c: "Презентация по производству ЧКПЗ" }, { v: 4, w: 10, d: "24 ноя", t: "Ответ на уроке", c: "Техника безопасности" }] },
+    { name: "Физика", duty: 1, marks: [{ v: 4, w: 40, d: "4 дек", t: "Контрольная работа", c: "Электродинамика" }, { v: 4, w: 20, d: "28 ноя", t: "Лабораторная работа", c: "Закон Ома для полной цепи" }, { v: "•", w: 20, d: "3 дек", t: "Лабораторная работа", c: "Сдать отчёт по лаб. № 4", duty: true }] },
+    { name: "Русский язык", marks: [{ v: 4, w: 20, d: "4 дек", t: "Диктант", c: "Орфография и пунктуация" }, { v: 5, w: 10, d: "25 ноя", t: "Ответ на уроке", c: "Стилистика текста" }] },
+    { name: "Иностранный язык", marks: [{ v: 5, w: 10, d: "4 дек", t: "Ответ на уроке", c: "Технический перевод" }, { v: 3, w: 20, d: "2 дек", t: "Самостоятельная работа", c: "Past Perfect & Passive Voice" }] },
+    { name: "История", marks: [{ v: 4, w: 10, d: "2 дек", t: "Ответ на уроке", c: "Реформы XIX века" }] }
   ],
   diary: [
     { day: "Понедельник · текущая неделя", lessons: [
-      { n: 1, subj: "Математика", time: "08:30–10:05 · каб. 205", items: [{ tag: "О", txt: "Исследование функций", mark: 5, w: 1 }, { tag: "ДЗ", txt: "Стр. 84, упр. 12–16 (подготовиться к проверочной)" }] },
-      { n: 2, subj: "Информатика", time: "10:25–12:00 · каб. 301", items: [{ tag: "ПР", txt: "Таблицы и диаграммы · сдано досрочно", mark: 5, w: 2 }] },
-      { n: 3, subj: "Введение в специальность", time: "12:30–14:05 · каб. 203", items: [{ tag: "П", txt: "Презентация по производству ЧКПЗ", mark: 5, w: 2 }] }
+      { n: 1, subj: "Математика", time: "08:30–10:05 · каб. 205", items: [{ tag: "О", txt: "Исследование функций", mark: 5, w: 10 }, { tag: "ДЗ", txt: "Стр. 84, упр. 12–16 (подготовиться к проверочной)" }] },
+      { n: 2, subj: "Информатика", time: "10:25–12:00 · каб. 301", items: [{ tag: "ПР", txt: "Таблицы и диаграммы · сдано досрочно", mark: 5, w: 30 }] },
+      { n: 3, subj: "Введение в специальность", time: "12:30–14:05 · каб. 203", items: [{ tag: "П", txt: "Презентация по производству ЧКПЗ", mark: 5, w: 30 }] }
     ]},
     { day: "Вторник · текущая неделя", lessons: [
-      { n: 1, subj: "Физика", time: "08:30–10:05 · каб. 210", items: [{ tag: "К", txt: "Контрольная: Электродинамика", mark: 4, w: 2 }] },
-      { n: 2, subj: "Иностранный язык", time: "10:25–12:00 · каб. 204", items: [{ tag: "О", txt: "Чтение и перевод технического текста", mark: 5, w: 1 }] },
-      { n: 3, subj: "Русский язык", time: "12:30–14:05 · каб. 114", items: [{ tag: "Д", txt: "Орфография и пунктуация", mark: 4, w: 1.5 }] }
+      { n: 1, subj: "Физика", time: "08:30–10:05 · каб. 210", items: [{ tag: "К", txt: "Контрольная: Электродинамика", mark: 4, w: 40 }] },
+      { n: 2, subj: "Иностранный язык", time: "10:25–12:00 · каб. 204", items: [{ tag: "О", txt: "Чтение и перевод технического текста", mark: 5, w: 10 }] },
+      { n: 3, subj: "Русский язык", time: "12:30–14:05 · каб. 114", items: [{ tag: "Д", txt: "Орфография и пунктуация", mark: 4, w: 20 }] }
     ]},
     { day: "Среда · текущая неделя", lessons: [
       { n: 1, subj: "История", time: "08:30–10:05 · каб. 108", items: [{ tag: "ДЗ", txt: "Конспект § 18, таблица дат" }] },
-      { n: 2, subj: "Физика", time: "10:25–12:00 · каб. 210", items: [{ tag: "Л", txt: "Оформление отчёта по лаб. работе № 4 (сдать на следующей паре)", mark: "•", duty: true }] }
+      { n: 2, subj: "Физика", time: "10:25–12:00 · каб. 210", items: [{ tag: "Л", txt: "Оформление отчёта по лаб. работе № 4 (сдать на следующей паре)", mark: "•", w: 20, duty: true }] }
     ]}
   ],
   debts: [
-    { subj: "Физика", title: "Оформление отчёта по лаб. работе № 4", tag: "Л", meta: "Лабораторная работа · долг («точка»)" }
+    { subj: "Физика", title: "Оформление отчёта по лаб. работе № 4", tag: "Л", w: 20, meta: "Лабораторная работа · вес 20 · долг («точка»)" }
   ],
   anns: [
     { title: "График промежуточной аттестации", author: "Учебная часть ЧКПЗ · 4 дек", body: "Опубликовано расписание зачётов и дифференцированных зачётов на декабрь. Проверьте наличие сданных практических и лабораторных работ." },
@@ -1992,15 +1994,24 @@ function sgoGradeCls(v, duty) {
   if (n >= 2.5) return "g3";
   return "g2";
 }
+function sgoEffVal(m) {
+  if (typeof m.v === "number") return m.v;
+  if (m.duty || m.v === "•") return 2;
+  return null;
+}
 function sgoAvg(marks) {
-  const nums = marks.filter(m => typeof m.v === "number");
-  const wSum = nums.reduce((s, m) => s + m.v * (m.w || 1), 0);
-  const wTot = nums.reduce((s, m) => s + (m.w || 1), 0);
+  let wSum = 0, wTot = 0;
+  for (const m of marks) {
+    const val = sgoEffVal(m);
+    const w = m.w ?? 10;
+    if (val !== null && w > 0) { wSum += val * w; wTot += w; }
+  }
   return wTot > 0 ? wSum / wTot : null;
 }
 function sgoMarkHtml(v, w, duty, big = false) {
   const cls = sgoGradeCls(v, duty);
-  const wTxt = (typeof v === "number" && w > 1.05) ? `<sub>×${Number.isInteger(w) ? w : w.toFixed(1)}</sub>` : "";
+  const showW = (typeof v === "number" || duty || v === "•" || String(v).startsWith("+")) && w > 0;
+  const wTxt = showW ? `<sub class="${w >= 20 ? "hi" : ""}">${w}</sub>` : "";
   return `<span class="sgo-mark ${cls}${big ? " big" : ""}">${esc(v)}${wTxt}</span>`;
 }
 function renderSgoLogin(anim) {
@@ -2131,7 +2142,7 @@ function renderSgoDiary(anim) {
         ${l.items.map(it => `<div style="display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;border-radius:12px;background:var(--badge-bg);border:1px solid var(--border-soft)">
           <span class="pill" style="padding:3px 7px;font-size:10.5px">${esc(it.tag)}</span>
           <span style="flex:1;font-size:12.5px;line-height:1.35">${esc(it.txt)}</span>
-          ${it.mark !== undefined ? sgoMarkHtml(it.mark, it.w || 1, it.duty) : ""}
+          ${it.mark !== undefined ? sgoMarkHtml(it.mark, it.w ?? 10, it.duty) : ""}
         </div>`).join("")}
       </div>`;
     }
@@ -2142,7 +2153,7 @@ function renderSgoDebts(anim) {
   return `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner()}
     <div style="font-size:13.5px;font-weight:700;color:#FB7185;margin-bottom:8px">Несданные работы и «точки» (${SGO_DEMO_DATA.debts.length})</div>
     ${SGO_DEMO_DATA.debts.map(o => `<div class="panel" style="padding:12px 13px;border-color:rgba(244,63,94,.42);display:flex;align-items:center;gap:11px">
-      ${sgoMarkHtml(o.tag, 1, true)}
+      ${sgoMarkHtml(o.tag, o.w || 20, true)}
       <div style="min-width:0;flex:1">
         <div style="font-size:14.5px;font-weight:700">${esc(o.subj)}</div>
         <div style="font-size:12.5px;color:var(--text2);margin-top:2px">${esc(o.title)}</div>
@@ -2175,7 +2186,7 @@ let sgoCalcCtx = null;
 function openSgoCalc(subjName) {
   const s = SGO_DEMO_DATA.subjects.find(x => x.name === subjName);
   if (!s) return;
-  sgoCalcCtx = { s, sim: [], weight: 1 };
+  sgoCalcCtx = { s, sim: [], weight: 10 };
   document.getElementById("sgoCalcTitle").textContent = s.name;
   renderSgoCalcBody();
   document.getElementById("sgoCalcBg").classList.add("open");
@@ -2183,24 +2194,31 @@ function openSgoCalc(subjName) {
 function renderSgoCalcBody() {
   if (!sgoCalcCtx) return;
   const { s, sim, weight } = sgoCalcCtx;
-  const realNums = s.marks.filter(m => typeof m.v === "number");
-  const wSum = realNums.reduce((a, m) => a + m.v * (m.w || 1), 0) + sim.reduce((a, m) => a + m.v * m.w, 0);
-  const wTot = realNums.reduce((a, m) => a + (m.w || 1), 0) + sim.reduce((a, m) => a + m.w, 0);
+  let wSum = 0, wTot = 0;
+  for (const m of s.marks) {
+    const val = sgoEffVal(m);
+    const w = m.w ?? 10;
+    if (val !== null && w > 0) { wSum += val * w; wTot += w; }
+  }
+  for (const m of sim) { wSum += m.v * m.w; wTot += m.w; }
   const avg = wTot > 0 ? wSum / wTot : null;
   const cls = sgoGradeCls(avg);
+  const needMarks = (target, addMark) => Math.max(1, Math.ceil((target * wTot - wSum) / (weight * (addMark - target)) - 1e-9));
+  const wSuffix = weight === 10 ? "" : ` (вес ${weight})`;
   let goal = "Нажимайте +5 / +4, чтобы прикинуть балл";
   if (avg !== null) {
     if (avg >= 4.5) goal = "Идёт на «5» — уверенный запас";
     else if (avg >= 3.5) {
-      const n5 = Math.max(1, Math.ceil((4.5 * wTot - wSum) / 0.5));
-      goal = `Идёт на «4» · до «5» (4.50) нужно пятёрок: ${n5}`;
+      const n5 = needMarks(4.5, 5);
+      goal = `Идёт на «4» · до «5» (4.50) нужно пятёрок${wSuffix}: ${n5}`;
     } else if (avg >= 2.5) {
-      const n4 = Math.max(1, Math.ceil((3.5 * wTot - wSum) / 0.5));
-      const n5 = Math.max(1, Math.ceil((3.5 * wTot - wSum) / 1.5));
-      goal = `Идёт на «3» · до «4» (3.50): ${n5}×«5» или ${n4}×«4»`;
+      const n4 = needMarks(3.5, 4);
+      const n5 = needMarks(3.5, 5);
+      goal = `Идёт на «3» · до «4» (3.50)${wSuffix}: ${n5}×«5» или ${n4}×«4»`;
     } else {
-      const n4 = Math.max(1, Math.ceil((2.5 * wTot - wSum) / 1.5));
-      goal = `До «3» (2.50): минимум ${n4}×«4»`;
+      const n4 = needMarks(2.5, 4);
+      const n5 = needMarks(2.5, 5);
+      goal = `До «3» (2.50)${wSuffix}: ${n5}×«5» или ${n4}×«4»`;
     }
   }
   const body = document.getElementById("sgoCalcBody");
@@ -2213,9 +2231,9 @@ function renderSgoCalcBody() {
       ${sim.map((m, i) => `<button data-rmsim="${i}" style="border:0;background:none;padding:0;cursor:pointer">${sgoMarkHtml("+" + m.v, m.w, false)}</button>`).join("")}
       <button id="sgoSimReset" style="border:1px solid var(--border);background:var(--badge-bg);color:var(--muted);border-radius:9px;padding:5px 9px;font:600 11.5px/1 inherit;cursor:pointer">Сброс</button>
     </div>` : ""}
-    <div style="font-size:11.5px;color:var(--muted)">Вес виртуальной оценки:</div>
+    <div style="font-size:11.5px;color:var(--muted)">Вес оценки:</div>
     <div class="sgo-w-row">
-      ${[1, 1.5, 2, 3].map(w => `<button class="sgo-w-btn${weight === w ? " on" : ""}" data-simw="${w}">×${w}</button>`).join("")}
+      ${[10, 20, 30, 40, 50].map(w => `<button class="sgo-w-btn${weight === w ? " on" : ""}" data-simw="${w}">${w}</button>`).join("")}
     </div>
     <div class="sgo-calc-btns">
       <button class="sgo-calc-btn g5" data-addsim="5">+5</button>
@@ -2227,9 +2245,9 @@ function renderSgoCalcBody() {
     ${s.marks.map(m => `<div class="hit" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
       <div style="min-width:0">
         <div style="font-size:13px;font-weight:600">${esc(m.c || m.t)}</div>
-        <div class="hit-meta">${esc(m.d)} · ${esc(m.t)}</div>
+        <div class="hit-meta">${esc(m.d)} · ${esc(m.t)}${m.w ? ` · вес ${m.w}` : ""}${m.duty ? " · долг (=2)" : ""}</div>
       </div>
-      ${sgoMarkHtml(m.v, m.w, m.duty, true)}
+      ${sgoMarkHtml(m.v, m.w ?? 10, m.duty, true)}
     </div>`).join("")}`;
 
   body.querySelectorAll("[data-simw]").forEach(b => b.addEventListener("click", () => { sgoCalcCtx.weight = Number(b.dataset.simw); renderSgoCalcBody(); }));
