@@ -63,7 +63,7 @@
                     android:layout_height="11dp"
                     android:layout_marginLeft="6dp"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_map_pin"
+                    android:src="@drawable/ic_door_open"
                     android:tint="@color/accent" />
 
                 <TextView

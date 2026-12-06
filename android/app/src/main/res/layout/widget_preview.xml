@@ -63,7 +63,7 @@
                         android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:singleLine="true"
                         android:text="Физика" android:textColor="@color/text" android:textSize="13sp" />
                     <ImageView android:layout_width="11dp" android:layout_height="11dp" android:layout_marginLeft="6dp"
-                        android:src="@drawable/ic_map_pin" android:tint="@color/accent" />
+                        android:src="@drawable/ic_door_open" android:tint="@color/accent" />
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="3dp"
                         android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="206"
                         android:textColor="@color/text_2" android:textSize="11sp" />
@@ -94,7 +94,7 @@
                         android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:singleLine="true"
                         android:text="Литература" android:textColor="@color/text" android:textSize="13sp" />
                     <ImageView android:layout_width="11dp" android:layout_height="11dp" android:layout_marginLeft="6dp"
-                        android:src="@drawable/ic_map_pin" android:tint="@color/accent" />
+                        android:src="@drawable/ic_door_open" android:tint="@color/accent" />
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="3dp"
                         android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="303"
                         android:textColor="@color/text_2" android:textSize="11sp" />
@@ -125,7 +125,7 @@
                         android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:singleLine="true"
                         android:text="Литература" android:textColor="@color/text" android:textSize="13sp" />
                     <ImageView android:layout_width="11dp" android:layout_height="11dp" android:layout_marginLeft="6dp"
-                        android:src="@drawable/ic_map_pin" android:tint="@color/accent" />
+                        android:src="@drawable/ic_door_open" android:tint="@color/accent" />
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="3dp"
                         android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:text="204"
                         android:textColor="@color/text_2" android:textSize="11sp" />

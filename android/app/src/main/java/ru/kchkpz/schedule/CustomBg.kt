@@ -71,6 +71,11 @@ object CustomBg {
 
     val DESIGN_PRESETS = listOf(
         DesignPreset(
+            id = "glass", name = "Стекло", light = false, accentHex = "#7DD3FC",
+            bgTop = Color.parseColor("#08111F"), bgMid = Color.parseColor("#112645"), bgBot = Color.parseColor("#0A172B"),
+            glow1 = Color.parseColor("#6638BDF8"), glow2 = Color.parseColor("#546366F1")
+        ),
+        DesignPreset(
             id = "cyberpunk", name = "Киберпанк", light = false, accentHex = "#00E5FF",
             bgTop = Color.parseColor("#060B1E"), bgMid = Color.parseColor("#130E35"), bgBot = Color.parseColor("#210A38"),
             glow1 = Color.parseColor("#5200E5FF"), glow2 = Color.parseColor("#48D946EF")
@@ -299,6 +304,41 @@ object CustomBg {
         } else {
             canvas.drawRect(rect, g1)
             canvas.drawRect(rect, g2)
+        }
+        // Дополнительные световые преломления и стеклянные блики для стиля «Стекло» (iOS / Telegram Liquid Glass)
+        if (p.id == "glass") {
+            val clip = if (cornerRadiusPx > 0f) Path().apply { addRoundRect(rect, cornerRadiusPx, cornerRadiusPx, Path.Direction.CW) } else null
+            canvas.save()
+            if (clip != null) canvas.clipPath(clip)
+            val gIce = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    wf * 0.22f, hf * 0.22f, maxOf(wf, hf) * 0.54f,
+                    intArrayOf(Color.parseColor("#44BAE6FD"), Color.parseColor("#1838BDF8"), Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            val gMid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    wf * 0.78f, hf * 0.54f, maxOf(wf, hf) * 0.56f,
+                    intArrayOf(Color.parseColor("#3E7DD3FC"), Color.parseColor("#18818CF8"), Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.52f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(rect, gIce)
+            canvas.drawRect(rect, gMid)
+            // Диагональный мягкий кристаллический блик
+            val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, hf * 0.08f, wf, hf * 0.62f,
+                    intArrayOf(Color.TRANSPARENT, Color.parseColor("#24E0F2FE"), Color.parseColor("#0CFFFFFF"), Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.42f, 0.58f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(rect, sheen)
+            canvas.restore()
         }
         return out
     }

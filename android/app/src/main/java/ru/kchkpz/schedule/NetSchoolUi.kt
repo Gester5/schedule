@@ -812,7 +812,7 @@ class NetSchoolUi(
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
-        val modalBg = pal.surface
+        val modalBg = pal.modalSurface
         val card = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             background = pal.box(modalBg, pal.border, 22f, density)
@@ -1342,7 +1342,7 @@ class NetSchoolUi(
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
-        val modalBg = pal.surface
+        val modalBg = pal.modalSurface
         val card = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             background = pal.box(modalBg, pal.border, 22f, density)

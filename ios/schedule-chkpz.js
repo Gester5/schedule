@@ -19,8 +19,8 @@ const SCRIPT_URL = "https://github.com/Gester5/schedule/releases/latest/download
 const SCRIPT_FALLBACK_URL = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "2.3.0";
-const SCRIPT_CODE = 32;
+const SCRIPT_VERSION = "2.3.1";
+const SCRIPT_CODE = 33;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000; // автопроверка кода виджета раз в 12 часов
 
 const ACCENTS = [
@@ -599,7 +599,7 @@ function buildWidget(v, family, pal) {
       rmRow.layoutHorizontally();
       rmRow.centerAlignContent();
       if (l.room) {
-        addSymbol(rmRow, "mappin.and.ellipse", 9, pal.accent);
+        addSymbol(rmRow, "door.left.hand.open", 9, pal.accent);
         rmRow.addSpacer(3);
         const rm = rmRow.addText(`каб. ${l.room}`);
         rm.font = Font.mediumSystemFont(9.5);
@@ -774,7 +774,7 @@ function buildWidget(v, family, pal) {
     if (l.room) {
       r1.addSpacer(6);
       r1.addSpacer();
-      addSymbol(r1, "mappin.and.ellipse", 9, isPast ? pal.faded : pal.accent);
+      addSymbol(r1, "door.left.hand.open", 9, isPast ? pal.faded : pal.accent);
       r1.addSpacer(2);
       const rmT = r1.addText(l.room);
       rmT.font = Font.semiboldSystemFont(10);

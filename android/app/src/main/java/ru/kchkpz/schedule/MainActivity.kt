@@ -1133,7 +1133,7 @@ class MainActivity : Activity() {
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = pal.box(pal.bg, pal.border, 24f, density)
+            background = pal.box(pal.modalSurface, pal.border, 24f, density)
             setPadding(dp(18), dp(18), dp(18), dp(16))
         }
         val dlgW = (resources.displayMetrics.widthPixels * 0.92f).toInt()
@@ -2306,15 +2306,24 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        // Швейцарская моноширинная колонка времени слева (начало / конец / номер пары)
+        // Швейцарская моноширинная колонка времени слева (начало и конец пары)
         val startT = l.times.firstOrNull()?.substringBefore('–')?.substringBefore('-')?.trim() ?: ""
         val endT = l.times.lastOrNull()?.substringAfter('–')?.substringAfter('-')?.trim() ?: ""
         val timeRail = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.END
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
         }
         if (startT.isNotEmpty()) {
-            timeRail.addView(TextView(this).apply {
+            val startRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            }
+            if (isNow) {
+                startRow.addView(View(this).apply {
+                    background = pal.box(pal.accent, 0, 99f, density)
+                }, LinearLayout.LayoutParams(dp(5), dp(5)).apply { rightMargin = dp(4) })
+            }
+            startRow.addView(TextView(this).apply {
                 text = startT
                 textSize = 13.5f
                 includeFontPadding = false
@@ -2325,40 +2334,24 @@ class MainActivity : Activity() {
                     else -> pal.text
                 })
             })
-            timeRail.addView(TextView(this).apply {
-                text = endT
-                textSize = 11.5f
-                includeFontPadding = false
-                typeface = Typeface.MONOSPACE
-                setTextColor(if (isPast) pal.faded else pal.muted)
-                setPadding(0, dp(2), 0, 0)
-            })
+            timeRail.addView(startRow)
+            if (endT.isNotEmpty()) {
+                timeRail.addView(TextView(this).apply {
+                    text = endT
+                    textSize = 11.5f
+                    includeFontPadding = false
+                    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                    setTextColor(if (isPast) pal.faded else pal.muted)
+                    setPadding(0, dp(3), 0, 0)
+                })
+            }
         }
-        val pairNumRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-        }
-        if (isNow) {
-            pairNumRow.addView(View(this).apply {
-                background = pal.box(pal.accent, 0, 99f, density)
-            }, LinearLayout.LayoutParams(dp(5), dp(5)).apply { rightMargin = dp(4) })
-        }
-        pairNumRow.addView(TextView(this).apply {
-            text = "${l.n} п."
-            textSize = 10.5f
-            includeFontPadding = false
-            typeface = Typeface.MONOSPACE
-            setTextColor(if (isNow) pal.accent else if (isPast) pal.faded else pal.dim)
-        })
-        timeRail.addView(pairNumRow, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(4) })
-        top.addView(timeRail, LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT))
+        top.addView(timeRail, LinearLayout.LayoutParams(dp(54), ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // Тонкий вертикальный разделитель 1dp между временем и предметом
         top.addView(View(this).apply {
             setBackgroundColor(if (isNow) pal.accentAlpha(0x70) else pal.divider)
-        }, LinearLayout.LayoutParams(dp(1).coerceAtLeast(1), dp(42)).apply {
+        }, LinearLayout.LayoutParams(dp(1).coerceAtLeast(1), dp(34)).apply {
             leftMargin = dp(10)
             rightMargin = dp(12)
         })
@@ -2378,14 +2371,21 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         if (l.room.isNotBlank()) {
-            titleRow.addView(TextView(this).apply {
+            val roomChip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = pal.box(pal.badgeBg, pal.border, 7f, density)
+                setPadding(dp(6), dp(3), dp(7), dp(3))
+            }
+            roomChip.addView(iconView(R.drawable.ic_door_open, 11, if (isPast) pal.dim else pal.accent))
+            roomChip.addView(TextView(this).apply {
                 text = l.room
                 textSize = 12f
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                 setTextColor(if (isPast) pal.dim else pal.text2)
-                background = pal.box(pal.badgeBg, pal.border, 7f, density)
-                setPadding(dp(7), dp(3), dp(7), dp(3))
-            }, LinearLayout.LayoutParams(
+                setPadding(dp(4), 0, 0, 0)
+            })
+            titleRow.addView(roomChip, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { leftMargin = dp(8) })
         }
@@ -4680,11 +4680,14 @@ class MainActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
             if (l.room.isNotBlank()) {
+                line1.addView(iconView(R.drawable.ic_door_open, 11, if (past) pal.dim else pal.accent).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(11), dp(11)).apply { leftMargin = dp(6) }
+                })
                 line1.addView(TextView(this).apply {
                     text = l.room
                     textSize = 10.5f + delta * 0.7f
                     setTextColor(if (past) pal.dim else pal.text2)
-                    setPadding(dp(6), 0, 0, 0)
+                    setPadding(dp(3), 0, 0, 0)
                 })
             }
             info.addView(line1)

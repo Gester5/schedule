@@ -251,12 +251,10 @@
     flex: 0 0 52px; display: flex; flex-direction: column; align-items: flex-end; justify-content: center;
     font-family: var(--font-mono); font-variant-numeric: tabular-nums; line-height: 1.15;
   }
-  .time-rail .t1 { font-size: 13px; font-weight: 600; color: var(--text); }
+  .time-rail .t1 { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--text); }
   .card.now .time-rail .t1 { color: var(--accent); }
-  .time-rail .t2 { font-size: 11px; color: var(--muted); margin-top: 2px; }
-  .time-rail .pn { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; color: var(--dim); margin-top: 4px; }
-  .card.now .time-rail .pn { color: var(--accent); font-weight: 600; }
-  .live-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); display: inline-block; }
+  .time-rail .t2 { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .live-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); display: inline-block; flex-shrink: 0; }
   .vdiv { width: 1px; background: var(--border); margin: 2px 12px 2px 10px; flex-shrink: 0; }
   .card.now .vdiv { background: var(--accent-bdr); }
   .badge {
@@ -269,11 +267,12 @@
   .card-title-row { display: flex; align-items: center; gap: 8px; }
   .subj { font-size: 15px; font-weight: 500; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .room {
-    display: inline-flex; align-items: center; flex-shrink: 0;
+    display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
     background: var(--badge-bg); border: 1px solid var(--border);
-    border-radius: 7px; padding: 3px 7px;
+    border-radius: 7px; padding: 3px 7px 3px 6px;
     font: 600 11.5px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text2);
   }
+  .room svg { font-size: 11px; color: var(--accent); opacity: .9; }
   .meta { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12.5px; color: var(--muted); }
   .meta-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
   .chev { margin-left: auto; color: var(--dim); transition: transform .2s var(--ease); }
@@ -472,6 +471,81 @@
   body.has-live-bg .bell-card {
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
+  }
+  /* Стиль «Стекло» (iOS / Telegram Liquid Glass) */
+  body.glass-style {
+    --bg: #08111F;
+    --card: rgba(235, 246, 255, 0.09);
+    --card-solid: rgba(13, 26, 45, 0.90);
+    --raised: rgba(255, 255, 255, 0.11);
+    --badge-bg: rgba(255, 255, 255, 0.11);
+    --tab-active: rgba(255, 255, 255, 0.20);
+    --dock-bg: rgba(11, 23, 42, 0.64);
+    --border: rgba(255, 255, 255, 0.24);
+    --border-soft: rgba(255, 255, 255, 0.14);
+    --border-strong: rgba(255, 255, 255, 0.34);
+    --text: #F8FAFC;
+    --text2: #CBD5E1;
+    --muted: #94A3B8;
+    --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), inset 0 -1px 0 rgba(255, 255, 255, 0.07), 0 12px 32px rgba(2, 8, 23, 0.34);
+  }
+  body.glass-style .panel,
+  body.glass-style .status-card,
+  body.glass-style .card,
+  body.glass-style .empty,
+  body.glass-style .sgo-ledger,
+  body.glass-style .sgo-recent-card,
+  body.glass-style .bell-card,
+  body.glass-style .seg,
+  body.glass-style .day-chip,
+  body.glass-style .grp-btn,
+  body.glass-style .icon-btn,
+  body.glass-style .bottom-dock,
+  body.glass-style .modal {
+    backdrop-filter: blur(26px) saturate(185%);
+    -webkit-backdrop-filter: blur(26px) saturate(185%);
+  }
+  body.glass-style .panel,
+  body.glass-style .status-card,
+  body.glass-style .card,
+  body.glass-style .empty,
+  body.glass-style .sgo-ledger,
+  body.glass-style .sgo-recent-card,
+  body.glass-style .bell-card {
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.06) 56%, rgba(186, 230, 253, 0.11) 100%);
+    border-color: rgba(255, 255, 255, 0.24);
+    box-shadow: var(--card-shadow);
+  }
+  body.glass-style .seg {
+    background: rgba(255, 255, 255, 0.10);
+    border-color: rgba(255, 255, 255, 0.22);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  }
+  body.glass-style .seg button.on {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(224, 242, 254, 0.14));
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 4px 12px rgba(2, 8, 23, 0.22);
+  }
+  body.glass-style .day-chip {
+    background: rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.20);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  }
+  body.glass-style .day-chip.on {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(224, 242, 254, 0.86));
+    color: #08111F;
+    border-color: rgba(255, 255, 255, 0.85);
+    box-shadow: 0 6px 20px rgba(56, 189, 248, 0.26);
+  }
+  body.glass-style .bottom-dock {
+    background: linear-gradient(180deg, rgba(15, 28, 48, 0.56), rgba(8, 17, 31, 0.78));
+    border-top-color: rgba(255, 255, 255, 0.24);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+  body.glass-style .modal {
+    background: linear-gradient(160deg, rgba(18, 34, 58, 0.88), rgba(9, 19, 36, 0.92));
+    border-color: rgba(255, 255, 255, 0.26);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 24px 64px rgba(0, 0, 0, 0.55);
   }
 
   .divider { height: 1px; background: var(--border); margin: 14px 0; }
@@ -937,6 +1011,7 @@ const BELLS = [
 ];
 
 const DESIGN_PRESETS = [
+  { id: "glass", name: "Стекло", light: false, acc: "#7DD3FC", grad: "radial-gradient(520px 380px at 85% 12%, rgba(56,189,248,.34), transparent 64%), radial-gradient(460px 360px at 14% 24%, rgba(186,230,253,.22), transparent 62%), radial-gradient(520px 380px at 16% 88%, rgba(99,102,241,.28), transparent 66%), radial-gradient(440px 320px at 82% 62%, rgba(125,211,252,.20), transparent 65%), linear-gradient(160deg,#07101E,#112645 50%,#091528)", chip: "linear-gradient(135deg,#1B3458,#0F213B,#234572)" },
   { id: "cyberpunk", name: "Киберпанк", light: false, acc: "#00E5FF", grad: "radial-gradient(460px 320px at 90% 10%, rgba(0,229,255,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(217,70,239,.26), transparent 65%), linear-gradient(160deg,#060B1E,#130E35 52%,#210A38)", chip: "linear-gradient(135deg,#060B1E,#130E35,#210A38)" },
   { id: "crimson", name: "Алый неон", light: false, acc: "#F43F5E", grad: "radial-gradient(460px 320px at 90% 10%, rgba(244,63,94,.32), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(251,146,60,.22), transparent 65%), linear-gradient(160deg,#120509,#270A16 52%,#13070B)", chip: "linear-gradient(135deg,#120509,#270A16,#13070B)" },
   { id: "matrix", name: "Матрица", light: false, acc: "#10B981", grad: "radial-gradient(460px 320px at 90% 10%, rgba(16,185,129,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(34,211,238,.20), transparent 65%), linear-gradient(160deg,#030D09,#062319 52%,#04110D)", chip: "linear-gradient(135deg,#030D09,#062319,#04110D)" },
@@ -956,6 +1031,7 @@ const IC = {
   clock: `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`,
   calendar: `<svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`,
   pin: `<svg class="ic" viewBox="0 0 24 24"><path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>`,
+  door: `<svg class="ic" viewBox="0 0 24 24"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z"/></svg>`,
   user: `<svg class="ic" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
   users: `<svg class="ic" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
   coffee: `<svg class="ic" viewBox="0 0 24 24"><path d="M10 2v2M14 2v2M6 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/></svg>`,
@@ -1245,6 +1321,7 @@ function applyBgPhoto() {
   if (state.liveBg) {
     layer.classList.remove("on");
     img.style.backgroundImage = "";
+    document.body.classList.remove("glass-style");
     document.body.classList.add("has-bg", "has-live-bg");
     const edgeHex = liveBgEdgeColor(state.liveBg, state.light);
     document.getElementById("metaTheme").setAttribute("content", edgeHex);
@@ -1255,12 +1332,18 @@ function applyBgPhoto() {
   document.body.classList.remove("has-live-bg");
   stopLiveBg();
   const preset = DESIGN_PRESETS.find(p => p.id === state.bgPreset);
+  const isGlass = !!(preset && preset.id === "glass");
+  document.body.classList.toggle("glass-style", isGlass);
   if (preset) {
     layer.classList.add("on");
     document.body.classList.add("has-bg");
     img.style.backgroundImage = preset.grad;
     img.style.filter = "none";
     dim.style.background = "transparent";
+    if (isGlass) {
+      document.getElementById("metaTheme").setAttribute("content", "#08111F");
+      syncTelegramTheme("#08111F");
+    }
   } else if (state.bgImg) {
     layer.classList.add("on");
     document.body.classList.add("has-bg");
@@ -1600,15 +1683,14 @@ function renderScheduleDayBody(shown) {
     html += `<div class="card${cls}${open}" data-lesson="${l.n}">
       <div class="card-top">
         <div class="time-rail">
-          <span class="t1">${esc(t1)}</span>
-          <span class="t2">${esc(t2)}</span>
-          <span class="pn">${st === "NOW" ? '<i class="live-dot"></i>' : ""}${l.n} п.</span>
+          <span class="t1">${st === "NOW" ? '<i class="live-dot"></i>' : ""}${esc(t1)}</span>
+          ${t2 ? `<span class="t2">${esc(t2)}</span>` : ""}
         </div>
         <div class="vdiv"></div>
         <div class="card-body">
           <div class="card-title-row">
             <div class="subj">${esc(l.subject)}</div>
-            ${l.room ? `<span class="room">${esc(l.room)}</span>` : ""}
+            ${l.room ? `<span class="room">${IC.door}<span>${esc(l.room)}</span></span>` : ""}
           </div>
           <div class="meta">
             <span class="meta-t">${esc(l.teacher || times.join(" · "))}</span>
