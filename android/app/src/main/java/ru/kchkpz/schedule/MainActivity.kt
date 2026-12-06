@@ -131,6 +131,7 @@ class MainActivity : Activity() {
     private var dayChipBoxes: LinkedHashMap<LocalDate, Triple<LinearLayout, TextView, TextView>> = LinkedHashMap()
     private var dayChipDots: HashMap<LocalDate, View?> = HashMap()
     private var lastShownDayIso: String? = null
+    private var currentShownDate: LocalDate? = null
     private var currentNavPrev: LocalDate? = null
     private var currentNavNext: LocalDate? = null
     private var swipeStartX = 0f
@@ -1214,6 +1215,7 @@ class MainActivity : Activity() {
                                 if (g != Repo.group(this@MainActivity)) {
                                     Repo.setGroup(this@MainActivity, g)
                                     selectedDate = null
+                                    currentShownDate = null
                                     expandedLessonN = null
                                     updateHeader()
                                     renderCurrentTab(animate = true)
@@ -1566,9 +1568,9 @@ class MainActivity : Activity() {
             for (d in v.navDates) {
                 val active = d == v.date
                 val (chip, wdTv, dnTv, dotV) = buildDayChipFull(d, today, active) {
-                    if (selectedDate != d && v.date != d) {
+                    val curD = currentShownDate ?: selectedDate ?: v.date
+                    if (curD != d) {
                         haptic(hsv)
-                        val curD = selectedDate ?: v.date
                         val dir = if (curD != null && d.isBefore(curD)) -1 else 1
                         switchScheduleDay(d, dir)
                     }
@@ -1592,6 +1594,7 @@ class MainActivity : Activity() {
 
         val dayHost = FrameLayout(this)
         scheduleDayHost = dayHost
+        currentShownDate = v.date
         lastShownDayIso = v.date?.toString()
         dayHost.addView(buildScheduleDayContent(v))
         root.addView(dayHost, lpMatchWrap())
@@ -1615,6 +1618,7 @@ class MainActivity : Activity() {
         }
         currentNavPrev = v.prevDate
         currentNavNext = v.nextDate
+        currentShownDate = v.date
         lastShownDayIso = v.date?.toString()
 
         // Подсвечиваем нужный чип дня и мягко центрируем ленту
@@ -1659,6 +1663,7 @@ class MainActivity : Activity() {
         val host = scheduleDayHost ?: return
         val v = try { Repo.view(this, selection = selectedDate) } catch (_: Exception) { return }
         val sy = scrollView.scrollY
+        currentShownDate = v.date
         lastShownDayIso = v.date?.toString()
         currentNavPrev = v.prevDate
         currentNavNext = v.nextDate
