@@ -450,17 +450,17 @@
   #liveBgCanvas.on { display: block; }
   body.has-bg { background: transparent !important; }
   body.has-live-bg {
-    --card: rgba(16, 16, 20, 0.72);
-    --card-solid: rgba(16, 16, 20, 0.78);
-    --raised: rgba(24, 24, 30, 0.72);
-    --dock-bg: rgba(14, 14, 18, 0.86);
-    --border: rgba(255, 255, 255, 0.12);
+    --card: rgba(12, 12, 16, 0.62);
+    --card-solid: rgba(14, 14, 18, 0.72);
+    --raised: rgba(20, 20, 26, 0.66);
+    --dock-bg: rgba(10, 10, 14, 0.80);
+    --border: rgba(255, 255, 255, 0.13);
   }
   body.light.has-live-bg {
-    --card: rgba(255, 255, 255, 0.78);
-    --card-solid: rgba(255, 255, 255, 0.84);
-    --raised: rgba(236, 236, 233, 0.78);
-    --dock-bg: rgba(255, 255, 255, 0.88);
+    --card: rgba(255, 255, 255, 0.72);
+    --card-solid: rgba(255, 255, 255, 0.80);
+    --raised: rgba(236, 236, 233, 0.74);
+    --dock-bg: rgba(255, 255, 255, 0.84);
     --border: rgba(24, 24, 27, 0.12);
   }
   body.has-live-bg .panel,
@@ -470,8 +470,8 @@
   body.has-live-bg .sgo-ledger,
   body.has-live-bg .sgo-recent-card,
   body.has-live-bg .bell-card {
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
   }
 
   .divider { height: 1px; background: var(--border); margin: 14px 0; }
@@ -949,11 +949,11 @@ const DESIGN_PRESETS = [
 ];
 
 const LIVE_BGS = [
-  { id: "particles", name: "Неон", chip: "#0B1328", dot: "#38BDF8", darkOnly: false },
+  { id: "particles", name: "Неон", chip: "#0B1328", dot: "#3B82F6", darkOnly: false },
   { id: "matrix", name: "Матрица", chip: "#03140B", dot: "#10B981", darkOnly: true },
-  { id: "aurora", name: "Сияние", chip: "#0B162C", dot: "#A78BFA", darkOnly: false },
-  { id: "rain", name: "Дождь", chip: "#0E1A2E", dot: "#60A5FA", darkOnly: false },
-  { id: "stars", name: "Космос", chip: "#060A1A", dot: "#FDE047", darkOnly: true }
+  { id: "aurora", name: "Сияние", chip: "#061923", dot: "#22D3EE", darkOnly: true },
+  { id: "rain", name: "Дождь", chip: "#0C1524", dot: "#F59E0B", darkOnly: true },
+  { id: "stars", name: "Космос", chip: "#050714", dot: "#93C5FD", darkOnly: true }
 ];
 
 const IC = {
@@ -1078,551 +1078,223 @@ function tgHaptic(style = "light") {
   } catch (_) {}
 }
 
-// ---------- Детализированные живые анимированные фоны (Canvas) ----------
-const liveBg = {
-  raf: 0, mode: "", w: 0, h: 0, t: 0, last: 0,
-  pts: [], bokeh: [], pulses: [],
-  streams: [],
-  aStars: [],
-  cityBokeh: [], drops: [], gDrops: [], ripples: [], lightning: { cd: 5.5, life: 0 },
-  sFar: [], sMid: [], sHero: [], mwDust: [], meteors: [],
-  glowCache: new Map()
+// ---------- Живые обои на GPU-шейдерах (WebGL: Star Nest, Aurora, 3D Matrix, Rain, Liquid Silk) ----------
+const LIVE_VS = 'attribute vec2 aPos;\nvoid main() {\n    gl_Position = vec4(aPos, 0.0, 1.0);\n}\n';
+const LIVE_SHADERS = {
+  stars: '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec2 uRes;\nuniform float uTime;\nuniform vec3 uAcc1;\nuniform vec3 uAcc2;\nuniform float uLight;\n\nfloat hash21(vec2 p) {\n    p = fract(p * vec2(234.34, 435.345));\n    p += dot(p, p + 34.23);\n    return fract(p.x * p.y);\n}\n\nfloat starField(vec2 uv, float t) {\n    vec2 gv = fract(uv) - 0.5;\n    vec2 id = floor(uv);\n    float n = hash21(id);\n    if (n < 0.82) return 0.0;\n    vec2 offs = vec2(fract(n * 34.5) - 0.5, fract(n * 71.3) - 0.5) * 0.62;\n    float d = length(gv - offs);\n    float tw = 0.55 + 0.45 * sin(t * (1.8 + n * 4.2) + n * 41.0);\n    float core = 0.0052 / max(d * d + 0.0007, 0.0007);\n    float crossGlint = max(0.0, 1.0 - abs(gv.x - offs.x) * 26.0) * max(0.0, 1.0 - abs(gv.y - offs.y) * 4.5)\n                     + max(0.0, 1.0 - abs(gv.y - offs.y) * 26.0) * max(0.0, 1.0 - abs(gv.x - offs.x) * 4.5);\n    return (core * 0.19 + crossGlint * 0.34 * smoothstep(0.94, 0.995, n)) * tw * smoothstep(0.46, 0.02, d);\n}\n\nvoid main() {\n    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);\n    vec3 dir = vec3(uv * 0.82, 1.0);\n    float t = uTime * 0.011 + 0.36;\n\n    float a1 = 0.52 + sin(uTime * 0.024) * 0.15;\n    float a2 = 0.80 + cos(uTime * 0.019) * 0.11;\n    mat2 rot1 = mat2(cos(a1), sin(a1), -sin(a1), cos(a1));\n    mat2 rot2 = mat2(cos(a2), sin(a2), -sin(a2), cos(a2));\n    dir.xz = rot1 * dir.xz;\n    dir.xy = rot2 * dir.xy;\n\n    vec3 from = vec3(1.0, 0.5, 0.5) + vec3(t * 1.95, t * 0.95, -2.0);\n    from.xz = rot1 * from.xz;\n    from.xy = rot2 * from.xy;\n\n    float s = 0.11;\n    float fade = 1.0;\n    vec3 v = vec3(0.0);\n    for (int r = 0; r < 15; r++) {\n        vec3 p = from + s * dir * 0.52;\n        p = abs(vec3(0.85) - mod(p, vec3(1.70)));\n        float pa = 0.0;\n        float a = 0.0;\n        for (int i = 0; i < 15; i++) {\n            float dp = max(dot(p, p), 0.0005);\n            p = abs(p) / dp - 0.53;\n            float lp = length(p);\n            a += abs(lp - pa);\n            pa = lp;\n        }\n        float dm = max(0.0, 0.34 - a * a * 0.001);\n        a *= a * a;\n        if (r > 5) fade *= 1.0 - dm;\n        v += vec3(0.016, 0.028, 0.068) * fade;\n        // Rich sapphire-cobalt-violet cosmic gas with warm gold starlight cores\n        v += vec3(s * 0.82, s * s * 1.18, s * s * s * s * 1.85) * a * 0.00185 * fade;\n        fade *= 0.745;\n        s += 0.115;\n    }\n\n    v = mix(vec3(length(v)), v, 0.88);\n    vec3 col = v * 0.0155;\n\n    // Subtle deep-space Hubble nebula clouds (cobalt + violet + warm galactic band)\n    vec2 q = gl_FragCoord.xy / uRes;\n    float neb1 = exp(-length((q - vec2(0.70, 0.72)) * vec2(1.0, 1.25)) * 2.1);\n    float neb2 = exp(-length((q - vec2(0.24, 0.34)) * vec2(1.1, 1.30)) * 2.4);\n    col += vec3(0.045, 0.095, 0.240) * neb1 + vec3(0.115, 0.045, 0.185) * neb2;\n\n    // Crisp foreground parallax stars with diffraction glints\n    float fgStars = starField(uv * 7.2 + vec2(uTime * 0.018, uTime * 0.010), uTime)\n                  + starField(uv * 12.5 - vec2(uTime * 0.011, -uTime * 0.008) + 19.3, uTime + 4.0) * 0.58;\n    col += vec3(0.88, 0.94, 1.0) * fgStars * 0.62;\n\n    // Filmic rolloff and velvety midnight floor\n    col = col / (1.0 + col * 0.28);\n    col = pow(max(col, vec3(0.0)), vec3(0.92));\n    col = max(col, vec3(0.008, 0.012, 0.032));\n    gl_FragColor = vec4(col, 1.0);\n}\n',
+  aurora: '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec2 uRes;\nuniform float uTime;\nuniform vec3 uAcc1;\nuniform vec3 uAcc2;\nuniform float uLight;\n\nmat2 mm2(float a) {\n    float c = cos(a), s = sin(a);\n    return mat2(c, s, -s, c);\n}\n\nfloat hash21(vec2 n) {\n    return fract(sin(dot(n, vec2(12.9898, 78.233))) * 43758.5453);\n}\n\nfloat tri(float x) {\n    return clamp(abs(fract(x) - 0.5), 0.01, 0.49);\n}\n\nvec2 tri2(vec2 p) {\n    return vec2(tri(p.x) + tri(p.y), tri(p.y + tri(p.x)));\n}\n\nfloat triNoise2d(vec2 p, float spd) {\n    float z = 1.8;\n    float z2 = 2.5;\n    float rz = 0.0;\n    p *= mm2(p.x * 0.06);\n    vec2 bp = p;\n    for (int i = 0; i < 4; i++) {\n        vec2 dg = tri2(bp * 1.85) * 0.75;\n        dg *= mm2(uTime * spd);\n        p -= dg / z2;\n        bp *= 1.3;\n        z2 *= 0.45;\n        z *= 0.42;\n        p *= 1.21 + (rz - 1.0) * 0.02;\n        rz += tri(p.x + tri(p.y)) * z;\n        p *= -mat2(0.95534, 0.29552, -0.29552, 0.95534);\n    }\n    return clamp(1.0 / pow(max(rz * 29.0, 0.001), 1.3), 0.0, 0.56);\n}\n\nvec4 auroraCurtains(vec3 ro, vec3 rd) {\n    vec4 col = vec4(0.0);\n    vec4 avgCol = vec4(0.0);\n    float dither = hash21(gl_FragCoord.xy);\n    for (int i = 0; i < 24; i++) {\n        float fi = float(i);\n        float of = 0.006 * dither * smoothstep(0.0, 12.0, fi);\n        float pt = ((0.80 + pow(max(fi, 0.001), 1.4) * 0.0024) - ro.y) / (rd.y * 2.0 + 0.42);\n        pt -= of;\n        vec3 bpos = ro + pt * rd;\n        vec2 p = bpos.zx;\n        float rzt = triNoise2d(p, 0.064);\n        vec4 col2 = vec4(0.0, 0.0, 0.0, rzt);\n        // Full altitude spectrum: emerald bottom -> cyan mid -> luminous violet-magenta top\n        vec3 band = mix(\n            vec3(0.08, 0.98, 0.55),\n            mix(vec3(0.08, 0.78, 0.98), vec3(0.68, 0.26, 0.98), smoothstep(8.0, 22.0, fi)),\n            smoothstep(2.0, 14.0, fi)\n        );\n        col2.rgb = band * rzt * (1.05 + 0.25 * sin(fi * 0.25 + uTime * 0.4));\n        avgCol = mix(avgCol, col2, 0.5);\n        col += avgCol * exp2(-fi * 0.062 - 2.38) * smoothstep(0.0, 4.0, fi);\n    }\n    col *= clamp(rd.y * 12.5 + 0.42, 0.0, 1.0);\n    return col * 1.95;\n}\n\nfloat polarStars(vec2 uv) {\n    float s = 0.0;\n    for (int k = 0; k < 2; k++) {\n        float fk = float(k);\n        vec2 st = uv * (38.0 + fk * 34.0) + fk * 17.3;\n        vec2 id = floor(st);\n        vec2 gv = fract(st) - 0.5;\n        float n = hash21(id + fk * 91.7);\n        if (n > 0.935) {\n            vec2 off = vec2(fract(n * 73.1) - 0.5, fract(n * 19.7) - 0.5) * 0.56;\n            float d = length(gv - off);\n            float tw = 0.52 + 0.48 * sin(uTime * (1.6 + n * 4.5) + n * 39.0);\n            s += smoothstep(0.20, 0.02, d) * tw * (1.0 - fk * 0.32);\n        }\n    }\n    return s;\n}\n\nfloat mountainRidge(float x, float freq, float amp, float seed) {\n    float h = 0.0;\n    h += abs(sin(x * freq + seed)) * amp;\n    h += abs(sin(x * freq * 2.13 + seed * 1.7)) * amp * 0.46;\n    h += abs(sin(x * freq * 4.61 + seed * 2.9)) * amp * 0.20;\n    h += abs(sin(x * freq * 9.30 + seed * 4.1)) * amp * 0.08;\n    return h;\n}\n\nvoid main() {\n    vec2 q = gl_FragCoord.xy / uRes;\n    vec2 p = q - 0.5;\n    p.x *= uRes.x / uRes.y;\n\n    float horizon = 0.22;\n    vec3 ro = vec3(0.0, 0.0, -6.4);\n    vec3 rd = normalize(vec3(p.x * 1.18, (q.y - horizon) * 0.96, 0.95));\n    float sway = sin(uTime * 0.038) * 0.14;\n    rd.xz = mm2(sway) * rd.xz;\n\n    vec3 skyTop = vec3(0.010, 0.016, 0.048);\n    vec3 skyHor = vec3(0.022, 0.068, 0.125);\n    vec3 col = mix(skyHor, skyTop, smoothstep(0.0, 0.65, max(rd.y, 0.0)));\n\n    if (rd.y >= 0.0) {\n        float st = polarStars(vec2(rd.x / (rd.z + 1.2), rd.y / (rd.z + 1.2)));\n        col += vec3(0.86, 0.92, 1.0) * st * smoothstep(0.04, 0.22, rd.y) * 1.05;\n\n        vec4 aur = auroraCurtains(ro, rd);\n        col = col * (1.0 - clamp(aur.a * 0.58, 0.0, 0.68)) + aur.rgb;\n\n        float mx = p.x * 1.9 + sway * 1.2;\n        float farM = 0.026 + mountainRidge(mx + 1.4, 2.2, 0.068, 1.2);\n        float nearM = 0.012 + mountainRidge(mx - 0.6, 3.1, 0.052, 3.8);\n        if (rd.y < farM) {\n            float rim = smoothstep(farM - 0.010, farM, rd.y);\n            col = mix(vec3(0.014, 0.028, 0.052), col * 0.55 + vec3(0.06, 0.20, 0.22), rim * 0.46);\n        }\n        if (rd.y < nearM) {\n            float rim2 = smoothstep(nearM - 0.007, nearM, rd.y);\n            col = mix(vec3(0.007, 0.012, 0.024), vec3(0.05, 0.16, 0.18), rim2 * 0.44);\n        }\n    } else {\n        vec3 rrd = rd;\n        rrd.y = abs(rd.y);\n        float depth = clamp(-rd.y * 4.5, 0.0, 1.0);\n        float rip = sin(p.y * 155.0 + uTime * 2.4 + sin(p.x * 18.0 + uTime * 0.9) * 2.0) * (0.012 + depth * 0.022);\n        rrd.x += rip;\n        rrd = normalize(rrd);\n\n        vec4 rAur = auroraCurtains(ro, rrd);\n        vec3 waterBase = mix(vec3(0.016, 0.045, 0.078), vec3(0.006, 0.014, 0.028), depth);\n        col = waterBase + rAur.rgb * (0.60 - depth * 0.24);\n        float shim = smoothstep(0.75, 1.0, sin(p.y * 210.0 + uTime * 3.1 + p.x * 7.0));\n        col += rAur.rgb * shim * 0.14;\n        col *= smoothstep(0.0, 0.022, abs(rd.y));\n    }\n\n    col = col / (1.0 + col * 0.28);\n    col = pow(max(col, vec3(0.0)), vec3(0.95));\n    gl_FragColor = vec4(col, 1.0);\n}\n',
+  matrix: '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec2 uRes;\nuniform float uTime;\nuniform vec3 uAcc1;\nuniform vec3 uAcc2;\nuniform float uLight;\n\nuniform sampler2D uTex;\n\nfloat hash11(float p) {\n    p = fract(p * 0.1031);\n    p *= p + 33.33;\n    p *= p + p;\n    return fract(p);\n}\n\nfloat hash21(vec2 p) {\n    vec3 p3 = fract(vec3(p.xyx) * 0.1031);\n    p3 += dot(p3, p3.yzx + 33.33);\n    return fract((p3.x + p3.y) * p3.z);\n}\n\nvec3 sampleGlyph(vec2 gv, float idx) {\n    float g = floor(mod(idx, 64.0));\n    float gx = mod(g, 8.0);\n    float gy = floor(g / 8.0);\n    vec2 cellUv = clamp(gv, 0.02, 0.98);\n    vec2 uv = (vec2(gx, gy) + cellUv) / 8.0;\n    return texture2D(uTex, uv).rgb;\n}\n\nvec3 matrixLayer(vec2 uv, float cols, float speedMul, float density, float seed, float bright) {\n    float aspect = uRes.y / max(uRes.x, 1.0);\n    vec2 grid = vec2(cols, cols * aspect * 0.94);\n    vec2 st = uv * grid;\n    vec2 id = floor(st);\n    vec2 gv = fract(st);\n\n    float colR = hash11(id.x * 1.37 + seed);\n    if (colR > density) return vec3(0.0);\n\n    float colR2 = hash11(id.x * 3.91 + seed + 17.1);\n    float colR3 = hash11(id.x * 7.13 + seed + 53.7);\n    float period = 15.0 + floor(colR2 * 16.0);\n    float spd = (0.14 + colR3 * 0.25) * speedMul;\n\n    float phase = fract(id.y / period + uTime * spd + colR * 7.3);\n    float tailLen = 0.46 + colR2 * 0.36;\n    float head = smoothstep(0.075, 0.0, phase);\n    float tail = pow(clamp(1.0 - phase / tailLen, 0.0, 1.0), 1.95) * step(phase, tailLen);\n\n    float pulse = 0.82 + 0.18 * sin(uTime * (2.5 + colR3 * 3.0) + id.y * 0.6 + id.x);\n    float inten = tail * pulse;\n    if (inten + head < 0.008) return vec3(0.0);\n\n    float cellSeed = hash21(id + seed);\n    float flickRate = mix(0.6 + cellSeed * 2.2, 9.5, head);\n    float tick = floor(uTime * flickRate + cellSeed * 23.0);\n    float glyphIdx = floor(hash21(vec2(id.x + seed, id.y * 1.13 + tick * 0.37)) * 64.0);\n\n    vec3 g = sampleGlyph(gv, glyphIdx);\n\n    vec3 sharpCol = vec3(0.12, 0.98, 0.44) * g.r * inten;\n    vec3 glowCol = vec3(0.04, 0.86, 0.35) * (g.g * 0.98 + g.b * 0.62) * (inten + head * 1.40);\n    vec3 headCol = vec3(0.88, 1.00, 0.94) * (g.r * 1.38 + g.g * 0.85) * head;\n\n    return (sharpCol + glowCol + headCol) * bright;\n}\n\nvoid main() {\n    vec2 uv = gl_FragCoord.xy / uRes;\n    vec3 col = mix(vec3(0.004, 0.015, 0.008), vec3(0.008, 0.036, 0.020), smoothstep(0.85, 0.15, length(uv - vec2(0.5, 0.48))));\n\n    // 3 parallax 3D depth layers\n    col += matrixLayer(uv + vec2(0.013, 0.0), 32.0, 0.72, 0.94, 11.3, 0.38);\n    col += matrixLayer(uv + vec2(-0.007, 0.0), 19.5, 1.00, 0.88, 47.9, 0.84);\n    col += matrixLayer(uv, 12.0, 1.26, 0.48, 93.1, 1.08);\n\n    float scan = 0.96 + 0.04 * sin(gl_FragCoord.y * 2.1);\n    col *= scan;\n    float vig = 1.0 - 0.30 * dot(uv - 0.5, uv - 0.5) * 2.2;\n    col *= clamp(vig, 0.58, 1.0);\n\n    col = col / (1.0 + col * 0.28);\n    gl_FragColor = vec4(col, 1.0);\n}\n',
+  rain: '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec2 uRes;\nuniform float uTime;\nuniform vec3 uAcc1;\nuniform vec3 uAcc2;\nuniform float uLight;\n\nfloat N11(float t) {\n    return fract(sin(t * 12345.564) * 7658.76);\n}\n\nvec2 N22(vec2 p) {\n    vec3 a = fract(p.xyx * vec3(123.34, 234.34, 345.65));\n    a += dot(a, a + 34.45);\n    return fract(vec2(a.x * a.y, a.y * a.z));\n}\n\nfloat bokehOrb(vec2 uv, vec2 pos, float rad, float blur) {\n    float d = length(uv - pos);\n    float r = rad * (0.46 + blur * 0.88);\n    float soft = 0.022 + blur * r * 0.62;\n    float disc = smoothstep(r + soft, r - soft * 0.55, d);\n    float ring = smoothstep(r * 0.52, r * 0.92, d) * disc * (0.26 + 0.22 * (1.0 - blur));\n    return (disc * 0.64 + ring) / (0.68 + blur * 1.08);\n}\n\nvec3 sampleCity(vec2 uv, float blur) {\n    // Clamp sample coords smoothly so refraction never hits a dark edge\n    vec2 p = vec2(clamp(uv.x, -0.55, 0.55), clamp(uv.y, 0.02, 0.98));\n    vec3 skyTop = vec3(0.022, 0.044, 0.095);\n    vec3 skyMid = vec3(0.058, 0.112, 0.195);\n    vec3 street = vec3(0.028, 0.045, 0.078);\n    float hor = 0.34;\n    vec3 col = p.y > hor\n        ? mix(skyMid, skyTop, smoothstep(hor, 0.95, p.y))\n        : mix(skyMid * 0.78, street, smoothstep(hor, 0.0, p.y));\n\n    // Soft blurred skyline\n    float bx = floor((p.x + 1.0) * 10.0);\n    float bh = hor + 0.05 + N11(bx * 7.3) * 0.13;\n    float bMask = smoothstep(bh + 0.03 + blur * 0.06, bh - 0.02, p.y) * smoothstep(hor - 0.02, hor + 0.02, p.y);\n    col = mix(col, vec3(0.020, 0.035, 0.062), bMask * 0.52);\n\n    // Rich warm amber, crimson taillight, and cyan-cobalt night city bokeh orbs\n    float drift = sin(uTime * 0.16) * 0.014;\n    col += vec3(1.00, 0.66, 0.24) * bokehOrb(p, vec2(-0.26 + drift, 0.54), 0.120, blur) * 1.05;\n    col += vec3(1.00, 0.78, 0.36) * bokehOrb(p, vec2( 0.24 - drift, 0.64), 0.135, blur) * 1.00;\n    col += vec3(0.22, 0.74, 1.00) * bokehOrb(p, vec2(-0.06 + drift, 0.72), 0.145, blur) * 0.98;\n    col += vec3(1.00, 0.26, 0.34) * bokehOrb(p, vec2( 0.16 + drift, 0.37), 0.110, blur) * 1.05;\n    col += vec3(1.00, 0.30, 0.24) * bokehOrb(p, vec2(-0.18 - drift, 0.35), 0.100, blur) * 0.96;\n    col += vec3(0.20, 0.85, 0.90) * bokehOrb(p, vec2( 0.32 + drift, 0.45), 0.105, blur) * 0.88;\n    col += vec3(0.56, 0.44, 1.00) * bokehOrb(p, vec2(-0.32 - drift, 0.66), 0.125, blur) * 0.78;\n    col += vec3(1.00, 0.72, 0.32) * bokehOrb(p, vec2( 0.04 - drift, 0.46), 0.090, blur) * 0.92;\n    col += vec3(0.32, 0.66, 1.00) * bokehOrb(p, vec2(-0.20 + drift, 0.22), 0.115, blur) * 0.82;\n    col += vec3(1.00, 0.58, 0.24) * bokehOrb(p, vec2( 0.22 - drift, 0.20), 0.125, blur) * 0.86;\n    col += vec3(1.00, 0.32, 0.44) * bokehOrb(p, vec2(-0.02 + drift, 0.16), 0.095, blur) * 0.78;\n    col += vec3(0.45, 0.82, 1.00) * bokehOrb(p, vec2( 0.08 + drift, 0.85), 0.120, blur) * 0.68;\n\n    float roadGlow = smoothstep(hor, 0.0, p.y) * (0.45 + 0.55 * sin(p.x * 16.0 + uTime * 0.6));\n    col += vec3(0.12, 0.16, 0.25) * roadGlow * 0.35;\n\n    float flash = pow(max(sin(uTime * 0.52) * sin(uTime * 1.41 + 1.1) * sin(uTime * 2.3), 0.0), 14.0);\n    col += vec3(0.30, 0.44, 0.70) * flash * smoothstep(0.25, 0.95, p.y) * 0.62;\n\n    return col;\n}\n\nfloat staticDrops(vec2 uv, float t) {\n    uv *= 30.0;\n    vec2 id = floor(uv);\n    uv = fract(uv) - 0.5;\n    vec2 n = N22(id);\n    vec2 p = (n - 0.5) * 0.64;\n    float d = length(uv - p);\n    float fade = smoothstep(0.025, 0.0, abs(fract(t * 0.04 + n.x) - 0.5) - 0.34);\n    float dome = max(0.0, 1.0 - d / 0.27);\n    return dome * dome * smoothstep(0.35, 0.95, fract(n.x * 10.0)) * (0.5 + 0.5 * fade);\n}\n\n// Returns vec3(smoothDomeHeight, dropMask, trailClearMask)\nvec3 dropLayer(vec2 uv, float t) {\n    vec2 UV = uv;\n    uv.y += t * 0.58;\n    vec2 a = vec2(5.5, 1.0);\n    vec2 grid = a * 1.85;\n    vec2 id = floor(uv * grid);\n    float colShift = N11(id.x);\n    uv.y += colShift;\n    id = floor(uv * grid);\n    vec2 n = N22(id);\n    vec2 st = fract(uv * grid) - vec2(0.5, 0.0);\n\n    float x = n.x - 0.5;\n    float y = UV.y * 18.0;\n    float wiggle = sin(y + sin(y));\n    x += wiggle * (0.48 - abs(x)) * (n.y - 0.5);\n    x *= 0.68;\n    float ti = fract(t + n.y);\n    y = (smoothstep(0.0, 0.85, ti) * smoothstep(1.0, 0.85, ti) - 0.5) * 0.86 + 0.5;\n    vec2 p = vec2(x, y);\n\n    // Smooth teardrop water dome\n    vec2 dp = (st - p) * a.yx;\n    dp.y *= 1.15;\n    float d = length(dp);\n    float mainDome = smoothstep(0.36, 0.0, d);\n    float mainMask = smoothstep(0.35, 0.20, d);\n\n    // Wet clear trail behind the falling drop\n    float r = sqrt(smoothstep(1.0, y, st.y));\n    float cd = abs(st.x - x);\n    float trail = smoothstep(0.22 * r, 0.11 * r * r, cd);\n    float trailFront = smoothstep(-0.02, 0.03, st.y - y);\n    trail *= trailFront * r * r;\n\n    // Residual micro-beads properly masked INSIDE the wet trail only!\n    float subY = fract(UV.y * 11.0 + n.x * 5.0) - 0.5;\n    float subD = length(vec2((st.x - x) * 1.4, subY * 0.42));\n    float trailZone = smoothstep(0.20 * r, 0.04 * r, cd) * trailFront * r;\n    float microDome = smoothstep(0.22, 0.0, subD) * trailZone * (0.45 + 0.55 * n.y);\n    float microMask = smoothstep(0.21, 0.10, subD) * trailZone;\n\n    float height = max(mainDome * mainDome, microDome * microDome * 0.72);\n    float mask = clamp(mainMask + microMask * 0.85, 0.0, 1.0);\n    return vec3(height, mask, trail);\n}\n\nvec3 dropsField(vec2 uv, float t) {\n    float s = staticDrops(uv, t) * 0.58;\n    vec3 m1 = dropLayer(uv, t * 0.22);\n    vec3 m2 = dropLayer(uv * 1.58 + vec2(3.7, 1.9), t * 0.18);\n    float h = max(max(m1.x, m2.x * 0.82), s * 0.65);\n    float mask = clamp(max(max(m1.y, m2.y * 0.85), smoothstep(0.12, 0.45, s)), 0.0, 1.0);\n    float trail = max(m1.z, m2.z * 0.82);\n    return vec3(h, mask, trail);\n}\n\nvoid main() {\n    vec2 q = gl_FragCoord.xy / uRes;\n    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;\n    float t = uTime * 0.92;\n\n    vec3 c = dropsField(uv, t);\n    vec2 e = vec2(0.0028, 0.0);\n    float hx = dropsField(uv + e, t).x;\n    float hy = dropsField(uv + e.yx, t).x;\n    // Smooth clamped optical lens normal\n    vec2 n = clamp(vec2(hx - c.x, hy - c.x) * 4.5, vec2(-0.22), vec2(0.22));\n\n    // Foggy condensation clears cleanly inside droplets and along their wet trails\n    float fog = clamp(1.0 - max(c.z * 0.85, c.y), 0.0, 1.0);\n    vec2 cityUv = vec2(uv.x, q.y) - n * 0.55;\n    vec3 col = sampleCity(cityUv, fog);\n\n    // Subtle internal glass brightness & cool specular rim highlight on droplets\n    vec3 norm3 = normalize(vec3(n * 3.8, 0.55));\n    float specTop = pow(max(dot(norm3, normalize(vec3(-0.35, 0.72, 0.60))), 0.0), 14.0);\n    float rimBot = pow(max(dot(norm3, normalize(vec3(0.25, -0.78, 0.55))), 0.0), 8.0);\n    col += vec3(0.82, 0.92, 1.0) * specTop * c.y * 0.58;\n    col += vec3(1.00, 0.80, 0.55) * rimBot * c.y * 0.24;\n    // Subtle dark glass meniscus ring around outer edge of big drops for crisp realism\n    float edgeShadow = c.y * (1.0 - smoothstep(0.0, 0.28, c.x)) * 0.28;\n    col *= 1.0 - edgeShadow;\n\n    col *= 1.0 - 0.18 * dot(q - 0.5, q - 0.5) * 2.0;\n    col = col / (1.0 + col * 0.24);\n    gl_FragColor = vec4(col, 1.0);\n}\n',
+  particles: "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec2 uRes;\nuniform float uTime;\nuniform vec3 uAcc1;\nuniform vec3 uAcc2;\nuniform float uLight;\n\nfloat hash21(vec2 p) {\n    p = fract(p * vec2(127.1, 311.7));\n    p += dot(p, p + 34.345);\n    return fract(p.x * p.y);\n}\n\nfloat noise(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    float a = hash21(i);\n    float b = hash21(i + vec2(1.0, 0.0));\n    float c = hash21(i + vec2(0.0, 1.0));\n    float d = hash21(i + vec2(1.0, 1.0));\n    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfloat fbm(vec2 p) {\n    float v = 0.0;\n    float a = 0.52;\n    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);\n    for (int i = 0; i < 3; i++) {\n        v += a * noise(p);\n        p = rot * p * 1.90 + vec2(11.3, 23.7);\n        a *= 0.48;\n    }\n    return v;\n}\n\nvoid main() {\n    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);\n    float t = uTime * 0.42;\n    vec2 p = uv * 1.15;\n\n    // Smooth domain-warped silk flow\n    vec2 q = vec2(\n        fbm(p + vec2(t * 0.14, -t * 0.09)),\n        fbm(p + vec2(4.1, 1.9) + vec2(-t * 0.11, t * 0.12))\n    );\n    vec2 r = vec2(\n        fbm(p + 2.2 * q + vec2(1.7, 5.2) + vec2(t * 0.10, t * 0.06)),\n        fbm(p + 2.2 * q + vec2(6.3, 2.4) - vec2(t * 0.08, t * 0.10))\n    );\n\n    // Flowing luminous silk curtains / harmonic ribbons (broad sweeping curves like flagship live wallpapers)\n    float w1 = sin(p.x * 2.1 - p.y * 1.45 + r.x * 4.2 + q.y * 2.0 + t * 0.55);\n    float w2 = sin(p.x * 1.6 + p.y * 2.15 - r.y * 3.8 + q.x * 2.4 - t * 0.45);\n    float w3 = sin((p.x + p.y) * 2.8 + (r.x - r.y) * 3.2 + t * 0.35);\n\n    float band1 = pow(clamp(1.0 - abs(w1), 0.0, 1.0), 3.2);\n    float band2 = pow(clamp(1.0 - abs(w2), 0.0, 1.0), 3.8);\n    float band3 = pow(clamp(1.0 - abs(w3), 0.0, 1.0), 4.5);\n    float silkFold = smoothstep(-0.6, 0.9, w1 * 0.55 + w2 * 0.45);\n\n    // Rich harmonious palette anchored to user's accent color uAcc1\n    vec3 secCol = mix(vec3(0.06, 0.78, 0.96), vec3(0.42, 0.36, 0.98), 0.42);\n    // Blend secondary towards accent luminance so Monochrome & Coral/Amber stay harmonious\n    vec3 cMain = max(uAcc1, vec3(0.18, 0.38, 0.78) * (1.0 - uLight) * 0.35);\n    vec3 cGlow = mix(cMain, secCol, 0.40);\n    vec3 cSpec = mix(cMain, vec3(0.92, 0.97, 1.0), 0.65);\n\n    // Dark velvet obsidian + glowing liquid silk ribbons\n    vec3 darkCol = mix(vec3(0.018, 0.024, 0.048), cMain * 0.36 + vec3(0.02, 0.03, 0.07), silkFold);\n    darkCol += cMain * band1 * 0.72;\n    darkCol += cGlow * band2 * 0.62;\n    darkCol += cSpec * (band1 * band2 * 0.85 + band3 * 0.38);\n    // Soft ambient radial depth glow\n    float centerGlow = exp(-dot(uv * vec2(0.9, 0.7), uv * vec2(0.9, 0.7)) * 1.4);\n    darkCol += cMain * centerGlow * 0.16;\n\n    // Light pearlescent warm alabaster + soft tinted flowing silk ribbons\n    vec3 lightCol = mix(vec3(0.92, 0.92, 0.91), mix(vec3(0.95, 0.96, 0.99), cMain, 0.24), silkFold);\n    lightCol = mix(lightCol, mix(vec3(0.96, 0.98, 1.0), cMain, 0.40), band1 * 0.52);\n    lightCol = mix(lightCol, mix(vec3(0.96, 0.97, 1.0), cGlow, 0.34), band2 * 0.42);\n    lightCol = mix(lightCol, vec3(1.0), band3 * 0.38);\n\n    vec3 col = mix(darkCol, lightCol, uLight);\n    col = col / (1.0 + col * 0.24);\n    gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);\n}\n"
 };
-const MATRIX_CHARS = "0123456789ABCDEFｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝЧКПЗ#<>+*";
-function rgbaHex(hex, a) {
-  const [r, g, b] = hexToRgb(hex || "#38BDF8");
-  return `rgba(${r},${g},${b},${a})`;
-}
-function getGlowSprite(hex) {
-  const key = (hex || "#38BDF8").toUpperCase();
-  let sp = liveBg.glowCache.get(key);
-  if (sp) return sp;
-  const sz = 112, c = sz / 2;
-  sp = document.createElement("canvas");
-  sp.width = sz; sp.height = sz;
-  const gctx = sp.getContext("2d");
-  const rg = gctx.createRadialGradient(c, c, 0, c, c, c);
-  rg.addColorStop(0, rgbaHex(key, 1));
-  rg.addColorStop(0.18, rgbaHex(key, 0.76));
-  rg.addColorStop(0.44, rgbaHex(key, 0.36));
-  rg.addColorStop(0.72, rgbaHex(key, 0.10));
-  rg.addColorStop(1, rgbaHex(key, 0));
-  gctx.fillStyle = rg;
-  gctx.fillRect(0, 0, sz, sz);
-  if (liveBg.glowCache.size > 16) liveBg.glowCache.clear();
-  liveBg.glowCache.set(key, sp);
-  return sp;
-}
-function drawGlowSprite(ctx, hex, cx, cy, r, alpha) {
-  if (alpha <= 0.004 || r <= 0.5) return;
-  const sp = getGlowSprite(hex);
-  ctx.globalAlpha = Math.min(1, Math.max(0, alpha));
-  ctx.drawImage(sp, cx - r, cy - r, r * 2, r * 2);
-  ctx.globalAlpha = 1;
-}
+const MATRIX_ATLAS_CHARS = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン0123456789:=*+-<>¦';
+
+const liveBg = {
+  raf: 0, mode: "", t: 0, last: 0,
+  gl: null, vbo: null, programs: {}, glyphTex: null, failed: false, _bound: false
+};
+
 function liveBgEdgeColor(mode, lt) {
-  if (mode === "matrix") return "#010704";
-  if (mode === "stars") return "#02040D";
-  if (mode === "aurora") return lt ? "#D5E8FF" : "#020614";
-  if (mode === "rain") return lt ? "#C8D7E8" : "#050B16";
-  if (mode === "particles") return lt ? "#DCEBFF" : "#040816";
+  if (mode === "matrix") return "#010603";
+  if (mode === "stars") return "#03040A";
+  if (mode === "aurora") return "#020610";
+  if (mode === "rain") return "#050B16";
+  if (mode === "particles") return lt ? "#ECECE9" : "#06070D";
   return lt ? "#F5F5F4" : "#0B0B0D";
 }
-function initLiveBgScene(w, h) {
-  liveBg.w = w; liveBg.h = h;
-  // 1. Неон
-  liveBg.pts = Array.from({ length: 42 }, (_, i) => {
-    const ang = Math.random() * Math.PI * 2, spd = 12 + Math.random() * 20;
-    const kind = i % 7 === 0 ? 2 : i % 3 === 0 ? 1 : 0;
-    return { x: Math.random() * w, y: Math.random() * h, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: kind === 2 ? 3.4 + Math.random() * 1.8 : 1.8 + Math.random() * 2.0, ph: Math.random() * 6.28, kind };
-  });
-  liveBg.bokeh = Array.from({ length: 40 }, () => ({ x: Math.random() * w, y: Math.random() * h, spd: 6 + Math.random() * 14, r: 1.1 + Math.random() * 2.2, ph: Math.random() * 6.28 }));
-  liveBg.pulses = Array.from({ length: 14 }, () => ({ a: -1, b: -1, t: Math.random(), spd: 0.75 + Math.random() * 0.85 }));
 
-  // 2. Матрица (3 слоя глубины)
-  const makeStreams = (cnt, layer) => Array.from({ length: cnt }, (_, idx) => {
-    const span = w / cnt;
-    return {
-      layer,
-      x: (idx + 0.5) * span + (Math.random() - 0.5) * span * 0.35,
-      y: Math.random() * (h + 240) - 120,
-      spd: layer === 0 ? 42 + Math.random() * 55 : layer === 1 ? 78 + Math.random() * 90 : 125 + Math.random() * 115,
-      len: layer === 0 ? 14 + Math.floor(Math.random() * 10) : layer === 1 ? 10 + Math.floor(Math.random() * 9) : 8 + Math.floor(Math.random() * 7),
-      seed: Math.floor(Math.random() * 5000)
-    };
-  });
-  liveBg.streams = [...makeStreams(24, 0), ...makeStreams(20, 1), ...makeStreams(12, 2)];
-
-  // 3. Сияние
-  liveBg.aStars = Array.from({ length: 70 }, (_, i) => ({ x: Math.random() * w, y: Math.random() * h * 0.74, r: 0.7 + Math.random() * 1.5, ph: Math.random() * 6.28, hero: i % 11 === 0, blue: i % 7 === 0 }));
-
-  // 4. Дождь
-  liveBg.cityBokeh = Array.from({ length: 18 }, (_, i) => ({
-    x: Math.random() * w, y: h * (0.14 + Math.random() * 0.78),
-    r: 28 + Math.random() * 68, colIdx: i % 5, ph: Math.random() * 6.28, ring: i % 3 === 0
-  }));
-  const makeDrops = (cnt, layer) => Array.from({ length: cnt }, (_, i) => ({
-    layer, x: Math.random() * (w + 120), y: Math.random() * h,
-    spd: layer === 0 ? 210 + Math.random() * 140 : layer === 1 ? 360 + Math.random() * 210 : 540 + Math.random() * 260,
-    len: layer === 0 ? 9 + Math.random() * 9 : layer === 1 ? 17 + Math.random() * 14 : 28 + Math.random() * 20,
-    alt: i % 4 === 0, bright: layer === 2 && i % 5 === 0
-  }));
-  liveBg.drops = [...makeDrops(56, 0), ...makeDrops(48, 1), ...makeDrops(22, 2)];
-  liveBg.gDrops = Array.from({ length: 16 }, () => ({
-    x: w * (0.04 + Math.random() * 0.92), y: Math.random() * h,
-    r: 2.4 + Math.random() * 3.6, spd: 14 + Math.random() * 30, wait: Math.random() * 2.4, trail: 0
-  }));
-  liveBg.ripples = Array.from({ length: 8 }, () => ({
-    x: Math.random() * w, y: h * (0.76 + Math.random() * 0.22), t: Math.random(), maxR: 14 + Math.random() * 18
-  }));
-
-  // 5. Космос
-  const starPal = ["#FFFFFF", "#BAE6FD", "#FDE68A", "#E0E7FF", "#FBCFE8"];
-  liveBg.sFar = Array.from({ length: 90 }, (_, i) => ({ x: Math.random() * w, y: Math.random() * h, r: 0.55 + Math.random() * 0.85, a: 0.45 + (i % 7) * 0.05 }));
-  liveBg.sMid = Array.from({ length: 52 }, (_, i) => ({ x: Math.random() * w, y: Math.random() * h, r: 1.0 + Math.random() * 1.4, ph: Math.random() * 6.28, col: starPal[i % starPal.length] }));
-  liveBg.sHero = Array.from({ length: 12 }, (_, i) => ({ x: w * (0.05 + Math.random() * 0.9), y: h * (0.04 + Math.random() * 0.9), r: 1.7 + Math.random() * 1.3, ph: Math.random() * 6.28, col: starPal[i % starPal.length], acc: i % 3 === 0 }));
-  liveBg.mwDust = Array.from({ length: 88 }, () => {
-    const u = Math.random(), sp = (Math.random() + Math.random() - 1) * w * 0.26;
-    return { x: Math.max(0, Math.min(w, u * w + sp)), y: Math.max(0, Math.min(h, (1 - u) * h + sp * 0.45)), r: 0.5 + Math.random() * 1.15, a: 0.18 + Math.random() * 0.36 };
-  });
-  liveBg.meteors = [
-    { cd: 1.6, life: 0, maxLife: 0.85, x: 0, y: 0, vx: 0, vy: 0 },
-    { cd: 4.8, life: 0, maxLife: 0.85, x: 0, y: 0, vx: 0, vy: 0 }
-  ];
+function buildMatrixGlyphAtlas(gl) {
+  const size = 512, cell = 64;
+  const makeLayer = (blurPx, mirror) => {
+    const c = document.createElement("canvas");
+    c.width = size; c.height = size;
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = '700 40px "Noto Sans JP", "Yu Gothic", "Hiragino Kaku Gothic ProN", "MS Gothic", monospace';
+    if (blurPx > 0) {
+      ctx.shadowColor = "#FFFFFF";
+      ctx.shadowBlur = blurPx;
+    }
+    for (let i = 0; i < 64; i++) {
+      const ch = MATRIX_ATLAS_CHARS[i % MATRIX_ATLAS_CHARS.length];
+      const gx = i % 8, gy = Math.floor(i / 8);
+      const cx = gx * cell + cell * 0.5, cy = gy * cell + cell * 0.52;
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (mirror && (i % 3 !== 0)) ctx.scale(-1, 1);
+      ctx.fillText(ch, 0, 0);
+      if (blurPx > 0) ctx.fillText(ch, 0, 0);
+      ctx.restore();
+    }
+    return ctx.getImageData(0, 0, size, size).data;
+  };
+  const sharp = makeLayer(0, true);
+  const glow1 = makeLayer(6, true);
+  const glow2 = makeLayer(14, true);
+  const out = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const o = i * 4;
+    out[o] = sharp[o + 3];
+    out[o + 1] = glow1[o + 3];
+    out[o + 2] = glow2[o + 3];
+    out[o + 3] = 255;
+  }
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  return tex;
 }
+
+function initLiveGl(cv) {
+  if (liveBg.gl) return liveBg.gl;
+  if (liveBg.failed) return null;
+  const opts = { antialias: false, depth: false, stencil: false, alpha: false, preserveDrawingBuffer: false };
+  const gl = cv.getContext("webgl", opts) || cv.getContext("experimental-webgl", opts);
+  if (!gl) { liveBg.failed = true; return null; }
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  liveBg.gl = gl;
+  liveBg.vbo = vbo;
+  liveBg.programs = {};
+  liveBg.glyphTex = null;
+  return gl;
+}
+
+function getLiveProgram(gl, mode) {
+  if (liveBg.programs[mode]) return liveBg.programs[mode];
+  const fsSrc = LIVE_SHADERS[mode];
+  if (!fsSrc) return null;
+  const compile = (type, src) => {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.warn("LiveBg shader error (" + mode + "):", gl.getShaderInfoLog(sh));
+      gl.deleteShader(sh);
+      return null;
+    }
+    return sh;
+  };
+  const vs = compile(gl.VERTEX_SHADER, LIVE_VS);
+  const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+  if (!vs || !fs) return null;
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    console.warn("LiveBg link error (" + mode + "):", gl.getProgramInfoLog(prog));
+    gl.deleteProgram(prog);
+    return null;
+  }
+  const entry = {
+    prog,
+    aPos: gl.getAttribLocation(prog, "aPos"),
+    uRes: gl.getUniformLocation(prog, "uRes"),
+    uTime: gl.getUniformLocation(prog, "uTime"),
+    uAcc1: gl.getUniformLocation(prog, "uAcc1"),
+    uAcc2: gl.getUniformLocation(prog, "uAcc2"),
+    uLight: gl.getUniformLocation(prog, "uLight"),
+    uTex: gl.getUniformLocation(prog, "uTex")
+  };
+  liveBg.programs[mode] = entry;
+  return entry;
+}
+
 function stopLiveBg() {
   cancelAnimationFrame(liveBg.raf);
   liveBg.raf = 0;
   const cv = document.getElementById("liveBgCanvas");
   if (cv) cv.classList.remove("on");
 }
+
 function startLiveBg(mode) {
   const cv = document.getElementById("liveBgCanvas");
-  if (!cv || !mode) { liveBg.mode = ""; stopLiveBg(); return; }
-  const changed = liveBg.mode !== mode;
+  if (!cv || !mode || !LIVE_SHADERS[mode]) { liveBg.mode = ""; stopLiveBg(); return; }
   liveBg.mode = mode;
   cv.classList.add("on");
+  const gl = initLiveGl(cv);
+  if (!gl) {
+    cv.style.background = liveBgEdgeColor(mode, state.light);
+    return;
+  }
   const resize = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const W = window.innerWidth, H = window.innerHeight;
-    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-      initLiveBgScene(W, H);
-    } else if (changed || !liveBg.pts.length) {
-      initLiveBgScene(W, H);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const scale = liveBg.mode === "matrix" ? 0.92 : 0.72;
+    const nw = Math.max(160, Math.round(window.innerWidth * dpr * scale));
+    const nh = Math.max(240, Math.round(window.innerHeight * dpr * scale));
+    if (cv.width !== nw || cv.height !== nh) {
+      cv.width = nw; cv.height = nh;
     }
   };
   resize();
-  if (!liveBg._boundResize) {
-    liveBg._boundResize = true;
+  if (!liveBg._bound) {
+    liveBg._bound = true;
     window.addEventListener("resize", () => { if (liveBg.mode) resize(); });
+    cv.addEventListener("webglcontextlost", e => {
+      e.preventDefault();
+      cancelAnimationFrame(liveBg.raf);
+      liveBg.raf = 0;
+    });
+    cv.addEventListener("webglcontextrestored", () => {
+      liveBg.gl = null; liveBg.programs = {}; liveBg.glyphTex = null;
+      if (liveBg.mode) startLiveBg(liveBg.mode);
+    });
   }
+  if (mode === "matrix" && !liveBg.glyphTex) {
+    liveBg.glyphTex = buildMatrixGlyphAtlas(gl);
+  }
+  const entry = getLiveProgram(gl, mode);
+  if (!entry) return;
+
   cancelAnimationFrame(liveBg.raf);
   liveBg.last = performance.now();
-  const ctx = cv.getContext("2d");
-
-  function drawAuroraCurtain(W, H, t, baseFrac, heightFrac, f1, s1, f2, s2, edgeCol, midCol, topCol, alphaScale) {
-    const slices = 44, sliceW = W / slices, rW = sliceW + 1.8;
-    for (let i = 0; i < slices; i++) {
-      const u = i / slices, x = i * sliceW;
-      const wave = Math.sin(u * f1 + t * s1) * 0.55 + Math.sin(u * f2 + t * s2) * 0.30 + Math.cos(u * f1 * 1.6 - t * s1 * 0.7) * 0.15;
-      const baseY = H * (baseFrac + wave * 0.085);
-      const ray = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(u * 21 + t * 1.45) * Math.cos(u * 8.5 - t * 0.85));
-      const h = H * heightFrac * (0.72 + 0.42 * ray);
-      const fade = Math.pow(Math.sin(u * Math.PI), 0.45);
-      const inten = ray * fade * alphaScale;
-      ctx.fillStyle = rgbaHex(topCol, (inten * 0.18).toFixed(3));
-      ctx.fillRect(x, baseY - h, rW, h * 0.58);
-      ctx.fillStyle = rgbaHex(midCol, (inten * 0.32).toFixed(3));
-      ctx.fillRect(x, baseY - h * 0.62, rW, h * 0.50);
-      ctx.fillStyle = rgbaHex(edgeCol, (inten * 0.50).toFixed(3));
-      ctx.fillRect(x, baseY - h * 0.19, rW, h * 0.19 + 4);
-      if (ray > 0.74) {
-        ctx.strokeStyle = rgbaHex(edgeCol, ((ray - 0.74) * 1.65 * fade * alphaScale).toFixed(3));
-        ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.moveTo(x + sliceW * 0.5, baseY); ctx.lineTo(x + sliceW * 0.5, baseY - h * 0.88); ctx.stroke();
-      }
-    }
-  }
+  if (liveBg.t < 0.01) liveBg.t = 12.4;
 
   function frame(now) {
     if (!liveBg.mode) return;
-    if (document.hidden) { liveBg.last = now; liveBg.raf = requestAnimationFrame(frame); return; }
+    if (document.hidden) {
+      liveBg.last = now;
+      liveBg.raf = requestAnimationFrame(frame);
+      return;
+    }
     const dt = Math.min(0.05, Math.max(0.001, (now - liveBg.last) / 1000));
-    liveBg.last = now; liveBg.t += dt;
-    const t = liveBg.t;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const W = liveBg.w, H = liveBg.h;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    liveBg.last = now;
+    liveBg.t += dt;
 
+    const progEntry = getLiveProgram(gl, liveBg.mode);
+    if (!progEntry) return;
     const st = getComputedStyle(document.documentElement);
-    const c1 = st.getPropertyValue("--accent-raw").trim() || "#38BDF8";
-    const c2 = st.getPropertyValue("--accent2").trim() || "#818CF8";
-    const lt = state.light;
+    const [r1, g1, b1] = hexToRgb(st.getPropertyValue("--accent-raw").trim() || "#3B82F6");
+    const [r2, g2, b2] = hexToRgb(st.getPropertyValue("--accent2").trim() || "#3B82F6");
 
-    const g = ctx.createLinearGradient(0, 0, W * 0.25, H);
-    if (liveBg.mode === "matrix") { g.addColorStop(0, "#010704"); g.addColorStop(0.52, "#03130A"); g.addColorStop(1, "#010503"); }
-    else if (liveBg.mode === "stars") { g.addColorStop(0, "#02040D"); g.addColorStop(0.52, "#060C20"); g.addColorStop(1, "#030510"); }
-    else if (liveBg.mode === "rain") {
-      g.addColorStop(0, lt ? "#C8D7E8" : "#050B16"); g.addColorStop(0.52, lt ? "#D8E4F2" : "#0D192E"); g.addColorStop(1, lt ? "#C2D2E6" : "#071020");
-    } else if (liveBg.mode === "aurora") {
-      g.addColorStop(0, lt ? "#D5E8FF" : "#020614"); g.addColorStop(0.52, lt ? "#E0F2FE" : "#06162B"); g.addColorStop(1, lt ? "#E6E0FF" : "#0B2036");
-    } else {
-      g.addColorStop(0, lt ? "#DCEBFF" : "#040816"); g.addColorStop(0.52, lt ? "#D0E2FF" : "#0A132B"); g.addColorStop(1, lt ? "#E1E6FF" : "#050918");
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.useProgram(progEntry.prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, liveBg.vbo);
+    gl.enableVertexAttribArray(progEntry.aPos);
+    gl.vertexAttribPointer(progEntry.aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform2f(progEntry.uRes, cv.width, cv.height);
+    gl.uniform1f(progEntry.uTime, liveBg.t);
+    gl.uniform3f(progEntry.uAcc1, r1 / 255, g1 / 255, b1 / 255);
+    gl.uniform3f(progEntry.uAcc2, r2 / 255, g2 / 255, b2 / 255);
+    gl.uniform1f(progEntry.uLight, state.light ? 1.0 : 0.0);
+    if (progEntry.uTex !== null && liveBg.glyphTex) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, liveBg.glyphTex);
+      gl.uniform1i(progEntry.uTex, 0);
     }
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-
-    if (liveBg.mode === "particles") {
-      // 1. Объёмные световые облака
-      const orbA = lt ? 0.30 : 0.42;
-      drawGlowSprite(ctx, c1, W * (0.18 + 0.16 * Math.sin(t * 0.31)), H * (0.20 + 0.09 * Math.cos(t * 0.27)), W * 0.68, orbA);
-      drawGlowSprite(ctx, c2, W * (0.82 + 0.14 * Math.cos(t * 0.26)), H * (0.76 + 0.10 * Math.sin(t * 0.33)), W * 0.72, orbA);
-      drawGlowSprite(ctx, "#22D3EE", W * (0.55 + 0.22 * Math.sin(t * 0.19 + 2)), H * (0.48 + 0.12 * Math.cos(t * 0.22)), W * 0.56, orbA * 0.5);
-
-      // 2. Перспективная кибер-сетка у нижнего горизонта
-      const horY = H * 0.62, gridH = H - horY;
-      ctx.lineWidth = 0.85;
-      ctx.strokeStyle = rgbaHex(c1, lt ? 0.10 : 0.09);
-      for (let i = -10; i <= 10; i++) {
-        ctx.beginPath(); ctx.moveTo(W * 0.5 + i * W * 0.045, horY); ctx.lineTo(W * 0.5 + i * W * 0.165, H); ctx.stroke();
-      }
-      const scroll = (t * 0.55) % 1;
-      for (let k = 0; k < 8; k++) {
-        const z = Math.pow((k + scroll) / 8, 2.05), y = horY + z * gridH;
-        ctx.strokeStyle = rgbaHex(k % 2 === 0 ? c1 : c2, (z * 0.15).toFixed(3));
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-      }
-
-      // 3. Дальняя пыль-боке
-      for (let i = 0; i < liveBg.bokeh.length; i++) {
-        const b = liveBg.bokeh[i];
-        b.y -= b.spd * dt;
-        if (b.y < -10) { b.y = H + 10; b.x = Math.random() * W; }
-        const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.9 + b.ph));
-        drawGlowSprite(ctx, i % 2 === 0 ? c1 : c2, b.x, b.y, b.r * 3.8, tw * (lt ? 0.36 : 0.46));
-      }
-
-      // 4. Узлы, полигоны и двухслойные синапсы
-      const pts = liveBg.pts, linkD = 122, triD = 104, maxA = lt ? 0.46 : 0.56;
-      for (const p of pts) {
-        p.x += p.vx * dt; p.y += p.vy * dt;
-        if (p.x < -20) p.x = W + 20; else if (p.x > W + 20) p.x = -20;
-        if (p.y < -20) p.y = H + 20; else if (p.y > H + 20) p.y = -20;
-      }
-      let triDrawn = 0;
-      ctx.lineCap = "round";
-      for (let i = 0; i < pts.length; i++) {
-        const a = pts[i];
-        for (let j = i + 1; j < pts.length; j++) {
-          const b = pts[j];
-          if (Math.abs(a.x - b.x) > linkD || Math.abs(a.y - b.y) > linkD) continue;
-          const d = Math.hypot(a.x - b.x, a.y - b.y);
-          if (d < linkD) {
-            const ratio = 1 - d / linkD, col = a.kind === 1 ? c2 : c1;
-            ctx.lineWidth = 3 * ratio + 0.8;
-            ctx.strokeStyle = rgbaHex(col, (ratio * ratio * maxA * 0.32).toFixed(3));
-            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-            ctx.lineWidth = 1.05;
-            ctx.strokeStyle = rgbaHex(col, (ratio * maxA).toFixed(3));
-            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-            if (d < triD && triDrawn < 18) {
-              for (let k = j + 1; k < pts.length; k++) {
-                const c = pts[k], d2 = Math.hypot(a.x - c.x, a.y - c.y);
-                if (d2 >= triD) continue;
-                const d3 = Math.hypot(b.x - c.x, b.y - c.y);
-                if (d3 < triD) {
-                  const tr = 1 - Math.max(d, d2, d3) / triD;
-                  ctx.fillStyle = rgbaHex(col, (tr * 0.11).toFixed(3));
-                  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.closePath(); ctx.fill();
-                  triDrawn++; break;
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // 5. Бегущие импульсы по связям
-      liveBg.pulses.forEach((pl, idx) => {
-        let valid = pl.a >= 0 && pl.b >= 0 && Math.hypot(pts[pl.a].x - pts[pl.b].x, pts[pl.a].y - pts[pl.b].y) < linkD * 1.15;
-        if (valid) { pl.t += pl.spd * dt; if (pl.t >= 1) valid = false; }
-        if (!valid) {
-          const s = Math.floor(Math.random() * pts.length);
-          let found = -1;
-          for (let tries = 0; tries < 12; tries++) {
-            const cand = (s + 1 + Math.floor(Math.random() * (pts.length - 1))) % pts.length;
-            if (Math.hypot(pts[s].x - pts[cand].x, pts[s].y - pts[cand].y) < linkD) { found = cand; break; }
-          }
-          if (found >= 0) { pl.a = s; pl.b = found; pl.t = 0; pl.spd = 0.7 + Math.random() * 0.9; valid = true; }
-          else pl.a = -1;
-        }
-        if (valid) {
-          const pa = pts[pl.a], pb = pts[pl.b], u = pl.t, tu = Math.max(0, u - 0.2);
-          const ix = pa.x + (pb.x - pa.x) * u, iy = pa.y + (pb.y - pa.y) * u;
-          const tx = pa.x + (pb.x - pa.x) * tu, ty = pa.y + (pb.y - pa.y) * tu;
-          const col = idx % 2 === 0 ? c1 : c2;
-          ctx.lineWidth = 2; ctx.strokeStyle = rgbaHex(col, 0.85);
-          ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(ix, iy); ctx.stroke();
-          drawGlowSprite(ctx, col, ix, iy, 11, 0.80);
-          ctx.fillStyle = "rgba(255,255,255,0.92)";
-          ctx.beginPath(); ctx.arc(ix, iy, 1.8, 0, Math.PI * 2); ctx.fill();
-        }
-      });
-
-      // 6. Светящиеся узлы
-      for (const p of pts) {
-        const pulse = 0.85 + 0.25 * Math.sin(t * 2.2 + p.ph);
-        const col = p.kind === 1 ? c2 : c1, isHero = p.kind === 2;
-        drawGlowSprite(ctx, col, p.x, p.y, p.r * (isHero ? 5.2 : 3.6) * pulse, lt ? 0.50 : 0.62);
-        if (isHero) {
-          ctx.lineWidth = 1; ctx.strokeStyle = rgbaHex(col, lt ? 0.45 : 0.55);
-          ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 2.05 * pulse, 0, Math.PI * 2); ctx.stroke();
-        }
-        ctx.fillStyle = rgbaHex(col, lt ? 0.86 : 0.95);
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * pulse, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "rgba(255,255,255,0.9)";
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.45, 0, Math.PI * 2); ctx.fill();
-      }
-    } else if (liveBg.mode === "matrix") {
-      drawGlowSprite(ctx, "#10B981", W * 0.5, H * 0.42, W * 0.85, 0.22);
-      drawGlowSprite(ctx, "#22D3EE", W * 0.82, H * 0.16, W * 0.48, 0.11);
-      // Цифровая микросетка
-      ctx.lineWidth = 0.7; ctx.strokeStyle = "rgba(16,185,129,0.05)";
-      for (let gx = 34; gx < W; gx += 34) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
-      for (let gy = 34; gy < H; gy += 34) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
-      // Полоса сканера
-      const scanY = ((t * 46) % (H + 140)) - 70;
-      for (let b = -2; b <= 2; b++) {
-        ctx.fillStyle = `rgba(52,211,153,${(0.08 - Math.abs(b) * 0.024).toFixed(3)})`;
-        ctx.fillRect(0, scanY + b * 12, W, 12);
-      }
-      ctx.textAlign = "center";
-      const tickFast = Math.floor(t * 9), tickSlow = Math.floor(t * 3.5);
-      for (const s of liveBg.streams) {
-        const stepY = s.layer === 0 ? 11.5 : s.layer === 1 ? 15.5 : 19.5;
-        ctx.font = s.layer === 0 ? "9.5px monospace" : s.layer === 1 ? "13px monospace" : "700 16.5px monospace";
-        s.y += s.spd * dt;
-        if (s.y - s.len * stepY > H + stepY) {
-          s.y = -Math.random() * H * 0.45;
-          s.spd = s.layer === 0 ? 42 + Math.random() * 55 : s.layer === 1 ? 78 + Math.random() * 90 : 125 + Math.random() * 115;
-          s.seed = Math.floor(Math.random() * 5000);
-        }
-        if (s.layer >= 1 && s.y > -stepY && s.y < H + stepY) {
-          drawGlowSprite(ctx, "#10B981", s.x, s.y - stepY * 0.25, s.layer === 2 ? 22 : 13, s.layer === 2 ? 0.62 : 0.34);
-          if (s.layer === 2) drawGlowSprite(ctx, "#FFFFFF", s.x, s.y - stepY * 0.25, 8.5, 0.50);
-        }
-        for (let k = 0; k < s.len; k++) {
-          const cy = s.y - k * stepY;
-          if (cy < -stepY || cy > H + stepY) continue;
-          const ch = MATRIX_CHARS[(s.seed + k * 7 + (k === 0 ? tickFast : tickSlow)) % MATRIX_CHARS.length];
-          const nearScan = Math.abs(cy - scanY) < 42 ? 0.16 : 0;
-          if (k === 0) {
-            ctx.fillStyle = s.layer === 0 ? "rgba(52,211,153,0.55)" : s.layer === 1 ? "rgba(236,253,245,0.88)" : "rgba(236,253,245,1)";
-          } else {
-            const ratio = 1 - k / s.len;
-            const glitch = s.layer === 2 && ((s.seed + k + tickFast) % 23 === 0);
-            if (glitch) ctx.fillStyle = `rgba(236,253,245,${Math.min(1, ratio * 0.85 + 0.15).toFixed(3)})`;
-            else {
-              const rgb = s.layer === 0 ? "4,120,87" : s.layer === 1 ? "16,185,129" : "52,211,153";
-              const maxA = s.layer === 0 ? 0.40 : s.layer === 1 ? 0.74 : 0.90;
-              ctx.fillStyle = `rgba(${rgb},${Math.min(1, ratio * ratio * maxA + nearScan).toFixed(3)})`;
-            }
-          }
-          ctx.fillText(ch, s.x, cy);
-        }
-      }
-      // Тонкие CRT-строки
-      ctx.fillStyle = "rgba(0,0,0,0.09)";
-      for (let sy = 0; sy < H; sy += 4) ctx.fillRect(0, sy, W, 1.1);
-    } else if (liveBg.mode === "aurora") {
-      // 1. Звёзды Арктики
-      for (const s of liveBg.aStars) {
-        const tw = 0.30 + 0.70 * (0.5 + 0.5 * Math.sin(t * (1.4 + s.r * 0.8) + s.ph));
-        ctx.fillStyle = rgbaHex(lt ? "#FFFFFF" : (s.blue ? "#BAE6FD" : "#FFFFFF"), (tw * (lt ? 0.65 : 0.82)).toFixed(3));
-        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
-        if (!lt && s.hero) drawGlowSprite(ctx, "#FFFFFF", s.x, s.y, s.r * 4.5, tw * 0.38);
-      }
-      // 2. Три шелковые шторы полярного сияния
-      drawAuroraCurtain(W, H, t, 0.34, 0.32, 4.6, 0.42, 8.8, -0.31, "#EC4899", "#A855F7", c2, lt ? 0.56 : 0.72);
-      drawAuroraCurtain(W, H, t, 0.47, 0.38, 3.9, 0.56, 7.4, -0.44, "#2DD4BF", "#10B981", c1, lt ? 0.64 : 0.92);
-      drawAuroraCurtain(W, H, t, 0.61, 0.30, 5.2, -0.48, 9.6, 0.36, c1, c2, "#2DD4BF", lt ? 0.54 : 0.78);
-      // 3. Отражение на горизонте + силуэты гор
-      drawGlowSprite(ctx, "#10B981", W * 0.35, H * 0.90, W * 0.68, lt ? 0.24 : 0.28);
-      drawGlowSprite(ctx, c1, W * 0.74, H * 0.88, W * 0.60, lt ? 0.20 : 0.24);
-      const drawRidge = (pts, col) => {
-        ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, H);
-        for (let i = 0; i < pts.length; i += 2) ctx.lineTo(W * pts[i], H * pts[i + 1]);
-        ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
-      };
-      drawRidge([0, 0.90, 0.10, 0.865, 0.22, 0.895, 0.36, 0.848, 0.49, 0.885, 0.63, 0.842, 0.77, 0.880, 0.90, 0.855, 1, 0.892], lt ? "rgba(148,178,214,0.38)" : "rgba(7,17,34,0.74)");
-      drawRidge([0, 0.935, 0.14, 0.905, 0.28, 0.942, 0.43, 0.892, 0.57, 0.935, 0.72, 0.898, 0.86, 0.932, 1, 0.908], lt ? "rgba(118,152,196,0.50)" : "rgba(4,10,22,0.92)");
-    } else if (liveBg.mode === "rain") {
-      // 1. Размытые огни ночного города (боке)
-      const bCols = ["#FBBF24", "#22D3EE", c2, "#EC4899", c1];
-      for (const b of liveBg.cityBokeh) {
-        const breath = 0.72 + 0.28 * Math.sin(t * (0.75 + (b.colIdx % 4) * 0.22) + b.ph);
-        const bx = b.x + Math.sin(t * 0.25 + b.ph) * 8, col = bCols[b.colIdx];
-        drawGlowSprite(ctx, col, bx, b.y, b.r, breath * (lt ? 0.25 : 0.38));
-        if (b.ring) {
-          ctx.lineWidth = 1.1; ctx.strokeStyle = rgbaHex(col, (breath * (lt ? 0.10 : 0.14)).toFixed(3));
-          ctx.beginPath(); ctx.arc(bx, b.y, b.r * 0.44, 0, Math.PI * 2); ctx.stroke();
-        }
-      }
-      // 2. Редкая мягкая зарница в верхних облаках
-      liveBg.lightning.cd -= dt;
-      if (liveBg.lightning.cd <= 0) { liveBg.lightning = { cd: 7.2 + Math.random() * 5.8, life: 0.55 }; }
-      if (liveBg.lightning.life > 0) {
-        liveBg.lightning.life -= dt;
-        const p = Math.max(0, Math.min(1, liveBg.lightning.life / 0.55));
-        const pulse = p > 0.62 ? (1 - (p - 0.62) / 0.38) : p > 0.35 ? 0.85 : p / 0.35;
-        drawGlowSprite(ctx, "#FFFFFF", W * 0.65, H * 0.08, W * 0.95, pulse * (lt ? 0.18 : 0.22));
-        drawGlowSprite(ctx, "#22D3EE", W * 0.32, H * 0.14, W * 0.78, pulse * (lt ? 0.14 : 0.19));
-      }
-      // 3. 3 слоя параллакс-ливня
-      const slant = 0.21;
-      ctx.lineCap = "round";
-      for (const d of liveBg.drops) {
-        d.y += d.spd * dt; d.x -= d.spd * slant * dt;
-        if (d.y > H + d.len) { d.y = -d.len - Math.random() * 48; d.x = Math.random() * (W + 140); }
-        if (d.x < -40) d.x = W + 40;
-        const col = d.bright ? "#FFFFFF" : d.alt ? c2 : c1;
-        ctx.lineWidth = d.layer === 0 ? 0.8 : d.layer === 1 ? 1.25 : 1.85;
-        const al = d.layer === 0 ? (lt ? 0.22 : 0.26) : d.layer === 1 ? (lt ? 0.42 : 0.50) : (lt ? 0.62 : 0.74);
-        ctx.strokeStyle = rgbaHex(col, al);
-        ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x + d.len * slant, d.y - d.len); ctx.stroke();
-        if (d.layer === 2) {
-          ctx.fillStyle = lt ? "rgba(255,255,255,0.58)" : "rgba(255,255,255,0.70)";
-          ctx.beginPath(); ctx.arc(d.x, d.y, 1.15, 0, Math.PI * 2); ctx.fill();
-        }
-      }
-      // 4. Капли конденсата на стекле с бликами и следом
-      for (let i = 0; i < liveBg.gDrops.length; i++) {
-        const gd = liveBg.gDrops[i];
-        if (gd.wait > 0) gd.wait -= dt;
-        else {
-          const dy = gd.spd * dt;
-          gd.y += dy; gd.x += Math.sin(t * 2.5 + i) * 3.5 * dt;
-          gd.trail = Math.min(54, gd.trail + dy * 0.7);
-          if (Math.random() < 0.012) gd.wait = 0.5 + Math.random() * 1.9;
-        }
-        if (gd.y > H + 24) { gd.y = -Math.random() * 60; gd.x = W * (0.04 + Math.random() * 0.92); gd.trail = 0; gd.wait = Math.random() * 1.5; }
-        if (gd.trail > 4) {
-          ctx.lineWidth = gd.r * 0.65;
-          ctx.strokeStyle = lt ? "rgba(255,255,255,0.18)" : rgbaHex(c1, 0.13);
-          ctx.beginPath(); ctx.moveTo(gd.x, gd.y - gd.r); ctx.lineTo(gd.x, gd.y - gd.r - gd.trail); ctx.stroke();
-        }
-        ctx.fillStyle = lt ? "rgba(255,255,255,0.28)" : "rgba(186,230,253,0.22)";
-        ctx.strokeStyle = lt ? "rgba(100,116,139,0.38)" : "rgba(186,230,253,0.38)";
-        ctx.lineWidth = 0.85;
-        ctx.beginPath(); ctx.ellipse(gd.x, gd.y, gd.r * 0.85, gd.r * 1.15, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = lt ? "rgba(255,255,255,0.88)" : "rgba(255,255,255,0.84)";
-        ctx.beginPath(); ctx.arc(gd.x - gd.r * 0.28, gd.y - gd.r * 0.36, gd.r * 0.28, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = rgbaHex(c1, lt ? 0.45 : 0.62);
-        ctx.beginPath(); ctx.arc(gd.x + gd.r * 0.14, gd.y + gd.r * 0.52, gd.r * 0.22, 0, Math.PI * 2); ctx.fill();
-      }
-      // 5. Круги брызг
-      ctx.lineWidth = 1;
-      for (const rp of liveBg.ripples) {
-        rp.t += dt * 0.62;
-        if (rp.t >= 1) { rp.t = 0; rp.x = Math.random() * W; rp.y = H * (0.76 + Math.random() * 0.22); }
-        const rx = rp.maxR * rp.t, al = Math.pow(1 - rp.t, 2) * (lt ? 0.36 : 0.44);
-        ctx.strokeStyle = rgbaHex(c1, al.toFixed(3));
-        ctx.beginPath(); ctx.ellipse(rp.x, rp.y, rx, rx * 0.34, 0, 0, Math.PI * 2); ctx.stroke();
-      }
-    } else if (liveBg.mode === "stars") {
-      // 1. Туманности Млечного пути
-      const b1 = 0.86 + 0.14 * Math.sin(t * 0.35), b2 = 0.86 + 0.14 * Math.cos(t * 0.28 + 1.2);
-      drawGlowSprite(ctx, "#8B5CF6", W * 0.22, H * 0.78, W * 0.72, 0.36 * b1);
-      drawGlowSprite(ctx, "#22D3EE", W * 0.52, H * 0.50, W * 0.66, 0.28 * b2);
-      drawGlowSprite(ctx, "#EC4899", W * 0.36, H * 0.64, W * 0.48, 0.23 * b1);
-      drawGlowSprite(ctx, c2, W * 0.76, H * 0.28, W * 0.62, 0.30 * b2);
-      drawGlowSprite(ctx, "#FBBF24", W * 0.44, H * 0.56, W * 0.32, 0.14 * b1);
-
-      // 2. Пыль Млечного пути
-      for (const d of liveBg.mwDust) {
-        ctx.fillStyle = `rgba(216,232,255,${d.a.toFixed(2)})`;
-        ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); ctx.fill();
-      }
-
-      // 3. Далёкая планета с кольцом
-      const plX = W * 0.80 + Math.sin(t * 0.15) * 3, plY = H * 0.19 + Math.cos(t * 0.12) * 2.5;
-      const plR = Math.min(W, H) * 0.135;
-      drawGlowSprite(ctx, c1, plX - plR * 0.25, plY - plR * 0.20, plR * 2.15, 0.42);
-      drawGlowSprite(ctx, c2, plX + plR * 0.20, plY + plR * 0.25, plR * 1.75, 0.22);
-      // Задняя часть кольца
-      ctx.save(); ctx.translate(plX, plY); ctx.rotate(-22 * Math.PI / 180);
-      ctx.strokeStyle = rgbaHex(c1, 0.18); ctx.lineWidth = plR * 0.18;
-      ctx.beginPath(); ctx.ellipse(0, 0, plR * 2.15, plR * 0.44, 0, Math.PI * 1.03, Math.PI * 1.97); ctx.stroke();
-      ctx.strokeStyle = "rgba(224,242,254,0.32)"; ctx.lineWidth = plR * 0.06;
-      ctx.beginPath(); ctx.ellipse(0, 0, plR * 2.15, plR * 0.44, 0, Math.PI * 1.03, Math.PI * 1.97); ctx.stroke();
-      ctx.restore();
-      // Сфера планеты + солнечный серп
-      const pg = ctx.createRadialGradient(plX - plR * 0.42, plY - plR * 0.36, plR * 0.08, plX, plY, plR * 1.15);
-      pg.addColorStop(0, "#475569"); pg.addColorStop(0.35, "#1E293B"); pg.addColorStop(0.72, "#0A1022"); pg.addColorStop(1, "#040712");
-      ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(plX, plY, plR, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = rgbaHex(c1, 0.58); ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(plX, plY, plR, Math.PI * 0.92, Math.PI * 1.56); ctx.stroke();
-      // Передняя часть кольца
-      ctx.save(); ctx.translate(plX, plY); ctx.rotate(-22 * Math.PI / 180);
-      ctx.strokeStyle = rgbaHex(c1, 0.30); ctx.lineWidth = plR * 0.20;
-      ctx.beginPath(); ctx.ellipse(0, 0, plR * 2.15, plR * 0.44, 0, 0.08, Math.PI - 0.08); ctx.stroke();
-      ctx.strokeStyle = "rgba(240,249,255,0.54)"; ctx.lineWidth = plR * 0.065;
-      ctx.beginPath(); ctx.ellipse(0, 0, plR * 2.15, plR * 0.44, 0, 0.12, Math.PI - 0.12); ctx.stroke();
-      ctx.restore();
-
-      // 4. Дальние и средние звёзды
-      for (const s of liveBg.sFar) {
-        s.y += 2.2 * dt; if (s.y > H + 4) { s.y = -4; s.x = Math.random() * W; }
-        ctx.fillStyle = `rgba(232,242,255,${s.a.toFixed(2)})`;
-        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
-      }
-      for (const s of liveBg.sMid) {
-        s.y += (4.5 + s.r * 1.4) * dt; if (s.y > H + 6) { s.y = -6; s.x = Math.random() * W; }
-        const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * (1.7 + s.r * 0.8) + s.ph));
-        ctx.fillStyle = rgbaHex(s.col, (tw * 0.92).toFixed(3));
-        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
-      }
-      // 5. Яркие главные звёзды с 4-лучевыми крестами
-      ctx.lineWidth = 1;
-      for (const s of liveBg.sHero) {
-        s.y += 6.5 * dt; if (s.y > H + 16) { s.y = -16; s.x = W * (0.05 + Math.random() * 0.9); }
-        const tw = 0.52 + 0.48 * Math.sin(t * (2.1 + s.r * 0.6) + s.ph);
-        drawGlowSprite(ctx, s.acc ? c1 : "#FFFFFF", s.x, s.y, s.r * 6 * tw, tw * 0.62);
-        const sp = s.r * (3.6 + 2.4 * tw);
-        ctx.strokeStyle = rgbaHex(s.col, (tw * 0.72).toFixed(3));
-        ctx.beginPath(); ctx.moveTo(s.x - sp, s.y); ctx.lineTo(s.x + sp, s.y); ctx.moveTo(s.x, s.y - sp); ctx.lineTo(s.x, s.y + sp); ctx.stroke();
-        ctx.fillStyle = `rgba(255,255,255,${(tw * 0.98).toFixed(2)})`;
-        ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.85, 0, Math.PI * 2); ctx.fill();
-      }
-      // 6. Два метеора с искрами
-      liveBg.meteors.forEach((m, idx) => {
-        m.cd -= dt;
-        if (m.cd <= 0) {
-          m.cd = 3.0 + Math.random() * 4.2; m.maxLife = 0.72 + Math.random() * 0.35; m.life = m.maxLife;
-          m.x = W * (0.28 + Math.random() * 0.70); m.y = H * (0.03 + Math.random() * 0.36);
-          const spd = 420 + Math.random() * 190, ang = 2.42 + Math.random() * 0.28;
-          m.vx = Math.cos(ang) * spd; m.vy = Math.sin(ang) * spd;
-        }
-        if (m.life > 0) {
-          m.life -= dt; m.x += m.vx * dt; m.y += m.vy * dt;
-          const p = Math.max(0, Math.min(1, m.life / m.maxLife)), al = Math.sin(p * Math.PI) * 0.95;
-          const ts = 0.16 + 0.08 * p, tx = m.x - m.vx * ts, ty = m.y - m.vy * ts;
-          ctx.lineCap = "round";
-          ctx.lineWidth = 4.2; ctx.strokeStyle = rgbaHex(idx === 0 ? c1 : c2, (al * 0.35).toFixed(3));
-          ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(tx, ty); ctx.stroke();
-          ctx.lineWidth = 1.6; ctx.strokeStyle = `rgba(255,255,255,${al.toFixed(3)})`;
-          ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x - m.vx * ts * 0.68, m.y - m.vy * ts * 0.68); ctx.stroke();
-          drawGlowSprite(ctx, idx === 0 ? c1 : "#FFFFFF", m.x, m.y, 14, al);
-          ctx.fillStyle = `rgba(255,255,255,${al.toFixed(3)})`;
-          ctx.beginPath(); ctx.arc(m.x, m.y, 2.2, 0, Math.PI * 2); ctx.fill();
-          for (let sp = 1; sp <= 4; sp++) {
-            const f = sp * 0.2, jt = Math.sin(t * 28 + sp * 3.1 + idx) * 2.8;
-            ctx.fillStyle = rgbaHex("#FDE68A", (al * (1 - f)).toFixed(3));
-            ctx.beginPath(); ctx.arc(m.x - m.vx * ts * f + jt, m.y - m.vy * ts * f - jt * 0.6, 1.3 - f * 0.6, 0, Math.PI * 2); ctx.fill();
-          }
-        }
-      });
-    }
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     liveBg.raf = requestAnimationFrame(frame);
   }
   liveBg.raf = requestAnimationFrame(frame);

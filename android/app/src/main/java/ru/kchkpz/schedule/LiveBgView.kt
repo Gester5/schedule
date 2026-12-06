@@ -2,1223 +2,1106 @@ package ru.kchkpz.schedule
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RadialGradient
-import android.graphics.RectF
-import android.graphics.Shader
+import android.graphics.SurfaceTexture
 import android.graphics.Typeface
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLSurface
+import android.opengl.GLES20
+import android.opengl.GLUtils
 import android.util.AttributeSet
+import android.view.TextureView
 import android.view.View
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.min
-import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.random.Random
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
- * Детализированный процедурный живой фон (Неон, Матрица, Сияние, Дождь, Космос).
- * Многослойная глубина, предрасчитанные гауссовы спрайты свечения (0 аллокаций в onDraw)
- * и автоматическая пауза при сворачивании приложения.
+ * Нативный GPU-рендерер живых обоев на OpenGL ES 2.0 (TextureView + EGL14).
+ * 5 объёмных шейдеров: Космос (Star Nest), Полярное сияние с отражением в воде,
+ * 3D-Матрица с оптическим bloom-атласом катаканы 512x512, Дождь на стекле (Heartfelt)
+ * и Жидкий шёлк (Неон). Автоматически уходит в сон (0% CPU/GPU) при паузе или выключении.
  */
 class LiveBgView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
-) : View(context, attrs) {
+) : TextureView(context, attrs), TextureView.SurfaceTextureListener {
 
     companion object {
         fun chromeBarColor(mode: String, light: Boolean): Int? = when (mode) {
-            "matrix" -> Color.parseColor("#010704")
-            "stars" -> Color.parseColor("#02040D")
-            "aurora" -> if (light) Color.parseColor("#D8EAFF") else Color.parseColor("#020614")
-            "rain" -> if (light) Color.parseColor("#CBD8E8") else Color.parseColor("#050B16")
-            "particles" -> if (light) Color.parseColor("#DCEBFF") else Color.parseColor("#040816")
+            "matrix" -> Color.parseColor("#010603")
+            "stars" -> Color.parseColor("#03040A")
+            "aurora" -> Color.parseColor("#020610")
+            "rain" -> Color.parseColor("#050B16")
+            "particles" -> Color.parseColor(if (light) "#ECECE9" else "#06070D")
             else -> null
         }
-    }
 
-    private var mode: String = ""
-    private var accent1: Int = Color.parseColor("#38BDF8")
-    private var accent2: Int = Color.parseColor("#818CF8")
-    private var isLight: Boolean = false
-    private var active: Boolean = true
-    private var lastFrameNs: Long = 0L
-    private var elapsed: Float = 0f
+        private const val MATRIX_ATLAS_CHARS = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン0123456789:=*+-<>¦"
 
-    private val density = resources.displayMetrics.density
-    private val rng = Random(System.currentTimeMillis())
+        private const val VERTEX_SHADER = """attribute vec2 aPos;
+void main() {
+    gl_Position = vec4(aPos, 0.0, 1.0);
+}
+"""
 
-    // ---------- Кэш гауссовых спрайтов свечения (без аллокаций в onDraw) ----------
-    private var glowA1: Bitmap? = null
-    private var glowA2: Bitmap? = null
-    private var glowWhite: Bitmap? = null
-    private var glowEmerald: Bitmap? = null
-    private var glowViolet: Bitmap? = null
-    private var glowCyan: Bitmap? = null
-    private var glowAmber: Bitmap? = null
-    private var glowPink: Bitmap? = null
-    private var spriteAccent1 = 0
-    private var spriteAccent2 = 0
+        private val FRAGMENT_SHADERS: Map<String, String> = mapOf(
+            "stars" to """#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 uRes;
+uniform float uTime;
+uniform vec3 uAcc1;
+uniform vec3 uAcc2;
+uniform float uLight;
 
-    // ---------- 1. НЕОН (нейросеть, треугольники, импульсы, кибер-сетка) ----------
-    private val pCount = 42
-    private val px = FloatArray(pCount)
-    private val py = FloatArray(pCount)
-    private val pvx = FloatArray(pCount)
-    private val pvy = FloatArray(pCount)
-    private val pr = FloatArray(pCount)
-    private val pPhase = FloatArray(pCount)
-    private val pKind = IntArray(pCount) // 0=a1, 1=a2, 2=hero
+float hash21(vec2 p) {
+    p = fract(p * vec2(234.34, 435.345));
+    p += dot(p, p + 34.23);
+    return fract(p.x * p.y);
+}
 
-    private val bCount = 40 // дальняя пыль-боке
-    private val bx = FloatArray(bCount)
-    private val by = FloatArray(bCount)
-    private val bSpd = FloatArray(bCount)
-    private val br = FloatArray(bCount)
-    private val bPhase = FloatArray(bCount)
+float starField(vec2 uv, float t) {
+    vec2 gv = fract(uv) - 0.5;
+    vec2 id = floor(uv);
+    float n = hash21(id);
+    if (n < 0.82) return 0.0;
+    vec2 offs = vec2(fract(n * 34.5) - 0.5, fract(n * 71.3) - 0.5) * 0.62;
+    float d = length(gv - offs);
+    float tw = 0.55 + 0.45 * sin(t * (1.8 + n * 4.2) + n * 41.0);
+    float core = 0.0052 / max(d * d + 0.0007, 0.0007);
+    float crossGlint = max(0.0, 1.0 - abs(gv.x - offs.x) * 26.0) * max(0.0, 1.0 - abs(gv.y - offs.y) * 4.5)
+                     + max(0.0, 1.0 - abs(gv.y - offs.y) * 26.0) * max(0.0, 1.0 - abs(gv.x - offs.x) * 4.5);
+    return (core * 0.19 + crossGlint * 0.34 * smoothstep(0.94, 0.995, n)) * tw * smoothstep(0.46, 0.02, d);
+}
 
-    private val pulseCount = 14
-    private val pulseFrom = IntArray(pulseCount) { -1 }
-    private val pulseTo = IntArray(pulseCount) { -1 }
-    private val pulseT = FloatArray(pulseCount)
-    private val pulseSpd = FloatArray(pulseCount)
+void main() {
+    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
+    vec3 dir = vec3(uv * 0.82, 1.0);
+    float t = uTime * 0.011 + 0.36;
 
-    // ---------- 2. МАТРИЦА (3 слоя глубины + радар + свечение) ----------
-    private val mTotal = 56 // 0..23 дальние, 24..43 средние, 44..55 передние крупные
-    private val mx = FloatArray(mTotal)
-    private val my = FloatArray(mTotal)
-    private val mSpd = FloatArray(mTotal)
-    private val mLen = IntArray(mTotal)
-    private val mSeed = IntArray(mTotal)
-    private val mLayer = IntArray(mTotal) // 0=far, 1=mid, 2=fore
-    private val mGlyphStrs: Array<String> =
-        "0123456789ABCDEFｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝЧКПЗ#<>+*"
-            .map { it.toString() }.toTypedArray()
+    float a1 = 0.52 + sin(uTime * 0.024) * 0.15;
+    float a2 = 0.80 + cos(uTime * 0.019) * 0.11;
+    mat2 rot1 = mat2(cos(a1), sin(a1), -sin(a1), cos(a1));
+    mat2 rot2 = mat2(cos(a2), sin(a2), -sin(a2), cos(a2));
+    dir.xz = rot1 * dir.xz;
+    dir.xy = rot2 * dir.xy;
 
-    // ---------- 3. СИЯНИЕ (звёзды + 3 шелковые шторы + горный горизонт) ----------
-    private val aStarCount = 70
-    private val asx = FloatArray(aStarCount)
-    private val asy = FloatArray(aStarCount)
-    private val asr = FloatArray(aStarCount)
-    private val asPh = FloatArray(aStarCount)
-    private val mountainBack = Path()
-    private val mountainFront = Path()
+    vec3 from = vec3(1.0, 0.5, 0.5) + vec3(t * 1.95, t * 0.95, -2.0);
+    from.xz = rot1 * from.xz;
+    from.xy = rot2 * from.xy;
 
-    // ---------- 4. ДОЖДЬ (боке города + молнии в тучах + 3 слоя ливня + капли на стекле) ----------
-    private val cityBokehCount = 18
-    private val cbx = FloatArray(cityBokehCount)
-    private val cby = FloatArray(cityBokehCount)
-    private val cbr = FloatArray(cityBokehCount)
-    private val cbCol = IntArray(cityBokehCount)
-    private val cbPh = FloatArray(cityBokehCount)
-
-    private val rCount = 126 // 0..55 дальние, 56..103 средние, 104..125 крупные передние
-    private val rx = FloatArray(rCount)
-    private val ry = FloatArray(rCount)
-    private val rSpd = FloatArray(rCount)
-    private val rLen = FloatArray(rCount)
-    private val rLayer = IntArray(rCount)
-
-    private val gDropCount = 16 // капли на стекле
-    private val gdx = FloatArray(gDropCount)
-    private val gdy = FloatArray(gDropCount)
-    private val gdr = FloatArray(gDropCount)
-    private val gdSpd = FloatArray(gDropCount)
-    private val gdWait = FloatArray(gDropCount)
-    private val gdTrail = FloatArray(gDropCount)
-
-    private val ripCount = 8 // круги брызг
-    private val ripX = FloatArray(ripCount)
-    private val ripY = FloatArray(ripCount)
-    private val ripT = FloatArray(ripCount)
-    private val ripMax = FloatArray(ripCount)
-
-    private var lightningCd = 5.5f
-    private var lightningLife = 0f
-
-    // ---------- 5. КОСМОС (туманности, Млечный путь, планета с кольцом, 3 слоя звёзд, 2 метеора) ----------
-    private val sFarCount = 90
-    private val sfx = FloatArray(sFarCount)
-    private val sfy = FloatArray(sFarCount)
-    private val sfr = FloatArray(sFarCount)
-
-    private val sMidCount = 52
-    private val smx = FloatArray(sMidCount)
-    private val smy = FloatArray(sMidCount)
-    private val smr = FloatArray(sMidCount)
-    private val smPh = FloatArray(sMidCount)
-    private val smCol = IntArray(sMidCount)
-
-    private val sHeroCount = 12
-    private val shx = FloatArray(sHeroCount)
-    private val shy = FloatArray(sHeroCount)
-    private val shr = FloatArray(sHeroCount)
-    private val shPh = FloatArray(sHeroCount)
-    private val shCol = IntArray(sHeroCount)
-
-    private val mwCount = 88 // пыль Млечного пути
-    private val mwx = FloatArray(mwCount)
-    private val mwy = FloatArray(mwCount)
-    private val mwr = FloatArray(mwCount)
-    private val mwa = IntArray(mwCount)
-
-    private val meteorCount = 2
-    private val metCd = floatArrayOf(1.8f, 5.2f)
-    private val metLife = FloatArray(meteorCount)
-    private val metMaxLife = FloatArray(meteorCount) { 0.85f }
-    private val metX = FloatArray(meteorCount)
-    private val metY = FloatArray(meteorCount)
-    private val metVx = FloatArray(meteorCount)
-    private val metVy = FloatArray(meteorCount)
-
-    private var initializedW = 0
-    private var initializedH = 0
-
-    // ---------- Переиспользуемые Paint / Path / RectF ----------
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.MONOSPACE
-        textAlign = Paint.Align.CENTER
-    }
-    private val textBoldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        textAlign = Paint.Align.CENTER
-    }
-    private val spritePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val planetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val tmpRect = RectF()
-    private val ringRect = RectF()
-    private val triPath = Path()
-
-    fun configure(modeId: String, acc1: Int, acc2: Int, light: Boolean) {
-        val modeChanged = mode != modeId
-        mode = modeId
-        accent1 = acc1
-        accent2 = acc2
-        isLight = light
-        visibility = if (mode.isBlank()) GONE else VISIBLE
-        if (mode.isNotBlank()) {
-            ensureGlowSprites()
+    float s = 0.11;
+    float fade = 1.0;
+    vec3 v = vec3(0.0);
+    for (int r = 0; r < 15; r++) {
+        vec3 p = from + s * dir * 0.52;
+        p = abs(vec3(0.85) - mod(p, vec3(1.70)));
+        float pa = 0.0;
+        float a = 0.0;
+        for (int i = 0; i < 15; i++) {
+            float dp = max(dot(p, p), 0.0005);
+            p = abs(p) / dp - 0.53;
+            float lp = length(p);
+            a += abs(lp - pa);
+            pa = lp;
         }
-        if (modeChanged && width > 0 && height > 0) {
-            initScene(width, height)
-        }
-        rebuildBaseGradient(width, height)
-        lastFrameNs = 0L
-        if (mode.isNotBlank() && active) {
-            postInvalidateOnAnimation()
-        }
+        float dm = max(0.0, 0.34 - a * a * 0.001);
+        a *= a * a;
+        if (r > 5) fade *= 1.0 - dm;
+        v += vec3(0.016, 0.028, 0.068) * fade;
+        // Rich sapphire-cobalt-violet cosmic gas with warm gold starlight cores
+        v += vec3(s * 0.82, s * s * 1.18, s * s * s * s * 1.85) * a * 0.00185 * fade;
+        fade *= 0.745;
+        s += 0.115;
     }
 
-    fun setRunning(running: Boolean) {
-        active = running
-        lastFrameNs = 0L
-        if (active && mode.isNotBlank() && visibility == VISIBLE) {
-            postInvalidateOnAnimation()
-        }
-    }
+    v = mix(vec3(length(v)), v, 0.88);
+    vec3 col = v * 0.0155;
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        if (w > 0 && h > 0) {
-            initScene(w, h)
-            rebuildBaseGradient(w, h)
+    // Subtle deep-space Hubble nebula clouds (cobalt + violet + warm galactic band)
+    vec2 q = gl_FragCoord.xy / uRes;
+    float neb1 = exp(-length((q - vec2(0.70, 0.72)) * vec2(1.0, 1.25)) * 2.1);
+    float neb2 = exp(-length((q - vec2(0.24, 0.34)) * vec2(1.1, 1.30)) * 2.4);
+    col += vec3(0.045, 0.095, 0.240) * neb1 + vec3(0.115, 0.045, 0.185) * neb2;
+
+    // Crisp foreground parallax stars with diffraction glints
+    float fgStars = starField(uv * 7.2 + vec2(uTime * 0.018, uTime * 0.010), uTime)
+                  + starField(uv * 12.5 - vec2(uTime * 0.011, -uTime * 0.008) + 19.3, uTime + 4.0) * 0.58;
+    col += vec3(0.88, 0.94, 1.0) * fgStars * 0.62;
+
+    // Filmic rolloff and velvety midnight floor
+    col = col / (1.0 + col * 0.28);
+    col = pow(max(col, vec3(0.0)), vec3(0.92));
+    col = max(col, vec3(0.008, 0.012, 0.032));
+    gl_FragColor = vec4(col, 1.0);
+}
+""",
+            "aurora" to """#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 uRes;
+uniform float uTime;
+uniform vec3 uAcc1;
+uniform vec3 uAcc2;
+uniform float uLight;
+
+mat2 mm2(float a) {
+    float c = cos(a), s = sin(a);
+    return mat2(c, s, -s, c);
+}
+
+float hash21(vec2 n) {
+    return fract(sin(dot(n, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+float tri(float x) {
+    return clamp(abs(fract(x) - 0.5), 0.01, 0.49);
+}
+
+vec2 tri2(vec2 p) {
+    return vec2(tri(p.x) + tri(p.y), tri(p.y + tri(p.x)));
+}
+
+float triNoise2d(vec2 p, float spd) {
+    float z = 1.8;
+    float z2 = 2.5;
+    float rz = 0.0;
+    p *= mm2(p.x * 0.06);
+    vec2 bp = p;
+    for (int i = 0; i < 4; i++) {
+        vec2 dg = tri2(bp * 1.85) * 0.75;
+        dg *= mm2(uTime * spd);
+        p -= dg / z2;
+        bp *= 1.3;
+        z2 *= 0.45;
+        z *= 0.42;
+        p *= 1.21 + (rz - 1.0) * 0.02;
+        rz += tri(p.x + tri(p.y)) * z;
+        p *= -mat2(0.95534, 0.29552, -0.29552, 0.95534);
+    }
+    return clamp(1.0 / pow(max(rz * 29.0, 0.001), 1.3), 0.0, 0.56);
+}
+
+vec4 auroraCurtains(vec3 ro, vec3 rd) {
+    vec4 col = vec4(0.0);
+    vec4 avgCol = vec4(0.0);
+    float dither = hash21(gl_FragCoord.xy);
+    for (int i = 0; i < 24; i++) {
+        float fi = float(i);
+        float of = 0.006 * dither * smoothstep(0.0, 12.0, fi);
+        float pt = ((0.80 + pow(max(fi, 0.001), 1.4) * 0.0024) - ro.y) / (rd.y * 2.0 + 0.42);
+        pt -= of;
+        vec3 bpos = ro + pt * rd;
+        vec2 p = bpos.zx;
+        float rzt = triNoise2d(p, 0.064);
+        vec4 col2 = vec4(0.0, 0.0, 0.0, rzt);
+        // Full altitude spectrum: emerald bottom -> cyan mid -> luminous violet-magenta top
+        vec3 band = mix(
+            vec3(0.08, 0.98, 0.55),
+            mix(vec3(0.08, 0.78, 0.98), vec3(0.68, 0.26, 0.98), smoothstep(8.0, 22.0, fi)),
+            smoothstep(2.0, 14.0, fi)
+        );
+        col2.rgb = band * rzt * (1.05 + 0.25 * sin(fi * 0.25 + uTime * 0.4));
+        avgCol = mix(avgCol, col2, 0.5);
+        col += avgCol * exp2(-fi * 0.062 - 2.38) * smoothstep(0.0, 4.0, fi);
+    }
+    col *= clamp(rd.y * 12.5 + 0.42, 0.0, 1.0);
+    return col * 1.95;
+}
+
+float polarStars(vec2 uv) {
+    float s = 0.0;
+    for (int k = 0; k < 2; k++) {
+        float fk = float(k);
+        vec2 st = uv * (38.0 + fk * 34.0) + fk * 17.3;
+        vec2 id = floor(st);
+        vec2 gv = fract(st) - 0.5;
+        float n = hash21(id + fk * 91.7);
+        if (n > 0.935) {
+            vec2 off = vec2(fract(n * 73.1) - 0.5, fract(n * 19.7) - 0.5) * 0.56;
+            float d = length(gv - off);
+            float tw = 0.52 + 0.48 * sin(uTime * (1.6 + n * 4.5) + n * 39.0);
+            s += smoothstep(0.20, 0.02, d) * tw * (1.0 - fk * 0.32);
         }
     }
+    return s;
+}
+
+float mountainRidge(float x, float freq, float amp, float seed) {
+    float h = 0.0;
+    h += abs(sin(x * freq + seed)) * amp;
+    h += abs(sin(x * freq * 2.13 + seed * 1.7)) * amp * 0.46;
+    h += abs(sin(x * freq * 4.61 + seed * 2.9)) * amp * 0.20;
+    h += abs(sin(x * freq * 9.30 + seed * 4.1)) * amp * 0.08;
+    return h;
+}
+
+void main() {
+    vec2 q = gl_FragCoord.xy / uRes;
+    vec2 p = q - 0.5;
+    p.x *= uRes.x / uRes.y;
+
+    float horizon = 0.22;
+    vec3 ro = vec3(0.0, 0.0, -6.4);
+    vec3 rd = normalize(vec3(p.x * 1.18, (q.y - horizon) * 0.96, 0.95));
+    float sway = sin(uTime * 0.038) * 0.14;
+    rd.xz = mm2(sway) * rd.xz;
+
+    vec3 skyTop = vec3(0.010, 0.016, 0.048);
+    vec3 skyHor = vec3(0.022, 0.068, 0.125);
+    vec3 col = mix(skyHor, skyTop, smoothstep(0.0, 0.65, max(rd.y, 0.0)));
+
+    if (rd.y >= 0.0) {
+        float st = polarStars(vec2(rd.x / (rd.z + 1.2), rd.y / (rd.z + 1.2)));
+        col += vec3(0.86, 0.92, 1.0) * st * smoothstep(0.04, 0.22, rd.y) * 1.05;
+
+        vec4 aur = auroraCurtains(ro, rd);
+        col = col * (1.0 - clamp(aur.a * 0.58, 0.0, 0.68)) + aur.rgb;
+
+        float mx = p.x * 1.9 + sway * 1.2;
+        float farM = 0.026 + mountainRidge(mx + 1.4, 2.2, 0.068, 1.2);
+        float nearM = 0.012 + mountainRidge(mx - 0.6, 3.1, 0.052, 3.8);
+        if (rd.y < farM) {
+            float rim = smoothstep(farM - 0.010, farM, rd.y);
+            col = mix(vec3(0.014, 0.028, 0.052), col * 0.55 + vec3(0.06, 0.20, 0.22), rim * 0.46);
+        }
+        if (rd.y < nearM) {
+            float rim2 = smoothstep(nearM - 0.007, nearM, rd.y);
+            col = mix(vec3(0.007, 0.012, 0.024), vec3(0.05, 0.16, 0.18), rim2 * 0.44);
+        }
+    } else {
+        vec3 rrd = rd;
+        rrd.y = abs(rd.y);
+        float depth = clamp(-rd.y * 4.5, 0.0, 1.0);
+        float rip = sin(p.y * 155.0 + uTime * 2.4 + sin(p.x * 18.0 + uTime * 0.9) * 2.0) * (0.012 + depth * 0.022);
+        rrd.x += rip;
+        rrd = normalize(rrd);
+
+        vec4 rAur = auroraCurtains(ro, rrd);
+        vec3 waterBase = mix(vec3(0.016, 0.045, 0.078), vec3(0.006, 0.014, 0.028), depth);
+        col = waterBase + rAur.rgb * (0.60 - depth * 0.24);
+        float shim = smoothstep(0.75, 1.0, sin(p.y * 210.0 + uTime * 3.1 + p.x * 7.0));
+        col += rAur.rgb * shim * 0.14;
+        col *= smoothstep(0.0, 0.022, abs(rd.y));
+    }
+
+    col = col / (1.0 + col * 0.28);
+    col = pow(max(col, vec3(0.0)), vec3(0.95));
+    gl_FragColor = vec4(col, 1.0);
+}
+""",
+            "matrix" to """#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 uRes;
+uniform float uTime;
+uniform vec3 uAcc1;
+uniform vec3 uAcc2;
+uniform float uLight;
+
+uniform sampler2D uTex;
+
+float hash11(float p) {
+    p = fract(p * 0.1031);
+    p *= p + 33.33;
+    p *= p + p;
+    return fract(p);
+}
+
+float hash21(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+vec3 sampleGlyph(vec2 gv, float idx) {
+    float g = floor(mod(idx, 64.0));
+    float gx = mod(g, 8.0);
+    float gy = floor(g / 8.0);
+    vec2 cellUv = clamp(gv, 0.02, 0.98);
+    vec2 uv = (vec2(gx, gy) + cellUv) / 8.0;
+    return texture2D(uTex, uv).rgb;
+}
+
+vec3 matrixLayer(vec2 uv, float cols, float speedMul, float density, float seed, float bright) {
+    float aspect = uRes.y / max(uRes.x, 1.0);
+    vec2 grid = vec2(cols, cols * aspect * 0.94);
+    vec2 st = uv * grid;
+    vec2 id = floor(st);
+    vec2 gv = fract(st);
+
+    float colR = hash11(id.x * 1.37 + seed);
+    if (colR > density) return vec3(0.0);
+
+    float colR2 = hash11(id.x * 3.91 + seed + 17.1);
+    float colR3 = hash11(id.x * 7.13 + seed + 53.7);
+    float period = 15.0 + floor(colR2 * 16.0);
+    float spd = (0.14 + colR3 * 0.25) * speedMul;
+
+    float phase = fract(id.y / period + uTime * spd + colR * 7.3);
+    float tailLen = 0.46 + colR2 * 0.36;
+    float head = smoothstep(0.075, 0.0, phase);
+    float tail = pow(clamp(1.0 - phase / tailLen, 0.0, 1.0), 1.95) * step(phase, tailLen);
+
+    float pulse = 0.82 + 0.18 * sin(uTime * (2.5 + colR3 * 3.0) + id.y * 0.6 + id.x);
+    float inten = tail * pulse;
+    if (inten + head < 0.008) return vec3(0.0);
+
+    float cellSeed = hash21(id + seed);
+    float flickRate = mix(0.6 + cellSeed * 2.2, 9.5, head);
+    float tick = floor(uTime * flickRate + cellSeed * 23.0);
+    float glyphIdx = floor(hash21(vec2(id.x + seed, id.y * 1.13 + tick * 0.37)) * 64.0);
+
+    vec3 g = sampleGlyph(gv, glyphIdx);
+
+    vec3 sharpCol = vec3(0.12, 0.98, 0.44) * g.r * inten;
+    vec3 glowCol = vec3(0.04, 0.86, 0.35) * (g.g * 0.98 + g.b * 0.62) * (inten + head * 1.40);
+    vec3 headCol = vec3(0.88, 1.00, 0.94) * (g.r * 1.38 + g.g * 0.85) * head;
+
+    return (sharpCol + glowCol + headCol) * bright;
+}
+
+void main() {
+    vec2 uv = gl_FragCoord.xy / uRes;
+    vec3 col = mix(vec3(0.004, 0.015, 0.008), vec3(0.008, 0.036, 0.020), smoothstep(0.85, 0.15, length(uv - vec2(0.5, 0.48))));
+
+    // 3 parallax 3D depth layers
+    col += matrixLayer(uv + vec2(0.013, 0.0), 32.0, 0.72, 0.94, 11.3, 0.38);
+    col += matrixLayer(uv + vec2(-0.007, 0.0), 19.5, 1.00, 0.88, 47.9, 0.84);
+    col += matrixLayer(uv, 12.0, 1.26, 0.48, 93.1, 1.08);
+
+    float scan = 0.96 + 0.04 * sin(gl_FragCoord.y * 2.1);
+    col *= scan;
+    float vig = 1.0 - 0.30 * dot(uv - 0.5, uv - 0.5) * 2.2;
+    col *= clamp(vig, 0.58, 1.0);
+
+    col = col / (1.0 + col * 0.28);
+    gl_FragColor = vec4(col, 1.0);
+}
+""",
+            "rain" to """#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 uRes;
+uniform float uTime;
+uniform vec3 uAcc1;
+uniform vec3 uAcc2;
+uniform float uLight;
+
+float N11(float t) {
+    return fract(sin(t * 12345.564) * 7658.76);
+}
+
+vec2 N22(vec2 p) {
+    vec3 a = fract(p.xyx * vec3(123.34, 234.34, 345.65));
+    a += dot(a, a + 34.45);
+    return fract(vec2(a.x * a.y, a.y * a.z));
+}
+
+float bokehOrb(vec2 uv, vec2 pos, float rad, float blur) {
+    float d = length(uv - pos);
+    float r = rad * (0.46 + blur * 0.88);
+    float soft = 0.022 + blur * r * 0.62;
+    float disc = smoothstep(r + soft, r - soft * 0.55, d);
+    float ring = smoothstep(r * 0.52, r * 0.92, d) * disc * (0.26 + 0.22 * (1.0 - blur));
+    return (disc * 0.64 + ring) / (0.68 + blur * 1.08);
+}
+
+vec3 sampleCity(vec2 uv, float blur) {
+    // Clamp sample coords smoothly so refraction never hits a dark edge
+    vec2 p = vec2(clamp(uv.x, -0.55, 0.55), clamp(uv.y, 0.02, 0.98));
+    vec3 skyTop = vec3(0.022, 0.044, 0.095);
+    vec3 skyMid = vec3(0.058, 0.112, 0.195);
+    vec3 street = vec3(0.028, 0.045, 0.078);
+    float hor = 0.34;
+    vec3 col = p.y > hor
+        ? mix(skyMid, skyTop, smoothstep(hor, 0.95, p.y))
+        : mix(skyMid * 0.78, street, smoothstep(hor, 0.0, p.y));
+
+    // Soft blurred skyline
+    float bx = floor((p.x + 1.0) * 10.0);
+    float bh = hor + 0.05 + N11(bx * 7.3) * 0.13;
+    float bMask = smoothstep(bh + 0.03 + blur * 0.06, bh - 0.02, p.y) * smoothstep(hor - 0.02, hor + 0.02, p.y);
+    col = mix(col, vec3(0.020, 0.035, 0.062), bMask * 0.52);
+
+    // Rich warm amber, crimson taillight, and cyan-cobalt night city bokeh orbs
+    float drift = sin(uTime * 0.16) * 0.014;
+    col += vec3(1.00, 0.66, 0.24) * bokehOrb(p, vec2(-0.26 + drift, 0.54), 0.120, blur) * 1.05;
+    col += vec3(1.00, 0.78, 0.36) * bokehOrb(p, vec2( 0.24 - drift, 0.64), 0.135, blur) * 1.00;
+    col += vec3(0.22, 0.74, 1.00) * bokehOrb(p, vec2(-0.06 + drift, 0.72), 0.145, blur) * 0.98;
+    col += vec3(1.00, 0.26, 0.34) * bokehOrb(p, vec2( 0.16 + drift, 0.37), 0.110, blur) * 1.05;
+    col += vec3(1.00, 0.30, 0.24) * bokehOrb(p, vec2(-0.18 - drift, 0.35), 0.100, blur) * 0.96;
+    col += vec3(0.20, 0.85, 0.90) * bokehOrb(p, vec2( 0.32 + drift, 0.45), 0.105, blur) * 0.88;
+    col += vec3(0.56, 0.44, 1.00) * bokehOrb(p, vec2(-0.32 - drift, 0.66), 0.125, blur) * 0.78;
+    col += vec3(1.00, 0.72, 0.32) * bokehOrb(p, vec2( 0.04 - drift, 0.46), 0.090, blur) * 0.92;
+    col += vec3(0.32, 0.66, 1.00) * bokehOrb(p, vec2(-0.20 + drift, 0.22), 0.115, blur) * 0.82;
+    col += vec3(1.00, 0.58, 0.24) * bokehOrb(p, vec2( 0.22 - drift, 0.20), 0.125, blur) * 0.86;
+    col += vec3(1.00, 0.32, 0.44) * bokehOrb(p, vec2(-0.02 + drift, 0.16), 0.095, blur) * 0.78;
+    col += vec3(0.45, 0.82, 1.00) * bokehOrb(p, vec2( 0.08 + drift, 0.85), 0.120, blur) * 0.68;
+
+    float roadGlow = smoothstep(hor, 0.0, p.y) * (0.45 + 0.55 * sin(p.x * 16.0 + uTime * 0.6));
+    col += vec3(0.12, 0.16, 0.25) * roadGlow * 0.35;
+
+    float flash = pow(max(sin(uTime * 0.52) * sin(uTime * 1.41 + 1.1) * sin(uTime * 2.3), 0.0), 14.0);
+    col += vec3(0.30, 0.44, 0.70) * flash * smoothstep(0.25, 0.95, p.y) * 0.62;
+
+    return col;
+}
+
+float staticDrops(vec2 uv, float t) {
+    uv *= 30.0;
+    vec2 id = floor(uv);
+    uv = fract(uv) - 0.5;
+    vec2 n = N22(id);
+    vec2 p = (n - 0.5) * 0.64;
+    float d = length(uv - p);
+    float fade = smoothstep(0.025, 0.0, abs(fract(t * 0.04 + n.x) - 0.5) - 0.34);
+    float dome = max(0.0, 1.0 - d / 0.27);
+    return dome * dome * smoothstep(0.35, 0.95, fract(n.x * 10.0)) * (0.5 + 0.5 * fade);
+}
+
+// Returns vec3(smoothDomeHeight, dropMask, trailClearMask)
+vec3 dropLayer(vec2 uv, float t) {
+    vec2 UV = uv;
+    uv.y += t * 0.58;
+    vec2 a = vec2(5.5, 1.0);
+    vec2 grid = a * 1.85;
+    vec2 id = floor(uv * grid);
+    float colShift = N11(id.x);
+    uv.y += colShift;
+    id = floor(uv * grid);
+    vec2 n = N22(id);
+    vec2 st = fract(uv * grid) - vec2(0.5, 0.0);
+
+    float x = n.x - 0.5;
+    float y = UV.y * 18.0;
+    float wiggle = sin(y + sin(y));
+    x += wiggle * (0.48 - abs(x)) * (n.y - 0.5);
+    x *= 0.68;
+    float ti = fract(t + n.y);
+    y = (smoothstep(0.0, 0.85, ti) * smoothstep(1.0, 0.85, ti) - 0.5) * 0.86 + 0.5;
+    vec2 p = vec2(x, y);
+
+    // Smooth teardrop water dome
+    vec2 dp = (st - p) * a.yx;
+    dp.y *= 1.15;
+    float d = length(dp);
+    float mainDome = smoothstep(0.36, 0.0, d);
+    float mainMask = smoothstep(0.35, 0.20, d);
+
+    // Wet clear trail behind the falling drop
+    float r = sqrt(smoothstep(1.0, y, st.y));
+    float cd = abs(st.x - x);
+    float trail = smoothstep(0.22 * r, 0.11 * r * r, cd);
+    float trailFront = smoothstep(-0.02, 0.03, st.y - y);
+    trail *= trailFront * r * r;
+
+    // Residual micro-beads properly masked INSIDE the wet trail only!
+    float subY = fract(UV.y * 11.0 + n.x * 5.0) - 0.5;
+    float subD = length(vec2((st.x - x) * 1.4, subY * 0.42));
+    float trailZone = smoothstep(0.20 * r, 0.04 * r, cd) * trailFront * r;
+    float microDome = smoothstep(0.22, 0.0, subD) * trailZone * (0.45 + 0.55 * n.y);
+    float microMask = smoothstep(0.21, 0.10, subD) * trailZone;
+
+    float height = max(mainDome * mainDome, microDome * microDome * 0.72);
+    float mask = clamp(mainMask + microMask * 0.85, 0.0, 1.0);
+    return vec3(height, mask, trail);
+}
+
+vec3 dropsField(vec2 uv, float t) {
+    float s = staticDrops(uv, t) * 0.58;
+    vec3 m1 = dropLayer(uv, t * 0.22);
+    vec3 m2 = dropLayer(uv * 1.58 + vec2(3.7, 1.9), t * 0.18);
+    float h = max(max(m1.x, m2.x * 0.82), s * 0.65);
+    float mask = clamp(max(max(m1.y, m2.y * 0.85), smoothstep(0.12, 0.45, s)), 0.0, 1.0);
+    float trail = max(m1.z, m2.z * 0.82);
+    return vec3(h, mask, trail);
+}
+
+void main() {
+    vec2 q = gl_FragCoord.xy / uRes;
+    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+    float t = uTime * 0.92;
+
+    vec3 c = dropsField(uv, t);
+    vec2 e = vec2(0.0028, 0.0);
+    float hx = dropsField(uv + e, t).x;
+    float hy = dropsField(uv + e.yx, t).x;
+    // Smooth clamped optical lens normal
+    vec2 n = clamp(vec2(hx - c.x, hy - c.x) * 4.5, vec2(-0.22), vec2(0.22));
+
+    // Foggy condensation clears cleanly inside droplets and along their wet trails
+    float fog = clamp(1.0 - max(c.z * 0.85, c.y), 0.0, 1.0);
+    vec2 cityUv = vec2(uv.x, q.y) - n * 0.55;
+    vec3 col = sampleCity(cityUv, fog);
+
+    // Subtle internal glass brightness & cool specular rim highlight on droplets
+    vec3 norm3 = normalize(vec3(n * 3.8, 0.55));
+    float specTop = pow(max(dot(norm3, normalize(vec3(-0.35, 0.72, 0.60))), 0.0), 14.0);
+    float rimBot = pow(max(dot(norm3, normalize(vec3(0.25, -0.78, 0.55))), 0.0), 8.0);
+    col += vec3(0.82, 0.92, 1.0) * specTop * c.y * 0.58;
+    col += vec3(1.00, 0.80, 0.55) * rimBot * c.y * 0.24;
+    // Subtle dark glass meniscus ring around outer edge of big drops for crisp realism
+    float edgeShadow = c.y * (1.0 - smoothstep(0.0, 0.28, c.x)) * 0.28;
+    col *= 1.0 - edgeShadow;
+
+    col *= 1.0 - 0.18 * dot(q - 0.5, q - 0.5) * 2.0;
+    col = col / (1.0 + col * 0.24);
+    gl_FragColor = vec4(col, 1.0);
+}
+""",
+            "particles" to """#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 uRes;
+uniform float uTime;
+uniform vec3 uAcc1;
+uniform vec3 uAcc2;
+uniform float uLight;
+
+float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.345);
+    return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float fbm(vec2 p) {
+    float v = 0.0;
+    float a = 0.52;
+    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+    for (int i = 0; i < 3; i++) {
+        v += a * noise(p);
+        p = rot * p * 1.90 + vec2(11.3, 23.7);
+        a *= 0.48;
+    }
+    return v;
+}
+
+void main() {
+    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
+    float t = uTime * 0.42;
+    vec2 p = uv * 1.15;
+
+    // Smooth domain-warped silk flow
+    vec2 q = vec2(
+        fbm(p + vec2(t * 0.14, -t * 0.09)),
+        fbm(p + vec2(4.1, 1.9) + vec2(-t * 0.11, t * 0.12))
+    );
+    vec2 r = vec2(
+        fbm(p + 2.2 * q + vec2(1.7, 5.2) + vec2(t * 0.10, t * 0.06)),
+        fbm(p + 2.2 * q + vec2(6.3, 2.4) - vec2(t * 0.08, t * 0.10))
+    );
+
+    // Flowing luminous silk curtains / harmonic ribbons (broad sweeping curves like flagship live wallpapers)
+    float w1 = sin(p.x * 2.1 - p.y * 1.45 + r.x * 4.2 + q.y * 2.0 + t * 0.55);
+    float w2 = sin(p.x * 1.6 + p.y * 2.15 - r.y * 3.8 + q.x * 2.4 - t * 0.45);
+    float w3 = sin((p.x + p.y) * 2.8 + (r.x - r.y) * 3.2 + t * 0.35);
+
+    float band1 = pow(clamp(1.0 - abs(w1), 0.0, 1.0), 3.2);
+    float band2 = pow(clamp(1.0 - abs(w2), 0.0, 1.0), 3.8);
+    float band3 = pow(clamp(1.0 - abs(w3), 0.0, 1.0), 4.5);
+    float silkFold = smoothstep(-0.6, 0.9, w1 * 0.55 + w2 * 0.45);
+
+    // Rich harmonious palette anchored to user's accent color uAcc1
+    vec3 secCol = mix(vec3(0.06, 0.78, 0.96), vec3(0.42, 0.36, 0.98), 0.42);
+    // Blend secondary towards accent luminance so Monochrome & Coral/Amber stay harmonious
+    vec3 cMain = max(uAcc1, vec3(0.18, 0.38, 0.78) * (1.0 - uLight) * 0.35);
+    vec3 cGlow = mix(cMain, secCol, 0.40);
+    vec3 cSpec = mix(cMain, vec3(0.92, 0.97, 1.0), 0.65);
+
+    // Dark velvet obsidian + glowing liquid silk ribbons
+    vec3 darkCol = mix(vec3(0.018, 0.024, 0.048), cMain * 0.36 + vec3(0.02, 0.03, 0.07), silkFold);
+    darkCol += cMain * band1 * 0.72;
+    darkCol += cGlow * band2 * 0.62;
+    darkCol += cSpec * (band1 * band2 * 0.85 + band3 * 0.38);
+    // Soft ambient radial depth glow
+    float centerGlow = exp(-dot(uv * vec2(0.9, 0.7), uv * vec2(0.9, 0.7)) * 1.4);
+    darkCol += cMain * centerGlow * 0.16;
+
+    // Light pearlescent warm alabaster + soft tinted flowing silk ribbons
+    vec3 lightCol = mix(vec3(0.92, 0.92, 0.91), mix(vec3(0.95, 0.96, 0.99), cMain, 0.24), silkFold);
+    lightCol = mix(lightCol, mix(vec3(0.96, 0.98, 1.0), cMain, 0.40), band1 * 0.52);
+    lightCol = mix(lightCol, mix(vec3(0.96, 0.97, 1.0), cGlow, 0.34), band2 * 0.42);
+    lightCol = mix(lightCol, vec3(1.0), band3 * 0.38);
+
+    vec3 col = mix(darkCol, lightCol, uLight);
+    col = col / (1.0 + col * 0.24);
+    gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+"""
+        )
+    }
+
+    private val lock = Object()
+
+    @Volatile private var mode: String = ""
+    @Volatile private var accent1: Int = Color.parseColor("#3B82F6")
+    @Volatile private var accent2: Int = Color.parseColor("#3B82F6")
+    @Volatile private var isLight: Boolean = false
+    @Volatile private var running: Boolean = true
+    @Volatile private var viewVisible: Boolean = false
+    @Volatile private var surfW: Int = 0
+    @Volatile private var surfH: Int = 0
+    @Volatile private var sizeDirty: Boolean = false
+
+    private var renderThread: RenderThread? = null
+
+    init {
+        isOpaque = true
+        surfaceTextureListener = this
+    }
+
+    fun configure(newMode: String, a1: Int, a2: Int, light: Boolean) {
+        val normalized = if (FRAGMENT_SHADERS.containsKey(newMode)) newMode else ""
+        synchronized(lock) {
+            mode = normalized
+            accent1 = a1
+            accent2 = a2
+            isLight = light
+            viewVisible = normalized.isNotBlank()
+            lock.notifyAll()
+        }
+        val targetVis = if (normalized.isBlank()) View.GONE else View.VISIBLE
+        if (visibility != targetVis) {
+            visibility = targetVis
+        }
+    }
+
+    fun setRunning(active: Boolean) {
+        synchronized(lock) {
+            running = active
+            lock.notifyAll()
+        }
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        synchronized(lock) {
+            viewVisible = (visibility == View.VISIBLE) && mode.isNotBlank()
+            lock.notifyAll()
+        }
+    }
+
+    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+        stopRenderThread()
+        synchronized(lock) {
+            surfW = width
+            surfH = height
+            sizeDirty = true
+            viewVisible = (visibility == View.VISIBLE) && mode.isNotBlank()
+        }
+        val t = RenderThread(surface)
+        renderThread = t
+        t.start()
+    }
+
+    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+        synchronized(lock) {
+            surfW = width
+            surfH = height
+            sizeDirty = true
+            lock.notifyAll()
+        }
+    }
+
+    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+        stopRenderThread()
+        return true
+    }
+
+    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
 
     override fun onDetachedFromWindow() {
+        stopRenderThread()
         super.onDetachedFromWindow()
-        active = false
-        recycleGlowSprites()
     }
 
-    private fun makeGlowBitmap(color: Int, size: Int = 112): Bitmap {
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val cv = Canvas(bmp)
-        val c = size / 2f
-        val r = Color.red(color)
-        val g = Color.green(color)
-        val b = Color.blue(color)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                c, c, c,
-                intArrayOf(
-                    Color.argb(255, r, g, b),
-                    Color.argb(195, r, g, b),
-                    Color.argb(92, r, g, b),
-                    Color.argb(26, r, g, b),
-                    Color.argb(0, r, g, b)
-                ),
-                floatArrayOf(0f, 0.18f, 0.44f, 0.72f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        cv.drawCircle(c, c, c, p)
-        return bmp
-    }
-
-    private fun ensureGlowSprites() {
-        if (glowWhite == null || glowWhite!!.isRecycled) {
-            glowWhite = makeGlowBitmap(Color.WHITE)
-            glowEmerald = makeGlowBitmap(Color.parseColor("#10B981"))
-            glowViolet = makeGlowBitmap(Color.parseColor("#8B5CF6"))
-            glowCyan = makeGlowBitmap(Color.parseColor("#22D3EE"))
-            glowAmber = makeGlowBitmap(Color.parseColor("#FBBF24"))
-            glowPink = makeGlowBitmap(Color.parseColor("#EC4899"))
-        }
-        if (glowA1 == null || glowA1!!.isRecycled || spriteAccent1 != accent1) {
-            glowA1?.recycle()
-            glowA1 = makeGlowBitmap(accent1)
-            spriteAccent1 = accent1
-        }
-        if (glowA2 == null || glowA2!!.isRecycled || spriteAccent2 != accent2) {
-            glowA2?.recycle()
-            glowA2 = makeGlowBitmap(accent2)
-            spriteAccent2 = accent2
+    private fun stopRenderThread() {
+        val t = renderThread
+        renderThread = null
+        if (t != null) {
+            t.requestStop()
+            synchronized(lock) { lock.notifyAll() }
+            try {
+                t.join(450)
+            } catch (_: InterruptedException) {}
         }
     }
 
-    private fun recycleGlowSprites() {
-        listOf(glowA1, glowA2, glowWhite, glowEmerald, glowViolet, glowCyan, glowAmber, glowPink)
-            .forEach { try { it?.recycle() } catch (_: Exception) {} }
-        glowA1 = null; glowA2 = null; glowWhite = null; glowEmerald = null
-        glowViolet = null; glowCyan = null; glowAmber = null; glowPink = null
-    }
+    private data class GlProgram(
+        val id: Int,
+        val aPos: Int,
+        val uRes: Int,
+        val uTime: Int,
+        val uAcc1: Int,
+        val uAcc2: Int,
+        val uLight: Int,
+        val uTex: Int
+    )
 
-    private fun drawGlow(canvas: Canvas, bmp: Bitmap?, cx: Float, cy: Float, radius: Float, alpha: Int) {
-        if (bmp == null || bmp.isRecycled || alpha <= 1 || radius <= 0.5f) return
-        spritePaint.alpha = alpha.coerceIn(0, 255)
-        tmpRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
-        canvas.drawBitmap(bmp, null, tmpRect, spritePaint)
-    }
+    private inner class RenderThread(
+        private val surfaceTexture: SurfaceTexture
+    ) : Thread("LiveBgGL") {
 
-    private fun rebuildBaseGradient(w: Int, h: Int) {
-        if (w <= 0 || h <= 0) return
-        val colors = when (mode) {
-            "matrix" -> intArrayOf(Color.parseColor("#010704"), Color.parseColor("#03130A"), Color.parseColor("#010503"))
-            "stars" -> intArrayOf(Color.parseColor("#02040D"), Color.parseColor("#060C20"), Color.parseColor("#030510"))
-            "rain" -> if (isLight) intArrayOf(Color.parseColor("#C8D7E8"), Color.parseColor("#D8E4F2"), Color.parseColor("#C2D2E6"))
-                else intArrayOf(Color.parseColor("#050B16"), Color.parseColor("#0D192E"), Color.parseColor("#071020"))
-            "aurora" -> if (isLight) intArrayOf(Color.parseColor("#D5E8FF"), Color.parseColor("#E0F2FE"), Color.parseColor("#E6E0FF"))
-                else intArrayOf(Color.parseColor("#020614"), Color.parseColor("#06162B"), Color.parseColor("#0B2036"))
-            else -> if (isLight) intArrayOf(Color.parseColor("#DCEBFF"), Color.parseColor("#D0E2FF"), Color.parseColor("#E1E6FF"))
-                else intArrayOf(Color.parseColor("#040816"), Color.parseColor("#0A132B"), Color.parseColor("#050918"))
+        @Volatile private var stopped = false
+
+        private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
+        private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
+        private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+        private val programs = HashMap<String, GlProgram>()
+        private var glyphTexId: Int = 0
+        private var quadBuffer: FloatBuffer? = null
+
+        fun requestStop() {
+            stopped = true
         }
-        bgPaint.shader = LinearGradient(
-            0f, 0f, w * 0.25f, h.toFloat(),
-            colors, floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP
-        )
-        // Градиент для планеты в режиме «Космос»
-        val plX = w * 0.80f
-        val plY = h * 0.19f
-        val plR = min(w, h) * 0.135f
-        planetPaint.shader = RadialGradient(
-            plX - plR * 0.42f, plY - plR * 0.36f, plR * 1.45f,
-            intArrayOf(
-                Color.parseColor("#475569"),
-                Color.parseColor("#1E293B"),
-                Color.parseColor("#0A1022"),
-                Color.parseColor("#040712")
-            ),
-            floatArrayOf(0f, 0.32f, 0.70f, 1f),
-            Shader.TileMode.CLAMP
-        )
-    }
 
-    private fun buildMountainPaths(wf: Float, hf: Float) {
-        mountainBack.reset()
-        mountainBack.moveTo(0f, hf)
-        val backPts = floatArrayOf(
-            0.00f, 0.90f, 0.10f, 0.865f, 0.22f, 0.895f, 0.36f, 0.848f,
-            0.49f, 0.885f, 0.63f, 0.842f, 0.77f, 0.880f, 0.90f, 0.855f, 1.00f, 0.892f
-        )
-        for (i in backPts.indices step 2) {
-            mountainBack.lineTo(wf * backPts[i], hf * backPts[i + 1])
-        }
-        mountainBack.lineTo(wf, hf)
-        mountainBack.close()
-
-        mountainFront.reset()
-        mountainFront.moveTo(0f, hf)
-        val frontPts = floatArrayOf(
-            0.00f, 0.935f, 0.14f, 0.905f, 0.28f, 0.942f, 0.43f, 0.892f,
-            0.57f, 0.935f, 0.72f, 0.898f, 0.86f, 0.932f, 1.00f, 0.908f
-        )
-        for (i in frontPts.indices step 2) {
-            mountainFront.lineTo(wf * frontPts[i], hf * frontPts[i + 1])
-        }
-        mountainFront.lineTo(wf, hf)
-        mountainFront.close()
-    }
-
-    private fun initScene(w: Int, h: Int) {
-        initializedW = w
-        initializedH = h
-        val wf = w.toFloat()
-        val hf = h.toFloat()
-
-        // 1. Неон — узлы, пыль, импульсы
-        for (i in 0 until pCount) {
-            px[i] = rng.nextFloat() * wf
-            py[i] = rng.nextFloat() * hf
-            val ang = rng.nextFloat() * (PI * 2).toFloat()
-            val spd = (12f + rng.nextFloat() * 20f) * density
-            pvx[i] = cos(ang) * spd
-            pvy[i] = sin(ang) * spd
-            pKind[i] = when {
-                i % 7 == 0 -> 2
-                i % 3 == 0 -> 1
-                else -> 0
+        override fun run() {
+            if (!initEgl()) {
+                releaseEgl()
+                return
             }
-            pr[i] = (if (pKind[i] == 2) 3.4f + rng.nextFloat() * 1.8f else 1.8f + rng.nextFloat() * 2.0f) * density
-            pPhase[i] = rng.nextFloat() * 6.283f
-        }
-        for (i in 0 until bCount) {
-            bx[i] = rng.nextFloat() * wf
-            by[i] = rng.nextFloat() * hf
-            bSpd[i] = (6f + rng.nextFloat() * 14f) * density
-            br[i] = (1.1f + rng.nextFloat() * 2.2f) * density
-            bPhase[i] = rng.nextFloat() * 6.283f
-        }
-        for (i in 0 until pulseCount) {
-            pulseFrom[i] = -1
-            pulseTo[i] = -1
-            pulseT[i] = rng.nextFloat()
-            pulseSpd[i] = 0.75f + rng.nextFloat() * 0.85f
-        }
+            val quad = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
+            quadBuffer = ByteBuffer.allocateDirect(quad.size * 4)
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
+                .apply {
+                    put(quad)
+                    position(0)
+                }
 
-        // 2. Матрица — 3 слоя глубины
-        for (i in 0 until mTotal) {
-            val layer = when {
-                i < 24 -> 0
-                i < 44 -> 1
-                else -> 2
-            }
-            mLayer[i] = layer
-            val colSpan = when (layer) {
-                0 -> wf / 24f
-                1 -> wf / 20f
-                else -> wf / 12f
-            }
-            val idxInLayer = when (layer) {
-                0 -> i
-                1 -> i - 24
-                else -> i - 44
-            }
-            mx[i] = (idxInLayer + 0.5f) * colSpan + (rng.nextFloat() - 0.5f) * colSpan * 0.35f
-            my[i] = rng.nextFloat() * (hf + 240f * density) - 120f * density
-            mSpd[i] = when (layer) {
-                0 -> (42f + rng.nextFloat() * 55f) * density
-                1 -> (78f + rng.nextFloat() * 90f) * density
-                else -> (125f + rng.nextFloat() * 115f) * density
-            }
-            mLen[i] = when (layer) {
-                0 -> 14 + rng.nextInt(10)
-                1 -> 10 + rng.nextInt(9)
-                else -> 8 + rng.nextInt(7)
-            }
-            mSeed[i] = rng.nextInt(5000)
-        }
+            var elapsed = 12.4f
+            var lastNs = System.nanoTime()
+            val dimBuf = IntArray(1)
 
-        // 3. Сияние — звёзды и горы
-        for (i in 0 until aStarCount) {
-            asx[i] = rng.nextFloat() * wf
-            asy[i] = rng.nextFloat() * hf * 0.74f
-            asr[i] = (0.7f + rng.nextFloat() * 1.5f) * density
-            asPh[i] = rng.nextFloat() * 6.283f
-        }
-        buildMountainPaths(wf, hf)
+            try {
+                while (!stopped) {
+                    var curMode: String
+                    var curA1: Int
+                    var curA2: Int
+                    var curLight: Boolean
+                    var needResize: Boolean
+                    var vw: Int
+                    var vh: Int
 
-        // 4. Дождь — городское боке, 3 слоя ливня, капли на стекле, брызги
-        for (i in 0 until cityBokehCount) {
-            cbx[i] = rng.nextFloat() * wf
-            cby[i] = hf * (0.14f + rng.nextFloat() * 0.78f)
-            cbr[i] = (28f + rng.nextFloat() * 68f) * density
-            cbCol[i] = i % 5 // 0=amber, 1=cyan, 2=a2, 3=pink, 4=a1
-            cbPh[i] = rng.nextFloat() * 6.283f
-        }
-        for (i in 0 until rCount) {
-            val layer = when {
-                i < 56 -> 0
-                i < 104 -> 1
-                else -> 2
-            }
-            rLayer[i] = layer
-            rx[i] = rng.nextFloat() * (wf + 120f * density)
-            ry[i] = rng.nextFloat() * hf
-            rSpd[i] = when (layer) {
-                0 -> (210f + rng.nextFloat() * 140f) * density
-                1 -> (360f + rng.nextFloat() * 210f) * density
-                else -> (540f + rng.nextFloat() * 260f) * density
-            }
-            rLen[i] = when (layer) {
-                0 -> (9f + rng.nextFloat() * 9f) * density
-                1 -> (17f + rng.nextFloat() * 14f) * density
-                else -> (28f + rng.nextFloat() * 20f) * density
-            }
-        }
-        for (i in 0 until gDropCount) {
-            gdx[i] = wf * (0.04f + rng.nextFloat() * 0.92f)
-            gdy[i] = rng.nextFloat() * hf
-            gdr[i] = (2.4f + rng.nextFloat() * 3.6f) * density
-            gdSpd[i] = (14f + rng.nextFloat() * 30f) * density
-            gdWait[i] = rng.nextFloat() * 2.5f
-            gdTrail[i] = 0f
-        }
-        for (i in 0 until ripCount) {
-            ripX[i] = rng.nextFloat() * wf
-            ripY[i] = hf * (0.76f + rng.nextFloat() * 0.22f)
-            ripT[i] = rng.nextFloat()
-            ripMax[i] = (14f + rng.nextFloat() * 18f) * density
-        }
-
-        // 5. Космос — звёзды, Млечный путь
-        for (i in 0 until sFarCount) {
-            sfx[i] = rng.nextFloat() * wf
-            sfy[i] = rng.nextFloat() * hf
-            sfr[i] = (0.55f + rng.nextFloat() * 0.85f) * density
-        }
-        val starPalette = intArrayOf(
-            Color.WHITE, Color.parseColor("#BAE6FD"), Color.parseColor("#FDE68A"),
-            Color.parseColor("#E0E7FF"), Color.parseColor("#FBCFE8")
-        )
-        for (i in 0 until sMidCount) {
-            smx[i] = rng.nextFloat() * wf
-            smy[i] = rng.nextFloat() * hf
-            smr[i] = (1.0f + rng.nextFloat() * 1.4f) * density
-            smPh[i] = rng.nextFloat() * 6.283f
-            smCol[i] = starPalette[i % starPalette.size]
-        }
-        for (i in 0 until sHeroCount) {
-            shx[i] = wf * (0.05f + rng.nextFloat() * 0.90f)
-            shy[i] = hf * (0.04f + rng.nextFloat() * 0.90f)
-            shr[i] = (1.7f + rng.nextFloat() * 1.3f) * density
-            shPh[i] = rng.nextFloat() * 6.283f
-            shCol[i] = starPalette[i % starPalette.size]
-        }
-        // Диагональная полоса Млечного пути (из нижнего-левого в верхний-правый)
-        for (i in 0 until mwCount) {
-            val u = rng.nextFloat()
-            val spread = (rng.nextFloat() + rng.nextFloat() - 1f) * wf * 0.26f
-            mwx[i] = (u * wf + spread).coerceIn(0f, wf)
-            mwy[i] = ((1f - u) * hf + spread * 0.45f).coerceIn(0f, hf)
-            mwr[i] = (0.5f + rng.nextFloat() * 1.15f) * density
-            mwa[i] = 45 + rng.nextInt(95)
-        }
-    }
-
-    private fun withAlpha(color: Int, alpha: Int): Int =
-        Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
-
-    override fun onDraw(canvas: Canvas) {
-        if (mode.isBlank() || width <= 0 || height <= 0) return
-        if (initializedW != width || initializedH != height) {
-            initScene(width, height)
-            rebuildBaseGradient(width, height)
-        }
-        ensureGlowSprites()
-
-        val nowNs = System.nanoTime()
-        val dt = if (lastFrameNs == 0L) 0.016f else ((nowNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-        lastFrameNs = nowNs
-        elapsed += dt
-
-        val wf = width.toFloat()
-        val hf = height.toFloat()
-        canvas.drawRect(0f, 0f, wf, hf, bgPaint)
-
-        when (mode) {
-            "particles" -> drawNeon(canvas, wf, hf, dt)
-            "matrix" -> drawMatrix(canvas, wf, hf, dt)
-            "aurora" -> drawAurora(canvas, wf, hf)
-            "rain" -> drawRain(canvas, wf, hf, dt)
-            "stars" -> drawCosmos(canvas, wf, hf, dt)
-        }
-
-        if (active && visibility == VISIBLE) {
-            postInvalidateOnAnimation()
-        }
-    }
-
-    // =========================================================================
-    // 1. НЕОН — Кибер-созвездия, полигоны, импульсы по связям, кибер-сетка
-    // =========================================================================
-    private fun drawNeon(canvas: Canvas, wf: Float, hf: Float, dt: Float) {
-        // Слой 1: объёмные неоновые облака
-        val orbA = if (isLight) 76 else 108
-        drawGlow(canvas, glowA1, wf * (0.18f + 0.16f * sin(elapsed * 0.31f)), hf * (0.20f + 0.09f * cos(elapsed * 0.27f)), wf * 0.68f, orbA)
-        drawGlow(canvas, glowA2, wf * (0.82f + 0.14f * cos(elapsed * 0.26f)), hf * (0.76f + 0.10f * sin(elapsed * 0.33f)), wf * 0.72f, orbA)
-        drawGlow(canvas, glowCyan, wf * (0.55f + 0.22f * sin(elapsed * 0.19f + 2f)), hf * (0.48f + 0.12f * cos(elapsed * 0.22f)), wf * 0.56f, orbA / 2)
-
-        // Слой 2: перспективная кибер-сетка у нижнего горизонта
-        val horY = hf * 0.62f
-        val gridH = hf - horY
-        val gridCol = if (isLight) accent1 else accent1
-        strokePaint.strokeWidth = 0.85f * density
-        val vLines = 10
-        for (i in -vLines..vLines) {
-            val topX = wf * 0.5f + i * (wf * 0.045f)
-            val botX = wf * 0.5f + i * (wf * 0.165f)
-            strokePaint.color = withAlpha(gridCol, if (isLight) 24 else 22)
-            canvas.drawLine(topX, horY, botX, hf, strokePaint)
-        }
-        val scroll = (elapsed * 0.55f) % 1f
-        for (k in 0 until 8) {
-            val z = ((k + scroll) / 8f).pow(2.05f)
-            val y = horY + z * gridH
-            val a = (z * (if (isLight) 38f else 36f)).toInt()
-            strokePaint.color = withAlpha(if (k % 2 == 0) accent1 else accent2, a)
-            canvas.drawLine(0f, y, wf, y, strokePaint)
-        }
-
-        // Слой 3: дальняя светящаяся пыль-боке
-        for (i in 0 until bCount) {
-            by[i] -= bSpd[i] * dt
-            if (by[i] < -10f) {
-                by[i] = hf + 10f
-                bx[i] = rng.nextFloat() * wf
-            }
-            val tw = 0.35f + 0.65f * (0.5f + 0.5f * sin(elapsed * 1.9f + bPhase[i]))
-            val sp = if (i % 2 == 0) glowA1 else glowA2
-            drawGlow(canvas, sp, bx[i], by[i], br[i] * 3.8f, (tw * (if (isLight) 90 else 115)).toInt())
-        }
-
-        // Движение узлов
-        for (i in 0 until pCount) {
-            px[i] += pvx[i] * dt
-            py[i] += pvy[i] * dt
-            if (px[i] < -20f) px[i] = wf + 20f else if (px[i] > wf + 20f) px[i] = -20f
-            if (py[i] < -20f) py[i] = hf + 20f else if (py[i] > hf + 20f) py[i] = -20f
-        }
-
-        val linkDist = 118f * density
-        val triDist = 102f * density
-        val lineMaxA = if (isLight) 115 else 140
-        var triDrawn = 0
-
-        // Слой 4: полигональная сетка треугольников + двухслойные неоновые синапсы
-        for (i in 0 until pCount) {
-            for (j in i + 1 until pCount) {
-                val dx = px[i] - px[j]
-                val dy = py[i] - py[j]
-                if (abs(dx) > linkDist || abs(dy) > linkDist) continue
-                val d = hypot(dx, dy)
-                if (d < linkDist) {
-                    val ratio = 1f - d / linkDist
-                    val col = if (pKind[i] == 1) accent2 else accent1
-                    // Мягкое свечение связи
-                    strokePaint.strokeWidth = (3.0f * ratio + 0.8f) * density
-                    strokePaint.color = withAlpha(col, (ratio * ratio * (lineMaxA * 0.32f)).toInt())
-                    canvas.drawLine(px[i], py[i], px[j], py[j], strokePaint)
-                    // Чёткая сердцевина связи
-                    strokePaint.strokeWidth = 1.05f * density
-                    strokePaint.color = withAlpha(col, (ratio * lineMaxA).toInt())
-                    canvas.drawLine(px[i], py[i], px[j], py[j], strokePaint)
-
-                    // Полупрозрачный кристаллический треугольник (ограничиваем до 18 на кадр)
-                    if (d < triDist && triDrawn < 18) {
-                        for (k in j + 1 until pCount) {
-                            val d2 = hypot(px[i] - px[k], py[i] - py[k])
-                            if (d2 >= triDist) continue
-                            val d3 = hypot(px[j] - px[k], py[j] - py[k])
-                            if (d3 < triDist) {
-                                val tRatio = (1f - maxOf(d, d2, d3) / triDist)
-                                triPath.reset()
-                                triPath.moveTo(px[i], py[i])
-                                triPath.lineTo(px[j], py[j])
-                                triPath.lineTo(px[k], py[k])
-                                triPath.close()
-                                fillPaint.color = withAlpha(col, (tRatio * (if (isLight) 28f else 26f)).toInt())
-                                canvas.drawPath(triPath, fillPaint)
-                                triDrawn++
+                    synchronized(lock) {
+                        while (!stopped && (!running || !viewVisible || mode.isBlank())) {
+                            try {
+                                lock.wait()
+                            } catch (_: InterruptedException) {
                                 break
+                            }
+                            lastNs = System.nanoTime()
+                        }
+                        if (stopped) return
+                        curMode = mode
+                        curA1 = accent1
+                        curA2 = accent2
+                        curLight = isLight
+                        needResize = sizeDirty
+                        sizeDirty = false
+                        vw = surfW
+                        vh = surfH
+                    }
+
+                    if (needResize && vw > 0 && vh > 0) {
+                        applyScaledBufferSize(vw, vh)
+                    }
+
+                    val nowNs = System.nanoTime()
+                    val dt = ((nowNs - lastNs) / 1_000_000_000.0f).coerceIn(0.001f, 0.05f)
+                    lastNs = nowNs
+                    elapsed += dt
+
+                    val prog = getOrCompileProgram(curMode) ?: continue
+                    if (curMode == "matrix" && glyphTexId == 0) {
+                        glyphTexId = createMatrixGlyphTexture()
+                    }
+
+                    EGL14.eglQuerySurface(eglDisplay, eglSurface, EGL14.EGL_WIDTH, dimBuf, 0)
+                    val gw = max(1, dimBuf[0])
+                    EGL14.eglQuerySurface(eglDisplay, eglSurface, EGL14.EGL_HEIGHT, dimBuf, 0)
+                    val gh = max(1, dimBuf[0])
+
+                    GLES20.glViewport(0, 0, gw, gh)
+                    GLES20.glUseProgram(prog.id)
+
+                    val qb = quadBuffer ?: continue
+                    qb.position(0)
+                    GLES20.glEnableVertexAttribArray(prog.aPos)
+                    GLES20.glVertexAttribPointer(prog.aPos, 2, GLES20.GL_FLOAT, false, 0, qb)
+
+                    if (prog.uRes >= 0) GLES20.glUniform2f(prog.uRes, gw.toFloat(), gh.toFloat())
+                    if (prog.uTime >= 0) GLES20.glUniform1f(prog.uTime, elapsed)
+                    if (prog.uAcc1 >= 0) GLES20.glUniform3f(
+                        prog.uAcc1,
+                        Color.red(curA1) / 255f,
+                        Color.green(curA1) / 255f,
+                        Color.blue(curA1) / 255f
+                    )
+                    if (prog.uAcc2 >= 0) GLES20.glUniform3f(
+                        prog.uAcc2,
+                        Color.red(curA2) / 255f,
+                        Color.green(curA2) / 255f,
+                        Color.blue(curA2) / 255f
+                    )
+                    if (prog.uLight >= 0) GLES20.glUniform1f(prog.uLight, if (curLight) 1f else 0f)
+                    if (prog.uTex >= 0 && glyphTexId != 0) {
+                        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glyphTexId)
+                        GLES20.glUniform1i(prog.uTex, 0)
+                    }
+
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                    EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+
+                    val frameMs = (System.nanoTime() - nowNs) / 1_000_000L
+                    val sleepMs = 24L - frameMs
+                    if (sleepMs > 2L && !stopped) {
+                        synchronized(lock) {
+                            if (!stopped && running && viewVisible && mode.isNotBlank()) {
+                                try {
+                                    lock.wait(sleepMs)
+                                } catch (_: InterruptedException) {}
                             }
                         }
                     }
                 }
+            } catch (_: Throwable) {
+                // Изолируем ошибки GL-драйвера, чтобы никогда не ронять Activity
+            } finally {
+                releaseEgl()
             }
         }
 
-        // Слой 5: бегущие световые импульсы данных вдоль связей
-        for (p in 0 until pulseCount) {
-            var a = pulseFrom[p]
-            var b = pulseTo[p]
-            var valid = a in 0 until pCount && b in 0 until pCount && hypot(px[a] - px[b], py[a] - py[b]) < linkDist * 1.15f
-            if (valid) {
-                pulseT[p] += pulseSpd[p] * dt
-                if (pulseT[p] >= 1f) valid = false
+        private fun applyScaledBufferSize(vw: Int, vh: Int) {
+            val maxDim = max(vw, vh).toFloat()
+            val scale = if (maxDim > 820f) 820f / maxDim else 1f
+            val bw = max(180, (vw * scale).roundToInt())
+            val bh = max(240, (vh * scale).roundToInt())
+            try {
+                surfaceTexture.setDefaultBufferSize(bw, bh)
+            } catch (_: Throwable) {}
+        }
+
+        private fun initEgl(): Boolean {
+            if (surfW > 0 && surfH > 0) {
+                applyScaledBufferSize(surfW, surfH)
             }
-            if (!valid) {
-                val start = rng.nextInt(pCount)
-                var found = -1
-                for (tries in 0 until 12) {
-                    val cand = (start + 1 + rng.nextInt(pCount - 1)) % pCount
-                    if (hypot(px[start] - px[cand], py[start] - py[cand]) < linkDist) {
-                        found = cand
-                        break
+            eglDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+            if (eglDisplay == EGL14.EGL_NO_DISPLAY) return false
+            val ver = IntArray(2)
+            if (!EGL14.eglInitialize(eglDisplay, ver, 0, ver, 1)) return false
+
+            val cfgAttribs = intArrayOf(
+                EGL14.EGL_RED_SIZE, 8,
+                EGL14.EGL_GREEN_SIZE, 8,
+                EGL14.EGL_BLUE_SIZE, 8,
+                EGL14.EGL_ALPHA_SIZE, 8,
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_NONE
+            )
+            val configs = arrayOfNulls<EGLConfig>(1)
+            val numConfigs = IntArray(1)
+            if (!EGL14.eglChooseConfig(eglDisplay, cfgAttribs, 0, configs, 0, 1, numConfigs, 0) || numConfigs[0] <= 0) {
+                return false
+            }
+            val cfg = configs[0] ?: return false
+
+            val ctxAttribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
+            eglContext = EGL14.eglCreateContext(eglDisplay, cfg, EGL14.EGL_NO_CONTEXT, ctxAttribs, 0)
+            if (eglContext == EGL14.EGL_NO_CONTEXT) return false
+
+            val surfAttribs = intArrayOf(EGL14.EGL_NONE)
+            eglSurface = EGL14.eglCreateWindowSurface(eglDisplay, cfg, surfaceTexture, surfAttribs, 0)
+            if (eglSurface == EGL14.EGL_NO_SURFACE) return false
+
+            if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) return false
+            EGL14.eglSwapInterval(eglDisplay, 1)
+            return true
+        }
+
+        private fun getOrCompileProgram(key: String): GlProgram? {
+            programs[key]?.let { return it }
+            val fsSrc = FRAGMENT_SHADERS[key] ?: return null
+            val vs = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
+            if (vs == 0) return null
+            val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fsSrc)
+            if (fs == 0) {
+                GLES20.glDeleteShader(vs)
+                return null
+            }
+            val prog = GLES20.glCreateProgram()
+            GLES20.glAttachShader(prog, vs)
+            GLES20.glAttachShader(prog, fs)
+            GLES20.glLinkProgram(prog)
+            GLES20.glDeleteShader(vs)
+            GLES20.glDeleteShader(fs)
+
+            val linkStatus = IntArray(1)
+            GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, linkStatus, 0)
+            if (linkStatus[0] == 0) {
+                GLES20.glDeleteProgram(prog)
+                return null
+            }
+            val entry = GlProgram(
+                id = prog,
+                aPos = GLES20.glGetAttribLocation(prog, "aPos"),
+                uRes = GLES20.glGetUniformLocation(prog, "uRes"),
+                uTime = GLES20.glGetUniformLocation(prog, "uTime"),
+                uAcc1 = GLES20.glGetUniformLocation(prog, "uAcc1"),
+                uAcc2 = GLES20.glGetUniformLocation(prog, "uAcc2"),
+                uLight = GLES20.glGetUniformLocation(prog, "uLight"),
+                uTex = GLES20.glGetUniformLocation(prog, "uTex")
+            )
+            programs[key] = entry
+            return entry
+        }
+
+        private fun compileShader(type: Int, src: String): Int {
+            val sh = GLES20.glCreateShader(type)
+            if (sh == 0) return 0
+            GLES20.glShaderSource(sh, src)
+            GLES20.glCompileShader(sh)
+            val status = IntArray(1)
+            GLES20.glGetShaderiv(sh, GLES20.GL_COMPILE_STATUS, status, 0)
+            if (status[0] == 0) {
+                GLES20.glDeleteShader(sh)
+                return 0
+            }
+            return sh
+        }
+
+        /**
+         * Генерирует атлас 512x512 (8x8 = 64 символа катаканы и цифр):
+         * R = чёткий глиф, G = плотный оптический bloom, B = широкий фосфорный ореол.
+         * Вертикальный переворот согласован с WebGL UNPACK_FLIP_Y_WEBGL.
+         */
+        private fun createMatrixGlyphTexture(): Int {
+            val size = 512
+            val cell = 64
+
+            fun renderLayer(blurRadius: Float): IntArray {
+                val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textAlign = Paint.Align.CENTER
+                    textSize = 40f
+                    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                    if (blurRadius > 0f) {
+                        maskFilter = BlurMaskFilter(blurRadius, BlurMaskFilter.Blur.NORMAL)
                     }
                 }
-                if (found >= 0) {
-                    pulseFrom[p] = start
-                    pulseTo[p] = found
-                    pulseT[p] = 0f
-                    pulseSpd[p] = 0.7f + rng.nextFloat() * 0.9f
-                    a = start; b = found; valid = true
-                } else {
-                    pulseFrom[p] = -1
+                val fm = paint.fontMetrics
+                val yOff = -(fm.ascent + fm.descent) * 0.5f
+                for (i in 0 until 64) {
+                    val ch = MATRIX_ATLAS_CHARS[i % MATRIX_ATLAS_CHARS.length].toString()
+                    val gx = i % 8
+                    val gy = i / 8
+                    val cx = gx * cell + cell * 0.5f
+                    val cy = gy * cell + cell * 0.5f + yOff
+                    canvas.save()
+                    canvas.translate(cx, cy)
+                    if (i % 3 != 0) canvas.scale(-1f, 1f)
+                    canvas.drawText(ch, 0f, 0f, paint)
+                    if (blurRadius > 0f) canvas.drawText(ch, 0f, 0f, paint)
+                    canvas.restore()
                 }
-            }
-            if (valid) {
-                val t = pulseT[p]
-                val ix = px[a] + (px[b] - px[a]) * t
-                val iy = py[a] + (py[b] - py[a]) * t
-                val tailT = (t - 0.20f).coerceAtLeast(0f)
-                val tx = px[a] + (px[b] - px[a]) * tailT
-                val ty = py[a] + (py[b] - py[a]) * tailT
-                strokePaint.strokeWidth = 2.0f * density
-                strokePaint.color = withAlpha(if (p % 2 == 0) accent1 else accent2, 215)
-                canvas.drawLine(tx, ty, ix, iy, strokePaint)
-                drawGlow(canvas, if (p % 2 == 0) glowA1 else glowA2, ix, iy, 11f * density, 200)
-                fillPaint.color = withAlpha(Color.WHITE, 235)
-                canvas.drawCircle(ix, iy, 1.8f * density, fillPaint)
-            }
-        }
-
-        // Слой 6: светящиеся узлы с ореолом и пульсацией
-        for (i in 0 until pCount) {
-            val pulse = 0.85f + 0.25f * sin(elapsed * 2.2f + pPhase[i])
-            val isAlt = pKind[i] == 1
-            val isHero = pKind[i] == 2
-            val col = if (isAlt) accent2 else accent1
-            val glow = if (isAlt) glowA2 else glowA1
-            drawGlow(canvas, glow, px[i], py[i], pr[i] * (if (isHero) 5.2f else 3.6f) * pulse, if (isLight) 125 else 155)
-            if (isHero) {
-                strokePaint.strokeWidth = 1.0f * density
-                strokePaint.color = withAlpha(col, if (isLight) 110 else 135)
-                canvas.drawCircle(px[i], py[i], pr[i] * 2.05f * pulse, strokePaint)
-            }
-            fillPaint.color = withAlpha(col, if (isLight) 215 else 240)
-            canvas.drawCircle(px[i], py[i], pr[i] * pulse, fillPaint)
-            fillPaint.color = withAlpha(Color.WHITE, if (isLight) 220 else 235)
-            canvas.drawCircle(px[i], py[i], pr[i] * 0.45f, fillPaint)
-        }
-    }
-
-    // =========================================================================
-    // 2. МАТРИЦА — 3 слоя глубины, фосфорное свечение, радар и CRT-линии
-    // =========================================================================
-    private fun drawMatrix(canvas: Canvas, wf: Float, hf: Float, dt: Float) {
-        // Мягкое изумрудное свечение из глубины
-        drawGlow(canvas, glowEmerald, wf * 0.5f, hf * 0.42f, wf * 0.85f, 52)
-        drawGlow(canvas, glowCyan, wf * 0.82f, hf * 0.16f, wf * 0.48f, 26)
-
-        // Едва заметная цифровая микросетка
-        val cell = 34f * density
-        strokePaint.strokeWidth = 0.7f * density
-        strokePaint.color = Color.argb(12, 16, 185, 129)
-        var gx = cell
-        while (gx < wf) {
-            canvas.drawLine(gx, 0f, gx, hf, strokePaint)
-            gx += cell
-        }
-        var gy = cell
-        while (gy < hf) {
-            canvas.drawLine(0f, gy, wf, gy, strokePaint)
-            gy += cell
-        }
-
-        // Медленно скользящая полоса сканера
-        val scanY = ((elapsed * 46f * density) % (hf + 140f * density)) - 70f * density
-        for (band in -2..2) {
-            val a = (20 - abs(band) * 6).coerceAtLeast(3)
-            fillPaint.color = Color.argb(a, 52, 211, 153)
-            val by = scanY + band * 12f * density
-            canvas.drawRect(0f, by, wf, by + 12f * density, fillPaint)
-        }
-
-        val greenFar = Color.parseColor("#047857")
-        val greenMid = Color.parseColor("#10B981")
-        val greenFore = Color.parseColor("#34D399")
-        val headCol = Color.parseColor("#ECFDF5")
-        val tickFast = (elapsed * 9f).toInt()
-        val tickSlow = (elapsed * 3.5f).toInt()
-
-        for (i in 0 until mTotal) {
-            val layer = mLayer[i]
-            val stepY = when (layer) {
-                0 -> 11.5f * density
-                1 -> 15.5f * density
-                else -> 19.5f * density
-            }
-            val p = if (layer == 2) textBoldPaint else textPaint
-            p.textSize = when (layer) {
-                0 -> 9.5f * density
-                1 -> 13.0f * density
-                else -> 16.5f * density
+                val px = IntArray(size * size)
+                bmp.getPixels(px, 0, size, 0, 0, size, size)
+                bmp.recycle()
+                return px
             }
 
-            my[i] += mSpd[i] * dt
-            val tailH = mLen[i] * stepY
-            if (my[i] - tailH > hf + stepY) {
-                my[i] = -rng.nextFloat() * hf * 0.45f
-                mSpd[i] = when (layer) {
-                    0 -> (42f + rng.nextFloat() * 55f) * density
-                    1 -> (78f + rng.nextFloat() * 90f) * density
-                    else -> (125f + rng.nextFloat() * 115f) * density
-                }
-                mSeed[i] = rng.nextInt(5000)
-            }
-
-            val cx = mx[i]
-            val len = mLen[i]
-            val headY = my[i]
-
-            // Фосфорный ореол на головном символе переднего и среднего слоёв
-            if (layer >= 1 && headY > -stepY && headY < hf + stepY) {
-                val rad = if (layer == 2) 22f * density else 13f * density
-                drawGlow(canvas, glowEmerald, cx, headY - stepY * 0.25f, rad, if (layer == 2) 155 else 85)
-                if (layer == 2) {
-                    drawGlow(canvas, glowWhite, cx, headY - stepY * 0.25f, 8.5f * density, 125)
+            val sharp = renderLayer(0f)
+            val glow1 = renderLayer(6f)
+            val glow2 = renderLayer(14f)
+            val packed = IntArray(size * size)
+            for (y in 0 until size) {
+                val srcRow = y * size
+                val dstRow = (size - 1 - y) * size
+                for (x in 0 until size) {
+                    val sIdx = srcRow + x
+                    val r = (sharp[sIdx] ushr 24) and 0xFF
+                    val g = (glow1[sIdx] ushr 24) and 0xFF
+                    val b = (glow2[sIdx] ushr 24) and 0xFF
+                    packed[dstRow + x] = Color.argb(255, r, g, b)
                 }
             }
 
-            for (k in 0 until len) {
-                val cy = headY - k * stepY
-                if (cy < -stepY || cy > hf + stepY) continue
-                val gIdx = (mSeed[i] + k * 7 + (if (k == 0) tickFast else tickSlow)) % mGlyphStrs.size
-                val nearScan = abs(cy - scanY) < 42f * density
-                if (k == 0) {
-                    p.color = withAlpha(
-                        if (layer == 0) greenFore else headCol,
-                        when (layer) { 0 -> 135; 1 -> 225; else -> 255 }
-                    )
-                } else {
-                    val ratio = 1f - k.toFloat() / len
-                    val boost = if (nearScan) 42 else 0
-                    // Периодическая «искра» яркого символа в хвосте
-                    val glitch = (layer == 2 && ((mSeed[i] + k + tickFast) % 23 == 0))
-                    if (glitch) {
-                        p.color = withAlpha(headCol, (ratio * 210 + 35).toInt())
-                    } else {
-                        val baseCol = when (layer) { 0 -> greenFar; 1 -> greenMid; else -> greenFore }
-                        val maxA = when (layer) { 0 -> 98f; 1 -> 185f; else -> 225f }
-                        p.color = withAlpha(baseCol, (ratio * ratio * maxA + boost).toInt())
+            val atlasBmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            atlasBmp.setPixels(packed, 0, size, 0, 0, size, size)
+
+            val texIds = IntArray(1)
+            GLES20.glGenTextures(1, texIds, 0)
+            val texId = texIds[0]
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, atlasBmp, 0)
+            atlasBmp.recycle()
+            return texId
+        }
+
+        private fun releaseEgl() {
+            try {
+                if (eglDisplay != EGL14.EGL_NO_DISPLAY && eglContext != EGL14.EGL_NO_CONTEXT) {
+                    for (p in programs.values) {
+                        GLES20.glDeleteProgram(p.id)
                     }
+                    programs.clear()
+                    if (glyphTexId != 0) {
+                        GLES20.glDeleteTextures(1, intArrayOf(glyphTexId), 0)
+                        glyphTexId = 0
+                    }
+                    EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                 }
-                canvas.drawText(mGlyphStrs[gIdx], cx, cy, p)
-            }
-        }
-
-        // Тонкие CRT-строки развёртки
-        fillPaint.color = Color.argb(24, 0, 0, 0)
-        val crtStep = (3.8f * density).coerceAtLeast(3f)
-        var sy = 0f
-        while (sy < hf) {
-            canvas.drawRect(0f, sy, wf, sy + 1.1f * density, fillPaint)
-            sy += crtStep
-        }
-    }
-
-    // =========================================================================
-    // 3. СИЯНИЕ — Полярное сияние шелковыми шторами, лучи, звёзды и горы
-    // =========================================================================
-    private fun drawAurora(canvas: Canvas, wf: Float, hf: Float) {
-        // Слой 1: звёздное небо Арктики (в светлой — ледяные искорки)
-        for (i in 0 until aStarCount) {
-            val tw = 0.30f + 0.70f * (0.5f + 0.5f * sin(elapsed * (1.4f + (i % 5) * 0.45f) + asPh[i]))
-            val starCol = if (isLight) Color.WHITE else if (i % 7 == 0) Color.parseColor("#BAE6FD") else Color.WHITE
-            fillPaint.color = withAlpha(starCol, (tw * (if (isLight) 165 else 210)).toInt())
-            canvas.drawCircle(asx[i], asy[i], asr[i], fillPaint)
-            if (!isLight && i % 11 == 0) {
-                drawGlow(canvas, glowWhite, asx[i], asy[i], asr[i] * 4.5f, (tw * 95).toInt())
-            }
-        }
-
-        // Слой 2: 3 многоволновые шелковые шторы сияния с вертикальными световыми лучами
-        val slices = 44
-        val sliceW = wf / slices
-        val colViolet = Color.parseColor("#A855F7")
-        val colPink = Color.parseColor("#EC4899")
-        val colEmerald = Color.parseColor("#10B981")
-        val colTeal = Color.parseColor("#2DD4BF")
-
-        drawAuroraCurtain(
-            canvas, wf, hf, slices, sliceW,
-            baseFrac = 0.34f, heightFrac = 0.32f,
-            freq1 = 4.6f, spd1 = 0.42f, freq2 = 8.8f, spd2 = -0.31f,
-            edgeCol = colPink, midCol = colViolet, topCol = accent2,
-            alphaScale = if (isLight) 0.56f else 0.72f
-        )
-        drawAuroraCurtain(
-            canvas, wf, hf, slices, sliceW,
-            baseFrac = 0.47f, heightFrac = 0.38f,
-            freq1 = 3.9f, spd1 = 0.56f, freq2 = 7.4f, spd2 = -0.44f,
-            edgeCol = colTeal, midCol = colEmerald, topCol = accent1,
-            alphaScale = if (isLight) 0.64f else 0.92f
-        )
-        drawAuroraCurtain(
-            canvas, wf, hf, slices, sliceW,
-            baseFrac = 0.61f, heightFrac = 0.30f,
-            freq1 = 5.2f, spd1 = -0.48f, freq2 = 9.6f, spd2 = 0.36f,
-            edgeCol = accent1, midCol = accent2, topCol = colTeal,
-            alphaScale = if (isLight) 0.54f else 0.78f
-        )
-
-        // Слой 3: отражённое свечение у горизонта + силуэты арктических гор
-        drawGlow(canvas, glowEmerald, wf * 0.35f, hf * 0.90f, wf * 0.68f, if (isLight) 58 else 68)
-        drawGlow(canvas, glowA1, wf * 0.74f, hf * 0.88f, wf * 0.60f, if (isLight) 52 else 62)
-
-        fillPaint.color = if (isLight) Color.argb(95, 148, 178, 214) else Color.argb(185, 7, 17, 34)
-        canvas.drawPath(mountainBack, fillPaint)
-        fillPaint.color = if (isLight) Color.argb(125, 118, 152, 196) else Color.argb(232, 4, 10, 22)
-        canvas.drawPath(mountainFront, fillPaint)
-    }
-
-    private fun drawAuroraCurtain(
-        canvas: Canvas,
-        wf: Float,
-        hf: Float,
-        slices: Int,
-        sliceW: Float,
-        baseFrac: Float,
-        heightFrac: Float,
-        freq1: Float,
-        spd1: Float,
-        freq2: Float,
-        spd2: Float,
-        edgeCol: Int,
-        midCol: Int,
-        topCol: Int,
-        alphaScale: Float
-    ) {
-        val t = elapsed
-        for (i in 0 until slices) {
-            val u = i.toFloat() / slices
-            val x = i * sliceW
-            val wave = sin(u * freq1 + t * spd1) * 0.55f +
-                sin(u * freq2 + t * spd2) * 0.30f +
-                cos(u * (freq1 * 1.6f) - t * spd1 * 0.7f) * 0.15f
-            val baseY = hf * (baseFrac + wave * 0.085f)
-            val rayShimmer = 0.42f + 0.58f * (0.5f + 0.5f * sin(u * 21f + t * 1.45f) * cos(u * 8.5f - t * 0.85f))
-            val h = hf * heightFrac * (0.72f + 0.42f * rayShimmer)
-            val fadeSides = sin(u * PI.toFloat()).pow(0.45f)
-            val intensity = rayShimmer * fadeSides * alphaScale
-            val rW = sliceW + 1.8f
-
-            // Верхняя воздушная корона шторы
-            fillPaint.color = withAlpha(topCol, (intensity * 46f).toInt())
-            canvas.drawRect(x, baseY - h, x + rW, baseY - h * 0.42f, fillPaint)
-            // Основное светящееся тело шторы
-            fillPaint.color = withAlpha(midCol, (intensity * 82f).toInt())
-            canvas.drawRect(x, baseY - h * 0.62f, x + rW, baseY - h * 0.12f, fillPaint)
-            // Яркая нижняя светящаяся кромка занавеси
-            fillPaint.color = withAlpha(edgeCol, (intensity * 130f).toInt())
-            canvas.drawRect(x, baseY - h * 0.19f, x + rW, baseY + 4f * density, fillPaint)
-
-            // Выразительные вертикальные световые столбы на пиках волны
-            if (rayShimmer > 0.74f) {
-                strokePaint.strokeWidth = 1.6f * density
-                strokePaint.color = withAlpha(edgeCol, ((rayShimmer - 0.74f) * 420f * fadeSides * alphaScale).toInt())
-                val rx = x + sliceW * 0.5f
-                canvas.drawLine(rx, baseY, rx, baseY - h * 0.88f, strokePaint)
-            }
-        }
-    }
-
-    // =========================================================================
-    // 4. ДОЖДЬ — Огни города (боке), мягкие зарницы, 3 слоя ливня и капли на стекле
-    // =========================================================================
-    private fun drawRain(canvas: Canvas, wf: Float, hf: Float, dt: Float) {
-        // Слой 1: размытые огни ночного города (боке)
-        for (i in 0 until cityBokehCount) {
-            val breath = 0.72f + 0.28f * sin(elapsed * (0.75f + (i % 4) * 0.22f) + cbPh[i])
-            val bx = cbx[i] + sin(elapsed * 0.25f + cbPh[i]) * 8f * density
-            val by = cby[i]
-            val sp = when (cbCol[i]) {
-                0 -> glowAmber
-                1 -> glowCyan
-                2 -> glowA2
-                3 -> glowPink
-                else -> glowA1
-            }
-            val alpha = (breath * (if (isLight) 62f else 95f)).toInt()
-            drawGlow(canvas, sp, bx, by, cbr[i], alpha)
-            // Мягкое оптическое кольцо боке на крупных фонарях
-            if (i % 3 == 0) {
-                strokePaint.strokeWidth = 1.1f * density
-                val ringC = when (cbCol[i]) {
-                    0 -> Color.parseColor("#FBBF24")
-                    1 -> Color.parseColor("#38BDF8")
-                    3 -> Color.parseColor("#FB7185")
-                    else -> accent1
+                if (eglSurface != EGL14.EGL_NO_SURFACE) {
+                    EGL14.eglDestroySurface(eglDisplay, eglSurface)
+                    eglSurface = EGL14.EGL_NO_SURFACE
                 }
-                strokePaint.color = withAlpha(ringC, (breath * (if (isLight) 24f else 34f)).toInt())
-                canvas.drawCircle(bx, by, cbr[i] * 0.44f, strokePaint)
-            }
-        }
-
-        // Слой 2: редкие мягкие зарницы в верхних облаках (деликатно, без резкой вспышки)
-        lightningCd -= dt
-        if (lightningCd <= 0f) {
-            lightningCd = 7.2f + rng.nextFloat() * 5.8f
-            lightningLife = 0.55f
-        }
-        if (lightningLife > 0f) {
-            lightningLife -= dt
-            val p = (lightningLife / 0.55f).coerceIn(0f, 1f)
-            val pulse = if (p > 0.62f) (1f - (p - 0.62f) / 0.38f) else if (p > 0.35f) 0.85f else p / 0.35f
-            drawGlow(canvas, glowWhite, wf * 0.65f, hf * 0.08f, wf * 0.95f, (pulse * (if (isLight) 44f else 56f)).toInt())
-            drawGlow(canvas, glowCyan, wf * 0.32f, hf * 0.14f, wf * 0.78f, (pulse * (if (isLight) 36f else 48f)).toInt())
-        }
-
-        // Слой 3: 3-слойный параллакс дождя с ветром
-        val slant = 0.21f
-        for (i in 0 until rCount) {
-            val layer = rLayer[i]
-            ry[i] += rSpd[i] * dt
-            rx[i] -= rSpd[i] * slant * dt
-            if (ry[i] > hf + rLen[i]) {
-                ry[i] = -rLen[i] - rng.nextFloat() * 48f * density
-                rx[i] = rng.nextFloat() * (wf + 140f * density)
-            }
-            if (rx[i] < -40f * density) rx[i] = wf + 40f * density
-
-            val x1 = rx[i]
-            val y1 = ry[i]
-            val x2 = x1 + rLen[i] * slant
-            val y2 = y1 - rLen[i]
-            val col = when {
-                layer == 2 && i % 5 == 0 -> Color.WHITE
-                i % 4 == 0 -> accent2
-                else -> accent1
-            }
-            strokePaint.strokeWidth = when (layer) {
-                0 -> 0.8f * density
-                1 -> 1.25f * density
-                else -> 1.85f * density
-            }
-            val a = when (layer) {
-                0 -> if (isLight) 56 else 64
-                1 -> if (isLight) 105 else 125
-                else -> if (isLight) 155 else 185
-            }
-            strokePaint.color = withAlpha(col, a)
-            canvas.drawLine(x1, y1, x2, y2, strokePaint)
-            // Яркий блик на кончике передней капли
-            if (layer == 2) {
-                fillPaint.color = withAlpha(Color.WHITE, if (isLight) 145 else 175)
-                canvas.drawCircle(x1, y1, 1.15f * density, fillPaint)
-            }
-        }
-
-        // Слой 4: стекающие капли конденсата на стекле с бликом и влажным следом
-        for (i in 0 until gDropCount) {
-            if (gdWait[i] > 0f) {
-                gdWait[i] -= dt
-            } else {
-                val dy = gdSpd[i] * dt
-                gdy[i] += dy
-                gdx[i] += sin(elapsed * 2.5f + i) * 3.5f * density * dt
-                gdTrail[i] = (gdTrail[i] + dy * 0.7f).coerceAtMost(54f * density)
-                if (rng.nextFloat() < 0.012f) {
-                    gdWait[i] = 0.5f + rng.nextFloat() * 1.9f
+                if (eglContext != EGL14.EGL_NO_CONTEXT) {
+                    EGL14.eglDestroyContext(eglDisplay, eglContext)
+                    eglContext = EGL14.EGL_NO_CONTEXT
                 }
-            }
-            if (gdy[i] > hf + 24f * density) {
-                gdy[i] = -rng.nextFloat() * 60f * density
-                gdx[i] = wf * (0.04f + rng.nextFloat() * 0.92f)
-                gdTrail[i] = 0f
-                gdWait[i] = rng.nextFloat() * 1.5f
-            }
-
-            val cx = gdx[i]
-            val cy = gdy[i]
-            val r = gdr[i]
-            // Тонкий влажный след за каплей
-            if (gdTrail[i] > 4f * density) {
-                strokePaint.strokeWidth = r * 0.65f
-                strokePaint.color = withAlpha(if (isLight) Color.WHITE else accent1, if (isLight) 42 else 30)
-                canvas.drawLine(cx, cy - r, cx, cy - r - gdTrail[i], strokePaint)
-            }
-            // Тело капли (линза)
-            tmpRect.set(cx - r * 0.85f, cy - r * 1.15f, cx + r * 0.85f, cy + r * 1.15f)
-            fillPaint.color = if (isLight) Color.argb(65, 255, 255, 255) else Color.argb(56, 186, 230, 253)
-            canvas.drawOval(tmpRect, fillPaint)
-            strokePaint.strokeWidth = 0.85f * density
-            strokePaint.color = if (isLight) Color.argb(95, 100, 116, 139) else Color.argb(95, 186, 230, 253)
-            canvas.drawOval(tmpRect, strokePaint)
-            // Верхний световой блик + нижняя каустика
-            fillPaint.color = Color.argb(if (isLight) 225 else 210, 255, 255, 255)
-            canvas.drawCircle(cx - r * 0.28f, cy - r * 0.36f, r * 0.28f, fillPaint)
-            fillPaint.color = withAlpha(accent1, if (isLight) 115 else 155)
-            canvas.drawCircle(cx + r * 0.14f, cy + r * 0.52f, r * 0.22f, fillPaint)
-        }
-
-        // Слой 5: круги от брызг в нижней части экрана
-        strokePaint.strokeWidth = 1.0f * density
-        for (i in 0 until ripCount) {
-            ripT[i] += dt * 0.62f
-            if (ripT[i] >= 1f) {
-                ripT[i] = 0f
-                ripX[i] = rng.nextFloat() * wf
-                ripY[i] = hf * (0.76f + rng.nextFloat() * 0.22f)
-            }
-            val t = ripT[i]
-            val rxRad = ripMax[i] * t
-            val ryRad = rxRad * 0.34f
-            val a = ((1f - t) * (1f - t) * (if (isLight) 92f else 108f)).toInt()
-            strokePaint.color = withAlpha(accent1, a)
-            tmpRect.set(ripX[i] - rxRad, ripY[i] - ryRad, ripX[i] + rxRad, ripY[i] + ryRad)
-            canvas.drawOval(tmpRect, strokePaint)
-        }
-    }
-
-    // =========================================================================
-    // 5. КОСМОС — Туманность, Млечный путь, планета с кольцом, 3 слоя звёзд и метеоры
-    // =========================================================================
-    private fun drawCosmos(canvas: Canvas, wf: Float, hf: Float, dt: Float) {
-        // Слой 1: объёмные космические туманности вдоль диагонали Млечного пути
-        val breath1 = 0.86f + 0.14f * sin(elapsed * 0.35f)
-        val breath2 = 0.86f + 0.14f * cos(elapsed * 0.28f + 1.2f)
-        drawGlow(canvas, glowViolet, wf * 0.22f, hf * 0.78f, wf * 0.72f, (92 * breath1).toInt())
-        drawGlow(canvas, glowCyan, wf * 0.52f, hf * 0.50f, wf * 0.66f, (72 * breath2).toInt())
-        drawGlow(canvas, glowPink, wf * 0.36f, hf * 0.64f, wf * 0.48f, (58 * breath1).toInt())
-        drawGlow(canvas, glowA2, wf * 0.76f, hf * 0.28f, wf * 0.62f, (76 * breath2).toInt())
-        drawGlow(canvas, glowAmber, wf * 0.44f, hf * 0.56f, wf * 0.32f, (36 * breath1).toInt())
-
-        // Слой 2: звёздная пыль Млечного пути
-        for (i in 0 until mwCount) {
-            fillPaint.color = Color.argb(mwa[i], 216, 232, 255)
-            canvas.drawCircle(mwx[i], mwy[i], mwr[i], fillPaint)
-        }
-
-        // Слой 3: далёкая планета с кольцом в правом верхнем углу
-        val plX = wf * 0.80f + sin(elapsed * 0.15f) * 3f * density
-        val plY = hf * 0.19f + cos(elapsed * 0.12f) * 2.5f * density
-        val plR = min(wf, hf) * 0.135f
-        // Атмосферное гало планеты
-        drawGlow(canvas, glowA1, plX - plR * 0.25f, plY - plR * 0.20f, plR * 2.15f, 108)
-        drawGlow(canvas, glowA2, plX + plR * 0.20f, plY + plR * 0.25f, plR * 1.75f, 54)
-
-        // Задняя дуга кольца планеты (180..360 градусов)
-        canvas.save()
-        canvas.rotate(-22f, plX, plY)
-        ringRect.set(plX - plR * 2.15f, plY - plR * 0.44f, plX + plR * 2.15f, plY + plR * 0.44f)
-        strokePaint.strokeWidth = plR * 0.18f
-        strokePaint.color = withAlpha(accent1, 46)
-        canvas.drawArc(ringRect, 185f, 170f, false, strokePaint)
-        strokePaint.strokeWidth = plR * 0.06f
-        strokePaint.color = Color.argb(82, 224, 242, 254)
-        canvas.drawArc(ringRect, 185f, 170f, false, strokePaint)
-        canvas.restore()
-
-        // Сфера планеты + солнечный серп на краю
-        canvas.drawCircle(plX, plY, plR, planetPaint)
-        strokePaint.strokeWidth = 1.6f * density
-        strokePaint.color = withAlpha(accent1, 145)
-        tmpRect.set(plX - plR, plY - plR, plX + plR, plY + plR)
-        canvas.drawArc(tmpRect, 165f, 118f, false, strokePaint)
-
-        // Передняя дуга кольца планеты (0..180 градусов)
-        canvas.save()
-        canvas.rotate(-22f, plX, plY)
-        strokePaint.strokeWidth = plR * 0.20f
-        strokePaint.color = withAlpha(accent1, 74)
-        canvas.drawArc(ringRect, 5f, 170f, false, strokePaint)
-        strokePaint.strokeWidth = plR * 0.065f
-        strokePaint.color = Color.argb(135, 240, 249, 255)
-        canvas.drawArc(ringRect, 8f, 164f, false, strokePaint)
-        canvas.restore()
-
-        // Слой 4: дальние звёзды
-        for (i in 0 until sFarCount) {
-            sfy[i] += 2.2f * density * dt
-            if (sfy[i] > hf + 4f) { sfy[i] = -4f; sfx[i] = rng.nextFloat() * wf }
-            fillPaint.color = Color.argb(120 + (i % 75), 232, 242, 255)
-            canvas.drawCircle(sfx[i], sfy[i], sfr[i], fillPaint)
-        }
-
-        // Слой 5: средние цветные мерцающие звёзды
-        for (i in 0 until sMidCount) {
-            smy[i] += (4.5f + smr[i] * 1.4f) * dt
-            if (smy[i] > hf + 6f) { smy[i] = -6f; smx[i] = rng.nextFloat() * wf }
-            val tw = 0.35f + 0.65f * (0.5f + 0.5f * sin(elapsed * (1.7f + (i % 5) * 0.45f) + smPh[i]))
-            fillPaint.color = withAlpha(smCol[i], (tw * 235).toInt())
-            canvas.drawCircle(smx[i], smy[i], smr[i], fillPaint)
-        }
-
-        // Слой 6: яркие главные звёзды с ореолом и 4-лучевыми дифракционными крестами
-        strokePaint.strokeWidth = 1.0f * density
-        for (i in 0 until sHeroCount) {
-            shy[i] += 6.5f * density * dt
-            if (shy[i] > hf + 16f) { shy[i] = -16f; shx[i] = wf * (0.05f + rng.nextFloat() * 0.90f) }
-            val tw = 0.52f + 0.48f * sin(elapsed * (2.1f + (i % 4) * 0.55f) + shPh[i])
-            val x = shx[i]; val y = shy[i]; val r = shr[i]
-            drawGlow(canvas, if (i % 3 == 0) glowA1 else glowWhite, x, y, r * 6.0f * tw, (tw * 155).toInt())
-            val spike = r * (3.6f + 2.4f * tw)
-            strokePaint.color = withAlpha(shCol[i], (tw * 185).toInt())
-            canvas.drawLine(x - spike, y, x + spike, y, strokePaint)
-            canvas.drawLine(x, y - spike, x, y + spike, strokePaint)
-            fillPaint.color = withAlpha(Color.WHITE, (tw * 250).toInt())
-            canvas.drawCircle(x, y, r * 0.85f, fillPaint)
-        }
-
-        // Слой 7: 2 независимых метеора с огненным хвостом и искрами
-        for (m in 0 until meteorCount) {
-            metCd[m] -= dt
-            if (metCd[m] <= 0f) {
-                metCd[m] = 3.0f + rng.nextFloat() * 4.2f
-                metMaxLife[m] = 0.72f + rng.nextFloat() * 0.35f
-                metLife[m] = metMaxLife[m]
-                metX[m] = wf * (0.28f + rng.nextFloat() * 0.70f)
-                metY[m] = hf * (0.03f + rng.nextFloat() * 0.36f)
-                val spd = (420f + rng.nextFloat() * 190f) * density
-                val ang = 2.42f + rng.nextFloat() * 0.28f // диагонально вниз-влево
-                metVx[m] = cos(ang) * spd
-                metVy[m] = sin(ang) * spd
-            }
-            if (metLife[m] > 0f) {
-                metLife[m] -= dt
-                metX[m] += metVx[m] * dt
-                metY[m] += metVy[m] * dt
-                val p = (metLife[m] / metMaxLife[m]).coerceIn(0f, 1f)
-                val al = (sin(p * PI.toFloat()).coerceIn(0f, 1f) * 245f).toInt()
-                val tailScale = 0.16f + 0.08f * p
-                val tx = metX[m] - metVx[m] * tailScale
-                val ty = metY[m] - metVy[m] * tailScale
-                // Широкий светящийся шлейф
-                strokePaint.strokeWidth = 4.2f * density
-                strokePaint.color = withAlpha(if (m == 0) accent1 else accent2, al / 3)
-                canvas.drawLine(metX[m], metY[m], tx, ty, strokePaint)
-                // Яркое белое ядро шлейфа
-                strokePaint.strokeWidth = 1.6f * density
-                strokePaint.color = withAlpha(Color.WHITE, al)
-                canvas.drawLine(metX[m], metY[m], metX[m] - metVx[m] * tailScale * 0.68f, metY[m] - metVy[m] * tailScale * 0.68f, strokePaint)
-                // Ореол и голова метеора
-                drawGlow(canvas, if (m == 0) glowA1 else glowWhite, metX[m], metY[m], 14f * density, al)
-                fillPaint.color = withAlpha(Color.WHITE, al)
-                canvas.drawCircle(metX[m], metY[m], 2.2f * density, fillPaint)
-                // Слетающие искры вдоль хвоста
-                for (sp in 1..4) {
-                    val f = sp * 0.20f
-                    val jitter = sin(elapsed * 28f + sp * 3.1f + m) * 2.8f * density
-                    val sx = metX[m] - metVx[m] * tailScale * f + jitter
-                    val sy = metY[m] - metVy[m] * tailScale * f - jitter * 0.6f
-                    fillPaint.color = withAlpha(Color.parseColor("#FDE68A"), (al * (1f - f)).toInt())
-                    canvas.drawCircle(sx, sy, (1.3f - f * 0.6f) * density, fillPaint)
+                if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+                    EGL14.eglTerminate(eglDisplay)
+                    eglDisplay = EGL14.EGL_NO_DISPLAY
                 }
-            }
+            } catch (_: Throwable) {}
         }
     }
 }

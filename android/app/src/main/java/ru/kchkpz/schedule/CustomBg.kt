@@ -21,9 +21,8 @@ import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -63,11 +62,11 @@ object CustomBg {
     private const val FILE_NAME = "custom_bg.jpg"
 
     val LIVE_BGS = listOf(
-        LiveBgSpec("particles", "Неон", Color.parseColor("#0B1328"), Color.parseColor("#38BDF8")),
+        LiveBgSpec("particles", "Неон", Color.parseColor("#0B1328"), Color.parseColor("#3B82F6")),
         LiveBgSpec("matrix", "Матрица", Color.parseColor("#03140B"), Color.parseColor("#10B981"), darkOnly = true),
-        LiveBgSpec("aurora", "Сияние", Color.parseColor("#0B162C"), Color.parseColor("#A78BFA")),
-        LiveBgSpec("rain", "Дождь", Color.parseColor("#0E1A2E"), Color.parseColor("#60A5FA")),
-        LiveBgSpec("stars", "Космос", Color.parseColor("#060A1A"), Color.parseColor("#FDE047"), darkOnly = true)
+        LiveBgSpec("aurora", "Сияние", Color.parseColor("#061923"), Color.parseColor("#22D3EE"), darkOnly = true),
+        LiveBgSpec("rain", "Дождь", Color.parseColor("#0C1524"), Color.parseColor("#F59E0B"), darkOnly = true),
+        LiveBgSpec("stars", "Космос", Color.parseColor("#050714"), Color.parseColor("#93C5FD"), darkOnly = true)
     )
 
     val DESIGN_PRESETS = listOf(
@@ -371,84 +370,91 @@ object CustomBg {
                 }
             }
             "aurora" -> {
-                val slices = 34
+                val slices = 38
                 val sw = wf / slices
                 val em = Color.parseColor("#10B981")
+                val cy = Color.parseColor("#22D3EE")
                 val vi = Color.parseColor("#A855F7")
                 for (i in 0 until slices) {
                     val u = i.toFloat() / slices
                     val x = i * sw
-                    val w1 = sin(u * 4.5f + 0.6f) * 0.09f + sin(u * 8.2f) * 0.04f
-                    val by = hf * (0.56f + w1)
-                    val h = hf * 0.44f
+                    val w1 = sin(u * 4.5f + 0.6f) * 0.08f + sin(u * 8.2f) * 0.04f
+                    val by = hf * (0.64f + w1)
+                    val h = hf * 0.50f
                     val fade = sin(u * PI.toFloat()).toFloat()
-                    fillP.color = alphaC(vi, (fade * (if (light) 48 else 64)).toInt())
-                    canvas.drawRect(x, by - h, x + sw + 1.5f, by - h * 0.3f, fillP)
-                    fillP.color = alphaC(em, (fade * (if (light) 64 else 95)).toInt())
-                    canvas.drawRect(x, by - h * 0.55f, x + sw + 1.5f, by, fillP)
+                    fillP.color = alphaC(vi, (fade * 52).toInt())
+                    canvas.drawRect(x, by - h, x + sw + 1.5f, by - h * 0.45f, fillP)
+                    fillP.color = alphaC(cy, (fade * 66).toInt())
+                    canvas.drawRect(x, by - h * 0.65f, x + sw + 1.5f, by - h * 0.18f, fillP)
+                    fillP.color = alphaC(em, (fade * 92).toInt())
+                    canvas.drawRect(x, by - h * 0.36f, x + sw + 1.5f, by, fillP)
                 }
                 for (i in 0 until 26) {
-                    fillP.color = alphaC(Color.WHITE, if (light) 120 else 165)
-                    canvas.drawCircle(rng.nextFloat() * wf, rng.nextFloat() * hf * 0.65f, 1.1f + rng.nextFloat() * 1.2f, fillP)
+                    fillP.color = alphaC(Color.WHITE, 165)
+                    canvas.drawCircle(rng.nextFloat() * wf, rng.nextFloat() * hf * 0.62f, 1.0f + rng.nextFloat() * 1.1f, fillP)
                 }
+                // Силуэт арктических гор и отражение сияния в озере
+                val mPath = Path().apply {
+                    moveTo(0f, hf * 0.78f)
+                    for (i in 0..24) {
+                        val u = i / 24f
+                        val mh = hf * (0.76f - abs(sin(u * 5.2f + 0.8f)) * 0.10f - abs(sin(u * 11.4f)) * 0.04f)
+                        lineTo(u * wf, mh)
+                    }
+                    lineTo(wf, hf * 0.78f)
+                    close()
+                }
+                fillP.color = Color.parseColor("#040812")
+                canvas.drawPath(mPath, fillP)
+                radial(wf * 0.55f, hf * 0.90f, wf * 0.46f, em, 54)
             }
             "rain" -> {
-                val bokehCols = intArrayOf(Color.parseColor("#FBBF24"), Color.parseColor("#22D3EE"), acc1, acc2, Color.parseColor("#FB7185"))
-                for (i in 0 until 9) {
-                    radial(rng.nextFloat() * wf, rng.nextFloat() * hf, 26f + rng.nextFloat() * 44f, bokehCols[i % bokehCols.size], if (light) 52 else 78)
+                val bokehCols = intArrayOf(
+                    Color.parseColor("#F59E0B"), Color.parseColor("#22D3EE"),
+                    Color.parseColor("#FB7185"), Color.parseColor("#3B82F6"), Color.parseColor("#FBBF24")
+                )
+                for (i in 0 until 11) {
+                    radial(rng.nextFloat() * wf, rng.nextFloat() * hf, 28f + rng.nextFloat() * 48f, bokehCols[i % bokehCols.size], 92)
                 }
-                strokeP.strokeWidth = 1.4f
-                for (i in 0 until 36) {
-                    val x = rng.nextFloat() * wf
-                    val y = rng.nextFloat() * hf
-                    val l = 14f + rng.nextFloat() * 18f
-                    strokeP.color = alphaC(if (i % 4 == 0) acc2 else acc1, if (light) 95 else 120)
-                    canvas.drawLine(x, y, x + l * 0.22f, y - l, strokeP)
+                for (i in 0 until 22) {
+                    val dx = rng.nextFloat() * wf
+                    val dy = rng.nextFloat() * hf
+                    val dr = 2.6f + rng.nextFloat() * 4.4f
+                    fillP.color = alphaC(Color.BLACK, 64)
+                    canvas.drawCircle(dx, dy + 1f, dr, fillP)
+                    fillP.color = alphaC(Color.WHITE, 128)
+                    canvas.drawCircle(dx - dr * 0.28f, dy - dr * 0.28f, dr * 0.34f, fillP)
                 }
             }
             "stars" -> {
-                radial(wf * 0.24f, hf * 0.76f, wf * 0.52f, Color.parseColor("#7C3AED"), 82)
-                radial(wf * 0.58f, hf * 0.44f, wf * 0.48f, Color.parseColor("#06B6D4"), 64)
-                radial(wf * 0.80f, hf * 0.24f, wf * 0.40f, acc2, 68)
-                // Планета с кольцом в углу
-                val plX = wf * 0.84f; val plY = hf * 0.24f; val plR = min(wf, hf) * 0.16f
-                radial(plX, plY, plR * 2.1f, acc1, 88)
-                fillP.color = Color.parseColor("#111A30")
-                canvas.drawCircle(plX, plY, plR, fillP)
-                strokeP.strokeWidth = 2.0f
-                strokeP.color = alphaC(acc1, 130)
-                canvas.save(); canvas.rotate(-20f, plX, plY)
-                canvas.drawOval(RectF(plX - plR * 2f, plY - plR * 0.42f, plX + plR * 2f, plY + plR * 0.42f), strokeP)
-                canvas.restore()
-                for (i in 0 until 54) {
+                radial(wf * 0.24f, hf * 0.72f, wf * 0.58f, Color.parseColor("#6D28D9"), 92)
+                radial(wf * 0.68f, hf * 0.28f, wf * 0.56f, Color.parseColor("#2563EB"), 88)
+                radial(wf * 0.50f, hf * 0.52f, wf * 0.44f, Color.parseColor("#38BDF8"), 52)
+                for (i in 0 until 78) {
                     val sx = rng.nextFloat() * wf; val sy = rng.nextFloat() * hf
-                    val sr = 0.7f + rng.nextFloat() * 1.6f
-                    fillP.color = alphaC(if (i % 7 == 0) acc1 else Color.WHITE, 145 + rng.nextInt(95))
+                    val sr = 0.6f + rng.nextFloat() * 1.5f
+                    val col = when {
+                        i % 9 == 0 -> Color.parseColor("#93C5FD")
+                        i % 13 == 0 -> Color.parseColor("#FDE68A")
+                        else -> Color.WHITE
+                    }
+                    fillP.color = alphaC(col, 135 + rng.nextInt(115))
                     canvas.drawCircle(sx, sy, sr, fillP)
                 }
             }
             else -> {
-                radial(wf * 0.16f, hf * 0.22f, wf * 0.55f, acc1, if (light) 64 else 88)
-                radial(wf * 0.84f, hf * 0.80f, wf * 0.58f, acc2, if (light) 64 else 88)
-                val n = 18
-                val xs = FloatArray(n) { rng.nextFloat() * wf }
-                val ys = FloatArray(n) { rng.nextFloat() * hf }
-                strokeP.strokeWidth = 1.2f
-                for (i in 0 until n) {
-                    for (j in i + 1 until n) {
-                        val d = hypot(xs[i] - xs[j], ys[i] - ys[j])
-                        if (d < 105f) {
-                            strokeP.color = alphaC(if (i % 3 == 0) acc2 else acc1, ((1f - d / 105f) * 115).toInt())
-                            canvas.drawLine(xs[i], ys[i], xs[j], ys[j], strokeP)
-                        }
-                    }
+                radial(wf * 0.20f, hf * 0.26f, wf * 0.62f, acc1, if (light) 56 else 108)
+                radial(wf * 0.80f, hf * 0.76f, wf * 0.64f, Color.parseColor("#22D3EE"), if (light) 46 else 86)
+                strokeP.strokeWidth = 3.2f
+                val silk = Path().apply {
+                    moveTo(-10f, hf * 0.35f)
+                    cubicTo(wf * 0.32f, hf * 0.12f, wf * 0.68f, hf * 0.78f, wf + 10f, hf * 0.46f)
                 }
-                for (i in 0 until n) {
-                    val col = if (i % 3 == 0) acc2 else acc1
-                    radial(xs[i], ys[i], 14f, col, if (light) 85 else 115)
-                    fillP.color = alphaC(col, 225)
-                    canvas.drawCircle(xs[i], ys[i], 2.6f, fillP)
-                }
+                strokeP.color = alphaC(acc1, if (light) 85 else 155)
+                canvas.drawPath(silk, strokeP)
+                strokeP.strokeWidth = 1.6f
+                strokeP.color = alphaC(Color.WHITE, if (light) 110 else 130)
+                canvas.drawPath(silk, strokeP)
             }
         }
 
