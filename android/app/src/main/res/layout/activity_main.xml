@@ -130,7 +130,6 @@
             android:id="@+id/btn_search"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:layout_marginRight="8dp"
             android:background="@drawable/btn_icon"
             android:clickable="true"
             android:contentDescription="Поиск преподавателя или кабинета"
@@ -149,7 +148,6 @@
             android:id="@+id/btn_sgo_logout"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:layout_marginRight="8dp"
             android:background="@drawable/btn_icon"
             android:clickable="true"
             android:contentDescription="Выйти из Сетевого города"
@@ -163,24 +161,6 @@
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_logout" />
-        </FrameLayout>
-
-        <FrameLayout
-            android:id="@+id/btn_refresh"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/btn_icon"
-            android:clickable="true"
-            android:contentDescription="Обновить расписание"
-            android:focusable="true">
-
-            <ImageView
-                android:id="@+id/ic_refresh"
-                android:layout_width="19dp"
-                android:layout_height="19dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_refresh" />
         </FrameLayout>
     </LinearLayout>
 

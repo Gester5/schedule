@@ -110,8 +110,6 @@ class MainActivity : Activity() {
     private lateinit var icSearch: ImageView
     private lateinit var btnSgoLogout: View
     private lateinit var icSgoLogout: ImageView
-    private lateinit var btnRefresh: View
-    private lateinit var icRefresh: ImageView
     private lateinit var segBar: View
     private lateinit var sgoSegBar: View
     private lateinit var bottomDockDivider: View
@@ -140,11 +138,11 @@ class MainActivity : Activity() {
     private var swipeEligible = false
     private var pullStartY = 0f
     private var pullStartX = 0f
+    private var pullEligible = false
     private var pullDragging = false
     private var pullReady = false
     private var pullRefreshing = false
     private var pullSpinAnim: ObjectAnimator? = null
-    private var spinAnim: ObjectAnimator? = null
 
     private val uiHandler = Handler(Looper.getMainLooper())
     private val liveTick = object : Runnable {
@@ -193,8 +191,6 @@ class MainActivity : Activity() {
         icSearch = findViewById(R.id.ic_search)
         btnSgoLogout = findViewById(R.id.btn_sgo_logout)
         icSgoLogout = findViewById(R.id.ic_sgo_logout)
-        btnRefresh = findViewById(R.id.btn_refresh)
-        icRefresh = findViewById(R.id.ic_refresh)
         segBar = findViewById(R.id.seg_bar)
         sgoSegBar = findViewById(R.id.sgo_seg_bar)
         bottomDockDivider = findViewById(R.id.bottom_dock_divider)
@@ -281,11 +277,6 @@ class MainActivity : Activity() {
 
         attachPressScale(btnSearch)
         btnSearch.setOnClickListener { haptic(it); showSearchDialog() }
-
-        attachPressScale(btnRefresh)
-        btnRefresh.setOnClickListener { haptic(it); refreshNow() }
-
-        setupPullToRefresh()
 
         applyChromeTheme()
         updateHeader()
@@ -406,34 +397,104 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (mainSection == 0 && activeTab == 0) {
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
+        val thresholdPx = dp(62).toFloat()
+        val maxPullPx = dp(86).toFloat()
+        val canPullScreen = mainSection == 0 || (sgoSnapshot != null && sgoSnapshot?.isDemo != true)
+
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                pullStartX = ev.rawX
+                pullStartY = ev.rawY
+                pullDragging = false
+                pullReady = false
+                // Разрешаем pull-to-refresh ТОЛЬКО если палец коснулся области scrollView,
+                // когда прокрутка уже в самом верху (как нативный SwipeRefreshLayout)
+                pullEligible = canPullScreen && !isFetching && !pullRefreshing &&
+                    isTouchInsideView(scrollView, ev.rawX, ev.rawY) &&
+                    !scrollView.canScrollVertically(-1)
+                if (mainSection == 0 && activeTab == 0) {
                     swipeStartX = ev.rawX
                     swipeStartY = ev.rawY
                     swipeEligible = !isTouchInsideView(daysStripView, ev.rawX, ev.rawY) &&
                         isTouchInsideView(scrollView, ev.rawX, ev.rawY)
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (swipeEligible && !pullDragging) {
-                        val dx = ev.rawX - swipeStartX
-                        val dy = ev.rawY - swipeStartY
-                        if (kotlin.math.abs(dx) > dp(66) &&
-                            kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.65f &&
-                            kotlin.math.abs(dy) < dp(75)
-                        ) {
-                            val target = if (dx < 0) currentNavNext else currentNavPrev
-                            if (target != null) {
-                                haptic(scrollView)
-                                switchScheduleDay(target, if (dx < 0) 1 else -1)
-                                swipeEligible = false
-                                return true
-                            }
-                        }
-                    }
+                } else {
                     swipeEligible = false
                 }
-                MotionEvent.ACTION_CANCEL -> swipeEligible = false
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (!pullDragging) pullEligible = false
+                swipeEligible = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (pullEligible && !pullDragging) {
+                    val dy = ev.rawY - pullStartY
+                    val dx = ev.rawX - pullStartX
+                    // Если палец пошёл вверх (обычный скролл вниз), вбок или scrollView уже не наверху —
+                    // немедленно отключаем pull-to-refresh на всё текущее касание
+                    if (ev.pointerCount > 1 || scrollView.canScrollVertically(-1) ||
+                        dy < -dp(6) || (kotlin.math.abs(dx) > dp(14) && kotlin.math.abs(dx) > kotlin.math.abs(dy))
+                    ) {
+                        pullEligible = false
+                    } else if (dy > dp(22) && dy > kotlin.math.abs(dx) * 1.6f) {
+                        pullDragging = true
+                        swipeEligible = false
+                        pullTxt.text = "Потяните для обновления"
+                        pullTxt.setTextColor(pal.muted)
+                        pullIc.setColorFilter(pal.muted)
+                        // Отменяем нажатие на карточках под пальцем, чтобы не сработал клик
+                        val cancelEv = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                        super.dispatchTouchEvent(cancelEv)
+                        cancelEv.recycle()
+                    }
+                }
+                if (pullDragging) {
+                    val dy = ev.rawY - pullStartY
+                    val pullPx = ((dy - dp(18)) * 0.45f).coerceIn(0f, maxPullPx)
+                    val h = pullPx.toInt()
+                    pullIndicator.layoutParams = pullIndicator.layoutParams.apply { height = h }
+                    pullIndicator.alpha = (pullPx / thresholdPx).coerceIn(0f, 1f)
+                    pullIc.rotation = pullPx * 3.2f
+                    val nowReady = pullPx >= thresholdPx
+                    if (nowReady != pullReady) {
+                        pullReady = nowReady
+                        if (nowReady) haptic(pullIndicator)
+                        pullTxt.text = if (nowReady) "Отпустите, чтобы обновить" else "Потяните для обновления"
+                        pullTxt.setTextColor(if (nowReady) pal.accent else pal.muted)
+                        pullIc.setColorFilter(if (nowReady) pal.accent else pal.muted)
+                    }
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                pullEligible = false
+                if (pullDragging) {
+                    val shouldRefresh = pullReady && ev.actionMasked == MotionEvent.ACTION_UP
+                    if (shouldRefresh) {
+                        holdPullRefreshing()
+                        refreshNow(fromPull = true)
+                    } else {
+                        collapsePullIndicator()
+                    }
+                    swipeEligible = false
+                    return true
+                }
+                if (ev.actionMasked == MotionEvent.ACTION_UP && mainSection == 0 && activeTab == 0 && swipeEligible) {
+                    val dx = ev.rawX - swipeStartX
+                    val dy = ev.rawY - swipeStartY
+                    if (kotlin.math.abs(dx) > dp(66) &&
+                        kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.65f &&
+                        kotlin.math.abs(dy) < dp(75)
+                    ) {
+                        val target = if (dx < 0) currentNavNext else currentNavPrev
+                        if (target != null) {
+                            haptic(scrollView)
+                            switchScheduleDay(target, if (dx < 0) 1 else -1)
+                            swipeEligible = false
+                            return true
+                        }
+                    }
+                }
+                swipeEligible = false
             }
         }
         return super.dispatchTouchEvent(ev)
@@ -495,63 +556,6 @@ class MainActivity : Activity() {
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             start()
-        }
-    }
-
-    private fun setupPullToRefresh() {
-        val thresholdPx = dp(62).toFloat()
-        val maxPullPx = dp(86).toFloat()
-
-        scrollView.setOnTouchListener { _, ev ->
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    pullStartY = ev.rawY
-                    pullStartX = ev.rawX
-                    pullDragging = false
-                    pullReady = false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dy = ev.rawY - pullStartY
-                    val dx = ev.rawX - pullStartX
-                    if (!pullDragging && !isFetching && !pullRefreshing && scrollView.scrollY <= 0 &&
-                        dy > dp(14) && dy > kotlin.math.abs(dx) * 1.4f
-                    ) {
-                        pullDragging = true
-                        pullTxt.text = "Потяните для обновления"
-                        pullTxt.setTextColor(pal.muted)
-                        pullIc.setColorFilter(pal.muted)
-                    }
-                    if (pullDragging) {
-                        val pullPx = ((dy - dp(12)) * 0.48f).coerceIn(0f, maxPullPx)
-                        val h = pullPx.toInt()
-                        pullIndicator.layoutParams = pullIndicator.layoutParams.apply { height = h }
-                        pullIndicator.alpha = (pullPx / thresholdPx).coerceIn(0f, 1f)
-                        pullIc.rotation = pullPx * 3.2f
-                        val nowReady = pullPx >= thresholdPx
-                        if (nowReady != pullReady) {
-                            pullReady = nowReady
-                            if (nowReady) haptic(pullIndicator)
-                            pullTxt.text = if (nowReady) "Отпустите, чтобы обновить" else "Потяните для обновления"
-                            pullTxt.setTextColor(if (nowReady) pal.accent else pal.muted)
-                            pullIc.setColorFilter(if (nowReady) pal.accent else pal.muted)
-                        }
-                        return@setOnTouchListener true
-                    }
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (pullDragging) {
-                        val shouldRefresh = pullReady && ev.actionMasked == MotionEvent.ACTION_UP
-                        if (shouldRefresh) {
-                            holdPullRefreshing()
-                            refreshNow(fromPull = true)
-                        } else {
-                            collapsePullIndicator()
-                        }
-                        return@setOnTouchListener true
-                    }
-                }
-            }
-            false
         }
     }
 
@@ -627,8 +631,6 @@ class MainActivity : Activity() {
         icSearch.setColorFilter(pal.text2)
         btnSgoLogout.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 10f, density))
         icSgoLogout.setColorFilter(pal.text2)
-        btnRefresh.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 10f, density))
-        icRefresh.setColorFilter(pal.accent)
 
         segBar.background = pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
         sgoSegBar.background = pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
@@ -675,7 +677,6 @@ class MainActivity : Activity() {
         btnStats.visibility = if (inSched) View.VISIBLE else View.GONE
         btnSearch.visibility = if (inSched) View.VISIBLE else View.GONE
         btnSgoLogout.visibility = if (!inSched && hasSgo) View.VISIBLE else View.GONE
-        btnRefresh.visibility = if (inSched || (hasSgo && sgoSnapshot?.isDemo != true)) View.VISIBLE else View.GONE
         segBar.visibility = if (inSched) View.VISIBLE else View.GONE
         sgoSegBar.visibility = if (!inSched && hasSgo) View.VISIBLE else View.GONE
     }
@@ -854,19 +855,6 @@ class MainActivity : Activity() {
 
     private fun setLoading(loading: Boolean) {
         isFetching = loading
-        if (loading) {
-            if (spinAnim == null) {
-                spinAnim = ObjectAnimator.ofFloat(icRefresh, View.ROTATION, 0f, 360f).apply {
-                    duration = 850
-                    repeatCount = ValueAnimator.INFINITE
-                    interpolator = LinearInterpolator()
-                }
-            }
-            spinAnim?.start()
-        } else {
-            spinAnim?.cancel()
-            icRefresh.animate().rotation(0f).setDuration(200).start()
-        }
     }
 
     private fun refreshNow(fromPull: Boolean = false) {
