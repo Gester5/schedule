@@ -495,6 +495,7 @@
   body.glass-style .empty,
   body.glass-style .sgo-ledger,
   body.glass-style .sgo-recent-card,
+  body.glass-style .sgo-week-bar,
   body.glass-style .bell-card,
   body.glass-style .seg,
   body.glass-style .day-chip,
@@ -511,6 +512,7 @@
   body.glass-style .empty,
   body.glass-style .sgo-ledger,
   body.glass-style .sgo-recent-card,
+  body.glass-style .sgo-week-bar,
   body.glass-style .bell-card {
     background: linear-gradient(155deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.06) 56%, rgba(186, 230, 253, 0.11) 100%);
     border-color: rgba(255, 255, 255, 0.24);
@@ -745,6 +747,56 @@
     color: var(--text2); font: 600 12px/1 var(--font-mono); padding: 7px 0; cursor: pointer;
   }
   .sgo-w-btn.on { background: var(--primary-bg); border-color: transparent; color: var(--primary-fg); }
+  .sgo-pw-wrap { position: relative; }
+  .sgo-pw-wrap .sgo-field { padding-right: 44px; }
+  .sgo-pw-eye {
+    position: absolute; right: 6px; top: 50%; transform: translateY(calc(-50% - 5px));
+    width: 34px; height: 34px; border: 0; border-radius: 8px;
+    background: transparent; color: var(--muted); cursor: pointer;
+    display: grid; place-items: center;
+  }
+  .sgo-check {
+    display: flex; align-items: center; gap: 8px; margin: 2px 0 12px;
+    font-size: 12.5px; color: var(--text2); cursor: pointer; user-select: none;
+  }
+  .sgo-check input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
+  .sgo-err {
+    background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.38);
+    color: #FCA5A5; border-radius: 10px; padding: 9px 11px;
+    font-size: 12.5px; line-height: 1.4; margin-bottom: 10px;
+  }
+  html.light .sgo-err { color: #B91C1C; }
+  .sgo-term-pill {
+    display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 6px;
+    font: 600 11px/1.2 var(--font-mono); margin-left: 6px; vertical-align: middle;
+  }
+  .sgo-week-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 12px; padding: 6px; border-radius: 12px;
+    background: var(--card); border: 1px solid var(--border);
+  }
+  .sgo-week-btn {
+    width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border-soft);
+    background: var(--raised); color: var(--text); display: grid; place-items: center; cursor: pointer;
+  }
+  .sgo-week-btn:disabled { opacity: .4; cursor: default; }
+  .sgo-assign-row {
+    display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px;
+    border-radius: 10px; background: var(--badge-bg); border: 1px solid var(--border-soft);
+    cursor: pointer; transition: border-color .15s var(--ease);
+  }
+  .sgo-assign-row:hover { border-color: var(--border-strong); }
+  .sgo-proxy-card {
+    margin-top: 10px; padding: 10px 12px; border-radius: 11px;
+    background: var(--raised); border: 1px solid var(--border-soft);
+    font-size: 12px; color: var(--text2);
+  }
+  .sgo-proxy-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer;
+  }
+  .sgo-status-dot {
+    width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 6px;
+  }
 </style>
 </head>
 <body>
@@ -769,6 +821,12 @@
       </button>
       <button class="icon-btn muted" id="btnSearch" aria-label="Поиск преподавателя">
         <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      </button>
+      <button class="icon-btn muted" id="btnSgoRefresh" aria-label="Обновить оценки" style="display:none">
+        <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+      </button>
+      <button class="icon-btn muted" id="btnSgoLogout" aria-label="Выйти из Сетевого города" style="display:none">
+        <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
       </button>
     </div>
   </div>
@@ -836,6 +894,17 @@
       <button class="modal-close" data-close="sgoCalcBg" aria-label="Закрыть">&times;</button>
     </div>
     <div class="modal-scroll" id="sgoCalcBody"></div>
+  </div>
+</div>
+
+<!-- Модальное окно подробностей задания СГО -->
+<div class="modal-bg" id="sgoAssignBg">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2 id="sgoAssignTitle">Задание</h2>
+      <button class="modal-close" data-close="sgoAssignBg" aria-label="Закрыть">&times;</button>
+    </div>
+    <div class="modal-scroll" id="sgoAssignBody"></div>
   </div>
 </div>
 
@@ -960,6 +1029,9 @@ const DATA_MIRRORS = [
 ];
 const IOS_SCRIPT_URL = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
 const APK_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk";
+// Адрес вашего Cloudflare Worker (см. cloudflare/README.md).
+// При запуске через Telegram-бота передаётся автоматически в ?sgoProxy=..., а также можно вписать здесь насовсем.
+const DEFAULT_SGO_PROXY = "";
 
 const ACCENTS = [
   { name: "Кобальт",  p: "#3B82F6", s: "#2563EB", lt: "#93C5FD", ltxt: "#1D4ED8", rgb: "59,130,246", on: "#FFFFFF" },
@@ -1051,7 +1123,12 @@ const IC = {
   trash: `<svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
   plus: `<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>`,
   nav: `<svg class="ic" viewBox="0 0 24 24"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>`,
-  auto: `<svg class="ic" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`
+  auto: `<svg class="ic" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`,
+  eye: `<svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
+  eyeOff: `<svg class="ic" viewBox="0 0 24 24"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`,
+  chevL: `<svg class="ic" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>`,
+  chevR: `<svg class="ic" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>`,
+  refresh: `<svg class="ic" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>`
 };
 
 function resolveEffectiveLight(mode) {
@@ -1068,13 +1145,38 @@ function resolveEffectiveLight(mode) {
 }
 const savedThemeMode = localStorage.getItem("chkpz_theme_mode") || (localStorage.getItem("chkpz_light") === "1" ? "light" : "dark");
 
-const qsGroup = new URLSearchParams(location.search).get("group");
+const urlParams = new URLSearchParams(location.search);
+const qsGroup = urlParams.get("group");
+const qsSec = urlParams.get("sec");
+const qsProxyRaw = (urlParams.get("sgoProxy") || "").trim();
+if (qsProxyRaw && (/^https:\/\//i.test(qsProxyRaw) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(qsProxyRaw))) {
+  localStorage.setItem("chkpz_sgo_proxy", qsProxyRaw.replace(/\/+$/, ""));
+}
+function getSgoProxyUrl() {
+  return (localStorage.getItem("chkpz_sgo_proxy") || DEFAULT_SGO_PROXY || "").trim().replace(/\/+$/, "");
+}
+let savedSgoSnap = null;
+try {
+  const rawSnap = JSON.parse(localStorage.getItem("chkpz_sgo_snap_v2") || "null");
+  if (rawSnap && rawSnap.syncVersion === 2 && Array.isArray(rawSnap.days)) savedSgoSnap = rawSnap;
+} catch (_) {}
+let savedSgoCreds = null;
+try { savedSgoCreds = JSON.parse(localStorage.getItem("chkpz_sgo_creds") || "null"); } catch (_) {}
+
 let state = {
-  section: 0, // 0 = Расписание (слева), 1 = Сетевой город (справа)
+  section: qsSec === "sgo" ? 1 : 0, // 0 = Расписание (слева), 1 = Сетевой город (справа)
   tab: 0,
   sgoTab: 0,
-  sgoDemo: false,
-  sgoSchool: 3,
+  sgoSnap: savedSgoSnap,
+  sgoBusy: false,
+  sgoBusyMsg: "",
+  sgoError: "",
+  sgoSchool: (savedSgoCreds && savedSgoCreds.schoolId) || 3,
+  sgoProxyOpen: false,
+  sgoProxyMsg: "",
+  sgoDiaryWeek: null, // ISO понедельника текущей выбранной недели дневника
+  sgoExtraWeeks: {},
+  sgoWeekBusy: false,
   group: qsGroup || localStorage.getItem("chkpz_group") || "182",
   selectedDate: null,
   bellTab: ({ 2: 1, 6: 2 })[new Date().getDay()] ?? 0,
@@ -1446,16 +1548,30 @@ function getGroups() { return state.data && state.data.groups ? Object.keys(stat
 
 function updateHeader() {
   const inSgo = state.section === 1;
+  const hasSnap = Boolean(state.sgoSnap);
   document.getElementById("topTitle").textContent = inSgo ? "Сетевой город" : "Расписание";
   document.getElementById("btnGroup").style.display = inSgo ? "none" : "";
   document.getElementById("btnStats").style.display = inSgo ? "none" : "";
   document.getElementById("btnSearch").style.display = inSgo ? "none" : "";
+  document.getElementById("btnSgoRefresh").style.display = (inSgo && hasSnap && !state.sgoSnap.isDemo) ? "" : "none";
+  document.getElementById("btnSgoLogout").style.display = (inSgo && hasSnap) ? "" : "none";
   document.getElementById("schedSegBar").style.display = inSgo ? "none" : "";
-  document.getElementById("sgoSegBar").style.display = (inSgo && state.sgoDemo) ? "" : "none";
+  document.getElementById("sgoSegBar").style.display = (inSgo && hasSnap) ? "" : "none";
   document.querySelectorAll(".bottom-dock button").forEach(b => b.classList.toggle("on", Number(b.dataset.sec) === state.section));
   const sub = document.getElementById("topSub");
   if (inSgo) {
-    sub.textContent = state.sgoDemo ? "Демо-режим (как в awwe) · Политех.отделение МпК" : "ЮУрГУ · poo.susu.ru · оценки, дневник и долги";
+    if (hasSnap) {
+      const sp = state.sgoSnap;
+      if (sp.isDemo) {
+        sub.textContent = "Демо-режим · Политех.отделение МпК";
+      } else {
+        const dt = sp.updatedAt ? new Date(sp.updatedAt) : null;
+        const tm = dt ? ` · ${String(dt.getHours()).padStart(2,"0")}:${String(dt.getMinutes()).padStart(2,"0")}` : "";
+        sub.textContent = `${sp.studentName || "Студент"}${sp.className ? " · " + sp.className : ""}${tm}`;
+      }
+    } else {
+      sub.textContent = getSgoProxyUrl() ? "ЮУрГУ · poo.susu.ru · прямой вход (Cloudflare)" : "ЮУрГУ · poo.susu.ru · оценки, дневник и долги";
+    }
     return;
   }
   document.getElementById("grpLabel").textContent = state.group;
@@ -1965,7 +2081,7 @@ function openNoteModal(dateIso, n, subj) {
   const area = document.getElementById("noteArea");
   area.value = getNote(dateIso, n);
   document.getElementById("noteDel").style.display = area.value ? "" : "none";
-  document.getElementById("noteBg").classList.add("open");
+  openModal("noteBg");
   setTimeout(() => area.focus(), 60);
 }
 
@@ -1989,7 +2105,7 @@ function bindDayBodyEvents(scope) {
     if (ev) openEvModal(ev.d, ev);
   }));
   const mRt = scope.querySelector("#morningRouteBtn");
-  if (mRt) mRt.addEventListener("click", () => document.getElementById("routeBg").classList.add("open"));
+  if (mRt) mRt.addEventListener("click", () => openModal("routeBg"));
   const doneCard = scope.querySelector("#doneStatusCard");
   if (doneCard) doneCard.addEventListener("click", fireConfetti);
   const shareBtn = scope.querySelector("#btnShare");
@@ -2031,41 +2147,893 @@ function switchDay(targetDate, slideDir = 0) {
   bindDayBodyEvents(body);
 }
 
-// ---------- Сетевой город (awwe-стиль + интерактивный калькулятор оценок) ----------
-const SGO_DEMO_DATA = {
-  subjects: [
-    { name: "Информатика", marks: [{ v: 5, w: 30, d: "5 дек", t: "Практическая работа", c: "Таблицы и диаграммы" }, { v: 5, w: 20, d: "28 ноя", t: "Практическая работа", c: "Алгоритмы сортировки" }, { v: 5, w: 10, d: "21 ноя", t: "Ответ на уроке", c: "Системы счисления" }] },
-    { name: "Математика", marks: [{ v: 5, w: 10, d: "5 дек", t: "Ответ на уроке", c: "Исследование функций" }, { v: 4, w: 10, d: "2 дек", t: "Домашнее задание", c: "Задачи № 412–418" }, { v: 5, w: 30, d: "28 ноя", t: "Контрольная работа", c: "Пределы и производные" }] },
-    { name: "Введение в специальность", marks: [{ v: 5, w: 30, d: "5 дек", t: "Проект", c: "Презентация по производству ЧКПЗ" }, { v: 4, w: 10, d: "24 ноя", t: "Ответ на уроке", c: "Техника безопасности" }] },
-    { name: "Физика", duty: 1, marks: [{ v: 4, w: 40, d: "4 дек", t: "Контрольная работа", c: "Электродинамика" }, { v: 4, w: 20, d: "28 ноя", t: "Лабораторная работа", c: "Закон Ома для полной цепи" }, { v: "•", w: 20, d: "3 дек", t: "Лабораторная работа", c: "Сдать отчёт по лаб. № 4", duty: true }] },
-    { name: "Русский язык", marks: [{ v: 4, w: 20, d: "4 дек", t: "Диктант", c: "Орфография и пунктуация" }, { v: 5, w: 10, d: "25 ноя", t: "Ответ на уроке", c: "Стилистика текста" }] },
-    { name: "Иностранный язык", marks: [{ v: 5, w: 10, d: "4 дек", t: "Ответ на уроке", c: "Технический перевод" }, { v: 3, w: 20, d: "2 дек", t: "Самостоятельная работа", c: "Past Perfect & Passive Voice" }] },
-    { name: "История", marks: [{ v: 4, w: 10, d: "2 дек", t: "Ответ на уроке", c: "Реформы XIX века" }] }
-  ],
-  diary: [
-    { day: "Понедельник · текущая неделя", lessons: [
-      { n: 1, subj: "Математика", time: "08:30–10:05 · каб. 205", items: [{ tag: "О", txt: "Исследование функций", mark: 5, w: 10 }, { tag: "ДЗ", txt: "Стр. 84, упр. 12–16 (подготовиться к проверочной)" }] },
-      { n: 2, subj: "Информатика", time: "10:25–12:00 · каб. 301", items: [{ tag: "ПР", txt: "Таблицы и диаграммы · сдано досрочно", mark: 5, w: 30 }] },
-      { n: 3, subj: "Введение в специальность", time: "12:30–14:05 · каб. 203", items: [{ tag: "П", txt: "Презентация по производству ЧКПЗ", mark: 5, w: 30 }] }
-    ]},
-    { day: "Вторник · текущая неделя", lessons: [
-      { n: 1, subj: "Физика", time: "08:30–10:05 · каб. 210", items: [{ tag: "К", txt: "Контрольная: Электродинамика", mark: 4, w: 40 }] },
-      { n: 2, subj: "Иностранный язык", time: "10:25–12:00 · каб. 204", items: [{ tag: "О", txt: "Чтение и перевод технического текста", mark: 5, w: 10 }] },
-      { n: 3, subj: "Русский язык", time: "12:30–14:05 · каб. 114", items: [{ tag: "Д", txt: "Орфография и пунктуация", mark: 4, w: 20 }] }
-    ]},
-    { day: "Среда · текущая неделя", lessons: [
-      { n: 1, subj: "История", time: "08:30–10:05 · каб. 108", items: [{ tag: "ДЗ", txt: "Конспект § 18, таблица дат" }] },
-      { n: 2, subj: "Физика", time: "10:25–12:00 · каб. 210", items: [{ tag: "Л", txt: "Оформление отчёта по лаб. работе № 4 (сдать на следующей паре)", mark: "•", w: 20, duty: true }] }
-    ]}
-  ],
-  debts: [
-    { subj: "Физика", title: "Оформление отчёта по лаб. работе № 4", tag: "Л", w: 20, meta: "Лабораторная работа · вес 20 · долг («точка»)" }
-  ],
-  anns: [
-    { title: "График промежуточной аттестации", author: "Учебная часть ЧКПЗ · 4 дек", body: "Опубликовано расписание зачётов и дифференцированных зачётов на декабрь. Проверьте наличие сданных практических и лабораторных работ." },
-    { title: "Стипендиальная комиссия", author: "Администрация колледжа · 1 дек", body: "Студентам, закрывшим сессию без троек и долгов, повышенная академическая стипендия назначается автоматически." }
-  ]
+// ---------- Сетевой город (живой клиент poo.susu.ru через Cloudflare Worker + демо) ----------
+const SGO_DEFAULT_TYPES = {
+  1: { name: "Практическая работа", abbr: "ПР" },
+  2: { name: "Тематическая работа", abbr: "ТМ" },
+  3: { name: "Домашнее задание", abbr: "ДЗ" },
+  4: { name: "Контрольная работа", abbr: "К" },
+  5: { name: "Самостоятельная работа", abbr: "С" },
+  6: { name: "Лабораторная работа", abbr: "Л" },
+  7: { name: "Проект", abbr: "П" },
+  8: { name: "Диктант", abbr: "Д" },
+  9: { name: "Реферат", abbr: "Р" },
+  10: { name: "Ответ на уроке", abbr: "О" },
+  11: { name: "Сочинение", abbr: "Ч" },
+  12: { name: "Изложение", abbr: "И" },
+  13: { name: "Зачёт", abbr: "З" },
+  14: { name: "Тестирование", abbr: "Т" },
+  16: { name: "Диагностическая контрольная работа", abbr: "ДКР" }
 };
+
+/** Точная копия charCodeAt_ + hexMD5_ из https://poo.susu.ru/js/md5r.min.js (CP1251 -> MD5) */
+function sgoCp1251Bytes(str) {
+  const s = String(str || "");
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    let b = 0;
+    if (c <= 255) b = c;
+    else if (c >= 1040 && c <= 1103) b = c - 848;
+    else if (c === 1025) b = 168; // Ё
+    else if (c === 1105) b = 184; // ё
+    else if (c === 8470) b = 185; // №
+    out[i] = b & 0xff;
+  }
+  return out;
+}
+function md5Bytes(bytes) {
+  const n = bytes.length;
+  const totalLen = (((n + 8) >>> 6) + 1) << 6;
+  const buf = new Uint8Array(totalLen);
+  buf.set(bytes);
+  buf[n] = 0x80;
+  const bitLenLo = (n << 3) >>> 0;
+  const bitLenHi = (n >>> 29) >>> 0;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(totalLen - 8, bitLenLo, true);
+  dv.setUint32(totalLen - 4, bitLenHi, true);
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  const S = [
+    7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,
+    5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,
+    4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,
+    6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21
+  ];
+  const K = new Uint32Array(64);
+  for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
+  const M = new Uint32Array(16);
+  for (let off = 0; off < totalLen; off += 64) {
+    for (let j = 0; j < 16; j++) M[j] = dv.getUint32(off + j * 4, true);
+    let A = a0, B = b0, C = c0, D = d0;
+    for (let i = 0; i < 64; i++) {
+      let F, g;
+      if (i < 16) { F = (B & C) | (~B & D); g = i; }
+      else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) & 15; }
+      else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) & 15; }
+      else { F = C ^ (B | ~D); g = (7 * i) & 15; }
+      const tmp = D;
+      D = C; C = B;
+      const x = (A + F + K[i] + M[g]) >>> 0;
+      B = (B + ((x << S[i]) | (x >>> (32 - S[i])))) >>> 0;
+      A = tmp;
+    }
+    a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
+  }
+  const out = new Uint8Array(16);
+  const odv = new DataView(out.buffer);
+  odv.setUint32(0, a0, true); odv.setUint32(4, b0, true); odv.setUint32(8, c0, true); odv.setUint32(12, d0, true);
+  return Array.from(out).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function hexMd5Sgo(str) { return md5Bytes(sgoCp1251Bytes(str)); }
+
+function sgoCleanIso(raw) {
+  const s = String(raw || "").trim();
+  return (s.length >= 10 && s[4] === "-" && s[7] === "-") ? s.slice(0, 10) : "";
+}
+function sgoStripHtml(raw) {
+  const s = String(raw || "");
+  if (!s || s === "null") return "";
+  return s
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;|&#160;/g, " ")
+    .replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/\n{3,}/g, "\n\n").trim();
+}
+function sgoCleanCell(raw) {
+  return String(raw || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;/g, " ")
+    .replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/\s+/g, " ").trim();
+}
+function sgoParseWeight(obj) {
+  if (!obj || obj.weight === undefined || obj.weight === null) return null;
+  const n = Number(obj.weight);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.max(0, Math.min(1000, Math.round(n)));
+}
+function sgoLoadWeightCache() {
+  try { return JSON.parse(localStorage.getItem("chkpz_sgo_weights_v2") || "{}") || {}; } catch (_) { return {}; }
+}
+function sgoSaveWeightCache(cache) {
+  try { localStorage.setItem("chkpz_sgo_weights_v2", JSON.stringify(cache)); } catch (_) {}
+}
+function sgoBuildForm(obj) {
+  return Object.entries(obj).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v ?? ""))}`).join("&");
+}
+
+const sgoSession = {
+  cookies: {},
+  at: "",
+  ver: "",
+  studentId: -1,
+  yearId: -1,
+  studentName: "",
+  schoolName: "Политех.отделение МпК",
+  schoolFullName: "",
+  serverDateFormat: "d.M.yy",
+  serverVersion: "5.23",
+  assignTypes: { ...SGO_DEFAULT_TYPES },
+  cid: 2, sid: 74, pid: 1, cn: 3, sft: 2
+};
+
+function sgoCookieHeader() {
+  return Object.entries(sgoSession.cookies).map(([k, v]) => `${k}=${v}`).join("; ");
+}
+function sgoCaptureCookies(rawHdr) {
+  if (!rawHdr) return;
+  let list = [];
+  try { list = JSON.parse(rawHdr); } catch (_) { list = [rawHdr]; }
+  for (const item of list) {
+    const first = String(item || "").split(";")[0].trim();
+    const eq = first.indexOf("=");
+    if (eq > 0) {
+      const k = first.slice(0, eq).trim();
+      const v = first.slice(eq + 1).trim();
+      if (k) sgoSession.cookies[k] = v;
+    }
+  }
+}
+
+async function sgoRequest(path, opts = {}) {
+  const proxy = getSgoProxyUrl();
+  if (!proxy) throw new Error("Не указан адрес сервера-моста Cloudflare Worker");
+  const method = opts.method || "GET";
+  const useAuth = opts.useAuth !== false;
+  const allowSecRetry = opts.allowSecRetry !== false;
+  const headers = { "Accept": "application/json, text/plain, */*" };
+  const ck = sgoCookieHeader();
+  if (ck) headers["X-Sgo-Cookie"] = ck;
+  if (useAuth && sgoSession.at) headers["X-Sgo-At"] = sgoSession.at;
+  if (method === "POST") {
+    headers["Content-Type"] = opts.contentType || "application/x-www-form-urlencoded; charset=UTF-8";
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs || 20000);
+  let res;
+  try {
+    res = await fetch(`${proxy}/sgo${path}`, {
+      method,
+      headers,
+      body: method === "POST" ? (opts.body ?? "") : undefined,
+      signal: ctrl.signal
+    });
+  } catch (e) {
+    clearTimeout(timer);
+    if (e && e.name === "AbortError") throw new Error("Превышено время ожидания poo.susu.ru");
+    throw new Error("Нет связи с сервером-мостом Cloudflare Worker");
+  }
+  clearTimeout(timer);
+  sgoCaptureCookies(res.headers.get("X-Sgo-Set-Cookie"));
+  const text = await res.text();
+  if (allowSecRetry && useAuth && res.status === 200 && text.length < 1500 && /SecurityWarning\.asp/i.test(text) && sgoSession.at) {
+    try {
+      await sgoRequest("/asp/SecurityWarning.asp", {
+        method: "POST",
+        body: sgoBuildForm({ at: sgoSession.at, WarnType: "2" }),
+        useAuth: true,
+        allowSecRetry: false
+      });
+    } catch (_) {}
+    return sgoRequest(path, { ...opts, allowSecRetry: false });
+  }
+  return { code: res.status, body: text };
+}
+
+function sgoParseOfficialHtml(html) {
+  if (!html) return [];
+  const tm = html.match(/<table[^>]*table-print[^>]*>([\s\S]*?)<\/table>/i);
+  if (!tm) return [];
+  const rows = [...tm[1].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => m[1]);
+  if (rows.length < 3) return [];
+  const summaryHeaders = [];
+  for (const m of rows[0].matchAll(/<th([^>]*)>([\s\S]*?)<\/th>/gi)) {
+    if (/rowspan/i.test(m[1])) summaryHeaders.push(sgoCleanCell(m[2]));
+  }
+  if (summaryHeaders.length) summaryHeaders.shift();
+  const out = [];
+  for (let rIdx = 2; rIdx < rows.length; rIdx++) {
+    const cells = [...rows[rIdx].matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/gi)].map(m => [m[1], sgoCleanCell(m[2])]);
+    if (!cells.length) continue;
+    const subj = cells[0][1];
+    if (!subj || /^предмет$/i.test(subj)) continue;
+    let numCells = cells.slice(1).filter(c => /cell-num-2/i.test(c[0])).map(c => c[1]);
+    if (!numCells.length && summaryHeaders.length && cells.length > summaryHeaders.length) {
+      numCells = cells.slice(-summaryHeaders.length).map(c => c[1]);
+    }
+    if (!numCells.length) continue;
+    let avg = null, termMark = "";
+    if (summaryHeaders.length === numCells.length && summaryHeaders.length) {
+      for (let i = 0; i < summaryHeaders.length; i++) {
+        const h = summaryHeaders[i].toLowerCase();
+        const v = numCells[i].trim();
+        if (!v || v === "-" || v === "—") continue;
+        if (h.includes("средн")) {
+          const d = Number(v.replace(",", "."));
+          if (Number.isFinite(d) && d >= 1 && d <= 5) avg = d;
+        } else if (/(итог|период|полугод|четверт|оценка за)/.test(h)) {
+          termMark = v;
+        }
+      }
+    } else {
+      const d = Number((numCells[0] || "").replace(",", "."));
+      if (Number.isFinite(d) && d >= 1 && d <= 5) avg = d;
+      if (numCells.length >= 2) {
+        const tmVal = numCells[numCells.length - 1].trim();
+        if (tmVal && tmVal !== "-" && tmVal !== "—") termMark = tmVal;
+      }
+    }
+    out.push({ subject: subj, avg, termMark });
+  }
+  return out;
+}
+
+async function sgoPerformLogin(username, password, schoolId, onProgress) {
+  const un = String(username || "").trim();
+  const pwRaw = String(password || "");
+  if (!un || !pwRaw) throw new Error("Введите логин и пароль");
+  sgoSession.cookies = {};
+  sgoSession.at = "";
+  sgoSession.studentId = -1;
+  sgoSession.yearId = -1;
+
+  if (onProgress) onProgress("Подключаемся к poo.susu.ru…");
+  try {
+    const pr = await sgoRequest("/webapi/prepareloginform", { useAuth: false, timeoutMs: 12000 });
+    if (pr.code === 200) {
+      const j = JSON.parse(pr.body);
+      if (j.cid != null) sgoSession.cid = j.cid;
+      if (j.sid != null) sgoSession.sid = j.sid;
+      if (j.pid != null) sgoSession.pid = j.pid;
+      if (j.cn != null) sgoSession.cn = j.cn;
+      if (j.sft != null) sgoSession.sft = j.sft;
+      const found = (j.schools || []).find(x => Number(x.id) === Number(schoolId));
+      sgoSession.schoolName = (found && found.name) || (schoolId === 2 ? "МпК ЮУрГУ" : "Политех.отделение МпК");
+    }
+  } catch (_) {
+    sgoSession.schoolName = schoolId === 2 ? "МпК ЮУрГУ" : "Политех.отделение МпК";
+  }
+
+  await sgoRequest("/webapi/logindata", { useAuth: false });
+  const gd = await sgoRequest("/webapi/auth/getdata", { method: "POST", body: "", useAuth: false });
+  if (gd.code !== 200 || !gd.body) throw new Error(`Сервер poo.susu.ru недоступен (HTTP ${gd.code})`);
+  const aj = JSON.parse(gd.body);
+  const { lt = "", ver = "", salt = "" } = aj;
+  if (!salt) throw new Error("Не удалось получить параметры входа");
+  sgoSession.ver = ver;
+
+  const pw2 = hexMd5Sgo(salt + hexMd5Sgo(pwRaw));
+  const pw = pw2.slice(0, Math.min(pwRaw.length, pw2.length));
+  if (onProgress) onProgress("Выполняем вход…");
+  const form = sgoBuildForm({
+    LoginType: "1", cid: sgoSession.cid, sid: sgoSession.sid, pid: sgoSession.pid,
+    cn: sgoSession.cn, sft: sgoSession.sft, scid: schoolId,
+    UN: un, PW: pw, lt, pw2, ver
+  });
+  const lr = await sgoRequest("/webapi/login", { method: "POST", body: form, useAuth: false });
+  if (lr.code === 409 || lr.code === 400 || lr.code === 401) {
+    let msg = "Неверный логин или пароль";
+    try { const ej = JSON.parse(lr.body); if (ej.message) msg = ej.message; } catch (_) {}
+    throw new Error(msg);
+  }
+  if (lr.code < 200 || lr.code >= 300 || !lr.body) throw new Error(`Ошибка входа (HTTP ${lr.code})`);
+  const lj = JSON.parse(lr.body);
+  if (!lj.at) throw new Error(lj.errorMessage || lj.message || "Неверный логин или пароль");
+  sgoSession.at = lj.at;
+  sgoSession.studentName = (lj.accountInfo && lj.accountInfo.user && lj.accountInfo.user.name || "").trim();
+
+  const initR = await sgoRequest("/webapi/student/diary/init");
+  if (initR.code === 401) throw new Error("Сессия отклонена сервером");
+  if (initR.code === 200 && initR.body) {
+    const ij = JSON.parse(initR.body);
+    const curKey = Number(ij.currentStudentId || 0);
+    const studs = ij.students || [];
+    let picked = studs.find(s => Number(s.studentId) === curKey) || studs[curKey] || studs[0];
+    if (picked) {
+      sgoSession.studentId = Number(picked.studentId || -1);
+      const nk = (picked.nickName || picked.name || "").trim();
+      if (nk) sgoSession.studentName = nk;
+    }
+  }
+  const yr = await sgoRequest("/webapi/years/current");
+  if (yr.code === 200 && yr.body) {
+    try { sgoSession.yearId = Number(JSON.parse(yr.body).id || -1); } catch (_) {}
+  }
+  try {
+    const cx = await sgoRequest("/webapi/context");
+    if (cx.code === 200 && cx.body) {
+      const cj = JSON.parse(cx.body);
+      if (sgoSession.yearId <= 0) sgoSession.yearId = Number(cj.schoolYearId || cj.yearId || -1);
+      if (sgoSession.studentId <= 0) sgoSession.studentId = Number(cj.userId || -1);
+      if (cj.dateFormat) sgoSession.serverDateFormat = String(cj.dateFormat).trim();
+      if (cj.version) sgoSession.serverVersion = String(cj.version).trim();
+    }
+  } catch (_) {}
+  if (sgoSession.yearId <= 0) {
+    try {
+      const yl = await sgoRequest("/webapi/mysettings/yearlist");
+      if (yl.code === 200 && yl.body.trim().startsWith("[")) {
+        sgoSession.yearId = Number(JSON.parse(yl.body)[0]?.id || -1);
+      }
+    } catch (_) {}
+  }
+  try {
+    const sc = await sgoRequest(`/webapi/schools/${schoolId}/card`);
+    if (sc.code === 200 && sc.body) {
+      const fn = JSON.parse(sc.body)?.commonInfo?.fullSchoolName?.trim();
+      if (fn) sgoSession.schoolFullName = fn;
+    }
+  } catch (_) {}
+  try {
+    const tr = await sgoRequest("/webapi/grade/assignment/types?all=false");
+    if (tr.code === 200 && tr.body.trim().startsWith("[")) {
+      const map = { ...SGO_DEFAULT_TYPES };
+      for (const o of JSON.parse(tr.body)) {
+        if (o && o.id > 0 && o.name) map[o.id] = { name: o.name.trim(), abbr: (o.abbr || o.name.slice(0, 2)).trim() };
+      }
+      sgoSession.assignTypes = map;
+    }
+  } catch (_) {}
+}
+
+function sgoParseAssignObj(aj, fallbackIso) {
+  const id = Number(aj.id || 0);
+  const typeId = Number(aj.typeId || 0);
+  const spec = sgoSession.assignTypes[typeId] || { name: "Работа", abbr: "Р" };
+  const title = String(aj.assignmentName || "").trim();
+  const due = sgoCleanIso(aj.dueDate || fallbackIso) || fallbackIso;
+  const rawW = sgoParseWeight(aj);
+  const weight = rawW === null ? -1 : rawW === 0 ? -2 : rawW;
+  const markObj = aj.mark && typeof aj.mark === "object" ? aj.mark : null;
+  let markText = null;
+  if (markObj) {
+    const mv = markObj.mark, rs = markObj.resultScore;
+    if (mv !== null && mv !== undefined && String(mv).trim()) markText = String(mv).trim();
+    else if (rs !== null && rs !== undefined && String(rs).trim() && String(rs).trim() !== "0" && String(rs).trim() !== "0.0") markText = String(rs).trim();
+  } else if (aj.mark !== null && aj.mark !== undefined && String(aj.mark).trim()) {
+    markText = String(aj.mark).trim();
+  }
+  const isDuty = Boolean((markObj && markObj.dutyMark) || aj.dutyMark);
+  const cObj = aj.markComment || (markObj && markObj.markComment);
+  const comment = (cObj && cObj.name ? String(cObj.name).trim() : (aj.comment && aj.comment !== "null" ? String(aj.comment).trim() : ""));
+  const numInt = markText && /^\d+$/.test(markText) ? Number(markText) : null;
+  const numericMark = numInt !== null && numInt >= 1 && numInt <= 5 ? numInt : null;
+  return { id, typeId, typeName: spec.name, typeAbbr: spec.abbr, title, dueDateIso: due, markText, numericMark, isDuty, weight, comment };
+}
+
+function sgoParseOverdueObj(o, idx) {
+  const id = Number(o.id || idx);
+  const subj = String(o.subjectName || "").trim();
+  const title = String(o.assignmentName || "").trim();
+  const spec = sgoSession.assignTypes[Number(o.typeId || 0)] || { name: "Работа", abbr: "!" };
+  const due = sgoCleanIso(o.dueDate || "");
+  const rawW = sgoParseWeight(o);
+  const weight = rawW === null ? -1 : rawW === 0 ? -2 : rawW;
+  if (!subj && !title) return null;
+  return { id, subject: subj || "Предмет", title: title || spec.name, typeName: spec.name, typeAbbr: spec.abbr, dueDateIso: due, weight };
+}
+
+async function sgoFetchDiaryRange(startIso, endIso) {
+  const qs = `studentId=${sgoSession.studentId}&yearId=${sgoSession.yearId}&weekStart=${startIso}&weekEnd=${endIso}&withLaAssigns=true&withPastMandatory=true`;
+  const r = await sgoRequest(`/webapi/student/diary?${qs}`);
+  if (r.code === 401) throw new Error("Сессия истекла — войдите снова");
+  if (r.code !== 200 || !r.body) return { termName: "", className: "", days: [], inlineOverdues: [] };
+  const j = JSON.parse(r.body);
+  const inlineOverdues = (j.pastMandatory || []).map((o, i) => sgoParseOverdueObj(o, i)).filter(Boolean);
+  const byIso = new Map();
+  for (const dj of (j.weekDays || [])) {
+    const dIso = sgoCleanIso(dj.date);
+    if (!dIso) continue;
+    if (!byIso.has(dIso)) byIso.set(dIso, []);
+    const list = byIso.get(dIso);
+    (dj.lessons || []).forEach((lj, li) => {
+      const subj = String(lj.subjectName || lj.subject || "").trim();
+      if (!subj) return;
+      const attRaw = lj.attendance;
+      const att = !attRaw ? "" : typeof attRaw === "object"
+        ? String(attRaw.abbr || attRaw.code || attRaw.name || "").trim()
+        : (String(attRaw).trim() === "0" || String(attRaw).trim() === "null" ? "" : String(attRaw).trim());
+      const assigns = (lj.assignments || []).map(aj => sgoParseAssignObj(aj, dIso));
+      list.push({
+        number: Number(lj.number ?? li + 1),
+        subject: subj,
+        startTime: String(lj.startTime || "").slice(0, 5),
+        endTime: String(lj.endTime || "").slice(0, 5),
+        room: lj.room && lj.room !== "null" ? String(lj.room).trim() : "",
+        attendance: att,
+        assignments: assigns
+      });
+    });
+  }
+  for (const aj of (j.laAssigns || [])) {
+    const subj = String(aj.subjectName || aj.subject || "").trim();
+    const due = sgoCleanIso(aj.dueDate || aj.date);
+    if (!subj || !due) continue;
+    const parsedA = sgoParseAssignObj(aj, due);
+    if (parsedA.markText || parsedA.isDuty) {
+      if (!byIso.has(due)) byIso.set(due, []);
+      const list = byIso.get(due);
+      const ex = list.find(l => l.subject.toLowerCase() === subj.toLowerCase());
+      if (ex) {
+        if (!ex.assignments.some(a => a.id > 0 && a.id === parsedA.id)) ex.assignments.push(parsedA);
+      } else {
+        list.push({ number: 0, subject: subj, startTime: "", endTime: "", room: "", attendance: "", assignments: [parsedA] });
+      }
+    }
+  }
+  const days = [...byIso.entries()].map(([dateIso, ls]) => ({
+    dateIso,
+    lessons: ls.sort((a, b) => a.number - b.number)
+  })).sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+  return { termName: String(j.termName || "").trim(), className: String(j.className || "").trim(), days, inlineOverdues };
+}
+
+async function sgoFetchOfficialReport() {
+  if (!sgoSession.at || sgoSession.studentId <= 0 || sgoSession.yearId <= 0) return null;
+  try {
+    let meta = null;
+    for (const ep of ["/webapi/reports/studenttotal", "/webapi/v2/reports/studenttotal", "/webapi/reports/studentGrades"]) {
+      const r = await sgoRequest(ep, { timeoutMs: 10000 });
+      if (r.code === 200 && r.body.trim().startsWith("{")) {
+        const j = JSON.parse(r.body);
+        if (Array.isArray(j.filterSources)) { meta = j; break; }
+      }
+    }
+    if (!meta) return null;
+    const fs = meta.filterSources;
+    const findF = (...ids) => fs.find(f => ids.some(id => String(f.filterId || "").toLowerCase() === id.toLowerCase()));
+    const pickV = f => {
+      if (!f) return "";
+      if (f.defaultValue && String(f.defaultValue) !== "null") return String(f.defaultValue).trim();
+      return String(f.items?.[0]?.value || "").trim();
+    };
+    const sidVal = pickV(findF("SID")) || String(sgoSession.studentId);
+    const pclidVal = pickV(findF("PCLID", "PCLID_IUP")).split("_")[0].trim();
+    const termF = findF("TERMID");
+    const termVal = pickV(termF);
+    const termTitle = (termF?.items || []).find(x => String(x.value || "").trim() === termVal)?.title?.trim() || "";
+    const extrPeriod = pf => {
+      const ro = pf?.defaultRange || pf?.range;
+      const s = sgoCleanIso(ro?.start), e = sgoCleanIso(ro?.end);
+      return (s && e) ? [s, e] : null;
+    };
+    let periodPair = extrPeriod(findF("period"));
+    if (!periodPair && termVal) {
+      const body = JSON.stringify({ params: null, selectedData: [{ filterId: "TERMID", filterValue: termVal }] });
+      for (const ep of ["/webapi/reports/studenttotal/initfilters", "/webapi/v2/reports/studenttotal/initfilters"]) {
+        const ir = await sgoRequest(ep, { method: "POST", body, contentType: "application/json; charset=UTF-8", timeoutMs: 8000 });
+        if (ir.code === 200 && ir.body.trim().startsWith("[")) {
+          const pf = JSON.parse(ir.body).find(x => String(x.filterId || "").toLowerCase() === "period");
+          periodPair = extrPeriod(pf);
+          if (periodPair) break;
+        }
+      }
+    }
+    const [pStart, pEnd] = periodPair || [null, null];
+    if (!pclidVal || !pStart || !pEnd) return { termStart: pStart, termEnd: pEnd, termName: termTitle, subjects: [] };
+
+    const reqBody = JSON.stringify({
+      params: [
+        { name: "DATEFORMAT", value: sgoSession.serverDateFormat || "d.M.yy" },
+        { name: "SCHOOLYEARID", value: String(sgoSession.yearId) },
+        { name: "SERVERTIMEZONE", value: 5 },
+        { name: "FULLSCHOOLNAME", value: sgoSession.schoolFullName || sgoSession.schoolName }
+      ],
+      selectedData: [
+        { filterId: "SID", filterValue: sidVal },
+        { filterId: "PCLID", filterValue: pclidVal },
+        ...(termVal ? [{ filterId: "TERMID", filterValue: termVal }] : []),
+        { filterId: "period", filterValue: `${pStart}T00:00 - ${pEnd}T00:00` }
+      ]
+    });
+    const connData = '[{"name":"queuehub"}]';
+    const verQs = sgoSession.ver ? `&_=${encodeURIComponent(sgoSession.ver)}` : "";
+    const negR = await sgoRequest(`/webapi/signalr/negotiate?clientProtocol=1.5&connectionData=${encodeURIComponent(connData)}&at=${encodeURIComponent(sgoSession.at)}${verQs}`, { timeoutMs: 8000 });
+    if (negR.code !== 200 || !negR.body.trim().startsWith("{")) return { termStart: pStart, termEnd: pEnd, termName: termTitle, subjects: [] };
+    const negJ = JSON.parse(negR.body);
+    const connToken = String(negJ.ConnectionToken || "").trim();
+    const connId = String(negJ.ConnectionId || "").trim();
+    if (!connToken) return { termStart: pStart, termEnd: pEnd, termName: termTitle, subjects: [] };
+
+    const vp = sgoSession.serverVersion.split(".").map(Number);
+    const isV24 = (vp[0] || 0) > 5 || ((vp[0] || 0) === 5 && (vp[1] || 0) >= 24);
+    const qEps = isV24 ? ["/webapi/v2/reports/studenttotal/queue", "/webapi/reports/studenttotal/queue"] : ["/webapi/reports/studenttotal/queue", "/webapi/v2/reports/studenttotal/queue"];
+    let taskId = -1;
+    for (const ep of qEps) {
+      const qr = await sgoRequest(ep, { method: "POST", body: reqBody, contentType: "application/json; charset=UTF-8", timeoutMs: 10000 });
+      if (qr.code === 200 && qr.body.trim().startsWith("{")) {
+        taskId = Number(JSON.parse(qr.body).taskId || -1);
+        if (taskId > 0) break;
+      }
+    }
+    if (taskId <= 0) return { termStart: pStart, termEnd: pEnd, termName: termTitle, subjects: [] };
+
+    const srQs = `transport=longPolling&clientProtocol=1.5&connectionData=${encodeURIComponent(connData)}&connectionToken=${encodeURIComponent(connToken)}&tid=${encodeURIComponent(connId.slice(0, 1) || "1")}&at=${encodeURIComponent(sgoSession.at)}${verQs}`;
+    const connR = await sgoRequest(`/webapi/signalr/connect?${srQs}`, { method: "POST", body: "", timeoutMs: 10000 });
+    if (connR.code !== 200 || !connR.body.trim().startsWith("{")) return { termStart: pStart, termEnd: pEnd, termName: termTitle, subjects: [] };
+    let msgId = JSON.parse(connR.body).C || "";
+    const startR = await sgoRequest(`/webapi/signalr/start?${srQs}`, { timeoutMs: 8000 });
+    if (startR.code !== 200) return { termStart: pStart, termEnd: pEnd, termName: termTitle, subjects: [] };
+
+    const sendPayload = JSON.stringify({ I: 0, H: "queuehub", M: "StartTask", A: isV24 ? [taskId, "report-v2"] : [taskId] });
+    await sgoRequest(`/webapi/signalr/send?${srQs}`, { method: "POST", body: `data=${encodeURIComponent(sendPayload)}`, timeoutMs: 10000 });
+
+    let fileCode = "";
+    const deadline = Date.now() + 12000;
+    try {
+      for (let i = 0; i < 12 && Date.now() < deadline; i++) {
+        const pollR = await sgoRequest(`/webapi/signalr/poll?${srQs}`, { method: "POST", body: sgoBuildForm({ messageId: msgId }), timeoutMs: 10000 });
+        if (pollR.code !== 200 || !pollR.body.trim().startsWith("{")) break;
+        const pj = JSON.parse(pollR.body);
+        if (pj.C) msgId = pj.C;
+        let failed = false;
+        for (const mo of (pj.M || [])) {
+          const mn = String(mo.M || "").toLowerCase();
+          if (mn === "complete") { fileCode = String(mo.A?.[0]?.Data || mo.A?.[0]?.data || "").trim(); break; }
+          if (mn === "error") { failed = true; break; }
+        }
+        if (fileCode || failed) break;
+      }
+    } finally {
+      sgoRequest(`/webapi/signalr/abort?${srQs}`, { method: "POST", body: "", timeoutMs: 4000 }).catch(() => {});
+    }
+    if (!fileCode) return { termStart: pStart, termEnd: pEnd, termName: termTitle, subjects: [] };
+    const fr = await sgoRequest(`/webapi/files/${fileCode}`, { timeoutMs: 12000 });
+    if (fr.code !== 200 || !fr.body) return { termStart: pStart, termEnd: pEnd, termName: termTitle, subjects: [] };
+    return { termStart: pStart, termEnd: pEnd, termName: termTitle, subjects: sgoParseOfficialHtml(fr.body) };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function sgoHydrateWeights(days, overdues, onProgress) {
+  const cache = sgoLoadWeightCache();
+  const toFetch = [];
+  const seen = new Set();
+  let dirty = false;
+  for (const d of days) {
+    for (const l of d.lessons) {
+      for (const a of l.assignments) {
+        if (!a.id || a.id <= 0) continue;
+        const needs = a.numericMark !== null || a.isDuty || !!a.markText;
+        if (a.weight > 0) {
+          if (cache[a.id] !== a.weight) { cache[a.id] = a.weight; dirty = true; }
+        } else if (needs && cache[a.id] === undefined && !seen.has(a.id)) {
+          seen.add(a.id); toFetch.push(a.id);
+        }
+      }
+    }
+  }
+  for (const o of overdues) {
+    if (!o.id || o.id <= 0) continue;
+    if (o.weight > 0) {
+      if (cache[o.id] !== o.weight) { cache[o.id] = o.weight; dirty = true; }
+    } else if (cache[o.id] === undefined && !seen.has(o.id)) {
+      seen.add(o.id); toFetch.push(o.id);
+    }
+  }
+  if (toFetch.length && sgoSession.studentId > 0 && sgoSession.at) {
+    if (onProgress) onProgress(`Загружаем веса оценок (${toFetch.length})…`);
+    let idx = 0;
+    const fetchOne = async aid => {
+      try {
+        const r = await sgoRequest(`/webapi/student/diary/assigns/${aid}?studentId=${sgoSession.studentId}`, { timeoutMs: 10000 });
+        if (r.code === 200 && r.body.trim().startsWith("{")) return sgoParseWeight(JSON.parse(r.body));
+      } catch (_) {}
+      return null;
+    };
+    const worker = async () => {
+      while (idx < toFetch.length) {
+        const aid = toFetch[idx++];
+        let w = await fetchOne(aid);
+        if (w === null) w = await fetchOne(aid);
+        if (w !== null) { cache[aid] = w; dirty = true; }
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+  }
+  if (dirty) sgoSaveWeightCache(cache);
+  const resolveW = (id, w) => w > 0 ? w : (id > 0 && cache[id] !== undefined ? cache[id] : (w === -2 ? 0 : 10));
+  for (const d of days) for (const l of d.lessons) for (const a of l.assignments) a.weight = resolveW(a.id, a.weight);
+  for (const o of overdues) o.weight = resolveW(o.id, o.weight);
+}
+
+async function sgoLoadFullSnapshot(schoolId, onProgress) {
+  const now = new Date();
+  if (onProgress) onProgress("Синхронизация отчёта успеваемости…");
+  const official = await sgoFetchOfficialReport();
+
+  const fbStart = now.getMonth() >= 8 ? new Date(now.getFullYear(), 8, 1)
+    : (now.getMonth() === 0 && now.getDate() <= 10 ? new Date(now.getFullYear() - 1, 8, 1) : new Date(now.getFullYear(), 0, 1));
+  const termStartIso = official?.termStart || iso(fbStart);
+  const mon = mondayOf(now);
+  const endDt = new Date(mon); endDt.setDate(mon.getDate() + 13);
+  const termEndIso = iso(endDt);
+
+  if (onProgress) onProgress("Загружаем дневник и оценки…");
+  const merged = new Map();
+  const inlineOverdues = [];
+  let termName = official?.termName || "";
+  let className = "";
+
+  const bulk = await sgoFetchDiaryRange(termStartIso, termEndIso);
+  if (!termName && bulk.termName) termName = bulk.termName;
+  if (bulk.className) className = bulk.className;
+  for (const d of bulk.days) merged.set(d.dateIso, d);
+  inlineOverdues.push(...bulk.inlineOverdues);
+
+  let spanDays = 0;
+  if (bulk.days.length >= 2) {
+    spanDays = Math.round((parseIso(bulk.days[bulk.days.length - 1].dateIso) - parseIso(bulk.days[0].dateIso)) / 86400000);
+  }
+  if (spanDays <= 10) {
+    const tStartDt = parseIso(termStartIso);
+    for (let wOff = 1; wOff >= -20; wOff--) {
+      const ws = new Date(mon); ws.setDate(mon.getDate() + wOff * 7);
+      if (ws < new Date(tStartDt.getTime() - 6 * 86400000)) break;
+      const we = new Date(ws); we.setDate(ws.getDate() + 6);
+      try {
+        const wr = await sgoFetchDiaryRange(iso(ws), iso(we));
+        if (!termName && wr.termName) termName = wr.termName;
+        if (!className && wr.className) className = wr.className;
+        for (const d of wr.days) merged.set(d.dateIso, d);
+        inlineOverdues.push(...wr.inlineOverdues);
+      } catch (_) {}
+    }
+  }
+
+  const rawOverdues = new Map();
+  let extraOverdues = [];
+  try {
+    const or = await sgoRequest(`/webapi/student/diary/pastMandatory?studentId=${sgoSession.studentId}&yearId=${sgoSession.yearId}&weekStart=${termStartIso}&weekEnd=${termEndIso}`);
+    if (or.code === 200 && or.body.trim().startsWith("[")) {
+      extraOverdues = JSON.parse(or.body).map((o, i) => sgoParseOverdueObj(o, i)).filter(Boolean);
+    }
+  } catch (_) {}
+  for (const o of [...inlineOverdues, ...extraOverdues]) {
+    const k = o.id > 0 ? `id:${o.id}` : `${o.subject.toLowerCase()}|${o.dueDateIso}|${o.title}`;
+    if (!rawOverdues.has(k)) rawOverdues.set(k, o);
+  }
+  const days = [...merged.values()].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+  const overdues = [...rawOverdues.values()];
+  await sgoHydrateWeights(days, overdues, onProgress);
+
+  let announcements = [], mails = [];
+  try {
+    const ar = await sgoRequest("/webapi/announcements?take=20");
+    if (ar.code === 200 && ar.body.trim().startsWith("[")) {
+      announcements = JSON.parse(ar.body).map(o => ({
+        title: String(o.name || "Объявление").trim(),
+        author: String(o.author?.fio || o.author?.nickName || "").trim(),
+        dateIso: sgoCleanIso(o.postDate),
+        content: sgoStripHtml(o.description)
+      })).filter(x => x.title || x.content);
+    }
+  } catch (_) {}
+  try {
+    const mr = await sgoRequest("/webapi/mail/messages?folder=1&page=1&pageSize=12");
+    if (mr.code === 200 && mr.body) {
+      const mj = JSON.parse(mr.body);
+      const arr = Array.isArray(mj) ? mj : (mj.messages || mj.items || []);
+      mails = arr.map((o, i) => ({
+        id: Number(o.id || i),
+        subject: String(o.subject || o.title || "(Без темы)").trim(),
+        author: String(o.authorName || o.fromName || "").trim(),
+        dateIso: sgoCleanIso(o.sentDate || o.date),
+        unread: o.read === false
+      }));
+    }
+  } catch (_) {}
+
+  return {
+    syncVersion: 2,
+    isDemo: false,
+    studentName: sgoSession.studentName || "Студент",
+    className,
+    termName: termName || "Текущий период",
+    schoolName: sgoSession.schoolName || (schoolId === 2 ? "МпК ЮУрГУ" : "Политех.отделение МпК"),
+    updatedAt: Date.now(),
+    days,
+    overdues,
+    announcements,
+    mails,
+    officialSubjects: official?.subjects || []
+  };
+}
+
+function sgoMakeDemoSnapshot() {
+  const mon = mondayOf(new Date());
+  const d = off => { const x = new Date(mon); x.setDate(mon.getDate() + off); return iso(x); };
+  return {
+    syncVersion: 2,
+    isDemo: true,
+    studentName: "Демо-режим",
+    className: `гр. ${state.group}`,
+    termName: "1 семестр",
+    schoolName: "Политех.отделение МпК",
+    updatedAt: Date.now(),
+    days: [
+      { dateIso: d(-7), lessons: [
+        { number: 1, subject: "Математика", startTime: "08:30", endTime: "10:05", room: "205", attendance: "", assignments: [{ id: 101, typeId: 4, typeName: "Контрольная работа", typeAbbr: "К", title: "Пределы и производные", dueDateIso: d(-7), markText: "5", numericMark: 5, isDuty: false, weight: 30, comment: "Отличное решение" }] },
+        { number: 2, subject: "Информатика", startTime: "10:25", endTime: "12:00", room: "301", attendance: "", assignments: [{ id: 102, typeId: 1, typeName: "Практическая работа", typeAbbr: "ПР", title: "Алгоритмы сортировки", dueDateIso: d(-7), markText: "5", numericMark: 5, isDuty: false, weight: 20, comment: "" }] },
+        { number: 3, subject: "Физика", startTime: "12:30", endTime: "14:05", room: "210", attendance: "", assignments: [{ id: 103, typeId: 6, typeName: "Лабораторная работа", typeAbbr: "Л", title: "Закон Ома для полной цепи", dueDateIso: d(-7), markText: "4", numericMark: 4, isDuty: false, weight: 20, comment: "" }] }
+      ]},
+      { dateIso: d(0), lessons: [
+        { number: 1, subject: "Математика", startTime: "08:30", endTime: "10:05", room: "205", attendance: "", assignments: [
+          { id: 201, typeId: 10, typeName: "Ответ на уроке", typeAbbr: "О", title: "Исследование функций", dueDateIso: d(0), markText: "5", numericMark: 5, isDuty: false, weight: 10, comment: "" },
+          { id: 202, typeId: 3, typeName: "Домашнее задание", typeAbbr: "ДЗ", title: "Стр. 84, упр. 12–16", dueDateIso: d(0), markText: null, numericMark: null, isDuty: false, weight: 10, comment: "" }
+        ]},
+        { number: 2, subject: "Информатика", startTime: "10:25", endTime: "12:00", room: "301", attendance: "", assignments: [{ id: 203, typeId: 1, typeName: "Практическая работа", typeAbbr: "ПР", title: "Таблицы и диаграммы", dueDateIso: d(0), markText: "5", numericMark: 5, isDuty: false, weight: 30, comment: "Сдано досрочно" }] },
+        { number: 3, subject: "Введение в специальность", startTime: "12:30", endTime: "14:05", room: "203", attendance: "", assignments: [{ id: 204, typeId: 7, typeName: "Проект", typeAbbr: "П", title: "Презентация по производству ЧКПЗ", dueDateIso: d(0), markText: "5", numericMark: 5, isDuty: false, weight: 30, comment: "" }] }
+      ]},
+      { dateIso: d(1), lessons: [
+        { number: 1, subject: "Физика", startTime: "08:30", endTime: "10:05", room: "210", attendance: "", assignments: [{ id: 205, typeId: 4, typeName: "Контрольная работа", typeAbbr: "К", title: "Электродинамика", dueDateIso: d(1), markText: "4", numericMark: 4, isDuty: false, weight: 40, comment: "" }] },
+        { number: 2, subject: "Иностранный язык", startTime: "10:25", endTime: "12:00", room: "204", attendance: "", assignments: [{ id: 206, typeId: 10, typeName: "Ответ на уроке", typeAbbr: "О", title: "Технический перевод", dueDateIso: d(1), markText: "5", numericMark: 5, isDuty: false, weight: 10, comment: "" }] },
+        { number: 3, subject: "Русский язык", startTime: "12:30", endTime: "14:05", room: "114", attendance: "", assignments: [{ id: 207, typeId: 8, typeName: "Диктант", typeAbbr: "Д", title: "Орфография и пунктуация", dueDateIso: d(1), markText: "4", numericMark: 4, isDuty: false, weight: 20, comment: "" }] }
+      ]},
+      { dateIso: d(2), lessons: [
+        { number: 1, subject: "История", startTime: "08:30", endTime: "10:05", room: "108", attendance: "", assignments: [{ id: 208, typeId: 3, typeName: "Домашнее задание", typeAbbr: "ДЗ", title: "Конспект § 18", dueDateIso: d(2), markText: null, numericMark: null, isDuty: false, weight: 10, comment: "" }] },
+        { number: 2, subject: "Физика", startTime: "10:25", endTime: "12:00", room: "210", attendance: "", assignments: [{ id: 209, typeId: 6, typeName: "Лабораторная работа", typeAbbr: "Л", title: "Оформление отчёта по лаб. работе № 4", dueDateIso: d(-2), markText: "•", numericMark: null, isDuty: true, weight: 20, comment: "Сдать на следующей паре" }] }
+      ]}
+    ],
+    overdues: [{ id: 209, subject: "Физика", title: "Оформление отчёта по лаб. работе № 4", typeName: "Лабораторная работа", typeAbbr: "Л", dueDateIso: d(-2), weight: 20 }],
+    announcements: [
+      { title: "График промежуточной аттестации", author: "Учебная часть ЧКПЗ", dateIso: d(-2), content: "Опубликовано расписание зачётов и дифференцированных зачётов на декабрь. Проверьте наличие сданных практических и лабораторных работ." },
+      { title: "Стипендиальная комиссия", author: "Администрация колледжа", dateIso: d(-5), content: "Студентам, закрывшим сессию без троек и долгов, повышенная академическая стипендия назначается автоматически." }
+    ],
+    mails: [],
+    officialSubjects: []
+  };
+}
+
+function sgoFmtShortDate(isoStr) {
+  if (!isoStr || isoStr.length < 10) return "";
+  const dt = parseIso(isoStr);
+  return `${dt.getDate()} ${MONTHS[dt.getMonth()].slice(0, 3)}`;
+}
+
+function sgoComputeModel(snap) {
+  const todayIso = iso(new Date());
+  const allMarks = [];
+  const seenIds = new Set();
+  for (const d of (snap.days || [])) {
+    for (const l of (d.lessons || [])) {
+      if (l.attendance) {
+        allMarks.push({ id: 0, subject: l.subject, dateIso: d.dateIso, markText: l.attendance, numericMark: null, weight: 0, typeName: "Посещаемость", typeAbbr: l.attendance, title: "Отметка посещаемости", comment: "", isDuty: false });
+      }
+      for (const a of (l.assignments || [])) {
+        const mt = (a.markText && String(a.markText).trim()) || (a.isDuty ? "•" : null);
+        if (!mt) continue;
+        if (a.id > 0 && seenIds.has(a.id)) continue;
+        if (a.id > 0) seenIds.add(a.id);
+        allMarks.push({
+          id: a.id || 0, subject: l.subject, dateIso: a.dueDateIso || d.dateIso,
+          markText: mt, numericMark: a.numericMark ?? null, weight: a.weight >= 0 ? a.weight : 10,
+          typeName: a.typeName || "Работа", typeAbbr: a.typeAbbr || "Р", title: a.title || "", comment: a.comment || "", isDuty: !!a.isDuty
+        });
+      }
+    }
+  }
+  allMarks.sort((a, b) => b.dateIso.localeCompare(a.dateIso) || (b.id - a.id));
+
+  const bySubj = new Map();
+  const seenSubjIds = new Map();
+  const seenSubjKeys = new Map();
+  for (const d of (snap.days || [])) {
+    for (const l of (d.lessons || [])) {
+      if (l.subject && !bySubj.has(l.subject)) bySubj.set(l.subject, []);
+    }
+  }
+  const keepTxt = new Set(["ЗЧ", "НЗ", "ЗАЧ", "Н/А"]);
+  for (const m of allMarks) {
+    if (m.numericMark !== null || m.isDuty || keepTxt.has(m.markText)) {
+      if (!bySubj.has(m.subject)) bySubj.set(m.subject, []);
+      bySubj.get(m.subject).push(m);
+      const lk = m.subject.toLowerCase();
+      if (!seenSubjIds.has(lk)) seenSubjIds.set(lk, new Set());
+      if (!seenSubjKeys.has(lk)) seenSubjKeys.set(lk, new Set());
+      if (m.id > 0) seenSubjIds.get(lk).add(m.id);
+      seenSubjKeys.get(lk).add(`${m.dateIso}|${m.title}`);
+    }
+  }
+  for (const o of (snap.overdues || [])) {
+    const lk = o.subject.toLowerCase();
+    if (!seenSubjIds.has(lk)) seenSubjIds.set(lk, new Set());
+    if (!seenSubjKeys.has(lk)) seenSubjKeys.set(lk, new Set());
+    if (o.id > 0) { if (seenSubjIds.get(lk).has(o.id)) continue; seenSubjIds.get(lk).add(o.id); }
+    else { const kk = `${o.dueDateIso}|${o.title}`; if (seenSubjKeys.get(lk).has(kk)) continue; seenSubjKeys.get(lk).add(kk); }
+    const existingName = [...bySubj.keys()].find(k => k.toLowerCase() === lk) || o.subject;
+    if (!bySubj.has(existingName)) bySubj.set(existingName, []);
+    bySubj.get(existingName).push({
+      id: o.id || 0, subject: existingName, dateIso: o.dueDateIso || "",
+      markText: "•", numericMark: null, weight: o.weight >= 0 ? o.weight : 10,
+      typeName: o.typeName || "Обязательная работа", typeAbbr: o.typeAbbr || "•", title: o.title || "", comment: "", isDuty: true
+    });
+  }
+  const normSubj = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+  const officialMap = new Map();
+  for (const os of (snap.officialSubjects || [])) {
+    const k = normSubj(os.subject);
+    if (!k) continue;
+    officialMap.set(k, os);
+    if (![...bySubj.keys()].some(x => normSubj(x) === k)) bySubj.set(os.subject.trim(), []);
+  }
+  const subjects = [...bySubj.entries()].map(([subject, list]) => {
+    const sorted = [...list].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+    let wSum = 0, wTot = 0, sSum = 0, sCnt = 0, numCnt = 0, dutyCnt = 0;
+    for (const m of sorted) {
+      if (m.numericMark !== null) numCnt++;
+      if (m.isDuty && m.numericMark === null) dutyCnt++;
+      const eff = m.numericMark !== null ? m.numericMark : (m.isDuty && (!m.dateIso || m.dateIso < todayIso) ? 2 : null);
+      if (eff !== null) {
+        sSum += eff; sCnt++;
+        if (m.weight > 0) { wSum += eff * m.weight; wTot += m.weight; }
+      }
+    }
+    const calcAvg = wTot > 0 ? wSum / wTot : (sCnt > 0 ? sSum / sCnt : null);
+    const off = officialMap.get(normSubj(subject));
+    return {
+      subject,
+      marks: sorted,
+      weightedAvg: (off && off.avg !== null && off.avg !== undefined) ? off.avg : calcAvg,
+      officialAvg: off ? off.avg : null,
+      calcAvg,
+      termMark: (off && off.termMark) || "",
+      numericCount: numCnt,
+      dutyCount: dutyCnt
+    };
+  }).sort((a, b) => {
+    if ((b.weightedAvg !== null) !== (a.weightedAvg !== null)) return (b.weightedAvg !== null) ? 1 : -1;
+    if (b.weightedAvg !== a.weightedAvg) return (b.weightedAvg ?? -1) - (a.weightedAvg ?? -1);
+    return a.subject.localeCompare(b.subject, "ru");
+  });
+
+  const avgs = subjects.map(s => s.weightedAvg).filter(v => v !== null);
+  const gpa = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
+  const counts = [5, 4, 3, 2].map(v => allMarks.filter(m => m.numericMark === v).length);
+  const absCodes = new Set(["Н", "У", "Б", "О", "ОТ", "ОП", "УП", "НП", "ОСВ"]);
+  const absences = allMarks.filter(m => absCodes.has(String(m.markText || "").toUpperCase()));
+  const debts = [];
+  const dIds = new Set(), dKeys = new Set();
+  for (const o of (snap.overdues || [])) {
+    const ok = o.id > 0 ? !dIds.has(o.id) : !dKeys.has(`${o.subject}|${o.dueDateIso}|${o.title}`);
+    if (ok) { if (o.id > 0) dIds.add(o.id); else dKeys.add(`${o.subject}|${o.dueDateIso}|${o.title}`); debts.push(o); }
+  }
+  for (const m of allMarks) {
+    if (m.isDuty && m.numericMark === null) {
+      const ok = m.id > 0 ? !dIds.has(m.id) : !dKeys.has(`${m.subject}|${m.dateIso}|${m.title}`);
+      if (ok) {
+        if (m.id > 0) dIds.add(m.id); else dKeys.add(`${m.subject}|${m.dateIso}|${m.title}`);
+        debts.push({ id: m.id, subject: m.subject, title: m.title || m.typeName, typeName: m.typeName, typeAbbr: m.typeAbbr, dueDateIso: m.dateIso, weight: m.weight });
+      }
+    }
+  }
+  debts.sort((a, b) => String(b.dueDateIso || "").localeCompare(String(a.dueDateIso || "")));
+  return { subjects, allMarks, gpa, counts, absences, debts, todayIso };
+}
 
 function sgoGradeCls(v, duty) {
   if (duty || v === "•") return "g2";
@@ -2076,27 +3044,18 @@ function sgoGradeCls(v, duty) {
   if (n >= 2.5) return "g3";
   return "g2";
 }
-function sgoEffVal(m) {
-  if (typeof m.v === "number") return m.v;
-  if (m.duty || m.v === "•") return 2;
-  return null;
-}
-function sgoAvg(marks) {
-  let wSum = 0, wTot = 0;
-  for (const m of marks) {
-    const val = sgoEffVal(m);
-    const w = m.w ?? 10;
-    if (val !== null && w > 0) { wSum += val * w; wTot += w; }
-  }
-  return wTot > 0 ? wSum / wTot : null;
-}
 function sgoMarkHtml(v, w, duty, big = false) {
   const cls = sgoGradeCls(v, duty);
-  const showW = (typeof v === "number" || duty || v === "•" || String(v).startsWith("+")) && w > 0;
+  const showW = (typeof v === "number" || /^[1-5]$/.test(String(v)) || duty || v === "•" || String(v).startsWith("+")) && w > 0;
   const wTxt = showW ? `<sub class="${w >= 20 ? "hi" : ""}">${w}</sub>` : "";
   return `<span class="sgo-mark ${cls}${big ? " big" : ""}">${esc(v)}${wTxt}</span>`;
 }
+
 function renderSgoLogin(anim) {
+  const proxy = getSgoProxyUrl();
+  const savedUn = (savedSgoCreds && savedSgoCreds.username) || "";
+  const savedPw = (savedSgoCreds && savedSgoCreds.password) || "";
+  const savedRem = savedSgoCreds ? !!savedSgoCreds.remember : true;
   return `<div class="pane${anim ? " anim" : ""}">
     <div class="panel">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
@@ -2105,7 +3064,7 @@ function renderSgoLogin(anim) {
         </div>
         <div>
           <div style="font-size:16.5px;font-weight:600">Сетевой город · ЮУрГУ</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">Оценки, калькулятор, дневник и долги</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">Оценки, точный отчёт, калькулятор и дневник</div>
         </div>
       </div>
 
@@ -2116,22 +3075,50 @@ function renderSgoLogin(anim) {
       </div>
 
       <div style="font-size:12px;color:var(--muted);margin-bottom:6px">Логин и пароль (poo.susu.ru)</div>
-      <input class="sgo-field" id="sgoLoginInp" type="text" placeholder="Логин Сетевого города" autocomplete="username">
-      <input class="sgo-field" id="sgoPassInp" type="password" placeholder="Пароль" autocomplete="current-password">
-
-      <div id="sgoWebNote" style="display:none;background:var(--raised);border:1px solid var(--border);border-radius:11px;padding:10px 12px;font-size:12px;color:var(--text2);line-height:1.45;margin-bottom:10px">
-        Браузерная политика CORS на <b style="color:var(--text)">poo.susu.ru</b> блокирует прямую авторизацию со стороннего сайта. Прямой вход с живыми оценками, дневником и долгами работает нативно в <b>Android-приложении</b> — скачайте APK ниже или посмотрите интерфейс в демо-режиме.
+      <input class="sgo-field" id="sgoLoginInp" type="text" value="${esc(savedUn)}" placeholder="Логин Сетевого города" autocomplete="username" ${state.sgoBusy ? "disabled" : ""}>
+      <div class="sgo-pw-wrap">
+        <input class="sgo-field" id="sgoPassInp" type="password" value="${esc(savedPw)}" placeholder="Пароль" autocomplete="current-password" ${state.sgoBusy ? "disabled" : ""}>
+        <button type="button" class="sgo-pw-eye" id="sgoEyeBtn" aria-label="Показать пароль">${IC.eye}</button>
       </div>
+      <label class="sgo-check">
+        <input type="checkbox" id="sgoRemChk" ${savedRem ? "checked" : ""}>
+        <span>Запомнить на этом устройстве</span>
+      </label>
 
-      <button class="btn-primary" id="sgoSubmitBtn" style="margin-top:4px">Войти в Сетевой город</button>
-      <a class="btn-ghost" href="${APK_URL}" target="_blank" rel="noopener">${IC.dl} Скачать Android APK (прямой вход)</a>
+      ${state.sgoError ? `<div class="sgo-err">${esc(state.sgoError)}</div>` : ""}
+
+      <button class="btn-primary" id="sgoSubmitBtn" style="margin-top:2px" ${state.sgoBusy ? "disabled" : ""}>
+        ${state.sgoBusy ? esc(state.sgoBusyMsg || "Вход и загрузка…") : "Войти в Сетевой город"}
+      </button>
+
+      <div class="sgo-proxy-card">
+        <div class="sgo-proxy-head" id="sgoProxyToggle">
+          <span>
+            <i class="sgo-status-dot" style="background:${proxy ? "#22C55E" : "#F59E0B"}"></i>
+            <b>Мост Cloudflare:</b> ${proxy ? "подключён" : "не задан"}
+          </span>
+          <span style="color:var(--accent);font-weight:600">${state.sgoProxyOpen ? "Скрыть" : "Настроить"}</span>
+        </div>
+        ${state.sgoProxyOpen ? `
+          <div style="margin-top:10px">
+            <div style="font-size:11.5px;color:var(--muted);line-height:1.4;margin-bottom:7px">
+              Для прямого входа на iPhone / в браузере укажите адрес вашего бесплатного Cloudflare Worker (пароли на сервере не сохраняются). При открытии из Telegram-бота адрес подставляется автоматически.
+            </div>
+            <input class="sgo-field" id="sgoProxyInp" type="url" value="${esc(proxy)}" placeholder="https://chkpz-schedule-worker.xxx.workers.dev" style="margin-bottom:8px;font-size:12.5px">
+            <div style="display:flex;gap:8px">
+              <button type="button" class="btn-ghost" id="sgoProxyTestBtn" style="margin:0;flex:1;padding:9px">Проверить</button>
+              <button type="button" class="btn-primary" id="sgoProxySaveBtn" style="margin:0;flex:1;padding:9px;font-size:13px">Сохранить</button>
+            </div>
+            ${state.sgoProxyMsg ? `<div style="margin-top:7px;font-size:11.5px;color:var(--text2)">${esc(state.sgoProxyMsg)}</div>` : ""}
+          </div>` : ""}
+      </div>
     </div>
 
     <div class="tile-grid" style="margin-bottom:12px">
       <button class="tile-btn" id="sgoDemoBtn">
         <span class="t-ic">${IC.spark}</span>
         <span class="t-h">Демо-режим</span>
-        <span class="t-s">Оценки, калькулятор и дневник</span>
+        <span class="t-s">Посмотреть без входа</span>
       </button>
       <a class="tile-btn" href="https://poo.susu.ru/?AL=Y" target="_blank" rel="noopener" style="text-decoration:none">
         <span class="t-ic">${IC.nav}</span>
@@ -2139,28 +3126,29 @@ function renderSgoLogin(anim) {
         <span class="t-s">Перейти на poo.susu.ru</span>
       </a>
     </div>
-    <div class="foot">В Android-приложении данные хранятся только на устройстве и отправляются напрямую на poo.susu.ru</div>
+    <div class="foot">Данные входа хранятся только на вашем устройстве; Cloudflare Worker лишь прозрачно передаёт запрос на poo.susu.ru без сохранения.</div>
   </div>`;
 }
-function renderSgoDemoBanner() {
+
+function renderSgoDemoBanner(snap) {
+  if (!snap || !snap.isDemo) return "";
   return `<div class="banner" style="justify-content:space-between">
     <span style="display:flex;align-items:center;gap:7px;color:var(--text2)">Демо-режим · пример интерфейса</span>
-    <button id="sgoExitDemoBtn" style="border:1px solid var(--border);border-radius:8px;padding:5px 10px;background:var(--raised);color:var(--text);font:500 11.5px/1 var(--font-ui);cursor:pointer">Назад</button>
+    <button id="sgoExitDemoBtn" style="border:1px solid var(--border);border-radius:8px;padding:5px 10px;background:var(--raised);color:var(--text);font:500 11.5px/1 var(--font-ui);cursor:pointer">Ко входу</button>
   </div>`;
 }
+
 function renderSgoGrades(anim) {
-  const subs = SGO_DEMO_DATA.subjects;
-  const avgs = subs.map(s => sgoAvg(s.marks)).filter(v => v !== null);
-  const gpa = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
-  const allMarks = subs.flatMap(s => s.marks.map(m => ({ ...m, subj: s.name })));
-  const nums = allMarks.filter(m => typeof m.v === "number");
-  const cnt = [5, 4, 3, 2].map(x => nums.filter(m => m.v === x).length);
-  const tot = Math.max(1, nums.length);
+  const snap = state.sgoSnap;
+  const m = sgoComputeModel(snap);
+  const { subjects, allMarks, gpa, counts, debts } = m;
+  const totalNums = counts.reduce((a, b) => a + b, 0);
   const gpaCls = sgoGradeCls(gpa);
   const barColors = ["#22C55E", "#3B82F6", "#EAB308", "#EF4444"];
   const barLbl = ["5", "4", "3", "2"];
+  const recent = allMarks.filter(x => x.numericMark !== null || x.isDuty).slice(0, 12);
 
-  let html = `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner()}
+  let html = `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner(snap)}
     <div class="panel">
       <div class="sgo-hero">
         <div>
@@ -2168,119 +3156,189 @@ function renderSgoGrades(anim) {
           <div class="sgo-gpa-lbl">Средний балл</div>
         </div>
         <div style="text-align:right">
-          <div style="font-size:14px;font-weight:600">1 семестр</div>
-          <div class="mono" style="font-size:12px;color:var(--muted);margin:3px 0 6px">${nums.length} оц. · ${subs.length} предм.</div>
-          <span class="sgo-mark g2" style="font-size:11px;padding:3px 8px">Долгов: ${SGO_DEMO_DATA.debts.length}</span>
+          <div style="font-size:14px;font-weight:600">${esc(snap.termName || "Текущий период")}</div>
+          <div class="mono" style="font-size:12px;color:var(--muted);margin:3px 0 6px">${totalNums} оц. · ${subjects.length} предм.</div>
+          ${debts.length ? `<span class="sgo-mark g2" style="font-size:11px;padding:3px 8px">Долгов: ${debts.length}</span>` : `<span class="sgo-mark g5" style="font-size:11px;padding:3px 8px">Долгов нет</span>`}
         </div>
       </div>
-      <div class="sgo-stack-bar">${cnt.map((c, i) => c > 0 ? `<i style="flex:${c};background:${barColors[i]}"></i>` : "").join("")}</div>
-      <div class="sgo-legend">${cnt.map((c, i) => `<span class="sgo-leg-item" style="${c === 0 ? "opacity:.45" : ""}"><i style="background:${barColors[i]}"></i>${barLbl[i]}: ${c}</span>`).join("")}</div>
-    </div>
+      <div class="sgo-stack-bar">${counts.map((c, i) => c > 0 ? `<i style="flex:${c};background:${barColors[i]}"></i>` : "").join("")}</div>
+      <div class="sgo-legend">${counts.map((c, i) => `<span class="sgo-leg-item" style="${c === 0 ? "opacity:.45" : ""}"><i style="background:${barColors[i]}"></i>${barLbl[i]}: ${c}</span>`).join("")}</div>
+    </div>`;
 
-    <div style="font-size:13px;font-weight:600;color:var(--text2);margin-bottom:8px">Последние оценки</div>
-    <div class="sgo-recent">${allMarks.slice(0, 8).map(m => `
-      <div class="sgo-recent-card" data-sgosubj="${esc(m.subj)}">
-        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">${sgoMarkHtml(m.v, m.w, m.duty)}<span class="mono" style="font-size:10.5px;color:var(--dim)">${esc(m.d)}</span></div>
-        <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(m.subj)}</div>
-        <div style="font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px">${esc(m.t)}</div>
-      </div>`).join("")}
-    </div>
+  if (recent.length) {
+    html += `<div style="font-size:13px;font-weight:600;color:var(--text2);margin-bottom:8px">Последние оценки</div>
+      <div class="sgo-recent">${recent.map(x => `
+        <div class="sgo-recent-card" data-sgosubj="${esc(x.subject)}">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">${sgoMarkHtml(x.markText, x.weight, x.isDuty)}<span class="mono" style="font-size:10.5px;color:var(--dim)">${esc(sgoFmtShortDate(x.dateIso))}</span></div>
+          <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.subject)}</div>
+          <div style="font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px">${esc(x.typeName)}</div>
+        </div>`).join("")}
+      </div>`;
+  }
 
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+  html += `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
       <span style="font-size:13px;font-weight:600;color:var(--text2)">Предметы</span>
-      <span style="font-size:11.5px;color:var(--muted)">Нажмите для расчёта</span>
+      <span style="font-size:11.5px;color:var(--muted)">Нажмите для калькулятора</span>
     </div>
     <div class="sgo-ledger">`;
 
-  for (const s of subs) {
-    const a = sgoAvg(s.marks);
-    const numCnt = s.marks.filter(m => typeof m.v === "number").length;
-    html += `<div class="sgo-subj" data-sgosubj="${esc(s.name)}">
+  for (const s of subjects) {
+    const a = s.weightedAvg;
+    const termBadge = s.termMark ? `<span class="sgo-term-pill ${sgoGradeCls(s.termMark)}">Итог ${esc(s.termMark)}</span>` : "";
+    html += `<div class="sgo-subj" data-sgosubj="${esc(s.subject)}">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
         <div style="min-width:0">
-          <div style="font-size:14.5px;font-weight:600">${esc(s.name)}</div>
-          <div style="font-size:11.5px;color:${s.duty ? "#F87171" : "var(--muted)"};margin-top:2px">${numCnt} оц.${s.duty ? ` · долгов: ${s.duty}` : ""}</div>
+          <div style="font-size:14.5px;font-weight:600">${esc(s.subject)}${termBadge}</div>
+          <div style="font-size:11.5px;color:${s.dutyCount ? "#F87171" : "var(--muted)"};margin-top:2px">${s.numericCount} оц.${s.dutyCount ? ` · долгов: ${s.dutyCount}` : ""}</div>
         </div>
         <span class="mono ${sgoGradeCls(a)}-txt" style="font-size:15px;font-weight:600">${a !== null ? a.toFixed(2) : "—"}</span>
       </div>
-      <div class="sgo-marks-row">${s.marks.map(m => sgoMarkHtml(m.v, m.w, m.duty)).join("")}</div>
+      ${s.marks.length ? `<div class="sgo-marks-row">${s.marks.map(x => sgoMarkHtml(x.markText, x.weight, x.isDuty)).join("")}</div>` : ""}
     </div>`;
   }
   return html + `</div></div>`;
 }
+
 function renderSgoDiary(anim) {
-  let html = `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner()}`;
-  for (const d of SGO_DEMO_DATA.diary) {
-    html += `<div style="font-size:14.5px;font-weight:700;margin:8px 0 8px">${esc(d.day)}</div>`;
-    for (const l of d.lessons) {
+  const snap = state.sgoSnap;
+  const monIso = state.sgoDiaryWeek || iso(mondayOf(new Date()));
+  const monDt = parseIso(monIso);
+  const sunDt = new Date(monDt); sunDt.setDate(monDt.getDate() + 6);
+  const sunIso = iso(sunDt);
+  const weekDays = state.sgoExtraWeeks[monIso] || (snap.days || []).filter(d => d.dateIso >= monIso && d.dateIso <= sunIso);
+  const wkTitle = `${sgoFmtShortDate(monIso)} – ${sgoFmtShortDate(sunIso)}`;
+
+  let html = `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner(snap)}
+    <div class="sgo-week-bar">
+      <button class="sgo-week-btn" id="sgoWkPrev" ${state.sgoWeekBusy ? "disabled" : ""} aria-label="Предыдущая неделя">${IC.chevL}</button>
+      <div style="text-align:center">
+        <div style="font-size:13.5px;font-weight:600">${esc(wkTitle)}</div>
+        <div style="font-size:11px;color:var(--muted)">${state.sgoWeekBusy ? "Загружаем неделю…" : "Неделя дневника"}</div>
+      </div>
+      <button class="sgo-week-btn" id="sgoWkNext" ${state.sgoWeekBusy ? "disabled" : ""} aria-label="Следующая неделя">${IC.chevR}</button>
+    </div>`;
+
+  if (!weekDays.length) {
+    html += `<div class="empty">На этой неделе записей в дневнике нет</div></div>`;
+    return html;
+  }
+
+  for (const d of weekDays) {
+    const dt = parseIso(d.dateIso);
+    html += `<div style="font-size:14px;font-weight:600;margin:10px 0 8px;color:var(--text2)">${WDAYS[dt.getDay()]}, ${dt.getDate()} ${MONTHS[dt.getMonth()]}</div>`;
+    for (const l of (d.lessons || [])) {
+      const tRng = l.startTime && l.endTime ? `${l.startTime}–${l.endTime}` : "";
+      const meta = [tRng, l.room ? `каб. ${l.room}` : ""].filter(Boolean).join(" · ");
       html += `<div class="panel" style="padding:12px 13px;margin-bottom:9px">
         <div style="display:flex;align-items:center;gap:10px">
-          <div class="badge" style="width:32px;height:32px;font-size:13.5px">${l.n}</div>
+          <div class="badge" style="width:30px;height:30px;font-size:13px">${l.number || "•"}</div>
           <div style="min-width:0;flex:1">
-            <div style="font-size:14.5px;font-weight:700">${esc(l.subj)}</div>
-            <div style="font-size:11.5px;color:var(--muted);margin-top:2px">${esc(l.time)}</div>
+            <div style="font-size:14px;font-weight:600">${esc(l.subject)}</div>
+            ${meta ? `<div style="font-size:11.5px;color:var(--muted);margin-top:2px">${esc(meta)}</div>` : ""}
           </div>
+          ${l.attendance ? `<span class="sgo-mark gn">${esc(l.attendance)}</span>` : ""}
         </div>
-        ${l.items.map(it => `<div style="display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;border-radius:12px;background:var(--badge-bg);border:1px solid var(--border-soft)">
-          <span class="pill" style="padding:3px 7px;font-size:10.5px">${esc(it.tag)}</span>
-          <span style="flex:1;font-size:12.5px;line-height:1.35">${esc(it.txt)}</span>
-          ${it.mark !== undefined ? sgoMarkHtml(it.mark, it.w ?? 10, it.duty) : ""}
+        ${(l.assignments || []).map(a => `<div class="sgo-assign-row" data-assignid="${a.id || 0}" data-assignsubj="${esc(l.subject)}" data-assigntitle="${esc(a.title || a.typeName)}">
+          <span class="pill" style="padding:3px 7px;font-size:10.5px">${esc(a.typeAbbr || "Р")}</span>
+          <span style="flex:1;font-size:12.5px;line-height:1.35">${esc(a.title || a.typeName)}</span>
+          ${(a.markText || a.isDuty) ? sgoMarkHtml(a.markText || "•", a.weight, a.isDuty) : ""}
         </div>`).join("")}
       </div>`;
     }
   }
   return html + `</div>`;
 }
+
 function renderSgoDebts(anim) {
-  return `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner()}
-    <div style="font-size:13.5px;font-weight:700;color:#FB7185;margin-bottom:8px">Несданные работы и «точки» (${SGO_DEMO_DATA.debts.length})</div>
-    ${SGO_DEMO_DATA.debts.map(o => `<div class="panel" style="padding:12px 13px;border-color:rgba(244,63,94,.42);display:flex;align-items:center;gap:11px">
-      ${sgoMarkHtml(o.tag, o.w || 20, true)}
+  const snap = state.sgoSnap;
+  const { debts, absences } = sgoComputeModel(snap);
+  let html = `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner(snap)}
+    <div style="font-size:13.5px;font-weight:600;color:#FB7185;margin-bottom:8px">Несданные работы и «точки» (${debts.length})</div>`;
+  if (!debts.length) {
+    html += `<div class="empty" style="margin-bottom:12px">Просроченных обязательных работ нет</div>`;
+  } else {
+    html += debts.map(o => `<div class="panel" style="padding:12px 13px;border-color:rgba(244,63,94,.42);display:flex;align-items:center;gap:11px;cursor:pointer" data-assignid="${o.id || 0}" data-assignsubj="${esc(o.subject)}" data-assigntitle="${esc(o.title)}">
+      ${sgoMarkHtml(o.typeAbbr || "•", o.weight || 10, true)}
       <div style="min-width:0;flex:1">
-        <div style="font-size:14.5px;font-weight:700">${esc(o.subj)}</div>
+        <div style="font-size:14px;font-weight:600">${esc(o.subject)}</div>
         <div style="font-size:12.5px;color:var(--text2);margin-top:2px">${esc(o.title)}</div>
-        <div style="font-size:11.5px;color:#FB7185;margin-top:3px">${esc(o.meta)}</div>
+        <div style="font-size:11.5px;color:#FB7185;margin-top:3px">${esc(o.typeName)}${o.dueDateIso ? ` · до ${esc(sgoFmtShortDate(o.dueDateIso))}` : ""}${o.weight ? ` · вес ${o.weight}` : ""}</div>
       </div>
-    </div>`).join("")}
-    <div style="font-size:13.5px;font-weight:700;color:var(--text2);margin:10px 0 8px">Посещаемость (0)</div>
-    <div class="empty">Пропусков за загруженный период не отмечено</div>
-  </div>`;
+    </div>`).join("");
+  }
+  html += `<div style="font-size:13.5px;font-weight:600;color:var(--text2);margin:12px 0 8px">Посещаемость (${absences.length})</div>`;
+  if (!absences.length) {
+    html += `<div class="empty">Пропусков за загруженный период не отмечено</div>`;
+  } else {
+    html += `<div class="panel" style="padding:6px 14px">${absences.slice(0, 30).map(a => `<div class="set-row">
+      <div style="min-width:0">
+        <div style="font-size:13px;font-weight:500">${esc(a.subject)}</div>
+        <div style="font-size:11.5px;color:var(--muted)">${esc(sgoFmtShortDate(a.dateIso))}</div>
+      </div>
+      <span class="sgo-mark gn">${esc(a.markText)}</span>
+    </div>`).join("")}</div>`;
+  }
+  return html + `</div>`;
 }
+
 function renderSgoFeed(anim) {
-  return `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner()}
+  const snap = state.sgoSnap;
+  const anns = snap.announcements || [];
+  const mails = snap.mails || [];
+  const dt = snap.updatedAt ? new Date(snap.updatedAt) : null;
+  const updTxt = dt ? `${String(dt.getDate()).padStart(2,"0")}.${String(dt.getMonth()+1).padStart(2,"0")} ${String(dt.getHours()).padStart(2,"0")}:${String(dt.getMinutes()).padStart(2,"0")}` : "";
+  return `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner(snap)}
     <div class="panel">
-      <div style="font-size:15.5px;font-weight:700">Демо-режим (пример)</div>
-      <div style="font-size:12px;color:var(--muted);margin:3px 0 11px">Политех.отделение МпК · Группа ${esc(state.group)}</div>
+      <div style="font-size:15.5px;font-weight:600">${esc(snap.studentName || "Студент")}</div>
+      <div style="font-size:12px;color:var(--muted);margin:3px 0 11px">${esc(snap.schoolName)}${snap.className ? ` · ${esc(snap.className)}` : ""}${updTxt ? ` · ${updTxt}` : ""}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-        <a class="btn-ghost" href="https://poo.susu.ru/?AL=Y" target="_blank" rel="noopener" style="margin:0">poo.susu.ru</a>
-        <a class="btn-primary" href="${APK_URL}" target="_blank" rel="noopener" style="margin:0;padding:11px 10px;font-size:13px">Скачать APK</a>
+        ${snap.isDemo
+          ? `<a class="btn-ghost" href="https://poo.susu.ru/?AL=Y" target="_blank" rel="noopener" style="margin:0">poo.susu.ru</a>
+             <button class="btn-primary" id="sgoFeedExitBtn" style="margin:0;padding:11px 10px;font-size:13px">Войти в аккаунт</button>`
+          : `<button class="btn-ghost" id="sgoFeedRefreshBtn" style="margin:0">${IC.refresh} Обновить</button>
+             <button class="btn-ghost" id="sgoFeedLogoutBtn" style="margin:0;color:#F87171;border-color:rgba(244,63,94,.35)">Выйти</button>`}
       </div>
     </div>
-    <div style="font-size:13.5px;font-weight:700;color:var(--text2);margin-bottom:8px">Объявления колледжа (${SGO_DEMO_DATA.anns.length})</div>
-    ${SGO_DEMO_DATA.anns.map(a => `<div class="panel" style="padding:13px 14px">
-      <div style="font-size:14.5px;font-weight:700">${esc(a.title)}</div>
-      <div style="font-size:11.5px;color:var(--accent);margin:3px 0 6px">${esc(a.author)}</div>
-      <div style="font-size:13px;color:var(--text2);line-height:1.45">${esc(a.body)}</div>
-    </div>`).join("")}
+    <div style="font-size:13.5px;font-weight:600;color:var(--text2);margin-bottom:8px">Объявления колледжа (${anns.length})</div>
+    ${anns.length ? anns.map(a => `<div class="panel" style="padding:13px 14px">
+      <div style="font-size:14px;font-weight:600">${esc(a.title)}</div>
+      <div style="font-size:11.5px;color:var(--accent);margin:3px 0 6px">${esc([a.author, sgoFmtShortDate(a.dateIso)].filter(Boolean).join(" · "))}</div>
+      <div style="font-size:12.5px;color:var(--text2);line-height:1.45;white-space:pre-line">${esc(a.content)}</div>
+    </div>`).join("") : `<div class="empty" style="margin-bottom:12px">Объявлений нет</div>`}
+    ${mails.length ? `<div style="font-size:13.5px;font-weight:600;color:var(--text2);margin:10px 0 8px">Сообщения (${mails.length})</div>
+      <div class="panel" style="padding:6px 14px">${mails.map(m => `<div class="set-row">
+        <div style="min-width:0">
+          <div style="font-size:13px;font-weight:${m.unread ? "700" : "500"}">${esc(m.subject)}</div>
+          <div style="font-size:11.5px;color:var(--muted)">${esc([m.author, sgoFmtShortDate(m.dateIso)].filter(Boolean).join(" · "))}</div>
+        </div>
+        ${m.unread ? `<span class="pill">новое</span>` : ""}
+      </div>`).join("")}</div>` : ""}
   </div>`;
 }
+
 let sgoCalcCtx = null;
 function openSgoCalc(subjName) {
-  const s = SGO_DEMO_DATA.subjects.find(x => x.name === subjName);
+  if (!state.sgoSnap) return;
+  const model = sgoComputeModel(state.sgoSnap);
+  const s = model.subjects.find(x => x.subject === subjName);
   if (!s) return;
-  sgoCalcCtx = { s, sim: [], weight: 10 };
-  document.getElementById("sgoCalcTitle").textContent = s.name;
+  sgoCalcCtx = { s, todayIso: model.todayIso, sim: [], weight: 10 };
+  document.getElementById("sgoCalcTitle").textContent = s.subject;
   renderSgoCalcBody();
-  document.getElementById("sgoCalcBg").classList.add("open");
+  openModal("sgoCalcBg");
 }
 function renderSgoCalcBody() {
   if (!sgoCalcCtx) return;
-  const { s, sim, weight } = sgoCalcCtx;
+  const { s, todayIso, sim, weight } = sgoCalcCtx;
   let wSum = 0, wTot = 0;
   for (const m of s.marks) {
-    const val = sgoEffVal(m);
-    const w = m.w ?? 10;
-    if (val !== null && w > 0) { wSum += val * w; wTot += w; }
+    const eff = m.numericMark !== null ? m.numericMark : (m.isDuty && (!m.dateIso || m.dateIso < todayIso) ? 2 : null);
+    if (eff !== null && m.weight > 0) { wSum += eff * m.weight; wTot += m.weight; }
+  }
+  // Калибровка базы калькулятора под официальный балл poo.susu.ru, как в Android
+  if (s.officialAvg !== null && s.officialAvg !== undefined) {
+    if (wTot <= 0) { wTot = Math.max(10, s.numericCount * 10); wSum = s.officialAvg * wTot; }
+    else if (s.calcAvg !== null && Math.abs(s.calcAvg - s.officialAvg) > 0.005) { wSum = s.officialAvg * wTot; }
   }
   for (const m of sim) { wSum += m.v * m.w; wTot += m.w; }
   const avg = wTot > 0 ? wSum / wTot : null;
@@ -2290,23 +3348,15 @@ function renderSgoCalcBody() {
   let goal = "Нажимайте +5 / +4, чтобы прикинуть балл";
   if (avg !== null) {
     if (avg >= 4.5) goal = "Идёт на «5» — уверенный запас";
-    else if (avg >= 3.5) {
-      const n5 = needMarks(4.5, 5);
-      goal = `Идёт на «4» · до «5» (4.50) нужно пятёрок${wSuffix}: ${n5}`;
-    } else if (avg >= 2.5) {
-      const n4 = needMarks(3.5, 4);
-      const n5 = needMarks(3.5, 5);
-      goal = `Идёт на «3» · до «4» (3.50)${wSuffix}: ${n5}×«5» или ${n4}×«4»`;
-    } else {
-      const n4 = needMarks(2.5, 4);
-      const n5 = needMarks(2.5, 5);
-      goal = `До «3» (2.50)${wSuffix}: ${n5}×«5» или ${n4}×«4»`;
-    }
+    else if (avg >= 3.5) goal = `Идёт на «4» · до «5» (4.50) нужно пятёрок${wSuffix}: ${needMarks(4.5, 5)}`;
+    else if (avg >= 2.5) goal = `Идёт на «3» · до «4» (3.50)${wSuffix}: ${needMarks(3.5, 5)}×«5» или ${needMarks(3.5, 4)}×«4»`;
+    else goal = `До «3» (2.50)${wSuffix}: ${needMarks(2.5, 5)}×«5» или ${needMarks(2.5, 4)}×«4»`;
   }
   const body = document.getElementById("sgoCalcBody");
   body.innerHTML = `
     <div style="background:var(--badge-bg);border:1px solid var(--border);border-radius:14px;padding:14px;text-align:center;margin-bottom:10px">
       <div class="sgo-gpa-val ${cls}-txt" style="font-size:32px">${avg !== null ? avg.toFixed(2) : "—"}</div>
+      ${s.termMark ? `<div style="margin-top:4px"><span class="sgo-term-pill ${sgoGradeCls(s.termMark)}">Итог за период: ${esc(s.termMark)}</span></div>` : ""}
       <div style="font-size:12px;color:var(--text2);margin-top:5px">${esc(goal)}</div>
     </div>
     ${sim.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center">
@@ -2323,13 +3373,13 @@ function renderSgoCalcBody() {
       <button class="sgo-calc-btn g3" data-addsim="3">+3</button>
       <button class="sgo-calc-btn g2" data-addsim="2">+2</button>
     </div>
-    <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:7px">Все оценки (${s.marks.length})</div>
+    <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:7px">Все оценки (${s.marks.length})</div>
     ${s.marks.map(m => `<div class="hit" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
       <div style="min-width:0">
-        <div style="font-size:13px;font-weight:600">${esc(m.c || m.t)}</div>
-        <div class="hit-meta">${esc(m.d)} · ${esc(m.t)}${m.w ? ` · вес ${m.w}` : ""}${m.duty ? " · долг (=2)" : ""}</div>
+        <div style="font-size:13px;font-weight:600">${esc(m.title || m.comment || m.typeName)}</div>
+        <div class="hit-meta">${esc([sgoFmtShortDate(m.dateIso), m.typeName, m.weight ? `вес ${m.weight}` : "", m.isDuty ? "долг (=2)" : ""].filter(Boolean).join(" · "))}</div>
       </div>
-      ${sgoMarkHtml(m.v, m.w ?? 10, m.duty, true)}
+      ${sgoMarkHtml(m.markText, m.weight, m.isDuty, true)}
     </div>`).join("")}`;
 
   body.querySelectorAll("[data-simw]").forEach(b => b.addEventListener("click", () => { sgoCalcCtx.weight = Number(b.dataset.simw); renderSgoCalcBody(); }));
@@ -2341,29 +3391,213 @@ function renderSgoCalcBody() {
   if (rst) rst.addEventListener("click", () => { sgoCalcCtx.sim = []; renderSgoCalcBody(); });
 }
 
+async function openSgoAssignDetail(assignId, fallbackSubj, fallbackTitle) {
+  document.getElementById("sgoAssignTitle").textContent = fallbackSubj || "Задание";
+  const body = document.getElementById("sgoAssignBody");
+  if (!assignId || !state.sgoSnap || state.sgoSnap.isDemo || !sgoSession.at) {
+    body.innerHTML = `<div style="font-size:13.5px;color:var(--text2);line-height:1.5">${esc(fallbackTitle || "Подробности задания доступны после живого входа в Сетевой город.")}</div>`;
+    openModal("sgoAssignBg");
+    return;
+  }
+  body.innerHTML = `<div class="empty">Загружаем подробности…</div>`;
+  openModal("sgoAssignBg");
+  try {
+    const r = await sgoRequest(`/webapi/student/diary/assigns/${assignId}?studentId=${sgoSession.studentId}`, { timeoutMs: 12000 });
+    if (r.code !== 200 || !r.body.trim().startsWith("{")) throw new Error();
+    const j = JSON.parse(r.body);
+    const title = String(j.assignmentName || fallbackTitle || "").trim();
+    const desc = sgoStripHtml(j.description);
+    const teacher = String(j.teachers?.[0]?.name || j.teacherName || "").trim();
+    const w = sgoParseWeight(j);
+    const due = sgoCleanIso(j.date || j.dueDate);
+    body.innerHTML = `
+      <div style="font-size:15px;font-weight:600;margin-bottom:6px">${esc(title)}</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px">${esc([teacher, due ? `срок: ${sgoFmtShortDate(due)}` : "", w !== null ? `вес ${w}` : ""].filter(Boolean).join(" · "))}</div>
+      ${desc ? `<div style="font-size:13px;color:var(--text2);line-height:1.5;white-space:pre-line;padding:10px 12px;border-radius:10px;background:var(--badge-bg);border:1px solid var(--border-soft)">${esc(desc)}</div>` : `<div style="font-size:12.5px;color:var(--muted)">Дополнительного описания нет.</div>`}`;
+  } catch (_) {
+    body.innerHTML = `<div style="font-size:13px;color:var(--text2)">${esc(fallbackTitle || "Не удалось загрузить подробности")}</div>`;
+  }
+}
+
+async function performWebSgoLogin(un, pw, scid, remember) {
+  if (!getSgoProxyUrl()) {
+    state.sgoProxyOpen = true;
+    state.sgoError = "Сначала укажите адрес вашего Cloudflare Worker (или откройте приложение через Telegram-бота — адрес подставится сам).";
+    render({ animate: false });
+    return;
+  }
+  state.sgoBusy = true;
+  state.sgoError = "";
+  state.sgoBusyMsg = "Подключаемся к poo.susu.ru…";
+  render({ animate: false });
+  const setProg = msg => {
+    state.sgoBusyMsg = msg;
+    const btn = document.getElementById("sgoSubmitBtn");
+    if (btn) btn.textContent = msg;
+  };
+  try {
+    await sgoPerformLogin(un, pw, scid, setProg);
+    const creds = { username: un.trim(), password: remember ? pw : "", schoolId: scid, remember: !!remember };
+    savedSgoCreds = creds;
+    localStorage.setItem("chkpz_sgo_creds", JSON.stringify(creds));
+    const snap = await sgoLoadFullSnapshot(scid, setProg);
+    state.sgoSnap = snap;
+    state.sgoExtraWeeks = {};
+    state.sgoDiaryWeek = iso(mondayOf(new Date()));
+    state.sgoTab = 0;
+    localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(snap));
+    toast("Оценки загружены");
+  } catch (e) {
+    state.sgoError = String(e && e.message || e || "Не удалось войти");
+  } finally {
+    state.sgoBusy = false;
+    state.sgoBusyMsg = "";
+    document.querySelectorAll("#sgoSegBar button").forEach(x => x.classList.toggle("on", Number(x.dataset.sgotab) === state.sgoTab));
+    render({ animate: true });
+  }
+}
+
+async function refreshWebSgo() {
+  if (state.sgoBusy || !state.sgoSnap || state.sgoSnap.isDemo) return;
+  state.sgoBusy = true;
+  toast("Обновляем Сетевой город…");
+  try {
+    const scid = (savedSgoCreds && savedSgoCreds.schoolId) || state.sgoSchool || 3;
+    if (!sgoSession.at || sgoSession.studentId <= 0) {
+      if (!savedSgoCreds || !savedSgoCreds.username || !savedSgoCreds.password) {
+        throw new Error("Сессия истекла — войдите заново");
+      }
+      await sgoPerformLogin(savedSgoCreds.username, savedSgoCreds.password, scid);
+    }
+    const snap = await sgoLoadFullSnapshot(scid);
+    state.sgoSnap = snap;
+    state.sgoExtraWeeks = {};
+    localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(snap));
+    toast("Данные СГО обновлены");
+  } catch (e) {
+    toast(String(e && e.message || "Ошибка обновления СГО"));
+  } finally {
+    state.sgoBusy = false;
+    render({ animate: false });
+  }
+}
+
+function logoutWebSgo() {
+  if (sgoSession.at) sgoRequest("/webapi/auth/logout", { method: "POST", body: "" }).catch(() => {});
+  sgoSession.cookies = {}; sgoSession.at = ""; sgoSession.studentId = -1; sgoSession.yearId = -1;
+  state.sgoSnap = null; state.sgoExtraWeeks = {}; state.sgoError = ""; state.sgoTab = 0;
+  savedSgoCreds = null;
+  localStorage.removeItem("chkpz_sgo_snap_v2");
+  localStorage.removeItem("chkpz_sgo_creds");
+  render({ animate: true });
+}
+
+async function shiftSgoDiaryWeek(deltaDays) {
+  const baseIso = state.sgoDiaryWeek || iso(mondayOf(new Date()));
+  const dt = parseIso(baseIso); dt.setDate(dt.getDate() + deltaDays);
+  const nextIso = iso(dt);
+  state.sgoDiaryWeek = nextIso;
+  render({ animate: false });
+  if (!state.sgoSnap || state.sgoSnap.isDemo || state.sgoExtraWeeks[nextIso]) return;
+  const endDt = new Date(dt); endDt.setDate(dt.getDate() + 6);
+  const hasInSnap = (state.sgoSnap.days || []).some(d => d.dateIso >= nextIso && d.dateIso <= iso(endDt));
+  if (hasInSnap) return;
+  state.sgoWeekBusy = true;
+  render({ animate: false });
+  try {
+    if (!sgoSession.at && savedSgoCreds?.username && savedSgoCreds?.password) {
+      await sgoPerformLogin(savedSgoCreds.username, savedSgoCreds.password, savedSgoCreds.schoolId || 3);
+    }
+    if (sgoSession.at) {
+      const r = await sgoFetchDiaryRange(nextIso, iso(endDt));
+      await sgoHydrateWeights(r.days, []);
+      state.sgoExtraWeeks[nextIso] = r.days;
+    }
+  } catch (_) {}
+  state.sgoWeekBusy = false;
+  render({ animate: false });
+}
+
 function render(opts = {}) {
   const anim = !!opts.animate;
   const scrollDays = opts.scrollDays !== false;
   updateHeader();
   const host = document.getElementById("host");
   if (state.section === 1) {
-    if (!state.sgoDemo) host.innerHTML = renderSgoLogin(anim);
+    if (!state.sgoSnap) host.innerHTML = renderSgoLogin(anim);
     else host.innerHTML = state.sgoTab === 0 ? renderSgoGrades(anim) : state.sgoTab === 1 ? renderSgoDiary(anim) : state.sgoTab === 2 ? renderSgoDebts(anim) : renderSgoFeed(anim);
+
     host.querySelectorAll("[data-sgosc]").forEach(el => el.addEventListener("click", () => { state.sgoSchool = Number(el.dataset.sgosc); render({ animate: false }); }));
+    const eyeBtn = document.getElementById("sgoEyeBtn");
+    if (eyeBtn) eyeBtn.addEventListener("click", () => {
+      const inp = document.getElementById("sgoPassInp");
+      if (!inp) return;
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      eyeBtn.innerHTML = show ? IC.eyeOff : IC.eye;
+    });
     const subBtn = document.getElementById("sgoSubmitBtn");
     if (subBtn) subBtn.addEventListener("click", () => {
-      const note = document.getElementById("sgoWebNote");
-      if (note) note.style.display = "block";
+      const un = document.getElementById("sgoLoginInp")?.value || "";
+      const pw = document.getElementById("sgoPassInp")?.value || "";
+      const rem = !!document.getElementById("sgoRemChk")?.checked;
+      performWebSgoLogin(un, pw, state.sgoSchool, rem);
+    });
+    const pwInp = document.getElementById("sgoPassInp");
+    if (pwInp) pwInp.addEventListener("keydown", e => { if (e.key === "Enter" && subBtn) subBtn.click(); });
+    const proxyToggle = document.getElementById("sgoProxyToggle");
+    if (proxyToggle) proxyToggle.addEventListener("click", () => { state.sgoProxyOpen = !state.sgoProxyOpen; render({ animate: false }); });
+    const proxySave = document.getElementById("sgoProxySaveBtn");
+    if (proxySave) proxySave.addEventListener("click", () => {
+      const val = (document.getElementById("sgoProxyInp")?.value || "").trim().replace(/\/+$/, "");
+      if (val && !/^https?:\/\//i.test(val)) { state.sgoProxyMsg = "Адрес должен начинаться с https://"; render({ animate: false }); return; }
+      localStorage.setItem("chkpz_sgo_proxy", val);
+      state.sgoProxyMsg = val ? "Адрес моста сохранён" : "Адрес моста очищен";
+      state.sgoError = "";
+      render({ animate: false });
+    });
+    const proxyTest = document.getElementById("sgoProxyTestBtn");
+    if (proxyTest) proxyTest.addEventListener("click", async () => {
+      const val = (document.getElementById("sgoProxyInp")?.value || "").trim().replace(/\/+$/, "");
+      if (!val) { state.sgoProxyMsg = "Введите URL Cloudflare Worker"; render({ animate: false }); return; }
+      state.sgoProxyMsg = "Проверяем связь…"; render({ animate: false });
+      try {
+        const r = await fetch(`${val}/health`);
+        const j = await r.json();
+        if (j && j.ok) {
+          localStorage.setItem("chkpz_sgo_proxy", val);
+          state.sgoProxyMsg = `Работает (v${j.version || "?"}${j.telegramBot ? " · TG-бот активен" : ""})`;
+          state.sgoError = "";
+        } else state.sgoProxyMsg = "Неверный ответ сервера";
+      } catch (_) {
+        state.sgoProxyMsg = "Не удалось подключиться к воркеру";
+      }
+      render({ animate: false });
     });
     const demoBtn = document.getElementById("sgoDemoBtn");
     if (demoBtn) demoBtn.addEventListener("click", () => {
-      state.sgoDemo = true; state.sgoTab = 0;
+      state.sgoSnap = sgoMakeDemoSnapshot();
+      state.sgoDiaryWeek = iso(mondayOf(new Date()));
+      state.sgoTab = 0;
       document.querySelectorAll("#sgoSegBar button").forEach(x => x.classList.toggle("on", Number(x.dataset.sgotab) === 0));
       render({ animate: true });
     });
     const exitDemo = document.getElementById("sgoExitDemoBtn");
-    if (exitDemo) exitDemo.addEventListener("click", () => { state.sgoDemo = false; render({ animate: true }); });
+    if (exitDemo) exitDemo.addEventListener("click", () => { state.sgoSnap = null; render({ animate: true }); });
+    const feedExit = document.getElementById("sgoFeedExitBtn");
+    if (feedExit) feedExit.addEventListener("click", () => { state.sgoSnap = null; render({ animate: true }); });
+    const feedRef = document.getElementById("sgoFeedRefreshBtn");
+    if (feedRef) feedRef.addEventListener("click", refreshWebSgo);
+    const feedOut = document.getElementById("sgoFeedLogoutBtn");
+    if (feedOut) feedOut.addEventListener("click", logoutWebSgo);
+    const wkPrev = document.getElementById("sgoWkPrev");
+    if (wkPrev) wkPrev.addEventListener("click", () => shiftSgoDiaryWeek(-7));
+    const wkNext = document.getElementById("sgoWkNext");
+    if (wkNext) wkNext.addEventListener("click", () => shiftSgoDiaryWeek(7));
     host.querySelectorAll("[data-sgosubj]").forEach(el => el.addEventListener("click", () => openSgoCalc(el.dataset.sgosubj)));
+    host.querySelectorAll("[data-assignid]").forEach(el => el.addEventListener("click", () => {
+      openSgoAssignDetail(Number(el.dataset.assignid || 0), el.dataset.assignsubj, el.dataset.assigntitle);
+    }));
     return;
   }
   host.innerHTML = state.tab === 0 ? renderSchedule(anim) : state.tab === 1 ? renderBells(anim) : state.tab === 2 ? renderWidgetTab(anim) : renderSettingsTab(anim);
@@ -2511,7 +3745,7 @@ function render(opts = {}) {
   const qrTile = document.getElementById("openQrTile");
   if (qrTile) qrTile.addEventListener("click", openQrModal);
   const rtTile = document.getElementById("openRouteTile");
-  if (rtTile) rtTile.addEventListener("click", () => document.getElementById("routeBg").classList.add("open"));
+  if (rtTile) rtTile.addEventListener("click", () => openModal("routeBg"));
   const testConf = document.getElementById("testConfBtn");
   if (testConf) testConf.addEventListener("click", fireConfetti);
   const togConf = document.getElementById("toggleConfBtn");
@@ -2568,7 +3802,7 @@ function openGroupModal() {
     document.getElementById("modalBg").classList.remove("open");
     updateHeader(); render();
   }));
-  document.getElementById("modalBg").classList.add("open");
+  openModal("modalBg");
 }
 
 // Поиск по преподавателям и кабинетам
@@ -2640,7 +3874,7 @@ function openSearchModal() {
   }));
   inp.value = "";
   renderSearch("");
-  document.getElementById("searchBg").classList.add("open");
+  openModal("searchBg");
   setTimeout(() => inp.focus(), 60);
 }
 
@@ -2811,7 +4045,7 @@ function updateQrModal() {
 }
 function openQrModal() {
   updateQrModal();
-  document.getElementById("qrBg").classList.add("open");
+  openModal("qrBg");
 }
 
 // ---------- Статистика учёбы ----------
@@ -2926,7 +4160,7 @@ function renderStatsModal() {
 }
 function openStatsModal() {
   renderStatsModal();
-  document.getElementById("statsBg").classList.add("open");
+  openModal("statsBg");
 }
 
 document.getElementById("btnGroup").addEventListener("click", openGroupModal);
@@ -2962,7 +4196,7 @@ function openEvModal(dateIso, ev) {
   document.getElementById("evTitleInp").value = ev ? ev.title : "";
   document.getElementById("evPlaceInp").value = ev ? (ev.place || "") : "";
   document.getElementById("evDelBtn").style.display = ev ? "" : "none";
-  document.getElementById("evBg").classList.add("open");
+  openModal("evBg");
   setTimeout(() => document.getElementById("evTitleInp").focus(), 60);
 }
 document.getElementById("evSaveBtn").addEventListener("click", () => {
@@ -3058,22 +4292,43 @@ document.getElementById("copyAddrBtn").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText("г. Челябинск, ул. Электростальская, 47а"); toast("Адрес скопирован"); } catch (_) {}
 });
 
-["modalBg", "searchBg", "noteBg", "qrBg", "statsBg", "evBg", "routeBg", "sgoCalcBg"].forEach(id => {
+const ALL_MODALS = ["modalBg", "searchBg", "noteBg", "qrBg", "statsBg", "evBg", "routeBg", "sgoCalcBg", "sgoAssignBg"];
+function syncTgBackButton() {
+  try {
+    const bb = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.BackButton;
+    if (!bb) return;
+    const anyOpen = ALL_MODALS.some(id => document.getElementById(id)?.classList.contains("open"));
+    if (anyOpen) bb.show();
+    else bb.hide();
+  } catch (_) {}
+}
+function openModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.add("open");
+  syncTgBackButton();
+}
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.remove("open");
+  syncTgBackButton();
+}
+function closeAllModals() {
+  ALL_MODALS.forEach(id => document.getElementById(id)?.classList.remove("open"));
+  syncTgBackButton();
+}
+ALL_MODALS.forEach(id => {
   document.getElementById(id).addEventListener("click", e => {
-    if (e.target.id === id) e.target.classList.remove("open");
+    if (e.target.id === id) closeModal(id);
   });
 });
 document.querySelectorAll("[data-close]").forEach(btn => {
-  btn.addEventListener("click", () => {
-    const el = document.getElementById(btn.dataset.close);
-    if (el) el.classList.remove("open");
-  });
+  btn.addEventListener("click", () => closeModal(btn.dataset.close));
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") {
-    document.querySelectorAll(".modal-bg.open").forEach(m => m.classList.remove("open"));
-  }
+  if (e.key === "Escape") closeAllModals();
 });
+document.getElementById("btnSgoRefresh").addEventListener("click", () => { tgHaptic("light"); refreshWebSgo(); });
+document.getElementById("btnSgoLogout").addEventListener("click", () => { tgHaptic("medium"); logoutWebSgo(); });
 document.querySelectorAll("#schedSegBar button").forEach(b => b.addEventListener("click", () => {
   const t = Number(b.dataset.tab);
   if (state.tab === t) return;
@@ -3105,11 +4360,16 @@ function initTelegramApp() {
     if (!tg) return;
     tg.ready();
     tg.expand();
-    syncTelegramTheme(state.light ? "#F5F5F4" : "#0B0B0D");
+    const isGlass = !state.liveBg && state.bgPreset === "glass";
+    syncTelegramTheme(isGlass ? "#08111F" : (state.light ? "#F5F5F4" : "#0B0B0D"));
+    if (tg.BackButton && typeof tg.BackButton.onClick === "function") {
+      tg.BackButton.onClick(() => closeAllModals());
+      syncTgBackButton();
+    }
   } catch (_) {}
 }
 function loadTelegramSdkIfNeeded() {
-  const inTg = location.hash.includes("tgWebApp") || /Telegram/i.test(navigator.userAgent) || !!window.TelegramWebviewProxy;
+  const inTg = urlParams.get("tg") === "1" || location.hash.includes("tgWebApp") || /Telegram/i.test(navigator.userAgent) || !!window.TelegramWebviewProxy;
   if (!inTg) return;
   if (window.Telegram && window.Telegram.WebApp) { initTelegramApp(); return; }
   const s = document.createElement("script");

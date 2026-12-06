@@ -1,0 +1,17 @@
+name = "chkpz-schedule-worker"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+PWA_URL = "https://gester5.github.io/schedule/"
+
+# Опционально: уведомления о заменах и за 10 минут до пары в Telegram
+# 1) Создайте KV Namespace: npx wrangler kv namespace create BOT_KV
+# 2) Раскомментируйте блоки ниже и подставьте ваш id:
+#
+# [[kv_namespaces]]
+# binding = "BOT_KV"
+# id = "YOUR_KV_NAMESPACE_ID"
+#
+# [triggers]
+# crons = ["*/10 * * * *"]
