@@ -76,6 +76,11 @@ object CustomBg {
             glow1 = Color.parseColor("#6638BDF8"), glow2 = Color.parseColor("#546366F1")
         ),
         DesignPreset(
+            id = "myschool", name = "Моя школа", light = true, accentHex = "#2563EB",
+            bgTop = Color.parseColor("#F4F7FC"), bgMid = Color.parseColor("#EBF2FF"), bgBot = Color.parseColor("#F6F8FD"),
+            glow1 = Color.parseColor("#2A2563EB"), glow2 = Color.parseColor("#2210B981")
+        ),
+        DesignPreset(
             id = "cyberpunk", name = "Киберпанк", light = false, accentHex = "#00E5FF",
             bgTop = Color.parseColor("#060B1E"), bgMid = Color.parseColor("#130E35"), bgBot = Color.parseColor("#210A38"),
             glow1 = Color.parseColor("#5200E5FF"), glow2 = Color.parseColor("#48D946EF")

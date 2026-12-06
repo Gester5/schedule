@@ -9,8 +9,8 @@ android {
         applicationId = "ru.kchkpz.schedule"
         minSdk = 26
         targetSdk = 34
-        versionCode = 35
-        versionName = "2.4.0"
+        versionCode = 36
+        versionName = "2.5.0"
     }
     signingConfigs {
         getByName("debug") {

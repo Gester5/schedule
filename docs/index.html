@@ -549,6 +549,70 @@
     border-color: rgba(255, 255, 255, 0.26);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 24px 64px rgba(0, 0, 0, 0.55);
   }
+  body.glass-style .ai-msg.a,
+  body.glass-style .ai-composer {
+    backdrop-filter: blur(26px) saturate(185%);
+    -webkit-backdrop-filter: blur(26px) saturate(185%);
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.06) 60%, rgba(186, 230, 253, 0.11) 100%);
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+
+  /* Светлый дневниковый стиль «Моя школа» */
+  body.myschool-style {
+    --bg: #F2F6FC;
+    --card: #FFFFFF;
+    --card-solid: #FFFFFF;
+    --raised: #EBF2FF;
+    --badge-bg: #EEF4FF;
+    --border: rgba(37, 99, 235, 0.12);
+    --border-soft: rgba(37, 99, 235, 0.08);
+    --border-strong: rgba(37, 99, 235, 0.24);
+    --primary-bg: #2563EB;
+    --primary-fg: #FFFFFF;
+    --dock-bg: rgba(255, 255, 255, 0.92);
+    --card-shadow: 0 4px 16px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(37, 99, 235, 0.06);
+  }
+  body.myschool-style .card,
+  body.myschool-style .panel,
+  body.myschool-style .status-card,
+  body.myschool-style .sgo-ledger,
+  body.myschool-style .sgo-recent-card,
+  body.myschool-style .bell-card {
+    border-radius: 18px;
+    background: #FFFFFF;
+    box-shadow: var(--card-shadow);
+  }
+  body.myschool-style .seg {
+    background: rgba(255, 255, 255, 0.86);
+    border-color: rgba(37, 99, 235, 0.14);
+    border-radius: 14px;
+  }
+  body.myschool-style .seg button.on {
+    background: #2563EB;
+    color: #FFFFFF;
+    border-color: transparent;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.28);
+  }
+  body.myschool-style .day-chip {
+    background: #FFFFFF;
+    border-color: rgba(37, 99, 235, 0.12);
+    border-radius: 14px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  }
+  body.myschool-style .day-chip.on {
+    background: #2563EB;
+    color: #FFFFFF;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.30);
+  }
+  body.myschool-style .day-chip.on .wd { color: rgba(255, 255, 255, 0.85); }
+  body.myschool-style .room {
+    background: rgba(37, 99, 235, 0.09);
+    border-color: rgba(37, 99, 235, 0.18);
+    color: #1D4ED8;
+  }
+  body.myschool-style .bottom-dock-wrap {
+    box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.05);
+  }
 
   .divider { height: 1px; background: var(--border); margin: 14px 0; }
   .range-row { margin-top: 10px; }
@@ -664,7 +728,7 @@
   }
   .bottom-dock {
     max-width: 448px; margin: 0 auto;
-    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
   }
   .bottom-dock button {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -797,6 +861,65 @@
   .sgo-status-dot {
     width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 6px;
   }
+  /* ИИ-помощник по учёбе (Cloudflare Workers AI) */
+  .ai-wrap { display: flex; flex-direction: column; gap: 10px; }
+  .ai-prompts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ai-chip {
+    text-align: left; padding: 11px 12px; border-radius: 13px;
+    background: var(--card); border: 1px solid var(--border);
+    color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 3px;
+    transition: transform .13s var(--ease), border-color .15s var(--ease);
+    box-shadow: var(--card-shadow);
+  }
+  .ai-chip:hover { border-color: var(--accent-bdr); }
+  .ai-chip:active { transform: scale(.98); }
+  .ai-chip b { font-size: 12.5px; font-weight: 600; color: var(--text); }
+  .ai-chip span { font-size: 11px; color: var(--muted); line-height: 1.3; }
+  .ai-msgs { display: flex; flex-direction: column; gap: 9px; }
+  .ai-msg {
+    max-width: 90%; padding: 11px 13px; border-radius: 16px;
+    font-size: 13.5px; line-height: 1.48; word-break: break-word;
+  }
+  .ai-msg.u {
+    align-self: flex-end; background: var(--primary-bg); color: var(--primary-fg);
+    border-bottom-right-radius: 5px; font-weight: 500;
+  }
+  .ai-msg.a {
+    align-self: flex-start; background: var(--card); color: var(--text);
+    border: 1px solid var(--border); border-bottom-left-radius: 5px;
+    box-shadow: var(--card-shadow);
+  }
+  .ai-msg.a code {
+    font-family: var(--font-mono); font-size: 12px; padding: 1px 5px;
+    border-radius: 5px; background: var(--badge-bg);
+  }
+  .ai-msg-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--border-soft);
+    font-size: 10.5px; color: var(--muted);
+  }
+  .ai-copy-btn {
+    border: 0; background: transparent; color: var(--accent); cursor: pointer;
+    font: 600 11px/1 var(--font-ui); padding: 2px 4px;
+  }
+  .ai-composer {
+    display: flex; align-items: flex-end; gap: 8px; padding: 8px;
+    border-radius: 15px; background: var(--card); border: 1px solid var(--border);
+    box-shadow: var(--card-shadow); margin-top: 4px;
+  }
+  .ai-inp {
+    flex: 1; min-height: 38px; max-height: 120px; resize: none;
+    border: 0; background: transparent; color: var(--text);
+    font: 400 14px/1.38 var(--font-ui); padding: 7px 6px; outline: none;
+  }
+  .ai-send {
+    width: 38px; height: 38px; flex-shrink: 0; border-radius: 11px; border: 0;
+    background: var(--primary-bg); color: var(--primary-fg);
+    display: grid; place-items: center; cursor: pointer;
+    transition: transform .12s var(--ease), opacity .15s var(--ease);
+  }
+  .ai-send:disabled { opacity: .45; cursor: default; }
+  .ai-send:active { transform: scale(.94); }
 </style>
 </head>
 <body>
@@ -827,6 +950,9 @@
       </button>
       <button class="icon-btn muted" id="btnSgoLogout" aria-label="Выйти из Сетевого города" style="display:none">
         <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      </button>
+      <button class="icon-btn muted" id="btnAiClear" aria-label="Очистить чат ИИ" style="display:none">
+        <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
       </button>
     </div>
   </div>
@@ -882,6 +1008,10 @@
     <button id="navSgo" data-sec="1">
       <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
       Сетевой город
+    </button>
+    <button id="navAi" data-sec="2">
+      <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><path d="m12 3 1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"/></svg>
+      ИИ-помощник
     </button>
   </nav>
 </div>
@@ -1083,6 +1213,7 @@ const BELLS = [
 
 const DESIGN_PRESETS = [
   { id: "glass", name: "Стекло", light: false, acc: "#7DD3FC", grad: "radial-gradient(520px 380px at 85% 12%, rgba(56,189,248,.34), transparent 64%), radial-gradient(460px 360px at 14% 24%, rgba(186,230,253,.22), transparent 62%), radial-gradient(520px 380px at 16% 88%, rgba(99,102,241,.28), transparent 66%), radial-gradient(440px 320px at 82% 62%, rgba(125,211,252,.20), transparent 65%), linear-gradient(160deg,#07101E,#112645 50%,#091528)", chip: "linear-gradient(135deg,#1B3458,#0F213B,#234572)" },
+  { id: "myschool", name: "Моя школа", light: true, acc: "#2563EB", grad: "radial-gradient(520px 360px at 88% 8%, rgba(37,99,235,.13), transparent 64%), radial-gradient(460px 340px at 10% 85%, rgba(16,185,129,.10), transparent 62%), linear-gradient(165deg,#F4F7FC,#EBF2FF 52%,#F6F8FD)", chip: "linear-gradient(135deg,#EFF6FF,#DBEAFE,#93C5FD)" },
   { id: "cyberpunk", name: "Киберпанк", light: false, acc: "#00E5FF", grad: "radial-gradient(460px 320px at 90% 10%, rgba(0,229,255,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(217,70,239,.26), transparent 65%), linear-gradient(160deg,#060B1E,#130E35 52%,#210A38)", chip: "linear-gradient(135deg,#060B1E,#130E35,#210A38)" },
   { id: "crimson", name: "Алый неон", light: false, acc: "#F43F5E", grad: "radial-gradient(460px 320px at 90% 10%, rgba(244,63,94,.32), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(251,146,60,.22), transparent 65%), linear-gradient(160deg,#120509,#270A16 52%,#13070B)", chip: "linear-gradient(135deg,#120509,#270A16,#13070B)" },
   { id: "matrix", name: "Матрица", light: false, acc: "#10B981", grad: "radial-gradient(460px 320px at 90% 10%, rgba(16,185,129,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(34,211,238,.20), transparent 65%), linear-gradient(160deg,#030D09,#062319 52%,#04110D)", chip: "linear-gradient(135deg,#030D09,#062319,#04110D)" },
@@ -1162,8 +1293,14 @@ try {
 let savedSgoCreds = null;
 try { savedSgoCreds = JSON.parse(localStorage.getItem("chkpz_sgo_creds") || "null"); } catch (_) {}
 
+let savedAiMsgs = [];
+try {
+  const arr = JSON.parse(localStorage.getItem("chkpz_ai_chat") || "[]");
+  if (Array.isArray(arr)) savedAiMsgs = arr.slice(-20);
+} catch (_) {}
+
 let state = {
-  section: qsSec === "sgo" ? 1 : 0, // 0 = Расписание (слева), 1 = Сетевой город (справа)
+  section: qsSec === "sgo" ? 1 : qsSec === "ai" ? 2 : 0, // 0 = Расписание, 1 = Сетевой город, 2 = ИИ-помощник
   tab: 0,
   sgoTab: 0,
   sgoSnap: savedSgoSnap,
@@ -1176,6 +1313,9 @@ let state = {
   sgoDiaryWeek: null, // ISO понедельника текущей выбранной недели дневника
   sgoExtraWeeks: {},
   sgoWeekBusy: false,
+  aiMessages: savedAiMsgs,
+  aiBusy: false,
+  aiError: "",
   group: qsGroup || localStorage.getItem("chkpz_group") || "182",
   selectedDate: null,
   bellTab: ({ 2: 1, 6: 2 })[new Date().getDay()] ?? 0,
@@ -1422,7 +1562,7 @@ function applyBgPhoto() {
   if (state.liveBg) {
     layer.classList.remove("on");
     img.style.backgroundImage = "";
-    document.body.classList.remove("glass-style");
+    document.body.classList.remove("glass-style", "myschool-style");
     document.body.classList.add("has-bg", "has-live-bg");
     const edgeHex = liveBgEdgeColor(state.liveBg, state.light);
     document.getElementById("metaTheme").setAttribute("content", edgeHex);
@@ -1434,7 +1574,9 @@ function applyBgPhoto() {
   stopLiveBg();
   const preset = DESIGN_PRESETS.find(p => p.id === state.bgPreset);
   const isGlass = !!(preset && preset.id === "glass");
+  const isMySchool = !!(preset && preset.id === "myschool");
   document.body.classList.toggle("glass-style", isGlass);
+  document.body.classList.toggle("myschool-style", isMySchool);
   if (preset) {
     layer.classList.add("on");
     document.body.classList.add("has-bg");
@@ -1444,6 +1586,9 @@ function applyBgPhoto() {
     if (isGlass) {
       document.getElementById("metaTheme").setAttribute("content", "#08111F");
       syncTelegramTheme("#08111F");
+    } else if (isMySchool) {
+      document.getElementById("metaTheme").setAttribute("content", "#F2F6FC");
+      syncTelegramTheme("#F2F6FC");
     }
   } else if (state.bgImg) {
     layer.classList.add("on");
@@ -1547,17 +1692,23 @@ function getGroups() { return state.data && state.data.groups ? Object.keys(stat
 
 function updateHeader() {
   const inSgo = state.section === 1;
+  const inAi = state.section === 2;
   const hasSnap = Boolean(state.sgoSnap);
-  document.getElementById("topTitle").textContent = inSgo ? "Сетевой город" : "Расписание";
-  document.getElementById("btnGroup").style.display = inSgo ? "none" : "";
-  document.getElementById("btnStats").style.display = inSgo ? "none" : "";
-  document.getElementById("btnSearch").style.display = inSgo ? "none" : "";
+  document.getElementById("topTitle").textContent = inAi ? "ИИ-помощник" : (inSgo ? "Сетевой город" : "Расписание");
+  document.getElementById("btnGroup").style.display = (inSgo || inAi) ? "none" : "";
+  document.getElementById("btnStats").style.display = (inSgo || inAi) ? "none" : "";
+  document.getElementById("btnSearch").style.display = (inSgo || inAi) ? "none" : "";
   document.getElementById("btnSgoRefresh").style.display = (inSgo && hasSnap && !state.sgoSnap.isDemo) ? "" : "none";
   document.getElementById("btnSgoLogout").style.display = (inSgo && hasSnap) ? "" : "none";
-  document.getElementById("schedSegBar").style.display = inSgo ? "none" : "";
+  document.getElementById("btnAiClear").style.display = (inAi && state.aiMessages.length) ? "" : "none";
+  document.getElementById("schedSegBar").style.display = (inSgo || inAi) ? "none" : "";
   document.getElementById("sgoSegBar").style.display = (inSgo && hasSnap) ? "" : "none";
   document.querySelectorAll(".bottom-dock button").forEach(b => b.classList.toggle("on", Number(b.dataset.sec) === state.section));
   const sub = document.getElementById("topSub");
+  if (inAi) {
+    sub.textContent = `Llama 3.3 · учебный помощник · гр. ${state.group}`;
+    return;
+  }
   if (inSgo) {
     if (hasSnap) {
       const sp = state.sgoSnap;
@@ -3517,11 +3668,139 @@ async function shiftSgoDiaryWeek(deltaDays) {
   render({ animate: false });
 }
 
+// ---------- ИИ-помощник по учёбе (Cloudflare Workers AI) ----------
+function buildAiContext() {
+  const ctx = { group: state.group };
+  const days = (getDays() || []).filter(d => d.date >= iso(new Date()) && d.lessons && d.lessons.length).slice(0, 3);
+  if (days.length) {
+    ctx.scheduleText = days.map(d => {
+      const ls = d.lessons.map(l => `${l.n}. ${l.subject}${l.room ? ` (каб.${l.room})` : ""}`).join("; ");
+      return `${d.date}: ${ls}`;
+    }).join("\n");
+  }
+  if (state.sgoSnap && !state.sgoSnap.isDemo) {
+    const m = sgoComputeModel(state.sgoSnap);
+    const lines = m.subjects.slice(0, 16).map(s =>
+      `${s.subject}: ср. ${s.weightedAvg !== null ? s.weightedAvg.toFixed(2) : "—"}${s.termMark ? ` (итог ${s.termMark})` : ""}${s.dutyCount ? `, долгов: ${s.dutyCount}` : ""}`
+    );
+    if (m.gpa !== null) lines.unshift(`Общий средний балл: ${m.gpa.toFixed(2)}, долгов: ${m.debts.length}`);
+    ctx.gradesText = lines.join("\n");
+  }
+  return ctx;
+}
+function formatAiMd(raw) {
+  return esc(raw)
+    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\n/g, "<br>");
+}
+function saveAiHistory() {
+  try { localStorage.setItem("chkpz_ai_chat", JSON.stringify(state.aiMessages.slice(-20))); } catch (_) {}
+}
+function renderAiChat(anim) {
+  const hasRealSgo = Boolean(state.sgoSnap && !state.sgoSnap.isDemo);
+  const prompts = [
+    { h: "Разбери мои оценки", s: hasRealSgo ? "На основе данных СГО" : "Советы как подтянуть балл", q: hasRealSgo ? "Проанализируй мои текущие оценки и долги из Сетевого города. Какие предметы важнее подтянуть в первую очередь и как быстрее выйти на более высокий балл?" : "Как лучше всего исправить средний балл 3.8 в колледже, если у работ разный вес (10–50)?" },
+    { h: "План на ближайший день", s: `Пары группы ${state.group}`, q: "Посмотри моё ближайшее расписание и составь короткий план, к каким парам лучше подготовиться заранее." },
+    { h: "Объясни сложную тему", s: "Математика, физика, ИТ", q: "Объясни простыми словами с примером, как находить производную сложной функции." },
+    { h: "Подготовь к зачёту", s: "Шпаргалка и вопросы", q: "Дай короткий план подготовки к контрольной по физике за 1 вечер + 3 проверочных вопроса." }
+  ];
+  let html = `<div class="pane ai-wrap${anim ? " anim" : ""}">`;
+  if (!state.aiMessages.length) {
+    html += `<div class="panel" style="margin-bottom:2px">
+      <div style="display:flex;align-items:center;gap:11px;margin-bottom:10px">
+        <div style="width:40px;height:40px;border-radius:12px;background:var(--accent-soft);border:1px solid var(--accent-bdr);color:var(--accent);display:grid;place-items:center;flex-shrink:0">${IC.spark}</div>
+        <div>
+          <div style="font-size:15.5px;font-weight:600">Учебный ИИ-помощник</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">Поможет с ДЗ, темами, оценками и расписанием</div>
+        </div>
+      </div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.45">Работает бесплатно на твоём Cloudflare Workers AI (Llama 3.3). Задай любой вопрос ниже или выбери быстрый сценарий:</div>
+    </div>
+    <div class="ai-prompts">${prompts.map((p, i) => `<button class="ai-chip" data-aiprompt="${i}"><b>${esc(p.h)}</b><span>${esc(p.s)}</span></button>`).join("")}</div>`;
+  } else {
+    html += `<div class="ai-msgs" id="aiMsgsBox">`;
+    state.aiMessages.forEach((m, i) => {
+      if (m.role === "user") {
+        html += `<div class="ai-msg u">${esc(m.content).replace(/\n/g, "<br>")}</div>`;
+      } else {
+        html += `<div class="ai-msg a"><div>${formatAiMd(m.content)}</div><div class="ai-msg-foot"><span>ИИ-помощник</span><button class="ai-copy-btn" data-aicopy="${i}">Копировать</button></div></div>`;
+      }
+    });
+    if (state.aiBusy) {
+      html += `<div class="ai-msg a" style="color:var(--muted)">Думаю над ответом…</div>`;
+    }
+    html += `</div>`;
+  }
+  if (state.aiError) html += `<div class="sgo-err" style="margin:0">${esc(state.aiError)}</div>`;
+  html += `<div class="ai-composer">
+    <textarea class="ai-inp" id="aiInp" rows="1" placeholder="Спроси по учёбе, ДЗ или оценкам…" ${state.aiBusy ? "disabled" : ""}></textarea>
+    <button class="ai-send" id="aiSendBtn" ${state.aiBusy ? "disabled" : ""} aria-label="Отправить">${IC.nav}</button>
+  </div></div>`;
+  return html;
+}
+async function sendAiMessage(text) {
+  const q = String(text || "").trim();
+  if (!q || state.aiBusy) return;
+  const proxy = getSgoProxyUrl();
+  if (!proxy) { state.aiError = "Адрес Cloudflare Worker не задан"; render({ animate: false }); return; }
+  state.aiError = "";
+  state.aiMessages.push({ role: "user", content: q });
+  state.aiBusy = true;
+  saveAiHistory();
+  render({ animate: false });
+  window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+  try {
+    const r = await fetch(`${proxy}/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: state.aiMessages.slice(-10), context: buildAiContext() })
+    });
+    const j = await r.json();
+    if (!r.ok || !j.ok || !j.reply) throw new Error(j.error || `HTTP ${r.status}`);
+    state.aiMessages.push({ role: "assistant", content: j.reply });
+    saveAiHistory();
+  } catch (e) {
+    state.aiError = String(e && e.message || "Не удалось получить ответ от нейросети");
+  } finally {
+    state.aiBusy = false;
+    render({ animate: false });
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+  }
+}
+
 function render(opts = {}) {
   const anim = !!opts.animate;
   const scrollDays = opts.scrollDays !== false;
   updateHeader();
   const host = document.getElementById("host");
+  if (state.section === 2) {
+    host.innerHTML = renderAiChat(anim);
+    const hasRealSgo = Boolean(state.sgoSnap && !state.sgoSnap.isDemo);
+    const promptTexts = [
+      hasRealSgo ? "Проанализируй мои текущие оценки и долги из Сетевого города. Какие предметы важнее подтянуть в первую очередь и как быстрее выйти на более высокий балл?" : "Как лучше всего исправить средний балл 3.8 в колледже, если у работ разный вес (10–50)?",
+      "Посмотри моё ближайшее расписание и составь короткий план, к каким парам лучше подготовиться заранее.",
+      "Объясни простыми словами с примером, как находить производную сложной функции.",
+      "Дай короткий план подготовки к контрольной по физике за 1 вечер + 3 проверочных вопроса."
+    ];
+    host.querySelectorAll("[data-aiprompt]").forEach(b => b.addEventListener("click", () => {
+      tgHaptic("light");
+      sendAiMessage(promptTexts[Number(b.dataset.aiprompt)]);
+    }));
+    host.querySelectorAll("[data-aicopy]").forEach(b => b.addEventListener("click", async () => {
+      const msg = state.aiMessages[Number(b.dataset.aicopy)];
+      if (msg) { try { await navigator.clipboard.writeText(msg.content); toast("Ответ скопирован"); } catch (_) {} }
+    }));
+    const inp = document.getElementById("aiInp");
+    const sendBtn = document.getElementById("aiSendBtn");
+    if (sendBtn && inp) {
+      sendBtn.addEventListener("click", () => sendAiMessage(inp.value));
+      inp.addEventListener("keydown", e => {
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendAiMessage(inp.value); }
+      });
+    }
+    return;
+  }
   if (state.section === 1) {
     if (!state.sgoSnap) host.innerHTML = renderSgoLogin(anim);
     else host.innerHTML = state.sgoTab === 0 ? renderSgoGrades(anim) : state.sgoTab === 1 ? renderSgoDiary(anim) : state.sgoTab === 2 ? renderSgoDebts(anim) : renderSgoFeed(anim);
@@ -4328,6 +4607,9 @@ document.addEventListener("keydown", e => {
 });
 document.getElementById("btnSgoRefresh").addEventListener("click", () => { tgHaptic("light"); refreshWebSgo(); });
 document.getElementById("btnSgoLogout").addEventListener("click", () => { tgHaptic("medium"); logoutWebSgo(); });
+document.getElementById("btnAiClear").addEventListener("click", () => {
+  state.aiMessages = []; state.aiError = ""; saveAiHistory(); tgHaptic("light"); render({ animate: true });
+});
 document.querySelectorAll("#schedSegBar button").forEach(b => b.addEventListener("click", () => {
   const t = Number(b.dataset.tab);
   if (state.tab === t) return;

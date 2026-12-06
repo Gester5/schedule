@@ -20,5 +20,8 @@ WORKER_URL = "https://chkpz-schedule-worker.chkpz-schedule.workers.dev"
 binding = "BOT_KV"
 id = "5b60566d4ae8458fab4ef9cc308a9b88"
 
+[ai]
+binding = "AI"
+
 [triggers]
 crons = ["*/10 * * * *"]

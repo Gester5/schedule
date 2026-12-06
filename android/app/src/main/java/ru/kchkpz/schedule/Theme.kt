@@ -34,10 +34,12 @@ data class Palette(
     val widgetBucket: Int, // 0..4 ближайший пресет для XML-рамок виджета
     val spec: AccentSpec,
     val hasLiveBg: Boolean = false,
-    val isGlass: Boolean = false
+    val isGlass: Boolean = false,
+    val isMySchool: Boolean = false
 ) {
     val bg: Int = when {
         isGlass -> Color.parseColor("#08111F")
+        isMySchool -> Color.parseColor("#F2F6FC")
         light -> Color.parseColor("#F5F5F4")
         else -> Color.parseColor("#0B0B0D")
     }
@@ -52,6 +54,7 @@ data class Palette(
     }
     val surfaceRaised: Int = when {
         isGlass -> Color.parseColor("#1AFFFFFF")
+        isMySchool -> Color.parseColor("#EBF2FF")
         light -> Color.parseColor("#ECECE9")
         else -> Color.parseColor("#1D1D22")
     }
@@ -62,6 +65,7 @@ data class Palette(
     }
     val dockBg: Int = when {
         isGlass -> Color.parseColor("#CF0B172A")
+        isMySchool -> Color.parseColor("#F5FFFFFF")
         hasLiveBg && light -> Color.parseColor("#E8FFFFFF")
         hasLiveBg -> Color.parseColor("#DF111114")
         light -> Color.parseColor("#F7FFFFFF")
@@ -69,6 +73,7 @@ data class Palette(
     }
     val surfaceSoft: Int = when {
         isGlass -> Color.parseColor("#24F0F8FF")
+        isMySchool -> Color.parseColor("#FFFFFF")
         hasLiveBg && light -> Color.parseColor("#CCFFFFFF")
         hasLiveBg -> Color.parseColor("#B8141417")
         light -> Color.parseColor("#FFFFFF")
@@ -83,11 +88,13 @@ data class Palette(
     }
     val badgeBg: Int = when {
         isGlass -> Color.parseColor("#1EFFFFFF")
+        isMySchool -> Color.parseColor("#EEF4FF")
         light -> Color.parseColor("#F0F0ED")
         else -> Color.parseColor("#1D1D22")
     }
     val border: Int = when {
         isGlass -> Color.parseColor("#42FFFFFF")
+        isMySchool -> Color.parseColor("#222563EB")
         hasLiveBg && light -> Color.parseColor("#2018181B")
         hasLiveBg -> Color.parseColor("#22FFFFFF")
         light -> Color.parseColor("#1418181B")
@@ -95,11 +102,13 @@ data class Palette(
     }
     val borderSoft: Int = when {
         isGlass -> Color.parseColor("#28FFFFFF")
+        isMySchool -> Color.parseColor("#162563EB")
         light -> Color.parseColor("#0D18181B")
         else -> Color.parseColor("#0FFFFFFF")
     }
     val divider: Int = when {
         isGlass -> Color.parseColor("#2BFFFFFF")
+        isMySchool -> Color.parseColor("#1A2563EB")
         light -> Color.parseColor("#1218181B")
         else -> Color.parseColor("#14FFFFFF")
     }
@@ -110,8 +119,12 @@ data class Palette(
     val accentTime: Int = if (light) spec.lightModeText else spec.softTextDark
     val onAccent: Int = if (luminance(if (light) spec.lightModeText else spec.primary) > 0.56f) Color.parseColor("#0B0B0D") else Color.WHITE
 
-    // Спокойная основная кнопка: светлый графит на тёмном / глубокий уголь на светлом
-    val primaryFill: Int = if (light) Color.parseColor("#18181B") else Color.parseColor("#F4F4F5")
+    // Спокойная основная кнопка: светлый графит на тёмном / сапфир в «Моя школа» / уголь на светлом
+    val primaryFill: Int = when {
+        isMySchool -> Color.parseColor("#2563EB")
+        light -> Color.parseColor("#18181B")
+        else -> Color.parseColor("#F4F4F5")
+    }
     val primaryFg: Int = if (light) Color.WHITE else Color.parseColor("#0B0B0D")
 
     val text: Int = if (light) Color.parseColor("#18181B") else if (isGlass) Color.parseColor("#F8FAFC") else Color.parseColor("#F4F4F5")
@@ -362,13 +375,15 @@ object Theme {
     fun current(c: Context): Palette {
         val light = Repo.lightTheme(c)
         val live = Repo.liveBg(c).isNotBlank()
-        val isGlass = !live && Repo.bgPreset(c) == "glass"
+        val presetId = if (live) "" else Repo.bgPreset(c)
+        val isGlass = presetId == "glass"
+        val isMySchool = presetId == "myschool"
         val idx = Repo.accentIdx(c)
         if (idx == -1) {
             val custom = Repo.customAccent(c)
-            return Palette(light, -1, nearestBucket(custom), fromCustomColor(custom), live, isGlass)
+            return Palette(light, -1, nearestBucket(custom), fromCustomColor(custom), live, isGlass, isMySchool)
         }
         val safe = idx.coerceIn(0, ACCENTS.lastIndex)
-        return Palette(light, safe, safe, ACCENTS[safe], live, isGlass)
+        return Palette(light, safe, safe, ACCENTS[safe], live, isGlass, isMySchool)
     }
 }

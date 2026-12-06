@@ -16,7 +16,9 @@
  *   BOT_KV            — (опционально) KV Namespace для сохранения группы и уведомлений в Telegram
  */
 
-const WORKER_VERSION = "2.4.0";
+const WORKER_VERSION = "2.5.0";
+const AI_PRIMARY_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const AI_FALLBACK_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const DEFAULT_PWA_URL = "https://gester5.github.io/schedule/";
 const SGO_ORIGIN = "https://poo.susu.ru";
 const SGO_PORTAL_URL = "https://poo.susu.ru/?AL=Y";
@@ -169,6 +171,89 @@ async function handleSgoProxy(request, env, url) {
     return new Response(upstream.body, { status: upstream.status, headers: respHeaders });
   } catch (err) {
     return jsonResp({ error: "Upstream poo.susu.ru unavailable", detail: String(err && err.message || err) }, 502, ch);
+  }
+}
+
+// =============================================================================
+// 1B. FREE CLOUDFLARE WORKERS AI STUDY ASSISTANT (/ai/chat)
+// =============================================================================
+
+function buildAiSystemPrompt(ctx) {
+  const parts = [
+    "Ты дружелюбный, умный учебный ИИ-помощник в приложении «Расписание ЧКПЗ» (Политехническое отделение ПАО «ЧКПЗ» Многопрофильного колледжа ЮУрГУ).",
+    "Отвечай чётко, понятно и по-русски. Помогай разбирать темы и домашние задания по математике, физике, информатике, русскому, английскому, истории и спецпредметам, объясняй по шагам, помогай готовиться к контрольным и подсказывай, как улучшить средний балл.",
+    "Пиши компактно и структурированно (короткие абзацы и списки, без лишней воды)."
+  ];
+  if (ctx && typeof ctx === "object") {
+    if (ctx.group) parts.push(`Группа студента: ${String(ctx.group).slice(0, 20)}.`);
+    if (ctx.scheduleText) parts.push(`Актуальное расписание студента:\n${String(ctx.scheduleText).slice(0, 1400)}`);
+    if (ctx.gradesText) parts.push(`Сводка оценок студента из Сетевого города:\n${String(ctx.gradesText).slice(0, 1600)}`);
+  }
+  return parts.join("\n\n");
+}
+
+function extractAiReply(res) {
+  if (!res) return "";
+  if (typeof res === "string") return res.trim();
+  if (typeof res.response === "string") return res.response.trim();
+  const choice = res.choices && res.choices[0];
+  if (choice && choice.message && typeof choice.message.content === "string") {
+    return choice.message.content.trim();
+  }
+  return "";
+}
+
+async function runWorkersAi(env, messages, ctx) {
+  if (!env || !env.AI) {
+    throw new Error("Binding AI не подключён в Cloudflare Worker");
+  }
+  const cleanMsgs = (Array.isArray(messages) ? messages : [])
+    .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
+    .slice(-10)
+    .map(m => ({ role: m.role, content: m.content.trim().slice(0, 3000) }));
+  if (!cleanMsgs.length) {
+    throw new Error("Пустой запрос к ИИ-помощнику");
+  }
+  const fullMessages = [{ role: "system", content: buildAiSystemPrompt(ctx) }, ...cleanMsgs];
+
+  let lastErr = null;
+  for (const model of [AI_PRIMARY_MODEL, AI_FALLBACK_MODEL]) {
+    try {
+      const res = await env.AI.run(model, { messages: fullMessages, max_tokens: 900 });
+      const text = extractAiReply(res);
+      if (text) return { reply: text, model };
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw new Error(String(lastErr && lastErr.message || lastErr || "Нейросеть временно недоступна"));
+}
+
+async function handleAiChat(request, env) {
+  const ch = corsHeaders(request, env);
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: ch });
+  }
+  if (!ch["Access-Control-Allow-Origin"]) {
+    return jsonResp({ error: "Origin not allowed" }, 403, ch);
+  }
+  if (request.method !== "POST") {
+    return jsonResp({ error: "Method not allowed" }, 405, ch);
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (_) {
+    return jsonResp({ error: "Invalid JSON" }, 400, ch);
+  }
+  try {
+    const msgs = Array.isArray(body.messages)
+      ? body.messages
+      : (typeof body.prompt === "string" ? [{ role: "user", content: body.prompt }] : []);
+    const out = await runWorkersAi(env, msgs, body.context || null);
+    return jsonResp({ ok: true, reply: out.reply, model: out.model }, 200, ch);
+  } catch (e) {
+    return jsonResp({ ok: false, error: String(e && e.message || e) }, 502, ch);
   }
 }
 
@@ -449,6 +534,7 @@ async function handleTgSetup(request, env, url) {
         { command: "tomorrow", description: "Расписание на следующий день" },
         { command: "bells", description: "Расписание звонков" },
         { command: "group", description: "Выбрать свою группу" },
+        { command: "ai", description: "Задать вопрос ИИ-помощнику по учёбе" },
         { command: "notify", description: "Вкл/выкл уведомления о заменах и парах" }
       ]
     })
@@ -622,6 +708,27 @@ async function handleTgWebhook(request, env, url) {
         reply_markup: await buildGroupsKeyboard(sched)
       });
     }
+  } else if (cmd === "/ai") {
+    const question = text.replace(/^\/ai(?:@\S+)?\s*/i, "").trim();
+    if (!question) {
+      await tgApi(env, "sendMessage", {
+        chat_id: chatId,
+        text: "✨ Напишите вопрос после команды, например:\n<code>/ai объясни закон Ома простыми словами</code>",
+        parse_mode: "HTML"
+      });
+    } else {
+      try {
+        const out = await runWorkersAi(env, [{ role: "user", content: question }], { group: prefs.group });
+        await tgApi(env, "sendMessage", {
+          chat_id: chatId,
+          text: `✨ <b>ИИ-помощник:</b>\n\n${escHtml(out.reply).slice(0, 3800)}`,
+          parse_mode: "HTML",
+          reply_markup: mainInlineKeyboard(env, workerOrigin, prefs)
+        });
+      } catch (_) {
+        await tgApi(env, "sendMessage", { chat_id: chatId, text: "⚠️ ИИ-помощник временно недоступен, попробуйте чуть позже." });
+      }
+    }
   } else if (cmd === "/notify") {
     if (!env.BOT_KV) {
       await tgApi(env, "sendMessage", {
@@ -745,6 +852,7 @@ export default {
         service: "chkpz-schedule-worker",
         version: WORKER_VERSION,
         sgoProxy: true,
+        aiEnabled: Boolean(env && env.AI),
         telegramBot: Boolean(env && env.TG_BOT_TOKEN),
         kvBound: Boolean(env && env.BOT_KV)
       }, 200, ch);
@@ -752,6 +860,10 @@ export default {
 
     if (url.pathname.startsWith("/sgo/")) {
       return handleSgoProxy(request, env, url);
+    }
+
+    if (url.pathname === "/ai/chat") {
+      return handleAiChat(request, env);
     }
 
     if (url.pathname === "/tg/setup") {

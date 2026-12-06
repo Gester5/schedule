@@ -56,7 +56,7 @@ import java.util.Locale
 
 class MainActivity : Activity() {
 
-    private var mainSection = 0 // 0 = Расписание (слева), 1 = Сетевой город (справа)
+    private var mainSection = 0 // 0 = Расписание, 1 = Сетевой город, 2 = ИИ-помощник
     private var activeTab = 0 // 0 = Пары, 1 = Звонки, 2 = Виджет, 3 = Настройки
     private var sgoTab = 0 // 0 = Оценки, 1 = Дневник, 2 = Долги, 3 = Лента
     private var sgoSnapshot: SgoSnapshot? = null
@@ -67,6 +67,7 @@ class MainActivity : Activity() {
     private var sgoWeekLoading = false
     private var sgoAutoRefreshed = false
     private lateinit var sgoUi: NetSchoolUi
+    private lateinit var aiUi: AiAssistantUi
     private var selectedDate: LocalDate? = null
     private var selectedBellGroup = 0 // 0 = Обычные, 1 = Вторник, 2 = Суббота
     private var expandedLessonN: Int? = null
@@ -110,6 +111,8 @@ class MainActivity : Activity() {
     private lateinit var icSearch: ImageView
     private lateinit var btnSgoLogout: View
     private lateinit var icSgoLogout: ImageView
+    private lateinit var btnAiClear: View
+    private lateinit var icAiClear: ImageView
     private lateinit var segBar: View
     private lateinit var sgoSegBar: View
     private lateinit var bottomDockDivider: View
@@ -120,6 +123,9 @@ class MainActivity : Activity() {
     private lateinit var navSgo: View
     private lateinit var navSgoIc: ImageView
     private lateinit var navSgoTxt: TextView
+    private lateinit var navAi: View
+    private lateinit var navAiIc: ImageView
+    private lateinit var navAiTxt: TextView
     private lateinit var pullIndicator: LinearLayout
     private lateinit var pullIc: ImageView
     private lateinit var pullTxt: TextView
@@ -192,6 +198,8 @@ class MainActivity : Activity() {
         icSearch = findViewById(R.id.ic_search)
         btnSgoLogout = findViewById(R.id.btn_sgo_logout)
         icSgoLogout = findViewById(R.id.ic_sgo_logout)
+        btnAiClear = findViewById(R.id.btn_ai_clear)
+        icAiClear = findViewById(R.id.ic_ai_clear)
         segBar = findViewById(R.id.seg_bar)
         sgoSegBar = findViewById(R.id.sgo_seg_bar)
         bottomDockDivider = findViewById(R.id.bottom_dock_divider)
@@ -202,6 +210,9 @@ class MainActivity : Activity() {
         navSgo = findViewById(R.id.nav_sgo)
         navSgoIc = findViewById(R.id.nav_sgo_ic)
         navSgoTxt = findViewById(R.id.nav_sgo_txt)
+        navAi = findViewById(R.id.nav_ai)
+        navAiIc = findViewById(R.id.nav_ai_ic)
+        navAiTxt = findViewById(R.id.nav_ai_txt)
         pullIndicator = findViewById(R.id.pull_indicator)
         pullIc = findViewById(R.id.pull_ic)
         pullTxt = findViewById(R.id.pull_txt)
@@ -231,6 +242,19 @@ class MainActivity : Activity() {
             onStartDemo = { startSgoDemo() },
             onExitDemoOrLogout = { handleSgoExitOrLogout() },
             onSelectWeek = { wk -> selectSgoDiaryWeek(wk) }
+        )
+        aiUi = AiAssistantUi(
+            act = this,
+            getPal = { pal },
+            getSgoSnap = { sgoSnapshot },
+            haptic = { v -> haptic(v) },
+            onStateChanged = {
+                updateSectionChrome()
+                if (mainSection == 2) renderCurrentTab(animate = false)
+            },
+            onScrollBottom = {
+                scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
+            }
         )
 
         selectedBellGroup = when (LocalDate.now().dayOfWeek) {
@@ -266,9 +290,13 @@ class MainActivity : Activity() {
         navSchedule.setOnClickListener { switchMainSection(0) }
         attachPressScale(navSgo)
         navSgo.setOnClickListener { switchMainSection(1) }
+        attachPressScale(navAi)
+        navAi.setOnClickListener { switchMainSection(2) }
 
         attachPressScale(btnSgoLogout)
         btnSgoLogout.setOnClickListener { haptic(it); handleSgoExitOrLogout() }
+        attachPressScale(btnAiClear)
+        btnAiClear.setOnClickListener { haptic(it); aiUi.clearHistory() }
 
         attachPressScale(btnGroup)
         btnGroup.setOnClickListener { haptic(it); showGroupPicker() }
@@ -403,7 +431,7 @@ class MainActivity : Activity() {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val thresholdPx = dp(62).toFloat()
         val maxPullPx = dp(86).toFloat()
-        val canPullScreen = mainSection == 0 || (sgoSnapshot != null && sgoSnapshot?.isDemo != true)
+        val canPullScreen = mainSection == 0 || (mainSection == 1 && sgoSnapshot != null && sgoSnapshot?.isDemo != true)
 
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -635,6 +663,8 @@ class MainActivity : Activity() {
         icSearch.setColorFilter(pal.text2)
         btnSgoLogout.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 10f, density))
         icSgoLogout.setColorFilter(pal.text2)
+        btnAiClear.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 10f, density))
+        icAiClear.setColorFilter(pal.text2)
 
         segBar.background = pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
         sgoSegBar.background = pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
@@ -645,14 +675,21 @@ class MainActivity : Activity() {
     }
 
     private fun updateBottomDock() {
+        val pillCol = pal.accentAlpha(if (pal.light) 0x16 else 0x1E)
         val onSched = mainSection == 0
-        navSchedule.background = if (onSched) pal.box(pal.accentAlpha(if (pal.light) 0x16 else 0x1E), 0, 12f, density) else null
+        val onSgo = mainSection == 1
+        val onAi = mainSection == 2
+        navSchedule.background = if (onSched) pal.box(pillCol, 0, 12f, density) else null
         navScheduleIc.setColorFilter(if (onSched) pal.accent else pal.muted)
         navScheduleTxt.setTextColor(if (onSched) pal.accent else pal.muted)
 
-        navSgo.background = if (!onSched) pal.box(pal.accentAlpha(if (pal.light) 0x16 else 0x1E), 0, 12f, density) else null
-        navSgoIc.setColorFilter(if (!onSched) pal.accent else pal.muted)
-        navSgoTxt.setTextColor(if (!onSched) pal.accent else pal.muted)
+        navSgo.background = if (onSgo) pal.box(pillCol, 0, 12f, density) else null
+        navSgoIc.setColorFilter(if (onSgo) pal.accent else pal.muted)
+        navSgoTxt.setTextColor(if (onSgo) pal.accent else pal.muted)
+
+        navAi.background = if (onAi) pal.box(pillCol, 0, 12f, density) else null
+        navAiIc.setColorFilter(if (onAi) pal.accent else pal.muted)
+        navAiTxt.setTextColor(if (onAi) pal.accent else pal.muted)
     }
 
     private fun switchMainSection(target: Int) {
@@ -679,14 +716,21 @@ class MainActivity : Activity() {
 
     private fun updateSectionChrome() {
         val inSched = mainSection == 0
+        val inSgo = mainSection == 1
+        val inAi = mainSection == 2
         val hasSgo = sgoSnapshot != null
-        topTitle.text = if (inSched) "Расписание" else "Сетевой город"
+        topTitle.text = when (mainSection) {
+            1 -> "Сетевой город"
+            2 -> "ИИ-помощник"
+            else -> "Расписание"
+        }
         btnGroup.visibility = if (inSched) View.VISIBLE else View.GONE
         btnStats.visibility = if (inSched) View.VISIBLE else View.GONE
         btnSearch.visibility = if (inSched) View.VISIBLE else View.GONE
-        btnSgoLogout.visibility = if (!inSched && hasSgo) View.VISIBLE else View.GONE
+        btnSgoLogout.visibility = if (inSgo && hasSgo) View.VISIBLE else View.GONE
+        btnAiClear.visibility = if (inAi && aiUi.messages.isNotEmpty()) View.VISIBLE else View.GONE
         segBar.visibility = if (inSched) View.VISIBLE else View.GONE
-        sgoSegBar.visibility = if (!inSched && hasSgo) View.VISIBLE else View.GONE
+        sgoSegBar.visibility = if (inSgo && hasSgo) View.VISIBLE else View.GONE
     }
 
     private fun updateTabBar() {
@@ -707,6 +751,10 @@ class MainActivity : Activity() {
     }
 
     private fun updateHeader() {
+        if (mainSection == 2) {
+            topSubtitle.text = "Llama 3.3 · учебный помощник · гр. ${Repo.group(this)}"
+            return
+        }
         if (mainSection == 1) {
             val snap = sgoSnapshot
             topSubtitle.text = if (snap == null) {
@@ -1083,20 +1131,22 @@ class MainActivity : Activity() {
     private fun renderCurrentTab(animate: Boolean, slideDir: Int = 0) {
         updStatusTxt = null
         updateSectionChrome()
-        val view = if (mainSection == 1) {
-            val snap = sgoSnapshot
-            if (snap == null) {
-                sgoUi.buildLoginView(sgoBusy, sgoLoginError)
-            } else {
-                when (sgoTab) {
-                    0 -> sgoUi.buildGradesTab(snap)
-                    1 -> sgoUi.buildDiaryTab(snap, sgoDiaryWeek, sgoExtraWeeks[sgoDiaryWeek], sgoWeekLoading)
-                    2 -> sgoUi.buildDebtsTab(snap)
-                    else -> sgoUi.buildFeedTab(snap)
+        val view = when (mainSection) {
+            2 -> aiUi.buildView()
+            1 -> {
+                val snap = sgoSnapshot
+                if (snap == null) {
+                    sgoUi.buildLoginView(sgoBusy, sgoLoginError)
+                } else {
+                    when (sgoTab) {
+                        0 -> sgoUi.buildGradesTab(snap)
+                        1 -> sgoUi.buildDiaryTab(snap, sgoDiaryWeek, sgoExtraWeeks[sgoDiaryWeek], sgoWeekLoading)
+                        2 -> sgoUi.buildDebtsTab(snap)
+                        else -> sgoUi.buildFeedTab(snap)
+                    }
                 }
             }
-        } else {
-            when (activeTab) {
+            else -> when (activeTab) {
                 0 -> buildScheduleTab()
                 1 -> buildBellsTab()
                 2 -> buildWidgetTab()
