@@ -1,5 +1,5 @@
 // Виджет «Расписание ЧКПЗ» для iPhone (Scriptable)
-// Стиль: тёмный неон (#0F172A, #1E293B, #38BDF8) · все группы колледжа ЮУрГУ · ЧКПЗ
+// Стиль: матовый графит и тёплая бумага (#0B0B0D, #141417, #3B82F6) · все группы колледжа ЮУрГУ · ЧКПЗ
 //
 // Установка на iPhone:
 // 1. Скачайте бесплатное приложение Scriptable из App Store.
@@ -19,17 +19,16 @@ const SCRIPT_URL = "https://github.com/Gester5/schedule/releases/latest/download
 const SCRIPT_FALLBACK_URL = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "1.2.0";
-const SCRIPT_CODE = 26;
+const SCRIPT_VERSION = "2.0.0";
+const SCRIPT_CODE = 27;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000; // автопроверка кода виджета раз в 12 часов
 
 const ACCENTS = [
-  { name: "Небесный",   p: "#38BDF8", s: "#818CF8", lt: "#BAE6FD", ltxt: "#0284C7" },
-  { name: "Изумрудный", p: "#34D399", s: "#2DD4BF", lt: "#A7F3D0", ltxt: "#059669" },
-  { name: "Фиолетовый", p: "#A78BFA", s: "#F472B6", lt: "#DDD6FE", ltxt: "#7C3AED" },
-  { name: "Янтарный",   p: "#FBBF24", s: "#FB923C", lt: "#FDE68A", ltxt: "#D97706" },
-  { name: "Красный",    p: "#F43F5E", s: "#FB7185", lt: "#FECDD3", ltxt: "#E11D48" },
-  { name: "Алый",       p: "#EF4444", s: "#F97316", lt: "#FECACA", ltxt: "#DC2626" }
+  { name: "Кобальт",  p: "#3B82F6", s: "#3B82F6", lt: "#93C5FD", ltxt: "#2563EB" },
+  { name: "Изумруд",  p: "#10B981", s: "#10B981", lt: "#6EE7B7", ltxt: "#059669" },
+  { name: "Янтарь",   p: "#F59E0B", s: "#F59E0B", lt: "#FCD34D", ltxt: "#D97706" },
+  { name: "Коралл",   p: "#F43F5E", s: "#F43F5E", lt: "#FDA4AF", ltxt: "#E11D48" },
+  { name: "Монохром", p: "#F4F4F5", s: "#F4F4F5", lt: "#E4E4E7", ltxt: "#18181B" }
 ];
 
 function resolveWidgetLight(cfg) {
@@ -58,27 +57,27 @@ function makePalette(cfg) {
   const accHex = light ? a.ltxt : a.p;
   return {
     light, idx, spec: a,
-    bgTop: new Color(light ? "#F8FAFC" : "#111C33"),
-    bgBot: new Color(light ? "#E2E8F0" : "#0B1120"),
-    card: new Color(light ? "#FFFFFF" : "#1E293B", light ? 0.90 : 0.78),
-    cardNow: new Color(light ? "#FFFFFF" : "#1E293B", 0.96),
-    cardPast: new Color(light ? "#FFFFFF" : "#1E293B", light ? 0.50 : 0.42),
-    statusBg: new Color(light ? "#FFFFFF" : "#1E293B", light ? 0.80 : 0.55),
-    badge: new Color(light ? "#F1F5F9" : "#0F172A", 0.95),
+    bgTop: new Color(light ? "#F5F5F4" : "#0B0B0D"),
+    bgBot: new Color(light ? "#ECECE9" : "#111114"),
+    card: new Color(light ? "#FFFFFF" : "#141417", light ? 0.96 : 0.92),
+    cardNow: new Color(light ? "#FFFFFF" : "#1B1B20", 0.98),
+    cardPast: new Color(light ? "#FFFFFF" : "#141417", light ? 0.56 : 0.48),
+    statusBg: new Color(light ? "#FFFFFF" : "#141417", light ? 0.92 : 0.84),
+    badge: new Color(light ? "#ECECE9" : "#1D1D22", 0.96),
     accent: new Color(accHex),
     accentRaw: new Color(a.p),
     accentLt: new Color(light ? a.ltxt : a.lt),
     accentBg: new Color(accHex, 0.16),
-    border: new Color(light ? "#0F172A" : "#FFFFFF", light ? 0.10 : 0.10),
-    borderNow: new Color(accHex, 0.60),
-    borderNext: new Color(accHex, 0.36),
-    text: new Color(light ? "#0F172A" : "#F1F5F9"),
-    text2: new Color(light ? "#334155" : "#CBD5E1"),
-    muted: new Color(light ? "#64748B" : "#94A3B8"),
-    dim: new Color(light ? "#94A3B8" : "#64748B"),
-    faded: new Color(light ? "#CBD5E1" : "#475569"),
-    dark: new Color("#0F172A"),
-    track: new Color(light ? "#0F172A" : "#FFFFFF", 0.14)
+    border: new Color(light ? "#18181B" : "#FFFFFF", light ? 0.08 : 0.09),
+    borderNow: new Color(accHex, 0.56),
+    borderNext: new Color(light ? "#18181B" : "#FFFFFF", light ? 0.16 : 0.16),
+    text: new Color(light ? "#18181B" : "#F4F4F5"),
+    text2: new Color(light ? "#3F3F46" : "#D4D4D8"),
+    muted: new Color(light ? "#71717A" : "#8E8E98"),
+    dim: new Color(light ? "#A1A1AA" : "#64646E"),
+    faded: new Color(light ? "#D4D4D8" : "#3F3F46"),
+    dark: new Color("#0B0B0D"),
+    track: new Color(light ? "#18181B" : "#FFFFFF", 0.12)
   };
 }
 

@@ -24,6 +24,10 @@ data class AccentSpec(
     val softTextDark: Int
 )
 
+/**
+ * Дизайн-система v2.0 (матовый графит в тёмной / тёплая бумага в светлой теме).
+ * Без межцветовых градиентов, без неоновых ореолов: глубина строится шагами поверхностей и тонкими 1px-линиями.
+ */
 data class Palette(
     val light: Boolean,
     val accentIdx: Int, // 0..4 пресеты, -1 = свой цвет
@@ -31,46 +35,58 @@ data class Palette(
     val spec: AccentSpec,
     val hasLiveBg: Boolean = false
 ) {
-    val bg: Int = if (light) Color.parseColor("#F1F5F9") else Color.parseColor("#0F172A")
-    val surface: Int = if (light) Color.parseColor("#FFFFFF") else Color.parseColor("#1E293B")
+    val bg: Int = if (light) Color.parseColor("#F5F5F4") else Color.parseColor("#0B0B0D")
+    val surface: Int = if (light) Color.parseColor("#FFFFFF") else Color.parseColor("#141417")
+    val surfaceRaised: Int = if (light) Color.parseColor("#ECECE9") else Color.parseColor("#1D1D22")
+    val tabActiveBg: Int = if (light) Color.parseColor("#FFFFFF") else Color.parseColor("#26262C")
+    val dockBg: Int = when {
+        hasLiveBg && light -> Color.parseColor("#E8FFFFFF")
+        hasLiveBg -> Color.parseColor("#DF111114")
+        light -> Color.parseColor("#F7FFFFFF")
+        else -> Color.parseColor("#F5111114")
+    }
     val surfaceSoft: Int = when {
-        hasLiveBg && light -> Color.parseColor("#BAFFFFFF")
-        hasLiveBg -> Color.parseColor("#8F0E172A")
-        light -> Color.parseColor("#E6FFFFFF")
-        else -> Color.parseColor("#B31E293B")
+        hasLiveBg && light -> Color.parseColor("#CCFFFFFF")
+        hasLiveBg -> Color.parseColor("#B8141417")
+        light -> Color.parseColor("#FFFFFF")
+        else -> Color.parseColor("#141417")
     }
     val surfacePast: Int = when {
-        hasLiveBg && light -> Color.parseColor("#78FFFFFF")
-        hasLiveBg -> Color.parseColor("#540E172A")
-        light -> Color.parseColor("#80FFFFFF")
-        else -> Color.parseColor("#661E293B")
+        hasLiveBg && light -> Color.parseColor("#88FFFFFF")
+        hasLiveBg -> Color.parseColor("#70141417")
+        light -> Color.parseColor("#99FFFFFF")
+        else -> Color.parseColor("#8C141417")
     }
-    val badgeBg: Int = if (light) Color.parseColor("#F1F5F9") else Color.parseColor("#0F172A")
+    val badgeBg: Int = if (light) Color.parseColor("#F0F0ED") else Color.parseColor("#1D1D22")
     val border: Int = when {
-        hasLiveBg && light -> Color.parseColor("#240F172A")
-        hasLiveBg -> Color.parseColor("#2BFFFFFF")
-        light -> Color.parseColor("#1A0F172A")
-        else -> Color.parseColor("#1AFFFFFF")
+        hasLiveBg && light -> Color.parseColor("#2018181B")
+        hasLiveBg -> Color.parseColor("#22FFFFFF")
+        light -> Color.parseColor("#1418181B")
+        else -> Color.parseColor("#17FFFFFF")
     }
-    val borderSoft: Int = if (light) Color.parseColor("#100F172A") else Color.parseColor("#12FFFFFF")
-    val divider: Int = if (light) Color.parseColor("#140F172A") else Color.parseColor("#1AFFFFFF")
+    val borderSoft: Int = if (light) Color.parseColor("#0D18181B") else Color.parseColor("#0FFFFFFF")
+    val divider: Int = if (light) Color.parseColor("#1218181B") else Color.parseColor("#14FFFFFF")
 
     val accent: Int = if (light) spec.lightModeText else spec.primary
     val accentRaw: Int = spec.primary
     val accent2: Int = spec.secondary
     val accentTime: Int = if (light) spec.lightModeText else spec.softTextDark
-    val onAccent: Int = if (luminance(spec.primary) > 0.42f) Color.parseColor("#0F172A") else Color.WHITE
+    val onAccent: Int = if (luminance(if (light) spec.lightModeText else spec.primary) > 0.56f) Color.parseColor("#0B0B0D") else Color.WHITE
 
-    val text: Int = if (light) Color.parseColor("#0F172A") else Color.parseColor("#F1F5F9")
-    val text2: Int = if (light) Color.parseColor("#334155") else Color.parseColor("#CBD5E1")
-    val muted: Int = if (light) Color.parseColor("#64748B") else Color.parseColor("#94A3B8")
-    val dim: Int = if (light) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
-    val faded: Int = if (light) Color.parseColor("#CBD5E1") else Color.parseColor("#475569")
-    val track: Int = if (light) Color.parseColor("#1A0F172A") else Color.parseColor("#1FFFFFFF")
-    val switchOffTrack: Int = if (light) Color.parseColor("#CBD5E1") else Color.parseColor("#334155")
+    // Спокойная основная кнопка: светлый графит на тёмном / глубокий уголь на светлом
+    val primaryFill: Int = if (light) Color.parseColor("#18181B") else Color.parseColor("#F4F4F5")
+    val primaryFg: Int = if (light) Color.WHITE else Color.parseColor("#0B0B0D")
+
+    val text: Int = if (light) Color.parseColor("#18181B") else Color.parseColor("#F4F4F5")
+    val text2: Int = if (light) Color.parseColor("#52525B") else Color.parseColor("#A1A1AA")
+    val muted: Int = if (light) Color.parseColor("#71717A") else Color.parseColor("#7E7E88")
+    val dim: Int = if (light) Color.parseColor("#A1A1AA") else Color.parseColor("#52525B")
+    val faded: Int = if (light) Color.parseColor("#D4D4D8") else Color.parseColor("#3F3F46")
+    val track: Int = if (light) Color.parseColor("#1418181B") else Color.parseColor("#1AFFFFFF")
+    val switchOffTrack: Int = if (light) Color.parseColor("#D4D4D8") else Color.parseColor("#2E2E35")
 
     fun accentAlpha(alphaByte: Int): Int =
-        Color.argb(alphaByte, Color.red(accent), Color.green(accent), Color.blue(accent))
+        Color.argb(alphaByte.coerceIn(0, 255), Color.red(accent), Color.green(accent), Color.blue(accent))
 
     // --- Ресурсы для RemoteViews (виджета) ---
     val widgetBgRes: Int get() = if (light) R.drawable.widget_bg_light else R.drawable.widget_bg
@@ -138,39 +154,54 @@ data class Palette(
             if (stroke != 0) setStroke((1f * d).toInt().coerceAtLeast(1), stroke)
         }
 
-    fun grad(radiusDp: Float, d: Float, diag: Boolean = false): GradientDrawable =
-        GradientDrawable(
-            if (diag) GradientDrawable.Orientation.TL_BR else GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(spec.primary, spec.secondary)
-        ).apply {
+    /** Чистая сплошная акцентная заливка без кислотного межцветового градиента. */
+    fun grad(radiusDp: Float, d: Float, @Suppress("UNUSED_PARAMETER") diag: Boolean = false): GradientDrawable =
+        GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
+            setColor(accent)
             cornerRadius = radiusDp * d
         }
 
+    /** Основная высококонтрастная кнопка (белый графит на тёмном / уголь на светлом). */
+    fun primaryBtnBg(radiusDp: Float, d: Float): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(primaryFill)
+            cornerRadius = radiusDp * d
+        }
+
+    /** Активный элемент в компактной сегментированной полосе (нейтральный шаг поверхности). */
+    fun tabActiveDrawable(radiusDp: Float, d: Float): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(tabActiveBg)
+            cornerRadius = radiusDp * d
+            setStroke((1f * d).toInt().coerceAtLeast(1), border)
+        }
+
     fun ripple(content: Drawable): RippleDrawable =
-        RippleDrawable(ColorStateList.valueOf(accentAlpha(0x38)), content, null)
+        RippleDrawable(ColorStateList.valueOf(if (light) Color.parseColor("#1818181B") else Color.parseColor("#1EFFFFFF")), content, null)
 
     fun nowCardBg(d: Float): Drawable {
-        val base = box(if (hasLiveBg) surfaceSoft else surface, 0, 16f, d)
-        val tint = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(accentAlpha(if (light) 0x26 else 0x36), Color.argb(0x10, Color.red(accent2), Color.green(accent2), Color.blue(accent2)))
-        ).apply {
-            cornerRadius = 16f * d
-            setStroke((1.2f * d).toInt().coerceAtLeast(1), accentAlpha(if (light) 0x99 else 0x80))
+        val base = box(if (hasLiveBg) surfaceSoft else surface, 0, 14f, d)
+        val tint = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(accentAlpha(if (light) 0x10 else 0x18))
+            cornerRadius = 14f * d
+            setStroke((1.3f * d).toInt().coerceAtLeast(1), accentAlpha(if (light) 0x85 else 0x7A))
         }
         return LayerDrawable(arrayOf(base, tint))
     }
 
     fun nextCardBg(d: Float): Drawable =
-        box(surfaceSoft, accentAlpha(if (light) 0x70 else 0x55), 16f, d)
+        box(surfaceSoft, accentAlpha(if (light) 0x48 else 0x44), 14f, d)
 
     fun pillBg(d: Float): Drawable =
-        box(accentAlpha(if (light) 0x1E else 0x24), accentAlpha(0x48), 99f, d)
+        box(accentAlpha(if (light) 0x16 else 0x1F), accentAlpha(0x38), 8f, d)
 
     fun progressDrawable(d: Float): LayerDrawable {
         val bg = box(track, 0, 4f, d)
-        val fg = ClipDrawable(grad(4f, d), Gravity.START, ClipDrawable.HORIZONTAL)
+        val fg = ClipDrawable(box(accent, 0, 4f, d), Gravity.START, ClipDrawable.HORIZONTAL)
         return LayerDrawable(arrayOf(bg, fg)).apply {
             setId(0, android.R.id.background)
             setId(1, android.R.id.progress)
@@ -179,9 +210,9 @@ data class Palette(
 
     fun seekThumb(d: Float): GradientDrawable = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
-        setSize((20 * d).toInt(), (20 * d).toInt())
-        setColor(spec.primary)
-        setStroke((3 * d).toInt(), if (light) Color.WHITE else Color.parseColor("#F1F5F9"))
+        setSize((18 * d).toInt(), (18 * d).toInt())
+        setColor(accent)
+        setStroke((2.5f * d).toInt(), if (light) Color.WHITE else Color.parseColor("#F4F4F5"))
     }
 
     fun progressBitmap(progress0to1000: Int, wPx: Int = 360, hPx: Int = 10): Bitmap {
@@ -195,7 +226,7 @@ data class Palette(
         val ratio = progress0to1000.coerceIn(0, 1000) / 1000f
         val fw = (wPx * ratio).coerceAtLeast(if (ratio > 0f) hPx.toFloat() else 0f)
         if (fw > 0f) {
-            p.shader = LinearGradient(0f, 0f, wPx.toFloat(), 0f, spec.primary, spec.secondary, Shader.TileMode.CLAMP)
+            p.shader = LinearGradient(0f, 0f, wPx.toFloat(), 0f, accent, accent2, Shader.TileMode.CLAMP)
             canvas.drawRoundRect(RectF(0f, 0f, fw, hPx.toFloat()), r, r, p)
         }
         return bmp
@@ -209,21 +240,20 @@ data class Palette(
 
 object Theme {
     val ACCENTS = listOf(
-        AccentSpec("Небесный", Color.parseColor("#38BDF8"), Color.parseColor("#818CF8"), Color.parseColor("#0284C7"), Color.parseColor("#BAE6FD")),
-        AccentSpec("Изумрудный", Color.parseColor("#34D399"), Color.parseColor("#2DD4BF"), Color.parseColor("#059669"), Color.parseColor("#A7F3D0")),
-        AccentSpec("Фиолетовый", Color.parseColor("#A78BFA"), Color.parseColor("#F472B6"), Color.parseColor("#7C3AED"), Color.parseColor("#DDD6FE")),
-        AccentSpec("Янтарный", Color.parseColor("#FBBF24"), Color.parseColor("#FB923C"), Color.parseColor("#D97706"), Color.parseColor("#FDE68A")),
-        AccentSpec("Красный", Color.parseColor("#F43F5E"), Color.parseColor("#FB7185"), Color.parseColor("#E11D48"), Color.parseColor("#FECDD3"))
+        AccentSpec("Кобальт", Color.parseColor("#3B82F6"), Color.parseColor("#2563EB"), Color.parseColor("#1D4ED8"), Color.parseColor("#93C5FD")),
+        AccentSpec("Изумруд", Color.parseColor("#22C55E"), Color.parseColor("#16A34A"), Color.parseColor("#15803D"), Color.parseColor("#86EFAC")),
+        AccentSpec("Янтарь", Color.parseColor("#F59E0B"), Color.parseColor("#D97706"), Color.parseColor("#B45309"), Color.parseColor("#FCD34D")),
+        AccentSpec("Коралл", Color.parseColor("#EF4444"), Color.parseColor("#DC2626"), Color.parseColor("#B91C1C"), Color.parseColor("#FCA5A5")),
+        AccentSpec("Монохром", Color.parseColor("#E4E4E7"), Color.parseColor("#A1A1AA"), Color.parseColor("#18181B"), Color.parseColor("#E4E4E7"))
     )
 
-    /** Строит гармоничный градиент и оттенки из произвольного цвета. */
+    /** Строит спокойную тональную пару из выбранного пользовательского цвета (без ухода в другой оттенок). */
     fun fromCustomColor(color: Int): AccentSpec {
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
-        val h2 = (hsv[0] + 24f) % 360f
-        val secondary = Color.HSVToColor(floatArrayOf(h2, (hsv[1] * 0.92f).coerceIn(0.2f, 1f), (hsv[2] * 0.96f).coerceIn(0.35f, 1f)))
-        val lightTxt = Color.HSVToColor(floatArrayOf(hsv[0], hsv[1].coerceAtLeast(0.65f), hsv[2].coerceAtMost(0.72f)))
-        val softDark = Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 0.45f).coerceIn(0.15f, 0.55f), 0.98f))
+        val secondary = Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 0.96f).coerceIn(0f, 1f), (hsv[2] * 0.84f).coerceIn(0.25f, 1f)))
+        val lightTxt = Color.HSVToColor(floatArrayOf(hsv[0], hsv[1].coerceAtLeast(0.55f), hsv[2].coerceAtMost(0.68f)))
+        val softDark = Color.HSVToColor(floatArrayOf(hsv[0], (hsv[1] * 0.42f).coerceIn(0.10f, 0.52f), 0.96f))
         return AccentSpec("Свой цвет", color, secondary, lightTxt, softDark)
     }
 
@@ -233,11 +263,11 @@ object Theme {
         Color.colorToHSV(color, hsv)
         val h = hsv[0]
         return when {
-            h < 18f || h >= 325f -> 4 // Красный / малиновый
-            h < 68f -> 3              // Янтарный / оранжевый / жёлтый
-            h < 172f -> 1             // Изумрудный / зелёный / бирюзовый
-            h < 252f -> 0             // Небесный / синий
-            else -> 2                 // Фиолетовый / розовый
+            h < 18f || h >= 325f -> 4
+            h < 68f -> 3
+            h < 172f -> 1
+            h < 252f -> 0
+            else -> 2
         }
     }
 

@@ -114,6 +114,7 @@ class MainActivity : Activity() {
     private lateinit var icRefresh: ImageView
     private lateinit var segBar: View
     private lateinit var sgoSegBar: View
+    private lateinit var bottomDockDivider: View
     private lateinit var bottomDock: View
     private lateinit var navSchedule: View
     private lateinit var navScheduleIc: ImageView
@@ -196,6 +197,7 @@ class MainActivity : Activity() {
         icRefresh = findViewById(R.id.ic_refresh)
         segBar = findViewById(R.id.seg_bar)
         sgoSegBar = findViewById(R.id.sgo_seg_bar)
+        bottomDockDivider = findViewById(R.id.bottom_dock_divider)
         bottomDock = findViewById(R.id.bottom_dock)
         navSchedule = findViewById(R.id.nav_schedule)
         navScheduleIc = findViewById(R.id.nav_schedule_ic)
@@ -614,35 +616,37 @@ class MainActivity : Activity() {
         applyCustomAppBackground()
         topTitle.setTextColor(pal.text)
         topSubtitle.setTextColor(pal.muted)
-        btnGroup.background = pal.pillBg(density)
-        groupLabel.setTextColor(pal.accent)
-        icGroupChev.setColorFilter(pal.accent)
+        btnGroup.background = pal.box(pal.surfaceSoft, pal.border, 9f, density)
+        groupLabel.setTextColor(pal.text)
+        groupLabel.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        icGroupChev.setColorFilter(pal.muted)
 
-        btnStats.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 13f, density))
+        btnStats.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 10f, density))
         icStats.setColorFilter(pal.text2)
-        btnSearch.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 13f, density))
+        btnSearch.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 10f, density))
         icSearch.setColorFilter(pal.text2)
-        btnSgoLogout.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 13f, density))
+        btnSgoLogout.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 10f, density))
         icSgoLogout.setColorFilter(pal.text2)
-        btnRefresh.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 13f, density))
+        btnRefresh.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 10f, density))
         icRefresh.setColorFilter(pal.accent)
 
-        segBar.background = pal.box(pal.surfaceSoft, pal.border, 16f, density)
-        sgoSegBar.background = pal.box(pal.surfaceSoft, pal.border, 16f, density)
-        bottomDock.background = pal.box(pal.surfaceSoft, pal.border, 20f, density)
+        segBar.background = pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
+        sgoSegBar.background = pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
+        bottomDockDivider.setBackgroundColor(pal.divider)
+        bottomDock.setBackgroundColor(pal.dockBg)
         updateBottomDock()
         updateTabBar()
     }
 
     private fun updateBottomDock() {
         val onSched = mainSection == 0
-        navSchedule.background = if (onSched) pal.grad(15f, density) else null
-        navScheduleIc.setColorFilter(if (onSched) pal.onAccent else pal.muted)
-        navScheduleTxt.setTextColor(if (onSched) pal.onAccent else pal.muted)
+        navSchedule.background = if (onSched) pal.box(pal.accentAlpha(if (pal.light) 0x16 else 0x1E), 0, 12f, density) else null
+        navScheduleIc.setColorFilter(if (onSched) pal.accent else pal.muted)
+        navScheduleTxt.setTextColor(if (onSched) pal.accent else pal.muted)
 
-        navSgo.background = if (!onSched) pal.grad(15f, density) else null
-        navSgoIc.setColorFilter(if (!onSched) pal.onAccent else pal.muted)
-        navSgoTxt.setTextColor(if (!onSched) pal.onAccent else pal.muted)
+        navSgo.background = if (!onSched) pal.box(pal.accentAlpha(if (pal.light) 0x16 else 0x1E), 0, 12f, density) else null
+        navSgoIc.setColorFilter(if (!onSched) pal.accent else pal.muted)
+        navSgoTxt.setTextColor(if (!onSched) pal.accent else pal.muted)
     }
 
     private fun switchMainSection(target: Int) {
@@ -679,16 +683,16 @@ class MainActivity : Activity() {
     private fun updateTabBar() {
         tabViews.forEachIndexed { idx, (box, ic, txt) ->
             val on = idx == activeTab
-            box.background = if (on) pal.grad(12f, density) else null
-            val col = if (on) pal.onAccent else pal.muted
-            ic.setColorFilter(col)
+            box.background = if (on) pal.tabActiveDrawable(9f, density) else null
+            val col = if (on) pal.text else pal.muted
+            ic.setColorFilter(if (on) pal.accent else pal.muted)
             txt.setTextColor(col)
         }
         sgoTabViews.forEachIndexed { idx, (box, ic, txt) ->
             val on = idx == sgoTab
-            box.background = if (on) pal.grad(12f, density) else null
-            val col = if (on) pal.onAccent else pal.muted
-            ic.setColorFilter(col)
+            box.background = if (on) pal.tabActiveDrawable(9f, density) else null
+            val col = if (on) pal.text else pal.muted
+            ic.setColorFilter(if (on) pal.accent else pal.muted)
             txt.setTextColor(col)
         }
     }
@@ -737,7 +741,7 @@ class MainActivity : Activity() {
                     updateTabBar()
                     updateHeader()
                     renderCurrentTab(animate = true)
-                    Toast.makeText(this, "Вход выполнен!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Вход выполнен", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 val msg = e.message?.takeIf { it.isNotBlank() } ?: "Не удалось подключиться к poo.susu.ru"
@@ -1642,12 +1646,12 @@ class MainActivity : Activity() {
         for ((d, triple) in dayChipBoxes) {
             val (box, wdTv, dnTv) = triple
             val active = d == v.date
-            box.background = if (active) pal.grad(16f, density, diag = true)
-            else pal.ripple(pal.box(pal.surfaceSoft, pal.borderSoft, 16f, density))
-            box.elevation = if (active) dp(5).toFloat() else 0f
-            wdTv.setTextColor(if (active) pal.onAccent else pal.muted)
-            dnTv.setTextColor(if (active) pal.onAccent else pal.text)
-            dayChipDots[d]?.setBackgroundColor(if (active) pal.onAccent else pal.accent)
+            box.background = if (active) pal.primaryBtnBg(12f, density)
+            else pal.ripple(pal.box(pal.surfaceSoft, pal.borderSoft, 12f, density))
+            box.elevation = 0f
+            wdTv.setTextColor(if (active) pal.primaryFg else pal.muted)
+            dnTv.setTextColor(if (active) pal.primaryFg else pal.text)
+            dayChipDots[d]?.setBackgroundColor(if (active) pal.accent else pal.accent)
             if (active) activeChipView = box
         }
         activeChipView?.let { c ->
@@ -2147,9 +2151,9 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = if (active) pal.grad(16f, density, diag = true)
-            else pal.ripple(pal.box(pal.surfaceSoft, pal.borderSoft, 16f, density))
-            elevation = if (active) dp(5).toFloat() else 0f
+            background = if (active) pal.primaryBtnBg(12f, density)
+            else pal.ripple(pal.box(pal.surfaceSoft, pal.borderSoft, 12f, density))
+            elevation = 0f
             isClickable = true
             isFocusable = true
         }
@@ -2161,17 +2165,17 @@ class MainActivity : Activity() {
             textSize = 11f
             gravity = Gravity.CENTER
             includeFontPadding = false
-            setTextColor(if (active) pal.onAccent else pal.muted)
+            setTextColor(if (active) pal.primaryFg else pal.muted)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
         box.addView(wdTv, wrap)
         val dnTv = TextView(this).apply {
             text = d.dayOfMonth.toString()
-            textSize = 18f
+            textSize = 17f
             gravity = Gravity.CENTER
             includeFontPadding = false
-            setTextColor(if (active) pal.onAccent else pal.text)
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(if (active) pal.primaryFg else pal.text)
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
         box.addView(dnTv, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2179,9 +2183,9 @@ class MainActivity : Activity() {
         var dotV: View? = null
         if (d == today) {
             dotV = View(this).apply {
-                setBackgroundColor(if (active) pal.onAccent else pal.accent)
+                background = pal.box(pal.accent, 0, 99f, density)
             }
-            box.addView(dotV, LinearLayout.LayoutParams(dp(14), dp(2)).apply { topMargin = dp(4) })
+            box.addView(dotV, LinearLayout.LayoutParams(dp(12), dp(2)).apply { topMargin = dp(4) })
         }
         attachPressScale(box)
         box.setOnClickListener { onClick() }
@@ -2308,14 +2312,14 @@ class MainActivity : Activity() {
         val bgDr = when (state) {
             LessonState.NOW -> pal.nowCardBg(density)
             LessonState.NEXT -> pal.nextCardBg(density)
-            LessonState.PAST -> pal.box(pal.surfacePast, pal.borderSoft, 16f, density)
-            LessonState.LATER -> pal.box(pal.surfaceSoft, pal.border, 16f, density)
+            LessonState.PAST -> pal.box(pal.surfacePast, pal.borderSoft, 14f, density)
+            LessonState.LATER -> pal.box(pal.surfaceSoft, pal.border, 14f, density)
         }
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = pal.ripple(bgDr)
-            elevation = if (isNow) dp(6).toFloat() else dp(2).toFloat()
+            elevation = if (pal.light && !isPast) dp(1).toFloat() else 0f
             setPadding(dp(12), dp(12), dp(12), dp(12))
             isClickable = true
             isFocusable = true
@@ -2326,20 +2330,62 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val badge = TextView(this).apply {
-            text = l.n.toString()
-            textSize = 15f
-            gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            background = if (isNow) pal.grad(11f, density, diag = true)
-            else pal.box(pal.badgeBg, pal.border, 11f, density)
-            setTextColor(when {
-                isNow -> pal.onAccent
-                isPast -> pal.dim
-                else -> pal.accent
+        // Швейцарская моноширинная колонка времени слева (начало / конец / номер пары)
+        val startT = l.times.firstOrNull()?.substringBefore('–')?.substringBefore('-')?.trim() ?: ""
+        val endT = l.times.lastOrNull()?.substringAfter('–')?.substringAfter('-')?.trim() ?: ""
+        val timeRail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+        }
+        if (startT.isNotEmpty()) {
+            timeRail.addView(TextView(this).apply {
+                text = startT
+                textSize = 13.5f
+                includeFontPadding = false
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                setTextColor(when {
+                    isNow -> pal.accent
+                    isPast -> pal.dim
+                    else -> pal.text
+                })
+            })
+            timeRail.addView(TextView(this).apply {
+                text = endT
+                textSize = 11.5f
+                includeFontPadding = false
+                typeface = Typeface.MONOSPACE
+                setTextColor(if (isPast) pal.faded else pal.muted)
+                setPadding(0, dp(2), 0, 0)
             })
         }
-        top.addView(badge, LinearLayout.LayoutParams(dp(36), dp(36)))
+        val pairNumRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        }
+        if (isNow) {
+            pairNumRow.addView(View(this).apply {
+                background = pal.box(pal.accent, 0, 99f, density)
+            }, LinearLayout.LayoutParams(dp(5), dp(5)).apply { rightMargin = dp(4) })
+        }
+        pairNumRow.addView(TextView(this).apply {
+            text = "${l.n} п."
+            textSize = 10.5f
+            includeFontPadding = false
+            typeface = Typeface.MONOSPACE
+            setTextColor(if (isNow) pal.accent else if (isPast) pal.faded else pal.dim)
+        })
+        timeRail.addView(pairNumRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4) })
+        top.addView(timeRail, LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Тонкий вертикальный разделитель 1dp между временем и предметом
+        top.addView(View(this).apply {
+            setBackgroundColor(if (isNow) pal.accentAlpha(0x70) else pal.divider)
+        }, LinearLayout.LayoutParams(dp(1).coerceAtLeast(1), dp(42)).apply {
+            leftMargin = dp(10)
+            rightMargin = dp(12)
+        })
 
         val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val titleRow = LinearLayout(this).apply {
@@ -2356,21 +2402,14 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
         if (l.room.isNotBlank()) {
-            val roomPill = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = pal.box(pal.badgeBg, pal.border, 10f, density)
-                setPadding(dp(7), dp(3), dp(8), dp(3))
-            }
-            roomPill.addView(iconView(R.drawable.ic_map_pin, 11, if (isPast) pal.faded else pal.accent))
-            roomPill.addView(TextView(this).apply {
+            titleRow.addView(TextView(this).apply {
                 text = l.room
-                textSize = 11.5f
+                textSize = 12f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                 setTextColor(if (isPast) pal.dim else pal.text2)
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setPadding(dp(4), 0, 0, 0)
-            })
-            titleRow.addView(roomPill, LinearLayout.LayoutParams(
+                background = pal.box(pal.badgeBg, pal.border, 7f, density)
+                setPadding(dp(7), dp(3), dp(7), dp(3))
+            }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { leftMargin = dp(8) })
         }
@@ -2380,42 +2419,17 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        if (l.times.isNotEmpty()) {
-            metaRow.addView(iconView(R.drawable.ic_clock, 12, when {
-                isNow || isNext -> pal.accent
-                isPast -> pal.faded
-                else -> pal.muted
-            }))
-            metaRow.addView(TextView(this).apply {
-                text = l.times.joinToString(" · ")
-                textSize = 12f
-                setTextColor(when {
-                    isNow -> pal.accentTime
-                    isPast -> pal.faded
-                    else -> pal.muted
-                })
-                setPadding(dp(5), 0, dp(8), 0)
-            })
-        }
+        metaRow.addView(TextView(this).apply {
+            text = l.teacher.ifBlank { l.times.joinToString(" · ") }
+            textSize = 12.5f
+            setTextColor(if (isPast) pal.faded else pal.muted)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
         val chevron = iconView(R.drawable.ic_chevron_down, 14, pal.dim)
-        metaRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        metaRow.addView(chevron)
-        mid.addView(metaRow, lpMatchWrap(top = dp(6)))
-
-        if (l.teacher.isNotBlank()) {
-            val tRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            tRow.addView(iconView(R.drawable.ic_user, 11, if (isPast) pal.faded else pal.dim))
-            tRow.addView(TextView(this).apply {
-                text = l.teacher
-                textSize = 12f
-                setTextColor(if (isPast) pal.faded else pal.muted)
-                setPadding(dp(5), 0, 0, 0)
-            })
-            mid.addView(tRow, lpMatchWrap(top = dp(4)))
-        }
+        metaRow.addView(chevron, LinearLayout.LayoutParams(dp(14), dp(14)).apply { leftMargin = dp(6) })
+        mid.addView(metaRow, lpMatchWrap(top = dp(4)))
 
         if (l.isJoint) {
             val jRow = LinearLayout(this).apply {
@@ -2465,9 +2479,7 @@ class MainActivity : Activity() {
             mid.addView(nRow, lpMatchWrap(top = dp(6)))
         }
 
-        top.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            leftMargin = dp(12)
-        })
+        top.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         card.addView(top)
 
         if (isNow && liveStatus != null && liveStatus.progress >= 0) {

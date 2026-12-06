@@ -93,33 +93,33 @@ class NetSchoolUi(
         }
     }
 
-    // ---------- Цвета оценок (как в awwe) ----------
+    // ---------- Спокойные семантические цвета оценок (без неона) ----------
     private fun gradeColor(mark: Double?): Int {
         if (mark == null) return Color.parseColor("#818CF8")
         return when {
-            mark >= 4.5 -> Color.parseColor("#10B981") // Изумрудный (5)
-            mark >= 3.5 -> Color.parseColor("#38BDF8") // Небесный (4)
-            mark >= 2.5 -> Color.parseColor("#F59E0B") // Янтарный (3)
-            else -> Color.parseColor("#F43F5E")        // Алый (2 / долг)
+            mark >= 4.5 -> Color.parseColor("#22C55E") // Спокойный зелёный (5)
+            mark >= 3.5 -> Color.parseColor("#3B82F6") // Кобальтовый (4)
+            mark >= 2.5 -> Color.parseColor("#EAB308") // Тёплый янтарный (3)
+            else -> Color.parseColor("#EF4444")        // Приглушённый красный (2 / долг)
         }
     }
 
     private fun gradeTextColor(base: Int): Int {
         if (!pal.light) {
             return when (base) {
-                Color.parseColor("#10B981") -> Color.parseColor("#34D399")
-                Color.parseColor("#38BDF8") -> Color.parseColor("#38BDF8")
-                Color.parseColor("#F59E0B") -> Color.parseColor("#FBBF24")
-                Color.parseColor("#F43F5E") -> Color.parseColor("#FB7185")
-                else -> Color.parseColor("#A5B4FC")
+                Color.parseColor("#22C55E") -> Color.parseColor("#4ADE80")
+                Color.parseColor("#3B82F6") -> Color.parseColor("#60A5FA")
+                Color.parseColor("#EAB308") -> Color.parseColor("#FACC15")
+                Color.parseColor("#EF4444") -> Color.parseColor("#F87171")
+                else -> Color.parseColor("#A1A1AA")
             }
         }
         return when (base) {
-            Color.parseColor("#10B981") -> Color.parseColor("#047857")
-            Color.parseColor("#38BDF8") -> Color.parseColor("#0369A1")
-            Color.parseColor("#F59E0B") -> Color.parseColor("#B45309")
-            Color.parseColor("#F43F5E") -> Color.parseColor("#BE123C")
-            else -> Color.parseColor("#4F46E5")
+            Color.parseColor("#22C55E") -> Color.parseColor("#15803D")
+            Color.parseColor("#3B82F6") -> Color.parseColor("#1D4ED8")
+            Color.parseColor("#EAB308") -> Color.parseColor("#A16207")
+            Color.parseColor("#EF4444") -> Color.parseColor("#B91C1C")
+            else -> Color.parseColor("#52525B")
         }
     }
 
@@ -128,35 +128,36 @@ class NetSchoolUi(
 
     private fun markPill(text: String, numeric: Int?, isDuty: Boolean, weight: Double = 1.0, big: Boolean = false): View {
         val base = when {
-            isDuty -> Color.parseColor("#F43F5E")
+            isDuty -> Color.parseColor("#EF4444")
             numeric != null -> gradeColor(numeric.toDouble())
             else -> Color.parseColor("#818CF8")
         }
         val txtC = gradeTextColor(base)
-        val fillA = if (pal.light) 0x24 else 0x2C
-        val bdrA = if (pal.light) 0x68 else 0x62
+        val fillA = if (pal.light) 0x1A else 0x20
+        val bdrA = if (pal.light) 0x44 else 0x42
 
         val box = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = pal.box(alphaCol(base, fillA), alphaCol(base, bdrA), if (big) 12f else 9f, density)
-            setPadding(dp(if (big) 11 else 8), dp(if (big) 6 else 4), dp(if (big) 11 else 8), dp(if (big) 6 else 4))
-            minimumWidth = dp(if (big) 36 else 28)
+            background = pal.box(alphaCol(base, fillA), alphaCol(base, bdrA), if (big) 10f else 7f, density)
+            setPadding(dp(if (big) 10 else 7), dp(if (big) 5 else 4), dp(if (big) 10 else 7), dp(if (big) 5 else 4))
+            minimumWidth = dp(if (big) 34 else 28)
         }
         box.addView(TextView(act).apply {
             this.text = if (isDuty && text.isBlank()) "•" else text
-            textSize = if (big) 16f else 13f
+            textSize = if (big) 15.5f else 12.5f
             setTextColor(txtC)
             includeFontPadding = false
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         })
         if (weight > 1.05 && numeric != null) {
             val wLabel = if (weight % 1.0 == 0.0) "×${weight.toInt()}" else String.format(Locale.US, "×%.1f", weight)
             box.addView(TextView(act).apply {
                 this.text = wLabel
                 textSize = if (big) 10f else 9f
-                setTextColor(alphaCol(txtC, 200))
+                setTextColor(alphaCol(txtC, 195))
                 includeFontPadding = false
+                typeface = Typeface.MONOSPACE
                 setPadding(dp(2), 0, 0, 0)
             })
         }
@@ -192,31 +193,31 @@ class NetSchoolUi(
 
         val card = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            background = pal.box(cardFill, pal.border, 22f, density)
-            setPadding(dp(18), dp(20), dp(18), dp(18))
-            elevation = dp(4).toFloat()
+            background = pal.box(cardFill, pal.border, 16f, density)
+            setPadding(dp(16), dp(18), dp(16), dp(16))
+            elevation = if (pal.light) dp(1).toFloat() else 0f
         }
 
-        // Шапка карточки входа
+        // Шапка карточки входа (монохромный знак без градиентной плитки)
         val heroRow = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val badge = FrameLayout(act).apply {
-            background = pal.grad(16f, density, diag = true)
-            addView(iconView(R.drawable.ic_graduation, 26, pal.onAccent).apply {
-                layoutParams = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER)
+            background = pal.box(pal.surfaceRaised, pal.border, 12f, density)
+            addView(iconView(R.drawable.ic_graduation, 22, pal.text).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
             })
         }
-        heroRow.addView(badge, LinearLayout.LayoutParams(dp(52), dp(52)))
+        heroRow.addView(badge, LinearLayout.LayoutParams(dp(44), dp(44)))
 
         val heroTxt = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), 0, 0, 0)
+            setPadding(dp(12), 0, 0, 0)
         }
         heroTxt.addView(TextView(act).apply {
             text = "Сетевой город · ЮУрГУ"
-            textSize = 18f
+            textSize = 17f
             setTextColor(pal.text)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             includeFontPadding = false
@@ -225,7 +226,7 @@ class NetSchoolUi(
             text = "Оценки, калькулятор, дневник и долги"
             textSize = 12.5f
             setTextColor(pal.muted)
-            setPadding(0, dp(4), 0, 0)
+            setPadding(0, dp(3), 0, 0)
         })
         heroRow.addView(heroTxt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         card.addView(heroRow, lpMatchWrap(bottom = dp(16)))
@@ -264,8 +265,8 @@ class NetSchoolUi(
         fun updateSchoolBtns() {
             for ((sid, tv) in schoolBtns) {
                 val on = sid == selectedSchoolId
-                tv.background = if (on) pal.grad(12f, density) else pal.box(pal.badgeBg, pal.border, 12f, density)
-                tv.setTextColor(if (on) pal.onAccent else pal.text2)
+                tv.background = if (on) pal.tabActiveDrawable(9f, density) else pal.box(pal.surfaceRaised, pal.borderSoft, 9f, density)
+                tv.setTextColor(if (on) pal.text else pal.muted)
                 tv.typeface = Typeface.create("sans-serif-medium", if (on) Typeface.BOLD else Typeface.NORMAL)
             }
         }
@@ -396,20 +397,20 @@ class NetSchoolUi(
             } else false
         }
 
-        // Кнопка «Войти»
+        // Кнопка «Войти» (высококонтрастная спокойная кнопка без градиента)
         val submitBtn = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = pal.ripple(pal.grad(14f, density))
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = pal.ripple(pal.primaryBtnBg(11f, density))
+            setPadding(dp(16), dp(13), dp(16), dp(13))
             isClickable = !isBusy
             isFocusable = !isBusy
             alpha = if (isBusy) 0.72f else 1f
         }
         submitBtn.addView(TextView(act).apply {
             text = if (isBusy) "Подключаемся к poo.susu.ru…" else "Войти в Сетевой город"
-            textSize = 15f
-            setTextColor(pal.onAccent)
+            textSize = 14.5f
+            setTextColor(pal.primaryFg)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             includeFontPadding = false
         })
@@ -497,12 +498,12 @@ class NetSchoolUi(
         val gpa = snap.overallGpa()
         val debtsCount = snap.allDebts().size
 
-        // --- HERO КАРТОЧКА СРЕДНЕГО БАЛЛА ---
+        // --- HERO КАРТОЧКА СРЕДНЕГО БАЛЛА (чистая типографика + пропорциональная полоса распределения) ---
         val hero = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            background = pal.box(cardFill, pal.border, 20f, density)
+            background = pal.box(cardFill, pal.border, 16f, density)
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            elevation = dp(3).toFloat()
+            elevation = if (pal.light) dp(1).toFloat() else 0f
         }
 
         val topRow = LinearLayout(act).apply {
@@ -512,101 +513,97 @@ class NetSchoolUi(
         val gpaCol = gradeColor(gpa)
         val gpaBox = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = pal.box(alphaCol(gpaCol, if (pal.light) 0x22 else 0x2E), alphaCol(gpaCol, 0x80), 18f, density)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
         }
         gpaBox.addView(TextView(act).apply {
             text = if (gpa != null) String.format(Locale.US, "%.2f", gpa) else "—"
-            textSize = 27f
+            textSize = 34f
             setTextColor(gradeTextColor(gpaCol))
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             includeFontPadding = false
         })
         gpaBox.addView(TextView(act).apply {
-            text = "ср. балл"
-            textSize = 10.5f
-            setTextColor(gradeTextColor(gpaCol))
-            setPadding(0, dp(2), 0, 0)
+            text = "Средний балл"
+            textSize = 11.5f
+            setTextColor(pal.muted)
+            setPadding(0, dp(3), 0, 0)
         })
-        topRow.addView(gpaBox, LinearLayout.LayoutParams(dp(96), ViewGroup.LayoutParams.WRAP_CONTENT))
+        topRow.addView(gpaBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val statsCol = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), 0, 0, 0)
+            gravity = Gravity.END
+            setPadding(dp(12), 0, 0, 0)
         }
         statsCol.addView(TextView(act).apply {
             text = snap.termName.ifBlank { "Текущий семестр" }
-            textSize = 15.5f
+            textSize = 14f
             setTextColor(pal.text)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         })
         statsCol.addView(TextView(act).apply {
-            text = "${numericMarks.size} оценок · ${summaries.size} предметов"
-            textSize = 12.5f
+            text = "${numericMarks.size} оц. · ${summaries.size} предм."
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
             setTextColor(pal.muted)
-            setPadding(0, dp(3), 0, dp(7))
+            setPadding(0, dp(3), 0, dp(6))
         })
-        val debtBadgeCol = if (debtsCount == 0) Color.parseColor("#10B981") else Color.parseColor("#F43F5E")
+        val debtBadgeCol = if (debtsCount == 0) Color.parseColor("#22C55E") else Color.parseColor("#EF4444")
         val debtPill = TextView(act).apply {
             text = if (debtsCount == 0) "Без долгов" else "Долгов: $debtsCount"
-            textSize = 11.5f
+            textSize = 11f
             setTextColor(gradeTextColor(debtBadgeCol))
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            background = pal.box(alphaCol(debtBadgeCol, if (pal.light) 0x20 else 0x28), alphaCol(debtBadgeCol, 0x66), 99f, density)
-            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = pal.box(alphaCol(debtBadgeCol, if (pal.light) 0x18 else 0x20), alphaCol(debtBadgeCol, 0x45), 7f, density)
+            setPadding(dp(8), dp(3), dp(8), dp(3))
         }
         statsCol.addView(debtPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         topRow.addView(statsCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         hero.addView(topRow, lpMatchWrap(bottom = dp(14)))
 
-        // Распределение оценок 5 / 4 / 3 / 2
-        val totalN = numericMarks.size.coerceAtLeast(1)
-        val distRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
-        val labels = arrayOf("5", "4", "3", "2")
+        // Единая пропорциональная полоса распределения 5 / 4 / 3 / 2 (без 4 громоздких коробок)
         val cols = intArrayOf(
-            Color.parseColor("#10B981"),
-            Color.parseColor("#38BDF8"),
-            Color.parseColor("#F59E0B"),
-            Color.parseColor("#F43F5E")
+            Color.parseColor("#22C55E"),
+            Color.parseColor("#3B82F6"),
+            Color.parseColor("#EAB308"),
+            Color.parseColor("#EF4444")
         )
-        for (i in 0 until 4) {
-            val cell = LinearLayout(act).apply {
-                orientation = LinearLayout.VERTICAL
-                background = pal.box(alphaCol(cols[i], if (pal.light) 0x16 else 0x20), alphaCol(cols[i], 0x45), 12f, density)
-                setPadding(dp(8), dp(7), dp(8), dp(7))
-                gravity = Gravity.CENTER_HORIZONTAL
-            }
-            cell.addView(TextView(act).apply {
-                text = counts[i].toString()
-                textSize = 16f
-                setTextColor(gradeTextColor(cols[i]))
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                includeFontPadding = false
-            })
-            val barTrack = FrameLayout(act).apply {
-                background = pal.box(pal.track, 0, 99f, density)
-            }
-            val pct = (counts[i].toFloat() / totalN).coerceIn(0f, 1f)
-            if (pct > 0f) {
-                val fill = View(act).apply { background = pal.box(cols[i], 0, 99f, density) }
-                barTrack.addView(fill, FrameLayout.LayoutParams((dp(52) * pct).toInt().coerceAtLeast(dp(6)), dp(4)))
-            }
-            cell.addView(barTrack, LinearLayout.LayoutParams(dp(52), dp(4)).apply { topMargin = dp(5); bottomMargin = dp(4) })
-            cell.addView(TextView(act).apply {
-                text = "«${labels[i]}»"
-                textSize = 10.5f
-                setTextColor(pal.muted)
-                includeFontPadding = false
-            })
-            distRow.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (i < 3) rightMargin = dp(6)
-            })
+        val stackedBar = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = pal.box(pal.track, 0, 99f, density)
         }
-        hero.addView(distRow, lpMatchWrap())
-        root.addView(hero, lpMatchWrap(bottom = dp(14)))
+        for (i in 0 until 4) {
+            if (counts[i] > 0) {
+                stackedBar.addView(View(act).apply {
+                    background = pal.box(cols[i], 0, 3f, density)
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, counts[i].toFloat()).apply {
+                    if (i > 0) leftMargin = dp(2)
+                })
+            }
+        }
+        hero.addView(stackedBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)).apply { bottomMargin = dp(10) })
+
+        val labels = arrayOf("5", "4", "3", "2")
+        val legendRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        for (i in 0 until 4) {
+            val item = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            item.addView(View(act).apply {
+                background = pal.box(cols[i], 0, 99f, density)
+            }, LinearLayout.LayoutParams(dp(7), dp(7)).apply { rightMargin = dp(5) })
+            item.addView(TextView(act).apply {
+                text = "${labels[i]}: ${counts[i]}"
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                setTextColor(if (counts[i] > 0) pal.text2 else pal.dim)
+            })
+            legendRow.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        hero.addView(legendRow, lpMatchWrap())
+        root.addView(hero, lpMatchWrap(bottom = dp(16)))
 
         // --- ПОСЛЕДНИЕ ОЦЕНКИ (горизонтальная лента) ---
         val recent = allMarks.filter { it.numericMark != null || it.isDuty }.take(10)
@@ -692,9 +689,21 @@ class NetSchoolUi(
         if (summaries.isEmpty()) {
             root.addView(buildEmptyBox("Оценок за этот семестр пока нет"), lpMatchWrap())
         } else {
-            for (s in summaries) {
-                root.addView(buildSubjectCard(s), lpMatchWrap(bottom = dp(9)))
+            // Сгруппированный список предметов с тонкими 1px-разделителями вместо 7 отдельных тяжёлых коробок
+            val ledger = LinearLayout(act).apply {
+                orientation = LinearLayout.VERTICAL
+                background = pal.box(cardFill, pal.border, 16f, density)
+                elevation = if (pal.light) dp(1).toFloat() else 0f
             }
+            summaries.forEachIndexed { idx, s ->
+                ledger.addView(buildSubjectCard(s), lpMatchWrap())
+                if (idx < summaries.lastIndex) {
+                    ledger.addView(View(act).apply { setBackgroundColor(pal.divider) }, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)
+                    ).apply { leftMargin = dp(14); rightMargin = dp(14) })
+                }
+            }
+            root.addView(ledger, lpMatchWrap(bottom = dp(10)))
         }
         return root
     }
@@ -702,9 +711,8 @@ class NetSchoolUi(
     private fun buildSubjectCard(s: SgoSubjectSummary): View {
         val card = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            background = pal.ripple(pal.box(cardFill, pal.border, 17f, density))
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            elevation = dp(2).toFloat()
+            background = pal.ripple(ColorDrawable(Color.TRANSPARENT))
+            setPadding(dp(14), dp(13), dp(14), dp(13))
             isClickable = true
             isFocusable = true
         }
@@ -716,7 +724,7 @@ class NetSchoolUi(
         val titleCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         titleCol.addView(TextView(act).apply {
             text = s.subject
-            textSize = 15f
+            textSize = 14.5f
             setTextColor(pal.text)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             maxLines = 2
@@ -729,23 +737,21 @@ class NetSchoolUi(
         titleCol.addView(TextView(act).apply {
             text = meta
             textSize = 11.5f
-            setTextColor(if (s.dutyCount > 0) gradeTextColor(Color.parseColor("#F43F5E")) else pal.muted)
+            setTextColor(if (s.dutyCount > 0) gradeTextColor(Color.parseColor("#EF4444")) else pal.muted)
             setPadding(0, dp(2), 0, 0)
         })
         top.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        // Средневзвешенный балл справа
+        // Средневзвешенный балл справа (чистый моноширинный акцент)
         val avgCol = gradeColor(s.weightedAvg)
         val avgBadge = TextView(act).apply {
             text = if (s.weightedAvg != null) String.format(Locale.US, "%.2f", s.weightedAvg) else "—"
-            textSize = 14.5f
+            textSize = 15f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             setTextColor(gradeTextColor(avgCol))
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            background = pal.box(alphaCol(avgCol, if (pal.light) 0x20 else 0x2A), alphaCol(avgCol, 0x70), 11f, density)
-            setPadding(dp(10), dp(5), dp(10), dp(5))
         }
         top.addView(avgBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            leftMargin = dp(8)
+            leftMargin = dp(10)
         })
         card.addView(top, lpMatchWrap())
 
@@ -849,10 +855,10 @@ class NetSchoolUi(
             avgDisplay.setTextColor(gradeTextColor(col))
             avgDisplay.text = if (avg != null) String.format(Locale.US, "%.2f", avg) else "—"
 
-            // Умная подсказка цели (как в awwe!)
+            // Умная подсказка цели
             goalHint.text = when {
                 avg == null -> "Нажимайте +5 / +4 ниже, чтобы прикинуть средний балл"
-                avg >= 4.5 -> "Идёт на «5»! Отличный результат"
+                avg >= 4.5 -> "Идёт на «5» — уверенный запас"
                 avg >= 3.5 -> {
                     val need5 = ceil(((4.5 * wTot) - wSum) / (5.0 - 4.5)).toInt().coerceAtLeast(1)
                     "Идёт на «4» · до «5» (4.50) нужно пятёрок: $need5"
@@ -1365,8 +1371,8 @@ class NetSchoolUi(
             }
             okCard.addView(iconView(R.drawable.ic_check, 32, gradeTextColor(okCol)))
             okCard.addView(TextView(act).apply {
-                text = "Долгов нет!"
-                textSize = 17f
+                text = "Долгов нет"
+                textSize = 16.5f
                 setTextColor(gradeTextColor(okCol))
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                 setPadding(0, dp(10), 0, dp(4))
