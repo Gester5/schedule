@@ -65,7 +65,7 @@ object CustomBg {
         LiveBgSpec("particles", "Неон", Color.parseColor("#0B1328"), Color.parseColor("#3B82F6")),
         LiveBgSpec("ocean", "Океан", Color.parseColor("#051428"), Color.parseColor("#38BDF8"), darkOnly = true),
         LiveBgSpec("aurora", "Сияние", Color.parseColor("#061923"), Color.parseColor("#22D3EE"), darkOnly = true),
-        LiveBgSpec("lava", "Лава", Color.parseColor("#1C0804"), Color.parseColor("#F97316"), darkOnly = true),
+        LiveBgSpec("sunset", "Закат", Color.parseColor("#1D0F24"), Color.parseColor("#FB923C"), darkOnly = true),
         LiveBgSpec("stars", "Космос", Color.parseColor("#050714"), Color.parseColor("#93C5FD"), darkOnly = true)
     )
 
@@ -332,7 +332,7 @@ object CustomBg {
 
         val bgCols = when (mode) {
             "ocean" -> intArrayOf(Color.parseColor("#020612"), Color.parseColor("#091C36"), Color.parseColor("#030D1E"))
-            "lava" -> intArrayOf(Color.parseColor("#0B0505"), Color.parseColor("#1D0A06"), Color.parseColor("#0A0404"))
+            "sunset" -> intArrayOf(Color.parseColor("#100A22"), Color.parseColor("#542042"), Color.parseColor("#1E0F24"))
             "stars" -> intArrayOf(Color.parseColor("#02040D"), Color.parseColor("#060C20"), Color.parseColor("#030510"))
             "aurora" -> intArrayOf(Color.parseColor("#020614"), Color.parseColor("#06162B"), Color.parseColor("#0B2036"))
             else -> if (light) intArrayOf(Color.parseColor("#ECECE9"), Color.parseColor("#E6EAF2"), Color.parseColor("#F5F5F4"))
@@ -368,21 +368,43 @@ object CustomBg {
                     canvas.drawLine(mx - span * 0.5f, wy, mx + span * 0.5f, wy, strokeP)
                 }
             }
-            "lava" -> {
-                radial(wf * 0.28f, hf * 0.32f, wf * 0.55f, Color.parseColor("#EA580C"), 88)
-                radial(wf * 0.72f, hf * 0.72f, wf * 0.58f, Color.parseColor("#DC2626"), 78)
-                val veins = listOf(
-                    floatArrayOf(0f, hf * 0.25f, wf * 0.35f, hf * 0.48f, wf * 0.65f, hf * 0.22f, wf, hf * 0.40f),
-                    floatArrayOf(0f, hf * 0.78f, wf * 0.30f, hf * 0.56f, wf * 0.72f, hf * 0.85f, wf, hf * 0.62f)
-                )
-                for (v in veins) {
-                    val p = Path().apply { moveTo(v[0], v[1]); cubicTo(v[2], v[3], v[4], v[5], v[6], v[7]) }
-                    strokeP.strokeWidth = 7f; strokeP.color = alphaC(Color.parseColor("#EA580C"), 115); canvas.drawPath(p, strokeP)
-                    strokeP.strokeWidth = 2.6f; strokeP.color = alphaC(Color.parseColor("#FDE047"), 215); canvas.drawPath(p, strokeP)
+            "sunset" -> {
+                val sx = wf * 0.56f; val sy = hf * 0.40f; val sr = (if (wf < hf) wf else hf) * 0.15f
+                radial(sx, sy, sr * 4.8f, Color.parseColor("#F97316"), 110)
+                radial(sx, sy, sr * 2.2f, Color.parseColor("#FDE68A"), 145)
+                fillP.color = Color.parseColor("#FEF3C7")
+                canvas.drawCircle(sx, sy, sr, fillP)
+                // Две гряды альпийских гор на закате
+                val mFar = Path().apply {
+                    moveTo(0f, hf * 0.68f)
+                    for (i in 0..24) {
+                        val u = i / 24f
+                        val mh = hf * (0.64f - abs(sin(u * 4.6f + 0.5f)) * 0.13f - abs(sin(u * 10.2f)) * 0.04f)
+                        lineTo(u * wf, mh)
+                    }
+                    lineTo(wf, hf * 0.68f); close()
                 }
-                for (i in 0 until 18) {
-                    fillP.color = alphaC(Color.parseColor("#FDBA74"), 145 + rng.nextInt(95))
-                    canvas.drawCircle(rng.nextFloat() * wf, rng.nextFloat() * hf, 1.0f + rng.nextFloat() * 1.4f, fillP)
+                fillP.color = Color.parseColor("#2A1332")
+                canvas.drawPath(mFar, fillP)
+                val mNear = Path().apply {
+                    moveTo(0f, hf * 0.72f)
+                    for (i in 0..24) {
+                        val u = i / 24f
+                        val mh = hf * (0.71f - abs(sin(u * 6.0f + 2.1f)) * 0.08f)
+                        lineTo(u * wf, mh)
+                    }
+                    lineTo(wf, hf * 0.72f); close()
+                }
+                fillP.color = Color.parseColor("#12091E")
+                canvas.drawPath(mNear, fillP)
+                // Золотая солнечная дорожка в озере
+                strokeP.strokeWidth = 2.0f
+                for (i in 0 until 20) {
+                    val f = i / 19f
+                    val wy = hf * (0.73f + f * 0.25f)
+                    val span = wf * (0.08f + f * 0.28f)
+                    strokeP.color = alphaC(Color.parseColor("#FDBA74"), (170 - f * 90).toInt())
+                    canvas.drawLine(sx - span * 0.5f, wy, sx + span * 0.5f, wy, strokeP)
                 }
             }
             "aurora" -> {

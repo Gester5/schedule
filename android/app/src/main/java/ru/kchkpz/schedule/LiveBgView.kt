@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
 /**
  * Нативный GPU-рендерер живых обоев на OpenGL ES 2.0 (TextureView + EGL14).
  * 5 объёмных шейдеров: Космос (Star Nest), Полярное сияние с отражением в воде,
- * Ночной 3D-Океан с полной луной, Вулканическая Лава с искрами и Жидкий шёлк (Неон).
+ * Ночной 3D-Океан с полной луной, Альпийский Закат с облаками и озером и Жидкий шёлк (Неон).
  * Автоматически уходит в сон (0% CPU/GPU) при паузе или выключении живого фона.
  */
 class LiveBgView @JvmOverloads constructor(
@@ -32,7 +32,7 @@ class LiveBgView @JvmOverloads constructor(
     companion object {
         fun chromeBarColor(mode: String, light: Boolean): Int? = when (mode) {
             "ocean" -> Color.parseColor("#020612")
-            "lava" -> Color.parseColor("#0A0403")
+            "sunset" -> Color.parseColor("#0D0819")
             "stars" -> Color.parseColor("#03040A")
             "aurora" -> Color.parseColor("#020610")
             "particles" -> Color.parseColor(if (light) "#ECECE9" else "#06070D")
@@ -478,7 +478,7 @@ void main() {
     gl_FragColor = vec4(col, 1.0);
 }
 """,
-            "lava" to """#ifdef GL_FRAGMENT_PRECISION_HIGH
+            "sunset" to """#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
@@ -488,12 +488,6 @@ uniform float uTime;
 uniform vec3 uAcc1;
 uniform vec3 uAcc2;
 uniform float uLight;
-
-vec2 hash22(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.xx + p3.yz) * p3.zy);
-}
 
 float hash21(vec2 p) {
     p = fract(p * vec2(127.1, 311.7));
@@ -518,120 +512,169 @@ float fbm(vec2 p) {
     mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
     for (int i = 0; i < 4; i++) {
         v += a * noise(p);
-        p = rot * p * 2.02 + vec2(13.4, 27.9);
+        p = rot * p * 2.02 + vec2(11.7, 23.4);
         a *= 0.5;
     }
     return v;
 }
 
-// Voronoi tectonic plate distance-to-fissure border (x = edge distance, y = cell hash)
-vec2 voronoiCrack(vec2 x, float t) {
-    vec2 n = floor(x);
-    vec2 f = fract(x);
-    vec2 mr = vec2(0.0);
-    float md = 8.0;
-    float md2 = 8.0;
-    float cid = 0.0;
-    for (int j = -1; j <= 1; j++) {
-        for (int i = -1; i <= 1; i++) {
-            vec2 g = vec2(float(i), float(j));
-            vec2 o = hash22(n + g);
-            o = 0.5 + 0.38 * sin(t * 0.28 + 6.2831 * o);
-            vec2 r = g + o - f;
-            float d = dot(r, r);
-            if (d < md) {
-                md2 = md;
-                md = d;
-                mr = r;
-                cid = o.x;
-            } else if (d < md2) {
-                md2 = d;
-            }
-        }
-    }
-    return vec2(sqrt(md2) - sqrt(md), cid);
+float ridge(float x, float freq, float amp, float seed) {
+    float h = 0.0;
+    h += (1.0 - abs(sin(x * freq + seed))) * amp;
+    h += (1.0 - abs(sin(x * freq * 2.17 + seed * 1.6))) * amp * 0.45;
+    h += (1.0 - abs(sin(x * freq * 4.43 + seed * 2.9))) * amp * 0.20;
+    h += (1.0 - abs(sin(x * freq * 8.91 + seed * 4.3))) * amp * 0.08;
+    return h;
 }
 
-// Rising glowing volcanic embers / sparks
-float emberLayer(vec2 uv, float scale, float speed, float seed) {
-    vec2 st = uv * scale;
-    st.y -= uTime * speed;
-    st.x += sin(st.y * 0.6 + uTime * 0.8 + seed) * 0.45;
+float twilightStars(vec2 uv, float t) {
+    vec2 st = uv * 28.0;
     vec2 id = floor(st);
     vec2 gv = fract(st) - 0.5;
-    float r = hash21(id + seed);
-    if (r < 0.78) return 0.0;
-    vec2 off = (hash22(id + seed * 3.1) - 0.5) * 0.65;
+    float n = hash21(id + 17.3);
+    if (n < 0.945) return 0.0;
+    vec2 off = vec2(fract(n * 43.1) - 0.5, fract(n * 19.7) - 0.5) * 0.55;
     float d = length(gv - off);
-    float flick = 0.55 + 0.45 * sin(uTime * (3.5 + r * 5.0) + r * 43.0);
-    return smoothstep(0.14, 0.015, d) * flick;
+    float tw = 0.55 + 0.45 * sin(t * (1.2 + n * 3.0) + n * 31.0);
+    return smoothstep(0.18, 0.02, d) * tw;
 }
 
-// Physical blackbody volcanic magma ramp
-vec3 magmaColor(float heat) {
-    vec3 c0 = vec3(0.04, 0.01, 0.01);
-    vec3 c1 = vec3(0.45, 0.04, 0.01);
-    vec3 c2 = vec3(0.95, 0.24, 0.03);
-    vec3 c3 = vec3(1.00, 0.66, 0.12);
-    vec3 c4 = vec3(1.00, 0.94, 0.72);
-    vec3 col = mix(c0, c1, smoothstep(0.00, 0.24, heat));
-    col = mix(col, c2, smoothstep(0.24, 0.52, heat));
-    col = mix(col, c3, smoothstep(0.52, 0.80, heat));
-    col = mix(col, c4, smoothstep(0.80, 1.00, heat));
+vec3 sunsetSky(vec3 rd, vec3 sunDir, float t, bool withDetails) {
+    float elev = clamp(rd.y, 0.0, 1.0);
+    vec3 colHor = vec3(0.96, 0.43, 0.17);
+    vec3 colMid = vec3(0.42, 0.14, 0.30);
+    vec3 colTop = vec3(0.052, 0.036, 0.118);
+
+    vec3 col = mix(colHor, colMid, smoothstep(0.0, 0.24, elev));
+    col = mix(col, colTop, smoothstep(0.16, 0.72, elev));
+
+    float sd = max(dot(rd, sunDir), 0.0);
+    // Warm golden-hour atmospheric Mie scattering
+    col += vec3(0.98, 0.46, 0.14) * pow(sd, 4.0) * 0.46;
+    col += vec3(1.00, 0.74, 0.32) * pow(sd, 24.0) * 0.65;
+    col += vec3(1.00, 0.93, 0.74) * pow(sd, 160.0) * 0.85;
+
+    if (withDetails) {
+        // Soft first twilight stars near the zenith
+        float st = twilightStars(rd.xy * 1.4, t);
+        col += vec3(1.0, 0.93, 0.88) * st * smoothstep(0.28, 0.62, elev) * 0.65;
+
+        // Crisp round setting sun disc
+        float sunAng = acos(clamp(sd, -1.0, 1.0));
+        float sunR = 0.072;
+        if (sunAng < sunR * 1.25) {
+            float disc = smoothstep(sunR, sunR * 0.84, sunAng);
+            vec3 sunCore = mix(vec3(1.00, 0.82, 0.46), vec3(1.00, 0.98, 0.90), smoothstep(sunR, 0.0, sunAng));
+            col = mix(col, sunCore * 1.28, disc);
+        }
+
+        // Drifting golden-hour sunlit cumulus clouds with warm underside rim lighting
+        vec2 cUv = rd.xz / max(rd.y + 0.15, 0.055) * 0.46;
+        vec2 drift = vec2(t * 0.020, t * 0.006);
+        float c1 = fbm(cUv + drift);
+        float c2 = fbm(cUv * 2.05 - drift * 0.75 + vec2(4.2, 1.9));
+        float density = smoothstep(0.45, 0.82, c1 * 0.70 + c2 * 0.36);
+        float fadeMask = smoothstep(0.02, 0.18, rd.y) * smoothstep(0.86, 0.28, rd.y);
+        float cloud = density * fadeMask;
+
+        // Directional offset toward sun for glowing golden rims
+        vec2 toSun = normalize(sunDir.xz - rd.xz + vec2(0.0001)) * 0.14;
+        float cSun = fbm(cUv + drift + toSun);
+        float rim = clamp((c1 - cSun) * 2.4 + 0.45, 0.0, 1.0);
+
+        vec3 cloudShadow = mix(vec3(0.16, 0.08, 0.19), vec3(0.32, 0.14, 0.24), pow(sd, 2.5));
+        vec3 cloudGold = mix(vec3(0.95, 0.46, 0.22), vec3(1.00, 0.86, 0.56), pow(sd, 3.5));
+        vec3 cloudCol = mix(cloudShadow, cloudGold, clamp(rim * 0.72 + pow(sd, 4.0) * 0.55, 0.0, 1.0));
+        col = mix(col, cloudCol, cloud * 0.84);
+    }
+    return col;
+}
+
+vec3 renderSceneAbove(vec3 rd, vec3 sunDir, float t, bool withDetails) {
+    vec3 col = sunsetSky(rd, sunDir, t, withDetails);
+    float sd = max(dot(rd, sunDir), 0.0);
+
+    // 3-layer alpine mountain silhouettes with low saddle pass under the setting sun
+    float mx = rd.x / max(rd.z, 0.2);
+    float saddle = 1.0 - 0.52 * exp(-pow((mx - 0.07) * 2.2, 2.0));
+    float farM = (0.048 + ridge(mx * 1.85 + 0.6, 1.8, 0.095, 1.4)) * saddle;
+    float midM = (0.024 + ridge(mx * 2.35 - 0.9, 2.3, 0.068, 3.7)) * (0.68 + 0.32 * saddle);
+    float nearM = 0.008 + ridge(mx * 3.10 + 1.5, 2.8, 0.036, 6.2) * (0.75 + 0.25 * saddle);
+
+    if (rd.y < farM) {
+        float edge = smoothstep(farM - 0.012, farM, rd.y);
+        float valleyMist = smoothstep(farM, 0.0, rd.y) * 0.35;
+        vec3 farCol = mix(vec3(0.24, 0.11, 0.23), vec3(0.76, 0.36, 0.24), valleyMist + pow(sd, 5.0) * 0.42);
+        farCol += vec3(1.00, 0.70, 0.36) * edge * (0.28 + 0.65 * pow(sd, 4.0));
+        col = farCol;
+    }
+    if (rd.y < midM) {
+        float edge = smoothstep(midM - 0.008, midM, rd.y);
+        float mist = smoothstep(midM, 0.0, rd.y) * 0.24;
+        vec3 midCol = mix(vec3(0.11, 0.055, 0.135), vec3(0.36, 0.16, 0.22), mist + pow(sd, 6.0) * 0.22);
+        midCol += vec3(0.98, 0.56, 0.28) * edge * (0.18 + 0.48 * pow(sd, 5.0));
+        col = midCol;
+    }
+    if (rd.y < nearM) {
+        float edge = smoothstep(nearM - 0.005, nearM, rd.y);
+        vec3 nearCol = vec3(0.045, 0.026, 0.068);
+        nearCol += vec3(0.65, 0.30, 0.20) * edge * (0.12 + 0.30 * pow(sd, 6.0));
+        col = nearCol;
+    }
     return col;
 }
 
 void main() {
-    vec2 q = gl_FragCoord.xy / uRes;
-    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
-    float t = uTime * 0.45;
+    float horizon = 0.34;
+    float sc = min(uRes.x, uRes.y);
+    vec2 uv = (gl_FragCoord.xy - vec2(0.5 * uRes.x, horizon * uRes.y)) / sc;
+    float t = uTime * 0.75;
 
-    // Slow viscous tectonic magma convection drift
-    vec2 flow = vec2(t * 0.08, -t * 0.11);
-    vec2 p = uv * 2.15 + flow;
+    // Isotropic scaling so the setting sun is always a perfect circle on any phone ratio
+    vec3 rd = normalize(vec3(uv.x * 0.90, uv.y * 0.90, 1.15));
+    vec3 sunDir = normalize(vec3(0.08, 0.26, 1.15));
 
-    // Organic distortion of lava veins so rock plates look natural and jagged
-    vec2 warp = vec2(
-        fbm(p * 1.25 + vec2(0.0, t * 0.16)),
-        fbm(p * 1.25 + vec2(4.7, 2.1) - vec2(t * 0.12, 0.0))
-    );
-    vec2 wp = p + (warp - 0.5) * 1.15;
+    vec3 col;
+    if (rd.y >= 0.0) {
+        col = renderSceneAbove(rd, sunDir, t, true);
+    } else {
+        // Calm evening alpine lake reflecting sunset sky, mountains, and liquid-gold sun shimmer
+        float dist = 1.65 / max(-rd.y, 0.0045);
+        vec2 wp = rd.xz * dist;
+        float r1 = sin(wp.y * 4.2 + t * 1.85 + noise(wp * 0.65) * 3.5);
+        float r2 = sin(wp.y * 9.5 - t * 2.40 + wp.x * 2.2);
+        float distFade = exp(-dist * 0.026);
+        float nx = (r1 * 0.026 + r2 * 0.012) * distFade;
+        float nz = (r1 * 0.048 + r2 * 0.024) * distFade;
+        vec3 N = normalize(vec3(nx, 1.0, nz));
 
-    vec2 vc1 = voronoiCrack(wp * 1.35, t);
-    vec2 vc2 = voronoiCrack(wp * 2.75 + vec2(5.2, 8.3), t * 1.2);
+        vec3 reflRd = reflect(rd, N);
+        reflRd.y = max(abs(reflRd.y), 0.004);
+        vec3 reflCol = renderSceneAbove(reflRd, sunDir, t, false);
 
-    // Primary glowing magma rivers + secondary glowing micro-fissures
-    float river = smoothstep(0.24, 0.015, vc1.x);
-    float subCrack = smoothstep(0.14, 0.01, vc2.x) * 0.58;
-    float pulse = 0.78 + 0.22 * sin(t * 1.4 + warp.x * 5.0 + vc1.y * 6.28);
-    float magmaFlow = fbm(wp * 3.1 - vec2(0.0, t * 0.55));
+        float ndv = clamp(dot(N, -rd), 0.0, 1.0);
+        float fresnel = 0.22 + 0.78 * pow(1.0 - ndv, 3.2);
+        vec3 lakeDeep = vec3(0.055, 0.028, 0.082);
+        col = mix(lakeDeep, reflCol * 0.88, fresnel);
 
-    float heat = clamp((river * (0.72 + 0.42 * magmaFlow) + subCrack * magmaFlow) * pulse, 0.0, 1.0);
-    // Wide warm radiant glow spilling onto dark obsidian plate edges
-    float halo = smoothstep(0.46, 0.02, vc1.x) * 0.36 + smoothstep(0.26, 0.02, vc2.x) * 0.14;
+        // Shimmering molten-gold sun path across the lake ripples
+        vec3 H = normalize(sunDir - rd);
+        float specBroad = pow(max(dot(N, H), 0.0), 18.0);
+        float specSharp = pow(max(dot(N, H), 0.0), 140.0);
+        float rippleMod = 0.60 + 0.40 * smoothstep(-0.2, 0.9, r1 * 0.6 + r2 * 0.4);
+        col += vec3(0.98, 0.48, 0.16) * specBroad * 0.48 * rippleMod;
+        col += vec3(1.00, 0.88, 0.56) * specSharp * 1.45 * rippleMod;
 
-    // Cooled dark volcanic basalt crust texture with rocky roughness
-    float rockTex = fbm(wp * 5.4);
-    float rockTex2 = fbm(wp * 5.4 + vec2(0.04, 0.03));
-    float rockBump = clamp(0.65 + (rockTex - rockTex2) * 4.5, 0.35, 1.25);
-    vec3 crust = mix(vec3(0.026, 0.020, 0.024), vec3(0.072, 0.052, 0.056), rockTex) * rockBump;
+        // Soft dusk horizon blend
+        float fog = 1.0 - exp(-dist * 0.014);
+        vec3 horGlow = vec3(0.38, 0.16, 0.22);
+        col = mix(col, horGlow, clamp(fog * 0.55, 0.0, 0.65));
+        // Gentle darkening toward bottom navigation dock
+        col *= mix(0.68, 1.0, smoothstep(-0.42, -0.02, rd.y));
+    }
 
-    // Warm rim under-lighting on dark basalt plates adjacent to molten cracks
-    crust += vec3(0.55, 0.11, 0.02) * halo * (0.55 + 0.45 * rockTex);
-
-    // Blend cooled obsidian plates with incandescent molten magma rivers
-    float moltenMask = smoothstep(0.18, 0.52, heat);
-    vec3 col = mix(crust, magmaColor(heat), moltenMask);
-    // Extra core white-hot vein bloom
-    col += vec3(1.00, 0.52, 0.10) * pow(max(heat, 0.0), 3.0) * 0.55;
-
-    // Rising glowing embers drifting upward
-    float em = emberLayer(uv, 10.5, 0.45, 7.1) + emberLayer(uv + 3.4, 17.0, 0.68, 29.3) * 0.65;
-    col += vec3(1.00, 0.62, 0.18) * em * 0.85;
-
-    // Subtle volcanic depth vignette & filmic tone map
-    col *= 1.0 - 0.24 * dot(q - 0.5, q - 0.5) * 2.0;
-    col = col / (1.0 + col * 0.28);
+    col = col / (1.0 + col * 0.26);
+    col = pow(max(col, vec3(0.0)), vec3(0.94));
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 """,

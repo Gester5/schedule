@@ -275,7 +275,7 @@ object Repo {
         setThemeMode(c, if (light) THEME_LIGHT else THEME_DARK)
     }
 
-    /** Активный живой анимированный фон ("" = выкл, "particles", "matrix", "aurora", "rain", "stars"). */
+    /** Активный живой анимированный фон ("" = выкл, "particles", "ocean", "aurora", "sunset", "stars"). */
     fun liveBg(c: Context): String {
         val id = prefs(c).getString("live_bg", "") ?: ""
         return if (CustomBg.LIVE_BGS.any { it.id == id }) id else ""

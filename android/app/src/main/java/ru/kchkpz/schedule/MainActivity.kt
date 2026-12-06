@@ -665,8 +665,11 @@ class MainActivity : Activity() {
         updateHeader()
         renderCurrentTab(animate = true, slideDir = dir)
         scrollView.smoothScrollTo(0, 0)
-        // Тихое автообновление оценок и весов при первом входе в Сетевой город
-        if (mainSection == 1 && (!sgoAutoRefreshed || sgoSnapshot?.weightsSynced == false) &&
+        // Тихое автообновление оценок, официального отчёта и весов при первом входе в Сетевой город
+        val needsSync = !sgoAutoRefreshed ||
+            sgoSnapshot?.weightsSynced == false ||
+            (sgoSnapshot != null && sgoSnapshot!!.syncVersion < SgoSnapshot.CURRENT_SYNC_VERSION)
+        if (mainSection == 1 && needsSync &&
             NetSchoolStore.isLoggedIn(this) && sgoSnapshot?.isDemo != true
         ) {
             refreshSgoNow(silent = true)

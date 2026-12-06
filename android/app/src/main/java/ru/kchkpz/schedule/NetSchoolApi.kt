@@ -39,10 +39,19 @@ data class SgoMarkItem(
     val comment: String,
     val isDuty: Boolean
 ) {
-    /** Эффективное значение в средневзвешенном балле СГО (просроченная «точка» считается как 2). */
+    /** Эффективное значение в средневзвешенном балле СГО (просроченная «точка» < сегодня считается как 2). */
     val effectiveValue: Int?
-        get() = numericMark ?: if (isDuty) 2 else null
+        get() = effectiveValueOn(LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE))
+
+    fun effectiveValueOn(todayIso: String): Int? =
+        numericMark ?: if (isDuty && (dateIso.isBlank() || dateIso < todayIso)) 2 else null
 }
+
+data class SgoOfficialSubject(
+    val subject: String,
+    val avg: Double?,
+    val termMark: String
+)
 
 data class SgoSubjectSummary(
     val subject: String,
@@ -50,7 +59,10 @@ data class SgoSubjectSummary(
     val weightedAvg: Double?,
     val simpleAvg: Double?,
     val numericCount: Int,
-    val dutyCount: Int
+    val dutyCount: Int,
+    val officialAvg: Double? = null,
+    val calcAvg: Double? = null,
+    val termMark: String = ""
 )
 
 data class SgoAssignment(
@@ -130,8 +142,13 @@ data class SgoSnapshot(
     val overdues: List<SgoOverdue>,
     val announcements: List<SgoAnnouncement>,
     val mails: List<SgoMailMsg>,
-    val weightsSynced: Boolean = true
+    val weightsSynced: Boolean = true,
+    val officialSubjects: List<SgoOfficialSubject> = emptyList(),
+    val syncVersion: Int = CURRENT_SYNC_VERSION
 ) {
+    companion object {
+        const val CURRENT_SYNC_VERSION = 2
+    }
     fun allMarks(): List<SgoMarkItem> {
         val out = ArrayList<SgoMarkItem>()
         val seenAssignIds = HashSet<Long>()
@@ -230,10 +247,22 @@ data class SgoSnapshot(
                 )
             )
         }
+        val todayIso = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+        fun normSubj(s: String) = s.trim().replace(Regex("\\s+"), " ").lowercase()
+        val officialMap = HashMap<String, SgoOfficialSubject>()
+        for (os in officialSubjects) {
+            val k = normSubj(os.subject)
+            if (k.isNotEmpty()) {
+                officialMap[k] = os
+                if (bySubj.keys.none { normSubj(it) == k }) {
+                    bySubj[os.subject.trim()] = ArrayList()
+                }
+            }
+        }
         return bySubj.entries.map { (subj, list) ->
             val sorted = list.sortedBy { it.dateIso }
-            // Точная формула Сетевого города: числовые оценки + просроченные «точки» (считаются как 2)
-            // с их реальными весами (10 / 20 / 30 / 40 / 50)
+            // Точная формула Сетевого города: числовые оценки + просроченные «точки» (< сегодня, считаются как 2)
+            // с реальными весами (10 / 20 / 30 / 40 / 50; вес 0 исключается из расчёта)
             var wSum = 0.0
             var wTot = 0.0
             var sSum = 0
@@ -243,7 +272,7 @@ data class SgoSnapshot(
             for (m in sorted) {
                 if (m.numericMark != null) numCnt++
                 if (m.isDuty && m.numericMark == null) dutyCnt++
-                val eff = m.effectiveValue
+                val eff = m.effectiveValueOn(todayIso)
                 if (eff != null) {
                     sSum += eff
                     sCnt++
@@ -253,9 +282,21 @@ data class SgoSnapshot(
                     }
                 }
             }
-            val wAvg = if (wTot > 0.0) wSum / wTot else if (sCnt > 0) sSum.toDouble() / sCnt else null
+            val calcAvg = if (wTot > 0.0) wSum / wTot else if (sCnt > 0) sSum.toDouble() / sCnt else null
             val sAvg = if (sCnt > 0) sSum.toDouble() / sCnt else null
-            SgoSubjectSummary(subj, sorted, wAvg, sAvg, numCnt, dutyCnt)
+            val off = officialMap[normSubj(subj)]
+            val finalAvg = off?.avg ?: calcAvg
+            SgoSubjectSummary(
+                subject = subj,
+                marks = sorted,
+                weightedAvg = finalAvg,
+                simpleAvg = sAvg,
+                numericCount = numCnt,
+                dutyCount = dutyCnt,
+                officialAvg = off?.avg,
+                calcAvg = calcAvg,
+                termMark = off?.termMark ?: ""
+            )
         }.sortedWith(
             compareByDescending<SgoSubjectSummary> { it.weightedAvg != null }
                 .thenByDescending { it.weightedAvg ?: -1.0 }
@@ -342,10 +383,14 @@ object NetSchoolApi {
     // Живая сессия в памяти (обновляется автоматически при истечении)
     private val cookies = LinkedHashMap<String, String>()
     @Volatile private var accessToken: String = ""
+    @Volatile private var sessionVer: String = ""
     @Volatile private var studentId: Int = -1
     @Volatile private var yearId: Int = -1
     @Volatile private var studentName: String = ""
     @Volatile private var schoolName: String = "Политех.отделение МпК"
+    @Volatile private var schoolFullName: String = ""
+    @Volatile private var serverDateFormat: String = "d.M.yy"
+    @Volatile private var serverVersion: String = "5.23"
     @Volatile private var assignTypes: Map<Int, SgoAssignType> = DEFAULT_TYPES
 
     private var cid = 2
@@ -415,12 +460,14 @@ object NetSchoolApi {
         method: String = "GET",
         body: String? = null,
         contentType: String = "application/x-www-form-urlencoded; charset=UTF-8",
-        useAuth: Boolean = true
+        useAuth: Boolean = true,
+        readTimeoutMs: Int = 20_000,
+        allowSecRetry: Boolean = true
     ): HttpResp {
         val conn = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
-            connectTimeout = 14_000
-            readTimeout = 20_000
+            connectTimeout = 12_000
+            readTimeout = readTimeoutMs
             instanceFollowRedirects = false
             setRequestProperty("User-Agent", UA)
             setRequestProperty("Referer", PORTAL_URL)
@@ -447,6 +494,20 @@ object NetSchoolApi {
             val text = if (stream != null) {
                 BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
             } else ""
+            if (allowSecRetry && useAuth && code == 200 && text.length < 1500 &&
+                text.contains("SecurityWarning.asp", ignoreCase = true) && accessToken.isNotBlank()
+            ) {
+                try {
+                    request(
+                        "/asp/SecurityWarning.asp",
+                        "POST",
+                        body = buildForm(mapOf("at" to accessToken, "WarnType" to "2")),
+                        useAuth = true,
+                        allowSecRetry = false
+                    )
+                } catch (_: Exception) {}
+                return request(path, method, body, contentType, useAuth, readTimeoutMs, allowSecRetry = false)
+            }
             return HttpResp(code, text)
         } finally {
             conn.disconnect()
@@ -518,8 +579,8 @@ object NetSchoolApi {
     fun fetchWeek(context: Context, weekStart: LocalDate): List<SgoDay> {
         ensureSession(context)
         val weekEnd = weekStart.plusDays(6)
-        val (_, _, days) = fetchDiaryRange(weekStart, weekEnd)
-        val (hydratedDays, _, _) = hydrateAssignmentWeights(context, days, emptyList())
+        val res = fetchDiaryRange(weekStart, weekEnd)
+        val (hydratedDays, _, _) = hydrateAssignmentWeights(context, res.days, emptyList())
         return hydratedDays
     }
 
@@ -538,11 +599,14 @@ object NetSchoolApi {
         val typeId = j.optInt("typeId", 0)
         val typeName = j.optString("typeName", "").ifBlank { assignTypes[typeId]?.name ?: "Задание" }
         val due = cleanIsoDate(j.optString("date", j.optString("dueDate", "")))
-        val w = parseWeightInt(j) ?: 10
-        if (id > 0L && j.has("weight") && !j.isNull("weight")) {
-            val cache = NetSchoolStore.loadWeightCache(context)
-            cache[id] = w
-            NetSchoolStore.saveWeightCache(context, cache)
+        val w = parseServerWeight(j) ?: 10
+        if (id > 0L) {
+            val rawW = parseServerWeight(j)
+            if (rawW != null) {
+                val cache = NetSchoolStore.loadWeightCache(context)
+                cache[id] = rawW
+                NetSchoolStore.saveWeightCache(context, cache)
+            }
         }
 
         val files = ArrayList<Pair<Long, String>>()
@@ -629,6 +693,7 @@ object NetSchoolApi {
         val ver = authJson.optString("ver", "")
         val salt = authJson.optString("salt", "")
         if (salt.isBlank()) throw Exception("Не удалось получить параметры входа")
+        sessionVer = ver
 
         // 4. Вычисляем двойной MD5 точно как /js/md5r.min.js
         val pw2 = hexMd5Sgo(salt + hexMd5Sgo(password))
@@ -699,25 +764,37 @@ object NetSchoolApi {
             }
         }
 
-        // 6. Текущий учебный год -> yearId
+        // 6. Текущий учебный год -> yearId + метаданные сервера для отчёта успеваемости
         val yr = request("/webapi/years/current", "GET")
         if (yr.code == 200 && yr.body.isNotBlank()) {
             yearId = JSONObject(yr.body).optInt("id", -1)
         }
-        if (yearId <= 0) {
+        try {
             val ctxR = request("/webapi/context", "GET")
             if (ctxR.code == 200 && ctxR.body.isNotBlank()) {
                 val cj = JSONObject(ctxR.body)
-                yearId = cj.optInt("schoolYearId", cj.optInt("yearId", -1))
+                if (yearId <= 0) yearId = cj.optInt("schoolYearId", cj.optInt("yearId", -1))
                 if (studentId <= 0) studentId = cj.optInt("userId", -1)
+                val df = cj.optString("dateFormat", "").trim()
+                if (df.isNotEmpty()) serverDateFormat = df
+                val sv = cj.optString("version", "").trim()
+                if (sv.isNotEmpty()) serverVersion = sv
             }
-        }
+        } catch (_: Exception) {}
         if (yearId <= 0) {
             val yl = request("/webapi/mysettings/yearlist", "GET")
             if (yl.code == 200 && yl.body.trim().startsWith("[")) {
                 yearId = JSONArray(yl.body).optJSONObject(0)?.optInt("id", -1) ?: -1
             }
         }
+        try {
+            val scR = request("/webapi/schools/$schoolId/card", "GET")
+            if (scR.code == 200 && scR.body.isNotBlank()) {
+                val ci = JSONObject(scR.body).optJSONObject("commonInfo")
+                val fn = ci?.optString("fullSchoolName", "")?.trim() ?: ""
+                if (fn.isNotEmpty()) schoolFullName = fn
+            }
+        } catch (_: Exception) {}
 
         // 7. Справочник типов работ (К, ПР, ДЗ, Л, О...)
         try {
@@ -737,30 +814,44 @@ object NetSchoolApi {
         } catch (_: Exception) {}
     }
 
+    private data class OfficialReportResult(
+        val termStart: LocalDate?,
+        val termEnd: LocalDate?,
+        val termName: String,
+        val subjects: List<SgoOfficialSubject>
+    )
+
     private fun loadFullSnapshot(context: Context, schoolId: Int): SgoSnapshot {
         val today = LocalDate.now()
-        val termStart = when {
+        // 0. Получаем официальный «Отчет об успеваемости и посещаемости ученика» (studenttotal) —
+        // отсюда берём точные границы текущего полугодия/четверти и 100% точные средние и итоговые оценки с poo.susu.ru
+        val officialReport = fetchOfficialTermReport(schoolId)
+
+        val fallbackStart = when {
             today.monthValue >= 9 -> LocalDate.of(today.year, 9, 1)
             today.monthValue == 1 && today.dayOfMonth <= 10 -> LocalDate.of(today.year - 1, 9, 1)
             else -> LocalDate.of(today.year, 1, 1)
         }
+        val termStart = officialReport?.termStart ?: fallbackStart
         val termEnd = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)).plusDays(7)
 
         val mergedDays = LinkedHashMap<String, SgoDay>()
-        var termName = ""
+        val inlineOverdues = ArrayList<SgoOverdue>()
+        var termName = officialReport?.termName ?: ""
         var className = ""
 
         // 1. Пробуем загрузить весь семестр одним быстрым запросом
-        val (t1, c1, bulkDays) = fetchDiaryRange(termStart, termEnd)
-        if (t1.isNotBlank()) termName = t1
-        if (c1.isNotBlank()) className = c1
-        for (d in bulkDays) mergedDays[d.dateIso] = d
+        val bulk = fetchDiaryRange(termStart, termEnd)
+        if (termName.isBlank() && bulk.termName.isNotBlank()) termName = bulk.termName
+        if (bulk.className.isNotBlank()) className = bulk.className
+        for (d in bulk.days) mergedDays[d.dateIso] = d
+        inlineOverdues.addAll(bulk.inlineOverdues)
 
         // 2. Если сервер ограничил диапазон 1 неделей, догружаем весь семестр (до 22 недель)
-        val spanDays = if (bulkDays.size >= 2) {
+        val spanDays = if (bulk.days.size >= 2) {
             try {
-                val minD = LocalDate.parse(bulkDays.minOf { it.dateIso })
-                val maxD = LocalDate.parse(bulkDays.maxOf { it.dateIso })
+                val minD = LocalDate.parse(bulk.days.minOf { it.dateIso })
+                val maxD = LocalDate.parse(bulk.days.maxOf { it.dateIso })
                 java.time.temporal.ChronoUnit.DAYS.between(minD, maxD)
             } catch (_: Exception) { 0L }
         } else 0L
@@ -771,22 +862,27 @@ object NetSchoolApi {
                 val ws = thisMon.plusWeeks(wOffset.toLong())
                 if (ws.isBefore(termStart.minusDays(6))) break
                 try {
-                    val (tn, cnStr, wDays) = fetchDiaryRange(ws, ws.plusDays(6))
-                    if (termName.isBlank() && tn.isNotBlank()) termName = tn
-                    if (className.isBlank() && cnStr.isNotBlank()) className = cnStr
-                    for (d in wDays) mergedDays[d.dateIso] = d
+                    val wr = fetchDiaryRange(ws, ws.plusDays(6))
+                    if (termName.isBlank() && wr.termName.isNotBlank()) termName = wr.termName
+                    if (className.isBlank() && wr.className.isNotBlank()) className = wr.className
+                    for (d in wr.days) mergedDays[d.dateIso] = d
+                    inlineOverdues.addAll(wr.inlineOverdues)
                 } catch (_: Exception) {}
             }
         }
 
-        // 3. Долги (pastMandatory)
-        val rawOverdues = fetchOverdues(termStart, termEnd)
+        // 3. Долги (pastMandatory) — объединяем inline и отдельный эндпоинт без дублей
+        val rawOverdues = LinkedHashMap<String, SgoOverdue>()
+        for (o in inlineOverdues + fetchOverdues(termStart, termEnd)) {
+            val k = if (o.id > 0L) "id:${o.id}" else "${o.subject.lowercase()}|${o.dueDateIso}|${o.title}"
+            if (!rawOverdues.containsKey(k)) rawOverdues[k] = o
+        }
 
-        // 4. Подгружаем реальные веса (10 / 20 / 30 / 40 / 50) из /assigns/{id} (параллельно + локальный кэш)
+        // 4. Подгружаем реальные веса (10 / 20 / 30 / 40 / 50; вес 0 сохраняем как 0) из /assigns/{id}
         val (hydratedDays, hydratedOverdues, weightsOk) = hydrateAssignmentWeights(
             context,
             mergedDays.values.sortedBy { it.dateIso },
-            rawOverdues
+            rawOverdues.values.toList()
         )
 
         // 5. Объявления колледжа
@@ -806,14 +902,335 @@ object NetSchoolApi {
             overdues = hydratedOverdues,
             announcements = announcements,
             mails = mails,
-            weightsSynced = weightsOk
+            weightsSynced = weightsOk,
+            officialSubjects = officialReport?.subjects ?: emptyList(),
+            syncVersion = SgoSnapshot.CURRENT_SYNC_VERSION
         )
     }
 
     /**
-     * В NetSchool 5.23 эндпоинт /webapi/student/diary не отдаёт вес задания —
-     * реальный вес (10 / 20 / 30 / 40 / 50) лежит в /webapi/student/diary/assigns/{id}.
-     * Догружаем неизвестные веса параллельно в 6 потоков и кэшируем их локально навсегда.
+     * Запрашивает официальный «Отчет об успеваемости и посещаемости ученика» (studenttotal)
+     * через SignalR 1.5 Long Polling — тот же отчёт, что открывается и экспортируется в PDF на poo.susu.ru.
+     */
+    private fun fetchOfficialTermReport(schoolId: Int): OfficialReportResult? {
+        if (accessToken.isBlank() || studentId <= 0 || yearId <= 0) return null
+        return try {
+            var metaJson: JSONObject? = null
+            for (ep in listOf("/webapi/reports/studenttotal", "/webapi/v2/reports/studenttotal", "/webapi/reports/studentGrades")) {
+                val r = request(ep, "GET", readTimeoutMs = 10_000)
+                if (r.code == 200 && r.body.trim().startsWith("{")) {
+                    val j = JSONObject(r.body)
+                    if (j.optJSONArray("filterSources") != null) {
+                        metaJson = j
+                        break
+                    }
+                }
+            }
+            val filterSources = metaJson?.optJSONArray("filterSources") ?: return null
+
+            fun findFilter(vararg ids: String): JSONObject? {
+                for (i in 0 until filterSources.length()) {
+                    val f = filterSources.optJSONObject(i) ?: continue
+                    val fid = f.optString("filterId", "")
+                    if (ids.any { it.equals(fid, ignoreCase = true) }) return f
+                }
+                return null
+            }
+
+            fun pickValue(f: JSONObject?): String {
+                if (f == null) return ""
+                val dv = f.optString("defaultValue", "").trim()
+                if (dv.isNotEmpty() && dv != "null") return dv
+                val items = f.optJSONArray("items") ?: return ""
+                return items.optJSONObject(0)?.optString("value", "")?.trim() ?: ""
+            }
+
+            val sidFilter = findFilter("SID")
+            val pclidFilter = findFilter("PCLID", "PCLID_IUP")
+            val termFilter = findFilter("TERMID")
+            var periodFilter = findFilter("period")
+
+            var sidVal = pickValue(sidFilter)
+            if (sidVal.isBlank()) sidVal = studentId.toString()
+            val rawPclid = pickValue(pclidFilter)
+            val pclidVal = rawPclid.substringBefore('_').trim()
+            val termVal = pickValue(termFilter)
+
+            var termTitle = ""
+            val tItems = termFilter?.optJSONArray("items")
+            if (tItems != null && termVal.isNotBlank()) {
+                for (i in 0 until tItems.length()) {
+                    val it = tItems.optJSONObject(i) ?: continue
+                    if (it.optString("value", "").trim() == termVal) {
+                        termTitle = it.optString("title", "").trim()
+                        break
+                    }
+                }
+            }
+
+            fun extractPeriod(pf: JSONObject?): Pair<LocalDate, LocalDate>? {
+                if (pf == null) return null
+                val rObj = pf.optJSONObject("defaultRange") ?: pf.optJSONObject("range") ?: return null
+                val sIso = cleanIsoDate(rObj.optString("start", ""))
+                val eIso = cleanIsoDate(rObj.optString("end", ""))
+                if (sIso.isBlank() || eIso.isBlank()) return null
+                return try {
+                    LocalDate.parse(sIso) to LocalDate.parse(eIso)
+                } catch (_: Exception) { null }
+            }
+
+            var periodPair = extractPeriod(periodFilter)
+            if (periodPair == null && termVal.isNotBlank()) {
+                val initBody = JSONObject().apply {
+                    put("params", JSONObject.NULL)
+                    put("selectedData", JSONArray().apply {
+                        put(JSONObject().put("filterId", "TERMID").put("filterValue", termVal))
+                    })
+                }.toString()
+                for (ep in listOf(
+                    "/webapi/reports/studenttotal/initfilters",
+                    "/webapi/v2/reports/studenttotal/initfilters",
+                    "/webapi/v2/reports/studentgrades/initfilters"
+                )) {
+                    val ir = request(ep, "POST", body = initBody, contentType = "application/json; charset=UTF-8", readTimeoutMs = 8_000)
+                    if (ir.code == 200 && ir.body.trim().startsWith("[")) {
+                        val arr = JSONArray(ir.body)
+                        for (i in 0 until arr.length()) {
+                            val f = arr.optJSONObject(i) ?: continue
+                            if (f.optString("filterId", "").equals("period", ignoreCase = true)) {
+                                periodPair = extractPeriod(f)
+                                if (periodPair != null) break
+                            }
+                        }
+                        if (periodPair != null) break
+                    }
+                }
+            }
+
+            val pStart = periodPair?.first
+            val pEnd = periodPair?.second
+            if (pclidVal.isBlank() || pStart == null || pEnd == null) {
+                return OfficialReportResult(pStart, pEnd, termTitle, emptyList())
+            }
+
+            val periodStr = "${pStart.format(DateTimeFormatter.ISO_LOCAL_DATE)}T00:00 - ${pEnd.format(DateTimeFormatter.ISO_LOCAL_DATE)}T00:00"
+            val reqBody = JSONObject().apply {
+                put("params", JSONArray().apply {
+                    put(JSONObject().put("name", "DATEFORMAT").put("value", serverDateFormat.ifBlank { "d.M.yy" }))
+                    put(JSONObject().put("name", "SCHOOLYEARID").put("value", yearId.toString()))
+                    put(JSONObject().put("name", "SERVERTIMEZONE").put("value", 5))
+                    put(JSONObject().put("name", "FULLSCHOOLNAME").put("value", schoolFullName.ifBlank { schoolName }))
+                })
+                put("selectedData", JSONArray().apply {
+                    put(JSONObject().put("filterId", "SID").put("filterValue", sidVal))
+                    put(JSONObject().put("filterId", "PCLID").put("filterValue", pclidVal))
+                    if (termVal.isNotBlank()) put(JSONObject().put("filterId", "TERMID").put("filterValue", termVal))
+                    put(JSONObject().put("filterId", "period").put("filterValue", periodStr))
+                })
+            }.toString()
+
+            // SignalR 1.5 negotiate (legacy NetSchool 5.23..5.28)
+            val connData = """[{"name":"queuehub"}]"""
+            val negQs = "clientProtocol=1.5&connectionData=${urlEnc(connData)}&at=${urlEnc(accessToken)}" +
+                if (sessionVer.isNotBlank()) "&_=${urlEnc(sessionVer)}" else ""
+            val negR = request("/webapi/signalr/negotiate?$negQs", "GET", readTimeoutMs = 8_000)
+            if (negR.code != 200 || !negR.body.trim().startsWith("{")) {
+                return OfficialReportResult(pStart, pEnd, termTitle, emptyList())
+            }
+            val negJ = JSONObject(negR.body)
+            val connToken = negJ.optString("ConnectionToken", "").trim()
+            val connId = negJ.optString("ConnectionId", "").trim()
+            if (connToken.isBlank()) return OfficialReportResult(pStart, pEnd, termTitle, emptyList())
+
+            // Queue report generation
+            val isV24Plus = isServerVersionAtLeast(5, 24)
+            val queueEndpoints = if (isV24Plus) {
+                listOf("/webapi/v2/reports/studenttotal/queue", "/webapi/reports/studenttotal/queue")
+            } else {
+                listOf("/webapi/reports/studenttotal/queue", "/webapi/v2/reports/studenttotal/queue")
+            }
+            var taskId = -1L
+            for (qEp in queueEndpoints) {
+                val qr = request(qEp, "POST", body = reqBody, contentType = "application/json; charset=UTF-8", readTimeoutMs = 10_000)
+                if (qr.code == 200 && qr.body.trim().startsWith("{")) {
+                    taskId = JSONObject(qr.body).optLong("taskId", -1L)
+                    if (taskId > 0L) break
+                }
+            }
+            if (taskId <= 0L) return OfficialReportResult(pStart, pEnd, termTitle, emptyList())
+
+            val tid = connId.take(1).ifBlank { "1" }
+            val srQs = "transport=longPolling&clientProtocol=1.5&connectionData=${urlEnc(connData)}" +
+                "&connectionToken=${urlEnc(connToken)}&tid=${urlEnc(tid)}&at=${urlEnc(accessToken)}" +
+                if (sessionVer.isNotBlank()) "&_=${urlEnc(sessionVer)}" else ""
+
+            val connR = request("/webapi/signalr/connect?$srQs", "POST", body = "", readTimeoutMs = 10_000)
+            if (connR.code != 200 || !connR.body.trim().startsWith("{")) {
+                return OfficialReportResult(pStart, pEnd, termTitle, emptyList())
+            }
+            var messageId = JSONObject(connR.body).optString("C", "")
+
+            val startR = request("/webapi/signalr/start?$srQs", "GET", readTimeoutMs = 8_000)
+            if (startR.code != 200) {
+                return OfficialReportResult(pStart, pEnd, termTitle, emptyList())
+            }
+
+            val startArgs = JSONArray().apply {
+                put(taskId)
+                if (isV24Plus) put("report-v2")
+            }
+            val sendPayload = JSONObject().apply {
+                put("I", 0)
+                put("H", "queuehub")
+                put("M", "StartTask")
+                put("A", startArgs)
+            }.toString()
+            request("/webapi/signalr/send?$srQs", "POST", body = "data=${urlEnc(sendPayload)}", readTimeoutMs = 10_000)
+
+            var fileCode = ""
+            val deadline = System.currentTimeMillis() + 11_000L
+            try {
+                for (attempt in 0 until 12) {
+                    if (System.currentTimeMillis() > deadline) break
+                    val pollR = request(
+                        "/webapi/signalr/poll?$srQs",
+                        "POST",
+                        body = buildForm(mapOf("messageId" to messageId)),
+                        readTimeoutMs = 10_000
+                    )
+                    if (pollR.code != 200 || !pollR.body.trim().startsWith("{")) break
+                    val pj = JSONObject(pollR.body)
+                    val nextC = pj.optString("C", "")
+                    if (nextC.isNotBlank()) messageId = nextC
+                    val mArr = pj.optJSONArray("M")
+                    if (mArr != null) {
+                        var failed = false
+                        for (mi in 0 until mArr.length()) {
+                            val mo = mArr.optJSONObject(mi) ?: continue
+                            val mName = mo.optString("M", "").lowercase()
+                            val a0 = mo.optJSONArray("A")?.optJSONObject(0)
+                            if (mName == "complete") {
+                                fileCode = a0?.optString("Data", a0.optString("data", ""))?.trim() ?: ""
+                                break
+                            } else if (mName == "error") {
+                                failed = true
+                                break
+                            }
+                        }
+                        if (fileCode.isNotBlank() || failed) break
+                    }
+                }
+            } finally {
+                try { request("/webapi/signalr/abort?$srQs", "POST", body = "", readTimeoutMs = 4_000) } catch (_: Exception) {}
+            }
+
+            if (fileCode.isBlank()) {
+                return OfficialReportResult(pStart, pEnd, termTitle, emptyList())
+            }
+            val fileR = request("/webapi/files/$fileCode", "GET", readTimeoutMs = 12_000)
+            if (fileR.code != 200 || fileR.body.isBlank()) {
+                return OfficialReportResult(pStart, pEnd, termTitle, emptyList())
+            }
+            val parsed = parseOfficialReportHtml(fileR.body)
+            OfficialReportResult(pStart, pEnd, termTitle, parsed)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun isServerVersionAtLeast(reqMajor: Int, reqMinor: Int): Boolean {
+        val parts = serverVersion.split(".")
+        val maj = parts.getOrNull(0)?.toIntOrNull() ?: return false
+        val min = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        return maj > reqMajor || (maj == reqMajor && min >= reqMinor)
+    }
+
+    /**
+     * Парсит HTML официального отчёта «Отчет об успеваемости и посещаемости ученика» (<table class="table-print">):
+     * извлекает название каждого предмета, его точную официальную «Среднюю оценку» и «Оценку за учебный период».
+     */
+    internal fun parseOfficialReportHtml(html: String): List<SgoOfficialSubject> {
+        if (html.isBlank()) return emptyList()
+        val tableMatch = Regex("(?is)<table[^>]*table-print[^>]*>(.*?)</table>").find(html) ?: return emptyList()
+        val tableBody = tableMatch.groupValues[1]
+        val rows = Regex("(?is)<tr[^>]*>(.*?)</tr>").findAll(tableBody).map { it.groupValues[1] }.toList()
+        if (rows.size < 3) return emptyList()
+
+        // Заголовки итоговых/средних столбцов в первой строке таблицы (th с rowspan, кроме первого «Предмет»)
+        val summaryHeaders = ArrayList<String>()
+        val thRegex = Regex("(?is)<th([^>]*)>(.*?)</th>")
+        for (m in thRegex.findAll(rows[0])) {
+            val attrs = m.groupValues[1]
+            if (attrs.contains("rowspan", ignoreCase = true)) {
+                val txt = cleanHtmlCell(m.groupValues[2])
+                summaryHeaders.add(txt)
+            }
+        }
+        if (summaryHeaders.isNotEmpty()) summaryHeaders.removeAt(0) // убираем «Предмет»
+
+        val tdRegex = Regex("(?is)<td([^>]*)>(.*?)</td>")
+        val out = ArrayList<SgoOfficialSubject>()
+        for (rIdx in 2 until rows.size) {
+            val cells = tdRegex.findAll(rows[rIdx]).map { it.groupValues[1] to cleanHtmlCell(it.groupValues[2]) }.toList()
+            if (cells.isEmpty()) continue
+            val subjName = cells[0].second
+            if (subjName.isBlank() || subjName.equals("Предмет", ignoreCase = true)) continue
+
+            // Ищем итоговые ячейки: в NetSchool они помечены классом cell-num-2 (или это последние summaryHeaders.size ячеек)
+            var numCells = cells.drop(1).filter { it.first.contains("cell-num-2", ignoreCase = true) }.map { it.second }
+            if (numCells.isEmpty() && summaryHeaders.isNotEmpty() && cells.size > summaryHeaders.size) {
+                numCells = cells.takeLast(summaryHeaders.size).map { it.second }
+            }
+            if (numCells.isEmpty()) continue
+
+            var officialAvg: Double? = null
+            var termMark = ""
+            if (summaryHeaders.size == numCells.size && summaryHeaders.isNotEmpty()) {
+                for (i in summaryHeaders.indices) {
+                    val h = summaryHeaders[i].lowercase()
+                    val v = numCells[i].trim()
+                    if (v.isBlank() || v == "-" || v == "—") continue
+                    when {
+                        h.contains("средн") -> {
+                            val d = v.replace(",", ".").toDoubleOrNull()
+                            if (d != null && d in 1.0..5.0) officialAvg = d
+                        }
+                        h.contains("итог") || h.contains("период") || h.contains("полугод") || h.contains("четверт") || h.contains("оценка за") -> {
+                            termMark = v
+                        }
+                    }
+                }
+            } else {
+                // Фоллбэк: предпоследняя/первая итоговая — средняя, последняя — итоговая за период
+                val avgStr = numCells.firstOrNull()?.replace(",", ".")
+                val d = avgStr?.toDoubleOrNull()
+                if (d != null && d in 1.0..5.0) officialAvg = d
+                if (numCells.size >= 2) {
+                    val tm = numCells.last().trim()
+                    if (tm.isNotBlank() && tm != "-" && tm != "—") termMark = tm
+                }
+            }
+            out.add(SgoOfficialSubject(subjName, officialAvg, termMark))
+        }
+        return out
+    }
+
+    private fun cleanHtmlCell(raw: String): String {
+        return raw
+            .replace(Regex("(?is)<[^>]+>"), " ")
+            .replace("&nbsp;", " ")
+            .replace("&quot;", "\"")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&#160;", " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    /**
+     * Догружаем недостающие веса (10 / 20 / 30 / 40 / 50; 0 = не учитывается) из /webapi/student/diary/assigns/{id}
+     * в 3 потока (щадяще для ASP.NET-сессии) с повтором при сбое и без отравления кэша дефолтной десяткой.
      */
     private fun hydrateAssignmentWeights(
         context: Context,
@@ -855,15 +1272,15 @@ object NetSchoolApi {
         var allResolved = true
         if (toFetch.isNotEmpty() && studentId > 0 && accessToken.isNotBlank()) {
             val fetched = ConcurrentHashMap<Long, Int>()
-            val pool = Executors.newFixedThreadPool(8)
+            val pool = Executors.newFixedThreadPool(3)
             try {
                 val tasks = toFetch.map { aid ->
                     pool.submit {
-                        val w = fetchSingleAssignWeight(aid)
+                        val w = fetchSingleAssignWeight(aid) ?: fetchSingleAssignWeight(aid)
                         if (w != null) fetched[aid] = w
                     }
                 }
-                val deadline = System.currentTimeMillis() + 25_000L
+                val deadline = System.currentTimeMillis() + 26_000L
                 for (f in tasks) {
                     val left = (deadline - System.currentTimeMillis()).coerceAtLeast(100L)
                     try {
@@ -894,6 +1311,7 @@ object NetSchoolApi {
                             val resolved = when {
                                 a.weight > 0 -> a.weight
                                 a.id > 0L && cache.containsKey(a.id) -> cache[a.id] ?: 10
+                                a.weight == -2 -> 0
                                 else -> 10
                             }
                             if (resolved == a.weight) a else a.copy(weight = resolved)
@@ -906,6 +1324,7 @@ object NetSchoolApi {
             val resolved = when {
                 o.weight > 0 -> o.weight
                 o.id > 0L && cache.containsKey(o.id) -> cache[o.id] ?: 10
+                o.weight == -2 -> 0
                 else -> 10
             }
             if (resolved == o.weight) o else o.copy(weight = resolved)
@@ -915,32 +1334,48 @@ object NetSchoolApi {
 
     private fun fetchSingleAssignWeight(assignId: Long): Int? {
         return try {
-            val r = request("/webapi/student/diary/assigns/$assignId?studentId=$studentId", "GET")
-            if (r.code != 200 || r.body.isBlank()) return null
+            val r = request("/webapi/student/diary/assigns/$assignId?studentId=$studentId", "GET", readTimeoutMs = 12_000)
+            if (r.code != 200 || !r.body.trim().startsWith("{")) return null
             val j = JSONObject(r.body)
-            parseWeightInt(j) ?: 10
+            parseServerWeight(j)
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun fetchDiaryRange(start: LocalDate, end: LocalDate): Triple<String, String, List<SgoDay>> {
-        val qs = "studentId=$studentId&yearId=$yearId&weekStart=${start.format(DateTimeFormatter.ISO_LOCAL_DATE)}&weekEnd=${end.format(DateTimeFormatter.ISO_LOCAL_DATE)}&withLaAssigns=true"
+    private data class DiaryRangeResult(
+        val termName: String,
+        val className: String,
+        val days: List<SgoDay>,
+        val inlineOverdues: List<SgoOverdue>
+    )
+
+    private fun fetchDiaryRange(start: LocalDate, end: LocalDate): DiaryRangeResult {
+        val qs = "studentId=$studentId&yearId=$yearId&weekStart=${start.format(DateTimeFormatter.ISO_LOCAL_DATE)}&weekEnd=${end.format(DateTimeFormatter.ISO_LOCAL_DATE)}&withLaAssigns=true&withPastMandatory=true"
         val r = request("/webapi/student/diary?$qs", "GET")
         if (r.code == 401) throw NetSchoolAuthException("Сессия истекла")
-        if (r.code != 200 || r.body.isBlank()) return Triple("", "", emptyList())
+        if (r.code != 200 || r.body.isBlank()) return DiaryRangeResult("", "", emptyList(), emptyList())
         val j = JSONObject(r.body)
         val termName = j.optString("termName", "").trim()
         val className = j.optString("className", "").trim()
-        val wd = j.optJSONArray("weekDays") ?: return Triple(termName, className, emptyList())
 
-        val days = ArrayList<SgoDay>()
+        val inlineOverdues = ArrayList<SgoOverdue>()
+        val pmArr = j.optJSONArray("pastMandatory")
+        if (pmArr != null) {
+            for (i in 0 until pmArr.length()) {
+                val o = pmArr.optJSONObject(i) ?: continue
+                parseOverdueObj(o, i)?.let { inlineOverdues.add(it) }
+            }
+        }
+
+        val wd = j.optJSONArray("weekDays") ?: return DiaryRangeResult(termName, className, emptyList(), inlineOverdues)
+        val daysByIso = LinkedHashMap<String, MutableList<SgoLesson>>()
         for (i in 0 until wd.length()) {
             val dj = wd.optJSONObject(i) ?: continue
             val dateIso = cleanIsoDate(dj.optString("date", ""))
             if (dateIso.isBlank()) continue
             val lArr = dj.optJSONArray("lessons")
-            val lessons = ArrayList<SgoLesson>()
+            val lessons = daysByIso.getOrPut(dateIso) { ArrayList() }
             if (lArr != null) {
                 for (li in 0 until lArr.length()) {
                     val lj = lArr.optJSONObject(li) ?: continue
@@ -957,63 +1392,113 @@ object NetSchoolApi {
                     if (aArr != null) {
                         for (ai in 0 until aArr.length()) {
                             val aj = aArr.optJSONObject(ai) ?: continue
-                            val aid = aj.optLong("id", 0L)
-                            val typeId = aj.optInt("typeId", 0)
-                            val spec = assignTypes[typeId]
-                            val typeName = spec?.name ?: "Работа"
-                            val typeAbbr = spec?.abbr ?: "Р"
-                            val title = aj.optString("assignmentName", "").trim()
-                            val due = cleanIsoDate(aj.optString("dueDate", dateIso)).ifBlank { dateIso }
-                            val rawW = parseWeightInt(aj)
-                            // В diary поле weight часто отсутствует или 0 — помечаем -1 для догрузки из /assigns/{id}
-                            val weight = if (rawW != null && rawW > 0) rawW else -1
-
-                            val markObj = aj.optJSONObject("mark")
-                            val rawMarkStr = when {
-                                markObj != null -> {
-                                    val mv = markObj.opt("mark")
-                                    val rs = markObj.opt("resultScore")
-                                    val rsStr = if (rs != null && rs != JSONObject.NULL) rs.toString().trim() else ""
-                                    when {
-                                        mv != null && mv != JSONObject.NULL && mv.toString().isNotBlank() -> mv.toString().trim()
-                                        rsStr.isNotBlank() && rsStr != "0" && rsStr != "0.0" -> rsStr
-                                        else -> null
-                                    }
-                                }
-                                else -> {
-                                    val mv = aj.opt("mark")
-                                    if (mv != null && mv != JSONObject.NULL && mv.toString().isNotBlank()) mv.toString().trim() else null
-                                }
-                            }
-                            val isDuty = (markObj?.optBoolean("dutyMark", false) == true) || aj.optBoolean("dutyMark", false)
-                            val commentObj = aj.optJSONObject("markComment") ?: markObj?.optJSONObject("markComment")
-                            val comment = commentObj?.optString("name", "")?.trim()
-                                ?: aj.optString("comment", "").let { if (it == "null") "" else it.trim() }
-                            val numMark = rawMarkStr?.toIntOrNull()?.takeIf { it in 1..5 }
-
-                            assigns.add(
-                                SgoAssignment(
-                                    id = aid,
-                                    typeId = typeId,
-                                    typeName = typeName,
-                                    typeAbbr = typeAbbr,
-                                    title = title,
-                                    dueDateIso = due,
-                                    markText = rawMarkStr,
-                                    numericMark = numMark,
-                                    isDuty = isDuty,
-                                    weight = weight,
-                                    comment = comment
-                                )
-                            )
+                            assigns.add(parseAssignmentObj(aj, dateIso))
                         }
                     }
                     lessons.add(SgoLesson(num, subj, st, en, room, att, assigns))
                 }
             }
-            days.add(SgoDay(dateIso, lessons.sortedBy { it.number }))
         }
-        return Triple(termName, className, days)
+
+        // Разбираем долгосрочные задания (laAssigns), если сервер вернул их отдельным массивом
+        val laArr = j.optJSONArray("laAssigns")
+        if (laArr != null) {
+            for (i in 0 until laArr.length()) {
+                val aj = laArr.optJSONObject(i) ?: continue
+                val subj = aj.optString("subjectName", aj.optString("subject", "")).trim()
+                if (subj.isBlank()) continue
+                val due = cleanIsoDate(aj.optString("dueDate", aj.optString("date", "")))
+                if (due.isBlank()) continue
+                val parsedA = parseAssignmentObj(aj, due)
+                if (parsedA.markText != null || parsedA.isDuty) {
+                    val list = daysByIso.getOrPut(due) { ArrayList() }
+                    val existing = list.indexOfFirst { it.subject.equals(subj, ignoreCase = true) }
+                    if (existing >= 0) {
+                        val l = list[existing]
+                        if (l.assignments.none { it.id > 0L && it.id == parsedA.id }) {
+                            list[existing] = l.copy(assignments = l.assignments + parsedA)
+                        }
+                    } else {
+                        list.add(SgoLesson(0, subj, "", "", "", "", listOf(parsedA)))
+                    }
+                }
+            }
+        }
+
+        val days = daysByIso.entries.map { (iso, ls) -> SgoDay(iso, ls.sortedBy { it.number }) }
+        return DiaryRangeResult(termName, className, days, inlineOverdues)
+    }
+
+    private fun parseAssignmentObj(aj: JSONObject, fallbackDateIso: String): SgoAssignment {
+        val aid = aj.optLong("id", 0L)
+        val typeId = aj.optInt("typeId", 0)
+        val spec = assignTypes[typeId]
+        val typeName = spec?.name ?: "Работа"
+        val typeAbbr = spec?.abbr ?: "Р"
+        val title = aj.optString("assignmentName", "").trim()
+        val due = cleanIsoDate(aj.optString("dueDate", fallbackDateIso)).ifBlank { fallbackDateIso }
+        val rawW = parseServerWeight(aj)
+        // >0: уже известен точный вес; 0 -> -2 (подтвердить через /assigns/{id}, но сохранить 0 если нет); null -> -1
+        val weight = when {
+            rawW == null -> -1
+            rawW == 0 -> -2
+            else -> rawW
+        }
+
+        val markObj = aj.optJSONObject("mark")
+        val rawMarkStr = when {
+            markObj != null -> {
+                val mv = markObj.opt("mark")
+                val rs = markObj.opt("resultScore")
+                val rsStr = if (rs != null && rs != JSONObject.NULL) rs.toString().trim() else ""
+                when {
+                    mv != null && mv != JSONObject.NULL && mv.toString().isNotBlank() -> mv.toString().trim()
+                    rsStr.isNotBlank() && rsStr != "0" && rsStr != "0.0" -> rsStr
+                    else -> null
+                }
+            }
+            else -> {
+                val mv = aj.opt("mark")
+                if (mv != null && mv != JSONObject.NULL && mv.toString().isNotBlank()) mv.toString().trim() else null
+            }
+        }
+        val isDuty = (markObj?.optBoolean("dutyMark", false) == true) || aj.optBoolean("dutyMark", false)
+        val commentObj = aj.optJSONObject("markComment") ?: markObj?.optJSONObject("markComment")
+        val comment = commentObj?.optString("name", "")?.trim()
+            ?: aj.optString("comment", "").let { if (it == "null") "" else it.trim() }
+        val numMark = rawMarkStr?.toIntOrNull()?.takeIf { it in 1..5 }
+
+        return SgoAssignment(
+            id = aid,
+            typeId = typeId,
+            typeName = typeName,
+            typeAbbr = typeAbbr,
+            title = title,
+            dueDateIso = due,
+            markText = rawMarkStr,
+            numericMark = numMark,
+            isDuty = isDuty,
+            weight = weight,
+            comment = comment
+        )
+    }
+
+    private fun parseOverdueObj(o: JSONObject, fallbackIdx: Int): SgoOverdue? {
+        val id = o.optLong("id", fallbackIdx.toLong())
+        val subj = o.optString("subjectName", "").trim()
+        val title = o.optString("assignmentName", "").trim()
+        val tid = o.optInt("typeId", 0)
+        val spec = assignTypes[tid]
+        val due = cleanIsoDate(o.optString("dueDate", ""))
+        val rawW = parseServerWeight(o)
+        val w = when {
+            rawW == null -> -1
+            rawW == 0 -> -2
+            else -> rawW
+        }
+        return if (subj.isNotBlank() || title.isNotBlank()) {
+            SgoOverdue(id, subj.ifBlank { "Предмет" }, title.ifBlank { spec?.name ?: "Обязательная работа" }, spec?.name ?: "Работа", spec?.abbr ?: "!", due, w)
+        } else null
     }
 
     private fun parseAttendance(lj: JSONObject): String {
@@ -1034,17 +1519,7 @@ object NetSchoolApi {
             val out = ArrayList<SgoOverdue>()
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val id = o.optLong("id", i.toLong())
-                val subj = o.optString("subjectName", "").trim()
-                val title = o.optString("assignmentName", "").trim()
-                val tid = o.optInt("typeId", 0)
-                val spec = assignTypes[tid]
-                val due = cleanIsoDate(o.optString("dueDate", ""))
-                val rawW = parseWeightInt(o)
-                val w = if (rawW != null && rawW > 0) rawW else -1
-                if (subj.isNotBlank() || title.isNotBlank()) {
-                    out.add(SgoOverdue(id, subj.ifBlank { "Предмет" }, title.ifBlank { spec?.name ?: "Обязательная работа" }, spec?.name ?: "Работа", spec?.abbr ?: "!", due, w))
-                }
+                parseOverdueObj(o, i)?.let { out.add(it) }
             }
             out
         } catch (_: Exception) {
@@ -1097,14 +1572,11 @@ object NetSchoolApi {
         }
     }
 
-    private fun parseWeightInt(obj: JSONObject): Int? {
+    private fun parseServerWeight(obj: JSONObject): Int? {
         if (!obj.has("weight") || obj.isNull("weight")) return null
         val raw = obj.optDouble("weight", Double.NaN)
         if (raw.isNaN() || raw < 0.0) return null
-        if (raw == 0.0) return 0
-        // В СГО веса всегда 10, 20, 30, 40, 50 (если вдруг пришло 1.0..5.0 — переводим в 10..50)
-        return if (raw <= 5.5) (raw * 10.0).roundToInt().coerceIn(5, 50)
-        else raw.roundToInt().coerceIn(1, 100)
+        return raw.roundToInt().coerceIn(0, 1000)
     }
 
     private fun cleanIsoDate(raw: String): String {
@@ -1255,7 +1727,7 @@ object NetSchoolStore {
 
     fun loadWeightCache(c: Context): MutableMap<Long, Int> {
         val out = LinkedHashMap<Long, Int>()
-        val raw = prefs(c).getString("assign_weights_json", null) ?: return out
+        val raw = prefs(c).getString("assign_weights_v2_json", null) ?: return out
         try {
             val j = JSONObject(raw)
             val it = j.keys()
@@ -1275,7 +1747,7 @@ object NetSchoolStore {
             for ((k, v) in map) {
                 if (k > 0L && v >= 0) j.put(k.toString(), v)
             }
-            prefs(c).edit().putString("assign_weights_json", j.toString()).apply()
+            prefs(c).edit().putString("assign_weights_v2_json", j.toString()).apply()
         } catch (_: Exception) {}
     }
 
@@ -1289,6 +1761,16 @@ object NetSchoolStore {
                 put("schoolName", snap.schoolName)
                 put("updatedAt", snap.updatedAt)
                 put("weightsSynced", snap.weightsSynced)
+                put("syncVer", snap.syncVersion)
+                put("official", JSONArray().apply {
+                    for (os in snap.officialSubjects) {
+                        put(JSONObject().apply {
+                            put("s", os.subject)
+                            if (os.avg != null) put("a", os.avg)
+                            if (os.termMark.isNotBlank()) put("tm", os.termMark)
+                        })
+                    }
+                })
                 put("days", JSONArray().apply {
                     for (d in snap.days) {
                         put(JSONObject().apply {
@@ -1356,6 +1838,7 @@ object NetSchoolStore {
         val raw = prefs(c).getString("snapshot_json", null) ?: return null
         return try {
             val j = JSONObject(raw)
+            val syncVer = j.optInt("syncVer", 0)
             val days = ArrayList<SgoDay>()
             val da = j.optJSONArray("days")
             if (da != null) {
@@ -1377,8 +1860,8 @@ object NetSchoolStore {
                                     val wInt = when {
                                         rawW.isNaN() || rawW < 0.0 -> 10
                                         rawW == 0.0 -> 0
-                                        rawW <= 5.5 -> (rawW * 10.0).roundToInt().coerceIn(5, 50)
-                                        else -> rawW.roundToInt().coerceIn(1, 100)
+                                        syncVer == 0 && rawW <= 5.5 -> (rawW * 10.0).roundToInt().coerceIn(5, 50)
+                                        else -> rawW.roundToInt().coerceIn(0, 1000)
                                     }
                                     assigns.add(
                                         SgoAssignment(
@@ -1437,6 +1920,17 @@ object NetSchoolStore {
                     mails.add(SgoMailMsg(o.optLong("id", i.toLong()), o.optString("s", ""), o.optString("au", ""), o.optString("d", ""), o.optBoolean("u", false)))
                 }
             }
+            val official = ArrayList<SgoOfficialSubject>()
+            val offA = j.optJSONArray("official")
+            if (offA != null) {
+                for (i in 0 until offA.length()) {
+                    val o = offA.optJSONObject(i) ?: continue
+                    val subj = o.optString("s", "").trim()
+                    val avg = if (o.has("a") && !o.isNull("a")) o.optDouble("a", Double.NaN).takeIf { !it.isNaN() } else null
+                    val tm = o.optString("tm", "").trim()
+                    if (subj.isNotBlank()) official.add(SgoOfficialSubject(subj, avg, tm))
+                }
+            }
             SgoSnapshot(
                 studentName = j.optString("studentName", "Студент"),
                 className = j.optString("className", ""),
@@ -1448,7 +1942,9 @@ object NetSchoolStore {
                 overdues = overdues,
                 announcements = anns,
                 mails = mails,
-                weightsSynced = j.optBoolean("weightsSynced", false)
+                weightsSynced = j.optBoolean("weightsSynced", false) && syncVer >= SgoSnapshot.CURRENT_SYNC_VERSION,
+                officialSubjects = official,
+                syncVersion = syncVer
             )
         } catch (_: Exception) {
             null

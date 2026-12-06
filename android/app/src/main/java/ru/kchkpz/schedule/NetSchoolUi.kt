@@ -749,7 +749,25 @@ class NetSchoolUi(
         })
         top.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        // Средневзвешенный балл справа (чистый моноширинный акцент)
+        // Средневзвешенный балл (и итоговая оценка за период, если уже выставлена) справа
+        val rightCol = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        if (s.termMark.isNotBlank()) {
+            val tmNum = s.termMark.toIntOrNull()?.toDouble()
+            val tmCol = gradeColor(tmNum)
+            rightCol.addView(TextView(act).apply {
+                text = "Итог ${s.termMark}"
+                textSize = 11f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                setTextColor(gradeTextColor(tmCol))
+                background = pal.box(alphaCol(tmCol, if (pal.light) 0x1A else 0x22), alphaCol(tmCol, 0x55), 7f, density)
+                setPadding(dp(7), dp(3), dp(7), dp(3))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                rightMargin = dp(8)
+            })
+        }
         val avgCol = gradeColor(s.weightedAvg)
         val avgBadge = TextView(act).apply {
             text = if (s.weightedAvg != null) String.format(Locale.US, "%.2f", s.weightedAvg) else "—"
@@ -757,7 +775,8 @@ class NetSchoolUi(
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             setTextColor(gradeTextColor(avgCol))
         }
-        top.addView(avgBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        rightCol.addView(avgBadge)
+        top.addView(rightCol, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             leftMargin = dp(10)
         })
         card.addView(top, lpMatchWrap())
@@ -853,27 +872,49 @@ class NetSchoolUi(
         simChipsWrap.addView(simChipsRow)
         card.addView(simChipsWrap, lpMatchWrap(bottom = dp(10)))
 
+        val todayIso = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+
         fun updateCalc() {
-            var wSum = 0.0
-            var wTot = 0.0
+            var rawSum = 0.0
+            var rawTot = 0.0
             var sSum = 0.0
             var sCnt = 0
             for (m in s.marks) {
-                val eff = m.effectiveValue ?: continue
+                val eff = m.effectiveValueOn(todayIso) ?: continue
                 sSum += eff
                 sCnt++
                 if (m.weight > 0) {
-                    wSum += eff * m.weight.toDouble()
-                    wTot += m.weight.toDouble()
+                    rawSum += eff * m.weight.toDouble()
+                    rawTot += m.weight.toDouble()
                 }
             }
+            // Если есть точная официальная средняя с poo.susu.ru, калибруем базу калькулятора под неё,
+            // чтобы стартовый балл совпадал на 100%, а добавление +5/+4/+3/+2 с весом 10..50 плавно двигало его
+            var baseSum = rawSum
+            var baseTot = rawTot
+            val offAvg = s.officialAvg
+            if (offAvg != null) {
+                if (baseTot <= 0.0) {
+                    baseTot = (sCnt.coerceAtLeast(1) * 10).toDouble()
+                    baseSum = offAvg * baseTot
+                } else if (kotlin.math.abs(baseSum / baseTot - offAvg) > 0.015) {
+                    baseSum = offAvg * baseTot
+                }
+            }
+            var wSum = baseSum
+            var wTot = baseTot
             for ((mk, wt) in simMarks) {
                 wSum += mk * wt.toDouble()
                 wTot += wt.toDouble()
                 sSum += mk
                 sCnt++
             }
-            val avg = if (wTot > 0.0) wSum / wTot else if (sCnt > 0) sSum / sCnt else null
+            val avg = when {
+                simMarks.isEmpty() && offAvg != null -> offAvg
+                wTot > 0.0 -> wSum / wTot
+                sCnt > 0 -> sSum / sCnt
+                else -> null
+            }
             val col = gradeColor(avg)
             avgCard.background = pal.box(alphaCol(col, if (pal.light) 0x1E else 0x28), alphaCol(col, 0x70), 16f, density)
             avgDisplay.setTextColor(gradeTextColor(col))
@@ -1039,7 +1080,10 @@ class NetSchoolUi(
                     append(" · ")
                     append(m.typeName)
                     if (m.weight > 0) append(" · вес ${m.weight}")
-                    if (m.isDuty && m.numericMark == null) append(" · долг (=2)")
+                    else if (m.numericMark != null || m.isDuty) append(" · вес 0 (не учит.)")
+                    if (m.isDuty && m.numericMark == null) {
+                        append(if (m.dateIso.isBlank() || m.dateIso < todayIso) " · долг (=2)" else " · срок не истёк")
+                    }
                     if (m.comment.isNotBlank()) append("\n«${m.comment}»")
                 }
                 info.addView(TextView(act).apply {
