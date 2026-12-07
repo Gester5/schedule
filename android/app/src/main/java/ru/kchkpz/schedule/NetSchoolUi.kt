@@ -515,19 +515,34 @@ class NetSchoolUi(
         val gpaBox = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
         }
-        gpaBox.addView(TextView(act).apply {
-            text = if (gpa != null) String.format(Locale.US, "%.2f", gpa) else "—"
-            textSize = 34f
-            setTextColor(gradeTextColor(gpaCol))
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            includeFontPadding = false
-        })
-        gpaBox.addView(TextView(act).apply {
-            text = "Средний балл"
-            textSize = 11.5f
-            setTextColor(pal.muted)
-            setPadding(0, dp(3), 0, 0)
-        })
+        if (pal.isMySchool && gpa != null) {
+            gpaBox.addView(
+                DotMatrixView(act, String.format(Locale.US, "%.2f", gpa), Color.WHITE, 5.2f),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+            gpaBox.addView(TextView(act).apply {
+                text = "СРЕДНИЙ БАЛЛ"
+                textSize = 10f
+                letterSpacing = 0.16f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(pal.muted)
+                setPadding(0, dp(7), 0, 0)
+            })
+        } else {
+            gpaBox.addView(TextView(act).apply {
+                text = if (gpa != null) String.format(Locale.US, "%.2f", gpa) else "—"
+                textSize = 34f
+                setTextColor(gradeTextColor(gpaCol))
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                includeFontPadding = false
+            })
+            gpaBox.addView(TextView(act).apply {
+                text = "Средний балл"
+                textSize = 11.5f
+                setTextColor(pal.muted)
+                setPadding(0, dp(3), 0, 0)
+            })
+        }
         topRow.addView(gpaBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val statsCol = LinearLayout(act).apply {

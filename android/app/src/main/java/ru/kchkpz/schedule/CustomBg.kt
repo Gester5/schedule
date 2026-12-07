@@ -71,14 +71,14 @@ object CustomBg {
 
     val DESIGN_PRESETS = listOf(
         DesignPreset(
+            id = "myschool", name = "Дневник 5.5", light = false, accentHex = "#FFFFFF",
+            bgTop = Color.BLACK, bgMid = Color.BLACK, bgBot = Color.BLACK,
+            glow1 = Color.TRANSPARENT, glow2 = Color.TRANSPARENT
+        ),
+        DesignPreset(
             id = "glass", name = "Стекло", light = false, accentHex = "#7DD3FC",
             bgTop = Color.parseColor("#08111F"), bgMid = Color.parseColor("#112645"), bgBot = Color.parseColor("#0A172B"),
             glow1 = Color.parseColor("#6638BDF8"), glow2 = Color.parseColor("#546366F1")
-        ),
-        DesignPreset(
-            id = "myschool", name = "Моя школа", light = true, accentHex = "#2563EB",
-            bgTop = Color.parseColor("#F4F7FC"), bgMid = Color.parseColor("#EBF2FF"), bgBot = Color.parseColor("#F6F8FD"),
-            glow1 = Color.parseColor("#2A2563EB"), glow2 = Color.parseColor("#2210B981")
         ),
         DesignPreset(
             id = "cyberpunk", name = "Киберпанк", light = false, accentHex = "#00E5FF",

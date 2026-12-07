@@ -35,6 +35,8 @@ import android.view.ViewGroup
 import android.view.Window
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import android.view.animation.OvershootInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -172,9 +174,12 @@ class MainActivity : Activity() {
 
     private val density get() = resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).toInt()
+    private val springEase = PathInterpolator(0.22f, 1.15f, 0.36f, 1f)
+    private val springBounce = OvershootInterpolator(2.2f)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Repo.applyV26DefaultStyleOnce(this)
         FetchJobService.schedule(this)
         Repo.pruneOldNotes(this)
         Repo.pruneOldEvents(this)
@@ -250,6 +255,7 @@ class MainActivity : Activity() {
             haptic = { v -> haptic(v) },
             onStateChanged = {
                 updateSectionChrome()
+                updateHeader()
                 if (mainSection == 2) renderCurrentTab(animate = false)
             },
             onScrollBottom = {
@@ -668,30 +674,83 @@ class MainActivity : Activity() {
         btnAiClear.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 10f, density))
         icAiClear.setColorFilter(pal.text2)
 
-        segBar.background = pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
-        sgoSegBar.background = pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
+        val isNothing = pal.isMySchool
+        segBar.background = if (isNothing) pal.outlinePill(22f, density) else pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
+        sgoSegBar.background = if (isNothing) pal.outlinePill(22f, density) else pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
         bottomDockDivider.setBackgroundColor(pal.divider)
         bottomDock.setBackgroundColor(pal.dockBg)
-        updateBottomDock()
-        updateTabBar()
+        updateBottomDock(animate = false)
+        updateTabBar(animate = false)
     }
 
-    private fun updateBottomDock() {
+    private fun springPop(v: View) {
+        v.animate().cancel()
+        v.scaleX = 0.88f
+        v.scaleY = 0.88f
+        v.animate().scaleX(1f).scaleY(1f).setDuration(270).setInterpolator(springBounce).start()
+    }
+
+    private fun animateSpringCascade(root: View, slideDir: Int = 0) {
+        val vg = root as? ViewGroup
+        if (vg == null || vg.childCount == 0) {
+            root.alpha = 0f
+            root.translationX = if (slideDir != 0) dp(26 * slideDir).toFloat() else 0f
+            root.translationY = if (slideDir == 0) dp(14).toFloat() else 0f
+            root.scaleX = 0.96f
+            root.scaleY = 0.96f
+            root.animate()
+                .alpha(1f).translationX(0f).translationY(0f).scaleX(1f).scaleY(1f)
+                .setDuration(320).setInterpolator(springEase).start()
+            return
+        }
+        val count = vg.childCount.coerceAtMost(10)
+        for (i in 0 until count) {
+            val child = vg.getChildAt(i) ?: continue
+            if (child.visibility != View.VISIBLE) continue
+            child.animate().cancel()
+            child.alpha = 0f
+            child.translationX = if (slideDir != 0) dp(24 * slideDir).toFloat() else 0f
+            child.translationY = if (slideDir == 0) dp(18).toFloat() else dp(6).toFloat()
+            child.scaleX = 0.955f
+            child.scaleY = 0.955f
+            child.animate()
+                .alpha(1f)
+                .translationX(0f)
+                .translationY(0f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setStartDelay(i * 34L)
+                .setDuration(350L)
+                .setInterpolator(springEase)
+                .start()
+        }
+    }
+
+    private fun updateBottomDock(animate: Boolean = true) {
+        val isNothing = pal.isMySchool
         val pillCol = pal.accentAlpha(if (pal.light) 0x16 else 0x1E)
         val onSched = mainSection == 0
         val onSgo = mainSection == 1
         val onAi = mainSection == 2
-        navSchedule.background = if (onSched) pal.box(pillCol, 0, 12f, density) else null
-        navScheduleIc.setColorFilter(if (onSched) pal.accent else pal.muted)
-        navScheduleTxt.setTextColor(if (onSched) pal.accent else pal.muted)
+        val activeFg = if (isNothing) Color.BLACK else pal.accent
+        val activeBg = { if (isNothing) pal.primaryBtnBg(20f, density) else pal.box(pillCol, 0, 12f, density) }
 
-        navSgo.background = if (onSgo) pal.box(pillCol, 0, 12f, density) else null
-        navSgoIc.setColorFilter(if (onSgo) pal.accent else pal.muted)
-        navSgoTxt.setTextColor(if (onSgo) pal.accent else pal.muted)
+        navSchedule.background = if (onSched) activeBg() else null
+        navScheduleIc.setColorFilter(if (onSched) activeFg else pal.muted)
+        navScheduleTxt.setTextColor(if (onSched) activeFg else pal.muted)
 
-        navAi.background = if (onAi) pal.box(pillCol, 0, 12f, density) else null
-        navAiIc.setColorFilter(if (onAi) pal.accent else pal.muted)
-        navAiTxt.setTextColor(if (onAi) pal.accent else pal.muted)
+        navSgo.background = if (onSgo) activeBg() else null
+        navSgoIc.setColorFilter(if (onSgo) activeFg else pal.muted)
+        navSgoTxt.setTextColor(if (onSgo) activeFg else pal.muted)
+
+        navAi.background = if (onAi) activeBg() else null
+        navAiIc.setColorFilter(if (onAi) activeFg else pal.muted)
+        navAiTxt.setTextColor(if (onAi) activeFg else pal.muted)
+
+        if (animate) {
+            val activeNav = when (mainSection) { 1 -> navSgo; 2 -> navAi; else -> navSchedule }
+            springPop(activeNav)
+        }
     }
 
     private fun scrollAiToBottom(smooth: Boolean = false) {
@@ -765,26 +824,31 @@ class MainActivity : Activity() {
         sgoSegBar.visibility = if (inSgo && hasSgo) View.VISIBLE else View.GONE
     }
 
-    private fun updateTabBar() {
+    private fun updateTabBar(animate: Boolean = true) {
+        val isNothing = pal.isMySchool
         tabViews.forEachIndexed { idx, (box, ic, txt) ->
             val on = idx == activeTab
-            box.background = if (on) pal.tabActiveDrawable(9f, density) else null
-            val col = if (on) pal.text else pal.muted
-            ic.setColorFilter(if (on) pal.accent else pal.muted)
+            box.background = if (on) pal.tabActiveDrawable(if (isNothing) 18f else 9f, density) else null
+            val col = if (on) (if (isNothing) Color.BLACK else pal.text) else pal.muted
+            val icCol = if (on) (if (isNothing) Color.BLACK else pal.accent) else pal.muted
+            ic.setColorFilter(icCol)
             txt.setTextColor(col)
+            if (on && animate && mainSection == 0) springPop(box)
         }
         sgoTabViews.forEachIndexed { idx, (box, ic, txt) ->
             val on = idx == sgoTab
-            box.background = if (on) pal.tabActiveDrawable(9f, density) else null
-            val col = if (on) pal.text else pal.muted
-            ic.setColorFilter(if (on) pal.accent else pal.muted)
+            box.background = if (on) pal.tabActiveDrawable(if (isNothing) 18f else 9f, density) else null
+            val col = if (on) (if (isNothing) Color.BLACK else pal.text) else pal.muted
+            val icCol = if (on) (if (isNothing) Color.BLACK else pal.accent) else pal.muted
+            ic.setColorFilter(icCol)
             txt.setTextColor(col)
+            if (on && animate && mainSection == 1) springPop(box)
         }
     }
 
     private fun updateHeader() {
         if (mainSection == 2) {
-            topSubtitle.text = "GPT-OSS 120B · учебный помощник · гр. ${Repo.group(this)}"
+            topSubtitle.text = "${aiUi.activeModelLabel()} · гр. ${Repo.group(this)}"
             return
         }
         if (mainSection == 1) {
@@ -1191,21 +1255,7 @@ class MainActivity : Activity() {
             scrollAiToBottom(smooth = false)
         }
         if (animate) {
-            view.alpha = 0f
-            if (slideDir != 0) {
-                view.translationX = dp(32 * slideDir).toFloat()
-                view.translationY = 0f
-            } else {
-                view.translationX = 0f
-                view.translationY = dp(10).toFloat()
-            }
-            view.animate()
-                .alpha(1f)
-                .translationX(0f)
-                .translationY(0f)
-                .setDuration(210)
-                .setInterpolator(DecelerateInterpolator())
-                .start()
+            animateSpringCascade(view, slideDir)
         }
     }
 
@@ -1732,15 +1782,8 @@ class MainActivity : Activity() {
         host.removeAllViews()
         host.addView(nextView)
         if (scrollView.scrollY > 0) scrollView.smoothScrollTo(0, 0)
-
-        nextView.alpha = 0.45f
-        nextView.translationX = dp(24 * slideDir).toFloat()
-        nextView.animate()
-            .alpha(1f)
-            .translationX(0f)
-            .setDuration(165)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
+        activeChipView?.let { springPop(it) }
+        animateSpringCascade(nextView, slideDir)
     }
 
     /** Тихо обновляет только живую шкалу/карточки текущего дня без мерцания и пересоздания ленты дат. */
@@ -2259,12 +2302,102 @@ class MainActivity : Activity() {
     }
 
     private fun buildStatusCard(st: Status): View {
+        val isNothing = pal.isMySchool
         val fill = if (CustomBg.hasActiveAppBackdrop(this)) pal.surfaceSoft else pal.surface
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = pal.box(fill, pal.border, 18f, density)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            elevation = dp(3).toFloat()
+            background = if (isNothing) pal.cardBg(24f, density) else pal.box(fill, pal.border, 18f, density)
+            setPadding(dp(if (isNothing) 18 else 14), dp(if (isNothing) 16 else 12), dp(if (isNothing) 18 else 14), dp(if (isNothing) 15 else 12))
+            elevation = if (isNothing) 0f else dp(3).toFloat()
+        }
+        if (isNothing) {
+            val microLabel = when (st.kind) {
+                StatusKind.NOW -> "ИДЁТ ПАРА · СЕЙЧАС"
+                StatusKind.BREAK -> "ПЕРЕМЕНА"
+                StatusKind.BEFORE -> "СЛЕДУЮЩАЯ ПАРА"
+                StatusKind.DONE -> "ДЕНЬ ЗАВЕРШЁН"
+                else -> "РАСПИСАНИЕ"
+            }
+            val topHeader = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            topHeader.addView(TextView(this).apply {
+                text = microLabel
+                textSize = 10.5f
+                letterSpacing = 0.16f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(pal.muted)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (st.right.isNotEmpty()) {
+                topHeader.addView(TextView(this).apply {
+                    text = st.right
+                    textSize = 11f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setTextColor(Color.WHITE)
+                    background = pal.outlinePill(12f, density)
+                    setPadding(dp(10), dp(3), dp(10), dp(3))
+                })
+            }
+            box.addView(topHeader, lpMatchWrap(bottom = dp(10)))
+
+            // Кругло-точечные 5x7 цифры (как в Dnevnik 5.5) для времени / обратного отсчёта
+            val timeMatch = Regex("\\d{1,2}:\\d{2}").find(st.right + " " + st.text)
+                ?: Regex("\\d{1,2}:\\d{2}").find(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
+            val mainRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            if (timeMatch != null) {
+                mainRow.addView(
+                    DotMatrixView(this, timeMatch.value, Color.WHITE, 4.4f),
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        rightMargin = dp(14)
+                    }
+                )
+            }
+            val infoCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            infoCol.addView(TextView(this).apply {
+                text = st.text
+                textSize = 16f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setTextColor(Color.WHITE)
+            })
+            if (st.remaining.isNotEmpty()) {
+                infoCol.addView(TextView(this).apply {
+                    text = st.remaining
+                    textSize = 12f
+                    setTextColor(pal.text2)
+                    setPadding(0, dp(3), 0, 0)
+                })
+            }
+            mainRow.addView(infoCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (st.kind == StatusKind.BEFORE) {
+                val routePill = TextView(this).apply {
+                    text = "Маршрут"
+                    textSize = 11.5f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    setTextColor(Color.BLACK)
+                    background = pal.primaryBtnBg(18f, density)
+                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                    isClickable = true
+                    isFocusable = true
+                }
+                attachPressScale(routePill)
+                routePill.setOnClickListener { haptic(it); showRouteDialog() }
+                mainRow.addView(routePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
+            }
+            if (st.kind == StatusKind.DONE) {
+                box.isClickable = true
+                box.isFocusable = true
+                attachPressScale(box)
+                box.setOnClickListener { fireConfetti() }
+            }
+            box.addView(mainRow)
+            if (st.progress >= 0) {
+                box.addView(buildProgressStrip(st.progress, st.elapsed, st.remaining), lpMatchWrap(top = dp(12)))
+            }
+            return box
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -4912,9 +5045,9 @@ class MainActivity : Activity() {
         v.setOnTouchListener { view, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN ->
-                    view.animate().scaleX(0.97f).scaleY(0.97f).setDuration(90).start()
+                    view.animate().scaleX(0.945f).scaleY(0.945f).setDuration(80).setInterpolator(DecelerateInterpolator()).start()
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                    view.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(280).setInterpolator(springBounce).start()
             }
             false
         }

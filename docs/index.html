@@ -148,24 +148,63 @@
     height: 36px; border: 1px solid transparent; border-radius: 9px;
     background: transparent; color: var(--muted);
     font: 500 12px/1 var(--font-ui); cursor: pointer; white-space: nowrap;
-    transition: background .16s var(--ease), color .16s var(--ease), border-color .16s var(--ease), transform .12s var(--ease);
+    transition: background .22s var(--spring-soft, cubic-bezier(.16,1,.3,1)), color .18s ease, border-color .18s ease, transform .26s cubic-bezier(.34,1.56,.64,1);
   }
   .seg button svg { font-size: 14px !important; }
   .seg button.on {
     background: var(--tab-active); border-color: var(--border);
     color: var(--text); font-weight: 600;
     box-shadow: var(--card-shadow);
+    animation: dockPop .32s cubic-bezier(.34,1.56,.64,1) both;
   }
   .seg button.on svg { color: var(--accent); }
-  .seg button:active { transform: scale(.98); }
+  .seg button:active { transform: scale(.94); transition-duration: .08s; }
 
   .pane {}
-  .pane.anim { animation: fadeUp .18s var(--ease) both; }
-  @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-  .day-body.slide-l { animation: slideL .18s var(--ease) both; }
-  .day-body.slide-r { animation: slideR .18s var(--ease) both; }
-  @keyframes slideL { from { opacity: .5; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
-  @keyframes slideR { from { opacity: .5; transform: translateX(-16px); } to { opacity: 1; transform: translateX(0); } }
+  .pane.anim { animation: fadeUp .28s cubic-bezier(.22,1.15,.36,1) both; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes springCardIn {
+    0% { opacity: 0; transform: translateY(18px) scale(.955); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes dockPop {
+    0% { transform: scale(.89); }
+    60% { transform: scale(1.03); }
+    100% { transform: scale(1); }
+  }
+  @keyframes modalSpring {
+    0% { opacity: 0; transform: translateY(20px) scale(.93); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .pane.anim .status-card,
+  .pane.anim .panel,
+  .pane.anim .sgo-ledger,
+  .pane.anim .ai-prompts > .ai-chip,
+  .pane.anim .cards > .card,
+  .pane.anim .cards > .ev-card,
+  .day-body.slide-l .cards > .card,
+  .day-body.slide-r .cards > .card {
+    animation: springCardIn .38s cubic-bezier(.22,1.16,.36,1) both;
+  }
+  .pane.anim .cards > *:nth-child(2), .pane.anim .ai-prompts > *:nth-child(2) { animation-delay: 36ms; }
+  .pane.anim .cards > *:nth-child(3), .pane.anim .ai-prompts > *:nth-child(3) { animation-delay: 72ms; }
+  .pane.anim .cards > *:nth-child(4), .pane.anim .ai-prompts > *:nth-child(4) { animation-delay: 108ms; }
+  .pane.anim .cards > *:nth-child(5) { animation-delay: 144ms; }
+  .pane.anim .cards > *:nth-child(6) { animation-delay: 180ms; }
+  .pane.anim .cards > *:nth-child(n+7) { animation-delay: 210ms; }
+  .day-body.slide-l { animation: slideL .30s cubic-bezier(.22,1.15,.36,1) both; }
+  .day-body.slide-r { animation: slideR .30s cubic-bezier(.22,1.15,.36,1) both; }
+  @keyframes slideL { from { opacity: .25; transform: translateX(22px) scale(.985); } to { opacity: 1; transform: translateX(0) scale(1); } }
+  @keyframes slideR { from { opacity: .25; transform: translateX(-22px) scale(.985); } to { opacity: 1; transform: translateX(0) scale(1); } }
+  .modal-bg.open .modal { animation: modalSpring .34s cubic-bezier(.22,1.18,.36,1) both; }
+  .bottom-dock button { transition: background .22s ease, color .18s ease, transform .28s cubic-bezier(.34,1.56,.64,1); }
+  .bottom-dock button:active { transform: scale(.92); transition-duration: .08s; }
+  .bottom-dock button.on { animation: dockPop .32s cubic-bezier(.34,1.56,.64,1) both; }
+  .card, .day-chip, .btn-main, .tile-btn, .ai-chip { transition: transform .28s cubic-bezier(.34,1.56,.64,1), border-color .18s ease, background .18s ease; }
+  .card:active, .day-chip:active, .btn-main:active, .tile-btn:active, .ai-chip:active { transform: scale(.955); transition-duration: .08s; }
+  @media (prefers-reduced-motion: reduce) {
+    .pane.anim, .pane.anim *, .day-body, .modal, .bottom-dock button.on, .seg button.on { animation: none !important; transition-duration: .01ms !important; }
+  }
 
   .banner {
     display: flex; align-items: center; gap: 8px;
@@ -557,62 +596,141 @@
     border-color: rgba(255, 255, 255, 0.24);
   }
 
-  /* Светлый дневниковый стиль «Моя школа» */
+  /* Фирменный стиль «Дневник 5.5» (Nothing OS: чистый #000000, точечные внутренние рамки • • •, белые пилюли и 5x7 dot-matrix) */
   body.myschool-style {
-    --bg: #F2F6FC;
-    --card: #FFFFFF;
-    --card-solid: #FFFFFF;
-    --raised: #EBF2FF;
-    --badge-bg: #EEF4FF;
-    --border: rgba(37, 99, 235, 0.12);
-    --border-soft: rgba(37, 99, 235, 0.08);
-    --border-strong: rgba(37, 99, 235, 0.24);
-    --primary-bg: #2563EB;
-    --primary-fg: #FFFFFF;
-    --dock-bg: rgba(255, 255, 255, 0.92);
-    --card-shadow: 0 4px 16px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(37, 99, 235, 0.06);
+    --bg: #000000;
+    --card: #000000;
+    --card-solid: #000000;
+    --raised: #0A0A0A;
+    --badge-bg: #111111;
+    --border: rgba(255, 255, 255, 0.34);
+    --border-soft: rgba(255, 255, 255, 0.24);
+    --border-strong: rgba(255, 255, 255, 0.65);
+    --accent: #FFFFFF;
+    --accent-soft: rgba(255, 255, 255, 0.10);
+    --accent-bdr: rgba(255, 255, 255, 0.45);
+    --primary-bg: #FFFFFF;
+    --primary-fg: #000000;
+    --tab-active: #FFFFFF;
+    --text: #FFFFFF;
+    --text2: rgba(255, 255, 255, 0.76);
+    --muted: rgba(255, 255, 255, 0.55);
+    --dim: rgba(255, 255, 255, 0.42);
+    --track: rgba(255, 255, 255, 0.16);
+    --dock-bg: #000000;
+    --card-shadow: none;
   }
   body.myschool-style .card,
   body.myschool-style .panel,
   body.myschool-style .status-card,
   body.myschool-style .sgo-ledger,
   body.myschool-style .sgo-recent-card,
-  body.myschool-style .bell-card {
-    border-radius: 18px;
-    background: #FFFFFF;
-    box-shadow: var(--card-shadow);
+  body.myschool-style .bell-card,
+  body.myschool-style .ai-msg.a,
+  body.myschool-style .ai-chip {
+    position: relative;
+    border-radius: 24px;
+    background: #000000;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: none;
   }
+  body.myschool-style .card::after,
+  body.myschool-style .panel::after,
+  body.myschool-style .status-card::after,
+  body.myschool-style .sgo-ledger::after,
+  body.myschool-style .bell-card::after,
+  body.myschool-style .ai-msg.a::after,
+  body.myschool-style .ai-chip::after {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border-radius: 19px;
+    border: 1.4px dotted rgba(255, 255, 255, 0.42);
+    pointer-events: none;
+  }
+  body.myschool-style .card.now {
+    border-color: rgba(255, 255, 255, 0.85);
+    background: #000000;
+  }
+  body.myschool-style .card.now::after { border-color: rgba(255, 255, 255, 0.72); }
+  body.myschool-style .card { padding: 16px; }
+  body.myschool-style .panel { padding: 16px; }
+  body.myschool-style .status-card { padding: 17px 18px; }
   body.myschool-style .seg {
-    background: rgba(255, 255, 255, 0.86);
-    border-color: rgba(37, 99, 235, 0.14);
-    border-radius: 14px;
+    background: #000000;
+    border: 1.2px solid rgba(255, 255, 255, 0.45);
+    border-radius: 22px;
+    padding: 3px;
   }
+  body.myschool-style .seg button { border-radius: 19px; color: rgba(255, 255, 255, 0.68); }
   body.myschool-style .seg button.on {
-    background: #2563EB;
-    color: #FFFFFF;
-    border-color: transparent;
-    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.28);
-  }
-  body.myschool-style .day-chip {
     background: #FFFFFF;
-    border-color: rgba(37, 99, 235, 0.12);
-    border-radius: 14px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    color: #000000;
+    border-color: transparent;
+    font-weight: 700;
+  }
+  body.myschool-style .seg button.on svg { color: #000000; }
+  body.myschool-style .day-chip {
+    background: #000000;
+    border: 1.2px solid rgba(255, 255, 255, 0.48);
+    border-radius: 20px;
+    color: #FFFFFF;
   }
   body.myschool-style .day-chip.on {
-    background: #2563EB;
-    color: #FFFFFF;
-    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.30);
+    background: #FFFFFF;
+    border-color: #FFFFFF;
+    color: #000000;
   }
-  body.myschool-style .day-chip.on .wd { color: rgba(255, 255, 255, 0.85); }
-  body.myschool-style .room {
-    background: rgba(37, 99, 235, 0.09);
-    border-color: rgba(37, 99, 235, 0.18);
-    color: #1D4ED8;
+  body.myschool-style .day-chip.on .wd { color: rgba(0, 0, 0, 0.65); }
+  body.myschool-style .day-chip.on .dot { background: #000000; }
+  body.myschool-style .room,
+  body.myschool-style .pill {
+    background: transparent;
+    border: 1.2px solid rgba(255, 255, 255, 0.52);
+    border-radius: 99px;
+    color: #FFFFFF;
+  }
+  body.myschool-style .group-btn,
+  body.myschool-style .icon-btn {
+    background: #000000;
+    border: 1.2px solid rgba(255, 255, 255, 0.48);
+    border-radius: 99px;
+    color: #FFFFFF;
   }
   body.myschool-style .bottom-dock-wrap {
-    box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.05);
+    background: #000000;
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
   }
+  body.myschool-style .bottom-dock { background: #000000; }
+  body.myschool-style .bottom-dock button { border-radius: 20px; color: rgba(255, 255, 255, 0.62); }
+  body.myschool-style .bottom-dock button.on {
+    background: #FFFFFF;
+    color: #000000;
+    font-weight: 700;
+  }
+  body.myschool-style .bottom-dock button.on svg { color: #000000; }
+  body.myschool-style .ai-composer {
+    background: #000000;
+    border: 1.2px solid rgba(255, 255, 255, 0.55);
+    border-radius: 24px;
+  }
+  body.myschool-style .ai-send,
+  body.myschool-style .btn-main {
+    background: #FFFFFF;
+    color: #000000;
+    border-radius: 99px;
+    font-weight: 700;
+  }
+  body.myschool-style .modal {
+    background: #000000;
+    border: 1.2px solid rgba(255, 255, 255, 0.52);
+    border-radius: 26px;
+  }
+  .n-micro {
+    font-size: 10.5px; font-weight: 600; letter-spacing: 0.16em;
+    text-transform: uppercase; color: var(--muted);
+  }
+  .dot-matrix-svg { display: block; flex-shrink: 0; }
 
   .divider { height: 1px; background: var(--border); margin: 14px 0; }
   .range-row { margin-top: 10px; }
@@ -861,8 +979,53 @@
   .sgo-status-dot {
     width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 6px;
   }
-  /* ИИ-помощник по учёбе (Cloudflare Workers AI) */
+  /* ИИ-помощник v2.6.0 (Nemotron 3 Ultra 550B + Qwen 3.8 27B) */
   .ai-wrap { display: flex; flex-direction: column; gap: 10px; }
+  .ai-model-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 13px !important; margin: 0 !important;
+  }
+  .ai-live-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex-shrink: 0;
+    animation: beaconPulse 2.1s ease-in-out infinite;
+  }
+  @keyframes beaconPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.78); } }
+  .ai-model-name {
+    font-size: 12px; font-weight: 600; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  body.myschool-style .ai-model-name { font-size: 11px; letter-spacing: 0.13em; text-transform: uppercase; }
+  .ai-cfg-btn {
+    border: 1.2px solid var(--border-strong); background: transparent; color: var(--text);
+    border-radius: 99px; padding: 5px 11px; font: 600 11.5px/1 var(--font-ui); cursor: pointer; flex-shrink: 0;
+  }
+  .ai-cfg-btn.on { background: var(--primary-bg); color: var(--primary-fg); border-color: transparent; }
+  .ai-cfg-panel { margin: 0 !important; }
+  .ai-model-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .ai-mchip {
+    border: 1.2px solid var(--border); background: transparent; color: var(--text);
+    border-radius: 99px; padding: 6px 11px; font: 500 11.5px/1 var(--font-ui); cursor: pointer;
+  }
+  .ai-mchip.on { background: var(--primary-bg); color: var(--primary-fg); border-color: transparent; font-weight: 700; }
+  .ai-hero-ic {
+    width: 40px; height: 40px; border-radius: 14px; background: var(--accent-soft);
+    border: 1px solid var(--accent-bdr); color: var(--accent);
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  body.myschool-style .ai-hero-ic { background: #FFFFFF; color: #000000; border-color: transparent; }
+  .ai-code {
+    margin: 6px 0; padding: 9px 11px; border-radius: 10px;
+    background: var(--badge-bg); border: 1px solid var(--border-soft);
+    font: 400 12px/1.45 var(--font-mono); overflow-x: auto; white-space: pre-wrap;
+  }
+  .ai-typing { display: inline-flex; align-items: center; gap: 4px; }
+  .ai-typing .td {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+    animation: tdWave 1.1s ease-in-out infinite;
+  }
+  .ai-typing .td:nth-child(2) { animation-delay: .18s; }
+  .ai-typing .td:nth-child(3) { animation-delay: .36s; }
+  @keyframes tdWave { 0%, 100% { opacity: .28; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
   .ai-prompts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .ai-chip {
     text-align: left; padding: 11px 12px; border-radius: 13px;
@@ -1212,8 +1375,8 @@ const BELLS = [
 ];
 
 const DESIGN_PRESETS = [
+  { id: "myschool", name: "Дневник 5.5", light: false, acc: "#FFFFFF", grad: "linear-gradient(180deg,#000000,#000000)", chip: "radial-gradient(circle at 28% 30%, #FFFFFF 1.5px, transparent 2px), radial-gradient(circle at 52% 30%, #FFFFFF 1.5px, transparent 2px), radial-gradient(circle at 76% 30%, #FFFFFF 1.5px, transparent 2px), linear-gradient(135deg,#000000,#0E0E0E)" },
   { id: "glass", name: "Стекло", light: false, acc: "#7DD3FC", grad: "radial-gradient(520px 380px at 85% 12%, rgba(56,189,248,.34), transparent 64%), radial-gradient(460px 360px at 14% 24%, rgba(186,230,253,.22), transparent 62%), radial-gradient(520px 380px at 16% 88%, rgba(99,102,241,.28), transparent 66%), radial-gradient(440px 320px at 82% 62%, rgba(125,211,252,.20), transparent 65%), linear-gradient(160deg,#07101E,#112645 50%,#091528)", chip: "linear-gradient(135deg,#1B3458,#0F213B,#234572)" },
-  { id: "myschool", name: "Моя школа", light: true, acc: "#2563EB", grad: "radial-gradient(520px 360px at 88% 8%, rgba(37,99,235,.13), transparent 64%), radial-gradient(460px 340px at 10% 85%, rgba(16,185,129,.10), transparent 62%), linear-gradient(165deg,#F4F7FC,#EBF2FF 52%,#F6F8FD)", chip: "linear-gradient(135deg,#EFF6FF,#DBEAFE,#93C5FD)" },
   { id: "cyberpunk", name: "Киберпанк", light: false, acc: "#00E5FF", grad: "radial-gradient(460px 320px at 90% 10%, rgba(0,229,255,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(217,70,239,.26), transparent 65%), linear-gradient(160deg,#060B1E,#130E35 52%,#210A38)", chip: "linear-gradient(135deg,#060B1E,#130E35,#210A38)" },
   { id: "crimson", name: "Алый неон", light: false, acc: "#F43F5E", grad: "radial-gradient(460px 320px at 90% 10%, rgba(244,63,94,.32), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(251,146,60,.22), transparent 65%), linear-gradient(160deg,#120509,#270A16 52%,#13070B)", chip: "linear-gradient(135deg,#120509,#270A16,#13070B)" },
   { id: "matrix", name: "Матрица", light: false, acc: "#10B981", grad: "radial-gradient(460px 320px at 90% 10%, rgba(16,185,129,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(34,211,238,.20), transparent 65%), linear-gradient(160deg,#030D09,#062319 52%,#04110D)", chip: "linear-gradient(135deg,#030D09,#062319,#04110D)" },
@@ -1273,6 +1436,14 @@ function resolveEffectiveLight(mode) {
   }
   return false;
 }
+// Одноразовая миграция v2.6.0 на стиль «Дневник 5.5» (Nothing OS #000000 + точечные рамки)
+if (!localStorage.getItem("chkpz_migrated_dnevnik_v26")) {
+  localStorage.setItem("chkpz_migrated_dnevnik_v26", "1");
+  localStorage.setItem("chkpz_bg_preset", "myschool");
+  localStorage.setItem("chkpz_live_bg", "");
+  localStorage.setItem("chkpz_theme_mode", "dark");
+  localStorage.setItem("chkpz_accent", "4");
+}
 const savedThemeMode = localStorage.getItem("chkpz_theme_mode") || (localStorage.getItem("chkpz_light") === "1" ? "light" : "dark");
 
 const urlParams = new URLSearchParams(location.search);
@@ -1316,6 +1487,9 @@ let state = {
   aiMessages: savedAiMsgs,
   aiBusy: false,
   aiError: "",
+  aiModelPref: localStorage.getItem("chkpz_ai_model") || "auto",
+  aiApiKey: localStorage.getItem("chkpz_ai_key") || "",
+  aiCfgOpen: false,
   group: qsGroup || localStorage.getItem("chkpz_group") || "182",
   selectedDate: null,
   bellTab: ({ 2: 1, 6: 2 })[new Date().getDay()] ?? 0,
@@ -1330,7 +1504,7 @@ let state = {
   bgImg: localStorage.getItem("chkpz_bg_img") || "",
   bgBlur: Math.max(0, Math.min(24, Number(localStorage.getItem("chkpz_bg_blur") ?? 6))),
   bgDim: Math.max(15, Math.min(85, Number(localStorage.getItem("chkpz_bg_dim") ?? 55))),
-  bgPreset: localStorage.getItem("chkpz_bg_preset") || "",
+  bgPreset: localStorage.getItem("chkpz_bg_preset") ?? "myschool",
   liveBg: (() => {
     const v = localStorage.getItem("chkpz_live_bg") || "";
     return LIVE_BGS.some(x => x.id === v) ? v : "";
@@ -1587,8 +1761,8 @@ function applyBgPhoto() {
       document.getElementById("metaTheme").setAttribute("content", "#08111F");
       syncTelegramTheme("#08111F");
     } else if (isMySchool) {
-      document.getElementById("metaTheme").setAttribute("content", "#F2F6FC");
-      syncTelegramTheme("#F2F6FC");
+      document.getElementById("metaTheme").setAttribute("content", "#000000");
+      syncTelegramTheme("#000000");
     }
   } else if (state.bgImg) {
     layer.classList.add("on");
@@ -1706,7 +1880,7 @@ function updateHeader() {
   document.querySelectorAll(".bottom-dock button").forEach(b => b.classList.toggle("on", Number(b.dataset.sec) === state.section));
   const sub = document.getElementById("topSub");
   if (inAi) {
-    sub.textContent = `GPT-OSS 120B · учебный помощник · гр. ${state.group}`;
+    sub.textContent = `${aiActiveModelLabel()} · гр. ${state.group}`;
     return;
   }
   if (inSgo) {
@@ -1877,6 +2051,42 @@ function computeDayModel(shown) {
   return { dt, todayIso, nowMin, diff, rel, lessons, states, stIcon, stText, stRight, stProg, stKind, sig };
 }
 
+const DOT_GLYPHS = {
+  "0": ["01110","10001","10011","10101","11001","10001","01110"],
+  "1": ["00100","01100","00100","00100","00100","00100","01110"],
+  "2": ["01110","10001","00001","00010","00100","01000","11111"],
+  "3": ["11110","00001","00001","01110","00001","00001","11110"],
+  "4": ["00010","00110","01010","10010","11111","00010","00010"],
+  "5": ["11111","10000","11110","00001","00001","10001","01110"],
+  "6": ["00110","01000","10000","11110","10001","10001","01110"],
+  "7": ["11111","00001","00010","00100","01000","01000","01000"],
+  "8": ["01110","10001","10001","01110","10001","10001","01110"],
+  "9": ["01110","10001","10001","01111","00001","00010","01100"],
+  ":": ["0","0","1","0","1","0","0"],
+  ".": ["0","0","0","0","0","0","1"],
+  "-": ["000","000","000","111","000","000","000"]
+};
+function dotMatrixSvg(txt, cell = 4.6) {
+  const chars = [...String(txt || "")].filter(c => DOT_GLYPHS[c]);
+  if (!chars.length) return "";
+  let totalCols = 0;
+  chars.forEach((c, idx) => { if (idx > 0) totalCols += 1; totalCols += DOT_GLYPHS[c][0].length; });
+  const w = Math.ceil(totalCols * cell), h = Math.ceil(7 * cell), r = +(cell * 0.37).toFixed(2);
+  let circles = "", x = 0;
+  for (const ch of chars) {
+    const g = DOT_GLYPHS[ch], cw = g[0].length;
+    for (let row = 0; row < 7; row++) {
+      for (let col = 0; col < cw; col++) {
+        const cx = +((x + col + 0.5) * cell).toFixed(2), cy = +((row + 0.5) * cell).toFixed(2);
+        if (g[row][col] === "1") circles += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#FFFFFF"/>`;
+        else if (cw >= 3) circles += `<circle cx="${cx}" cy="${cy}" r="${+(r * 0.52).toFixed(2)}" fill="rgba(255,255,255,0.12)"/>`;
+      }
+    }
+    x += cw + 1;
+  }
+  return `<svg class="dot-matrix-svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-label="${esc(txt)}">${circles}</svg>`;
+}
+
 function renderScheduleDayBody(shown) {
   const m = computeDayModel(shown);
   lastLiveSig = m.sig;
@@ -1899,16 +2109,41 @@ function renderScheduleDayBody(shown) {
     </div>
   </div>`;
 
-  html += `<div class="status-card"${stKind === "DONE" ? ' id="doneStatusCard" style="cursor:pointer"' : ""}>
-    <div class="status-row">
-      <span style="color:var(--accent);font-size:16px;display:flex">${stIcon}</span>
-      <span>${esc(stText)}</span>
-      ${stRight ? `<span class="status-right">${esc(stRight)}</span>` : ""}
-      ${stKind === "BEFORE" ? `<button class="q-chip" id="morningRouteBtn" style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;font-size:11.5px">${IC.nav} Маршрут</button>` : ""}
-      ${stKind === "DONE" ? `<span style="margin-left:auto;color:var(--accent);display:flex">${IC.spark}</span>` : ""}
-    </div>
-    ${stProg ? `<div data-live-prog="status">${progressStripHtml(stProg)}</div>` : ""}
-  </div>`;
+  const isNothing = !state.liveBg && state.bgPreset === "myschool";
+  if (isNothing) {
+    const micro = stKind === "NOW" ? "ИДЁТ ПАРА · СЕЙЧАС" : stKind === "BREAK" ? "ПЕРЕМЕНА" : stKind === "BEFORE" ? "СЛЕДУЮЩАЯ ПАРА" : stKind === "DONE" ? "ДЕНЬ ЗАВЕРШЁН" : "РАСПИСАНИЕ";
+    const nowDt = new Date();
+    const fallbackClock = `${String(nowDt.getHours()).padStart(2, "0")}:${String(nowDt.getMinutes()).padStart(2, "0")}`;
+    const firstTm = lessons.length && lessons[0].times && lessons[0].times[0] ? String(lessons[0].times[0]).split(/[–-]/)[0].trim() : "";
+    const timeHit = (String(stRight || "") + " " + String(stText || "")).match(/\d{1,2}:\d{2}/);
+    const clockStr = (timeHit && timeHit[0]) || (stKind === "DAY" && firstTm) || fallbackClock;
+    html += `<div class="status-card"${stKind === "DONE" ? ' id="doneStatusCard" style="cursor:pointer"' : ""}>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px">
+        <span class="n-micro">${micro}</span>
+        ${stRight ? `<span class="pill" style="font-size:11px;padding:3px 9px">${esc(stRight)}</span>` : ""}
+      </div>
+      <div style="display:flex;align-items:center;gap:14px">
+        ${dotMatrixSvg(clockStr, 4.4)}
+        <div style="min-width:0;flex:1">
+          <div style="font-size:16px;font-weight:700;line-height:1.25">${esc(stText)}</div>
+          ${stProg ? `<div style="font-size:12px;color:var(--text2);margin-top:3px">${esc(stProg.rem)}</div>` : ""}
+        </div>
+        ${stKind === "BEFORE" ? `<button class="btn-main" id="morningRouteBtn" style="padding:7px 12px;font-size:11.5px;flex-shrink:0">Маршрут</button>` : ""}
+      </div>
+      ${stProg ? `<div data-live-prog="status" style="margin-top:12px">${progressStripHtml(stProg)}</div>` : ""}
+    </div>`;
+  } else {
+    html += `<div class="status-card"${stKind === "DONE" ? ' id="doneStatusCard" style="cursor:pointer"' : ""}>
+      <div class="status-row">
+        <span style="color:var(--accent);font-size:16px;display:flex">${stIcon}</span>
+        <span>${esc(stText)}</span>
+        ${stRight ? `<span class="status-right">${esc(stRight)}</span>` : ""}
+        ${stKind === "BEFORE" ? `<button class="q-chip" id="morningRouteBtn" style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;font-size:11.5px">${IC.nav} Маршрут</button>` : ""}
+        ${stKind === "DONE" ? `<span style="margin-left:auto;color:var(--accent);display:flex">${IC.spark}</span>` : ""}
+      </div>
+      ${stProg ? `<div data-live-prog="status">${progressStripHtml(stProg)}</div>` : ""}
+    </div>`;
+  }
 
   html += `<div class="cards">`;
   const personal = eventsForDate(shown.date);
@@ -3298,12 +3533,14 @@ function renderSgoGrades(anim) {
   const barLbl = ["5", "4", "3", "2"];
   const recent = allMarks.filter(x => x.numericMark !== null || x.isDuty).slice(0, 12);
 
+  const isNothing = !state.liveBg && state.bgPreset === "myschool";
   let html = `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner(snap)}
     <div class="panel">
       <div class="sgo-hero">
         <div>
-          <div class="sgo-gpa-val ${gpaCls}-txt">${gpa !== null ? gpa.toFixed(2) : "—"}</div>
-          <div class="sgo-gpa-lbl">Средний балл</div>
+          ${isNothing && gpa !== null
+            ? `${dotMatrixSvg(gpa.toFixed(2), 5.0)}<div class="n-micro" style="margin-top:8px">СРЕДНИЙ БАЛЛ</div>`
+            : `<div class="sgo-gpa-val ${gpaCls}-txt">${gpa !== null ? gpa.toFixed(2) : "—"}</div><div class="sgo-gpa-lbl">Средний балл</div>`}
         </div>
         <div style="text-align:right">
           <div style="font-size:14px;font-weight:600">${esc(snap.termName || "Текущий период")}</div>
@@ -3668,31 +3905,138 @@ async function shiftSgoDiaryWeek(deltaDays) {
   render({ animate: false });
 }
 
-// ---------- ИИ-помощник по учёбе (Cloudflare Workers AI) ----------
+// ---------- ИИ-помощник v2.6.0 (Nemotron 3 Ultra 550B + Qwen 3.8 27B + полный контекст) ----------
+const AI_MODEL_OPTIONS = [
+  { id: "auto", name: "Авто (550B / Qwen 3.8)" },
+  { id: "nemotron550", name: "Nemotron 550B" },
+  { id: "qwen38", name: "Qwen 3.8 27B" },
+  { id: "gemma4", name: "Gemma 4 26B" },
+  { id: "glm47", name: "GLM-4.7 Flash" },
+  { id: "llama33", name: "Llama 3.3 70B" }
+];
+function aiActiveModelLabel() {
+  const k = String(state.aiApiKey || "").trim();
+  const hasKey = k.startsWith("sk-or-") || k.startsWith("nvapi-");
+  switch (state.aiModelPref) {
+    case "nemotron550": return hasKey ? "Nemotron 3 Ultra 550B" : "Nemotron 550B (нужен ключ)";
+    case "qwen38": return "Qwen 3.8 27B";
+    case "gemma4": return "Gemma 4 26B";
+    case "glm47": return "GLM-4.7 Flash";
+    case "llama33": return "Llama 3.3 70B";
+    default: return hasKey ? "Nemotron 3 Ultra 550B" : "Qwen 3.8 27B";
+  }
+}
 function buildAiContext() {
-  const ctx = { group: state.group };
-  const days = (getDays() || []).filter(d => d.date >= iso(new Date()) && d.lessons && d.lessons.length).slice(0, 3);
+  const now = new Date();
+  const todayIso = iso(now);
+  const ctx = {
+    group: state.group,
+    nowText: `${todayIso} (${WEEKDAYS[now.getDay()]}), ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
+  };
+  const allDays = getDays() || [];
+  const days = allDays.filter(d => d.date >= todayIso && d.lessons && d.lessons.length).slice(0, 7);
   if (days.length) {
+    const todayDay = days.find(d => d.date === todayIso);
+    if (todayDay) {
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+      for (const l of todayDay.lessons) {
+        const hs = (l.times || []).map(t => String(t).split(/[–-]/).map(parseMin)).filter(x => x.length === 2 && x[0] !== null && x[1] !== null);
+        if (!hs.length) continue;
+        if (nowMin >= hs[0][0] && nowMin < hs[hs.length - 1][1]) {
+          ctx.currentLessonText = `Идёт ${l.n}-я пара: ${l.subject}${l.room ? ` (каб.${l.room})` : ""}, до конца ${hs[hs.length - 1][1] - nowMin} мин`;
+          break;
+        }
+        if (nowMin < hs[0][0]) {
+          ctx.currentLessonText = `Следующая ${l.n}-я пара через ${hs[0][0] - nowMin} мин: ${l.subject}${l.room ? ` (каб.${l.room})` : ""}`;
+          break;
+        }
+      }
+    }
     ctx.scheduleText = days.map(d => {
-      const ls = d.lessons.map(l => `${l.n}. ${l.subject}${l.room ? ` (каб.${l.room})` : ""}`).join("; ");
+      const ls = d.lessons.map(l => {
+        const tm = l.times && l.times.length ? ` [${l.times[0]}..${l.times[l.times.length - 1]}]` : "";
+        const rm = l.room ? ` каб.${l.room}` : "";
+        const tc = l.teacher ? ` (${l.teacher})` : "";
+        const nt = getNote(d.date, l.n);
+        return `${l.n}. ${l.subject}${tm}${rm}${tc}${nt ? ` {заметка: ${nt}}` : ""}`;
+      }).join("; ");
       return `${d.date}: ${ls}`;
     }).join("\n");
   }
-  if (state.sgoSnap && !state.sgoSnap.isDemo) {
-    const m = sgoComputeModel(state.sgoSnap);
-    const lines = m.subjects.slice(0, 16).map(s =>
-      `${s.subject}: ср. ${s.weightedAvg !== null ? s.weightedAvg.toFixed(2) : "—"}${s.termMark ? ` (итог ${s.termMark})` : ""}${s.dutyCount ? `, долгов: ${s.dutyCount}` : ""}`
-    );
-    if (m.gpa !== null) lines.unshift(`Общий средний балл: ${m.gpa.toFixed(2)}, долгов: ${m.debts.length}`);
+  const evs = loadEvents().filter(e => e.d >= todayIso).sort((a, b) => a.d.localeCompare(b.d) || a.t.localeCompare(b.t)).slice(0, 15);
+  if (evs.length) {
+    ctx.notesText = evs.map(e => `${e.d} ${e.t} — ${e.title}${e.p ? ` (${e.p})` : ""}`).join("\n");
+  }
+  if (state.sgoSnap) {
+    const snap = state.sgoSnap;
+    const demoPrefix = snap.isDemo ? "[Демо-данные СГО] " : "";
+    const m = sgoComputeModel(snap);
+
+    // 1) Домашние задания и работы из дневника (+ подгруженные недели)
+    const mergedDays = [...(snap.days || [])];
+    for (const extra of Object.values(state.sgoExtraWeeks || {})) {
+      if (Array.isArray(extra)) mergedDays.push(...extra);
+    }
+    const seenHw = new Set();
+    const hwPrio = [], hwRest = [];
+    mergedDays.sort((a, b) => String(b.dateIso || "").localeCompare(String(a.dateIso || "")));
+    for (const d of mergedDays) {
+      for (const l of (d.lessons || [])) {
+        for (const a of (l.assignments || [])) {
+          const ttl = String(a.title || "").trim();
+          const cm = String(a.comment || "").trim();
+          if (!ttl && !cm) continue;
+          const due = a.dueDateIso || d.dateIso || "";
+          const key = `${a.id || 0}|${due}|${l.subject}|${ttl}`;
+          if (seenHw.has(key)) continue;
+          seenHw.add(key);
+          const isHw = /домаш/i.test(a.typeName || "") || /^дз$/i.test(a.typeAbbr || "") || due >= todayIso || !a.markText;
+          const mark = a.markText ? ` [оценка: ${a.markText}]` : (a.isDuty ? " [ДОЛГ •]" : " [не сдано]");
+          const w = a.weight > 0 ? ` (вес ${a.weight})` : "";
+          const line = `${due} · ${l.subject} (${a.typeName || a.typeAbbr || "Задание"}): ${ttl}${w}${mark}${cm ? ` — ${cm}` : ""}`;
+          (isHw ? hwPrio : hwRest).push(line);
+        }
+      }
+    }
+    const hwAll = [...hwPrio.slice(0, 28), ...hwRest.slice(0, 10)];
+    if (hwAll.length) ctx.homeworkText = demoPrefix + hwAll.join("\n");
+
+    // 2) Долги («точки»)
+    if (m.debts && m.debts.length) {
+      ctx.debtsText = demoPrefix + m.debts.slice(0, 25).map(d =>
+        `${d.dueDateIso || "без даты"} · ${d.subject}: ${d.title || d.typeName || "Обязательная работа"}${d.weight > 0 ? ` (вес ${d.weight})` : ""}`
+      ).join("\n");
+    }
+
+    // 3) Оценки, средний балл и последние отметки
+    const lines = m.subjects.slice(0, 20).map(s => {
+      const recent = (s.marks || []).slice(-6).map(x => x.weight > 0 ? `${x.markText}(в${x.weight})` : x.markText).join(",");
+      return `${s.subject}: ср. ${s.weightedAvg !== null ? s.weightedAvg.toFixed(2) : "—"}${s.termMark ? ` (итог ${s.termMark})` : ""}${s.dutyCount ? `, долгов: ${s.dutyCount}` : ""}${recent ? ` [${recent}]` : ""}`;
+    });
+    if (m.gpa !== null) lines.unshift(`${demoPrefix}Общий средний балл: ${m.gpa.toFixed(2)}, долгов: ${(m.debts || []).length}`);
+    const latest = (m.allMarks || []).filter(x => x.numericMark !== null || x.isDuty).slice(0, 12);
+    if (latest.length) {
+      lines.push("Последние отметки:");
+      latest.forEach(x => lines.push(`  ${x.dateIso} · ${x.subject}: ${x.markText} (вес ${x.weight}) — ${x.title || x.typeName}`));
+    }
     ctx.gradesText = lines.join("\n");
+
+    // 4) Объявления колледжа
+    if (snap.announcements && snap.announcements.length) {
+      ctx.feedText = demoPrefix + snap.announcements.slice(0, 5).map(a =>
+        `${a.dateIso || ""} · ${a.title || ""}: ${String(a.content || "").replace(/\s+/g, " ").slice(0, 160)}`
+      ).join("\n");
+    }
   }
   return ctx;
 }
 function formatAiMd(raw) {
-  return esc(raw)
-    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\n/g, "<br>");
+  let s = esc(raw);
+  s = s.replace(/```[a-zA-Z0-9_-]*\n([\s\S]*?)```/g, (_, code) => `<pre class="ai-code">${code.trim()}</pre>`);
+  s = s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  s = s.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  s = s.replace(/\n/g, "<br>");
+  return s;
 }
 function saveAiHistory() {
   try { localStorage.setItem("chkpz_ai_chat", JSON.stringify(state.aiMessages.slice(-20))); } catch (_) {}
@@ -3711,24 +4055,43 @@ function scrollAiToBottom(smooth = false) {
   setTimeout(jump, 90);
 }
 function renderAiChat(anim) {
-  const hasRealSgo = Boolean(state.sgoSnap && !state.sgoSnap.isDemo);
+  const hasSgo = Boolean(state.sgoSnap);
   const prompts = [
-    { h: "Разбери мои оценки", s: hasRealSgo ? "На основе данных СГО" : "Советы как подтянуть балл", q: hasRealSgo ? "Проанализируй мои текущие оценки и долги из Сетевого города. Какие предметы важнее подтянуть в первую очередь и как быстрее выйти на более высокий балл?" : "Как лучше всего исправить средний балл 3.8 в колледже, если у работ разный вес (10–50)?" },
-    { h: "План на ближайший день", s: `Пары группы ${state.group}`, q: "Посмотри моё ближайшее расписание и составь короткий план, к каким парам лучше подготовиться заранее." },
-    { h: "Объясни сложную тему", s: "Математика, физика, ИТ", q: "Объясни простыми словами с примером, как находить производную сложной функции." },
-    { h: "Подготовь к зачёту", s: "Шпаргалка и вопросы", q: "Дай короткий план подготовки к контрольной по физике за 1 вечер + 3 проверочных вопроса." }
+    { h: "Сделай мою домашку", s: hasSgo ? "Из дневника СГО" : "Готовые решения", q: "Посмотри все мои актуальные домашние задания из дневника Сетевого города и выдай готовые решения по каждому пункту." },
+    { h: "Разбери долги и оценки", s: hasSgo ? "Веса и точки СГО" : "Поднять балл", q: "Проанализируй мои текущие оценки с весами и просроченные долги из Сетевого города. Что нужно закрыть первым, чтобы максимально поднять средний балл?" },
+    { h: "План на неделю", s: `Пары гр. ${state.group} и дела`, q: "Проанализируй моё расписание на ближайшую неделю, личные дела и заметки: где самый нагруженный день и к чему готовиться заранее?" },
+    { h: "Реши задачу / код", s: "Без лишних отказов", q: "Помоги разобрать сложную задачу или написать лабораторную по информатике/математике. Спроси, что нужно сделать." }
   ];
   let html = `<div class="pane ai-wrap${anim ? " anim" : ""}">`;
+  html += `<div class="panel ai-model-bar">
+    <div style="display:flex;align-items:center;gap:8px;min-width:0">
+      <span class="ai-live-dot"></span>
+      <span class="ai-model-name">${esc(aiActiveModelLabel())}</span>
+    </div>
+    <button class="ai-cfg-btn${state.aiCfgOpen ? " on" : ""}" id="aiCfgBtn">${state.aiCfgOpen ? "Скрыть" : "Модель / 550B"}</button>
+  </div>`;
+  if (state.aiCfgOpen) {
+    html += `<div class="panel ai-cfg-panel">
+      <div class="n-micro">МОДЕЛЬ ИИ</div>
+      <div class="ai-model-chips">${AI_MODEL_OPTIONS.map(o => `<button class="ai-mchip${state.aiModelPref === o.id ? " on" : ""}" data-aimodel="${o.id}">${esc(o.name)}</button>`).join("")}</div>
+      <div class="n-micro" style="margin-top:12px">NEMOTRON 3 ULTRA 550B (БЕСПЛАТНЫЙ КЛЮЧ, БЕЗ VPN)</div>
+      <div style="font-size:11.5px;color:var(--text2);line-height:1.45;margin:4px 0 8px">Вставь бесплатный ключ OpenRouter (<code>sk-or-...</code>) или NVIDIA Build (<code>nvapi-...</code>) — работает из РФ через твой Cloudflare Worker без VPN. Без ключа сразу работает Qwen 3.8 27B.</div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input class="inp" id="aiKeyInp" type="text" placeholder="sk-or-v1-... или nvapi-..." value="${esc(state.aiApiKey)}" style="flex:1;margin:0;height:40px">
+        <button class="btn-main" id="aiKeySaveBtn" style="padding:0 16px;height:40px;flex-shrink:0">OK</button>
+      </div>
+    </div>`;
+  }
   if (!state.aiMessages.length) {
     html += `<div class="panel" style="margin-bottom:2px">
       <div style="display:flex;align-items:center;gap:11px;margin-bottom:10px">
-        <div style="width:40px;height:40px;border-radius:12px;background:var(--accent-soft);border:1px solid var(--accent-bdr);color:var(--accent);display:grid;place-items:center;flex-shrink:0">${IC.spark}</div>
+        <div class="ai-hero-ic">${IC.spark}</div>
         <div>
-          <div style="font-size:15.5px;font-weight:600">Учебный ИИ-помощник</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">Поможет с ДЗ, темами, оценками и расписанием</div>
+          <div style="font-size:16px;font-weight:700">ИИ-помощник</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">Видит твоё ДЗ, оценки, долги, пары и заметки</div>
         </div>
       </div>
-      <div style="font-size:12px;color:var(--text2);line-height:1.45">Работает бесплатно на GPT-OSS 120B (резерв: Qwen 3.8 / Gemma 4). Задай любой вопрос ниже или выбери быстрый сценарий:</div>
+      <div style="font-size:12.5px;color:var(--text2);line-height:1.45">Решает домашку, пишет конспекты и код без нравоучений, разбирает все твои оценки и долги из Сетевого города. Выбери сценарий или напиши ниже:</div>
     </div>
     <div class="ai-prompts">${prompts.map((p, i) => `<button class="ai-chip" data-aiprompt="${i}"><b>${esc(p.h)}</b><span>${esc(p.s)}</span></button>`).join("")}</div>`;
   } else {
@@ -3742,13 +4105,13 @@ function renderAiChat(anim) {
       }
     });
     if (state.aiBusy) {
-      html += `<div class="ai-msg a" style="color:var(--muted)">Думаю над ответом…</div>`;
+      html += `<div class="ai-msg a ai-typing"><span class="td"></span><span class="td"></span><span class="td"></span><span style="margin-left:6px;color:var(--muted)">Думаю над ответом…</span></div>`;
     }
     html += `</div>`;
   }
   if (state.aiError) html += `<div class="sgo-err" style="margin:0">${esc(state.aiError)}</div>`;
   html += `<div class="ai-composer">
-    <textarea class="ai-inp" id="aiInp" rows="1" placeholder="Спроси по учёбе, ДЗ или оценкам…" ${state.aiBusy ? "disabled" : ""}></textarea>
+    <textarea class="ai-inp" id="aiInp" rows="1" placeholder="Спроси про ДЗ, оценки, пары или любую задачу…" ${state.aiBusy ? "disabled" : ""}></textarea>
     <button class="ai-send" id="aiSendBtn" ${state.aiBusy ? "disabled" : ""} aria-label="Отправить">${IC.nav}</button>
   </div></div>`;
   return html;
@@ -3769,8 +4132,10 @@ async function sendAiMessage(text) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        messages: state.aiMessages.slice(-10).map(m => ({ role: m.role, content: m.content })),
-        context: buildAiContext()
+        messages: state.aiMessages.slice(-12).map(m => ({ role: m.role, content: m.content })),
+        context: buildAiContext(),
+        modelPref: state.aiModelPref || "auto",
+        apiKey: (state.aiApiKey || "").trim()
       })
     });
     const j = await r.json();
@@ -3793,12 +4158,39 @@ function render(opts = {}) {
   const host = document.getElementById("host");
   if (state.section === 2) {
     host.innerHTML = renderAiChat(anim);
-    const hasRealSgo = Boolean(state.sgoSnap && !state.sgoSnap.isDemo);
+    const cfgBtn = document.getElementById("aiCfgBtn");
+    if (cfgBtn) cfgBtn.addEventListener("click", () => { tgHaptic("light"); state.aiCfgOpen = !state.aiCfgOpen; render({ animate: false }); });
+    host.querySelectorAll("[data-aimodel]").forEach(b => b.addEventListener("click", () => {
+      tgHaptic("light");
+      state.aiModelPref = b.dataset.aimodel;
+      localStorage.setItem("chkpz_ai_model", state.aiModelPref);
+      render({ animate: false });
+    }));
+    const keySaveBtn = document.getElementById("aiKeySaveBtn");
+    const keyInp = document.getElementById("aiKeyInp");
+    if (keySaveBtn && keyInp) {
+      keySaveBtn.addEventListener("click", () => {
+        const k = keyInp.value.trim();
+        state.aiApiKey = k;
+        localStorage.setItem("chkpz_ai_key", k);
+        if (k.startsWith("sk-or-") || k.startsWith("nvapi-")) {
+          state.aiModelPref = "auto";
+          localStorage.setItem("chkpz_ai_model", "auto");
+          toast("Ключ сохранён · Nemotron 3 Ultra 550B");
+        } else if (!k) {
+          toast("Ключ очищен · встроенный Qwen 3.8 27B");
+        } else {
+          toast("Ожидается ключ sk-or-... или nvapi-...");
+        }
+        state.aiCfgOpen = false;
+        render({ animate: false });
+      });
+    }
     const promptTexts = [
-      hasRealSgo ? "Проанализируй мои текущие оценки и долги из Сетевого города. Какие предметы важнее подтянуть в первую очередь и как быстрее выйти на более высокий балл?" : "Как лучше всего исправить средний балл 3.8 в колледже, если у работ разный вес (10–50)?",
-      "Посмотри моё ближайшее расписание и составь короткий план, к каким парам лучше подготовиться заранее.",
-      "Объясни простыми словами с примером, как находить производную сложной функции.",
-      "Дай короткий план подготовки к контрольной по физике за 1 вечер + 3 проверочных вопроса."
+      "Посмотри все мои актуальные домашние задания из дневника Сетевого города и выдай готовые решения по каждому пункту.",
+      "Проанализируй мои текущие оценки с весами и просроченные долги из Сетевого города. Что нужно закрыть первым, чтобы максимально поднять средний балл?",
+      "Проанализируй моё расписание на ближайшую неделю, личные дела и заметки: где самый нагруженный день и к чему готовиться заранее?",
+      "Помоги разобрать сложную задачу или написать лабораторную по информатике/математике. Спроси, что нужно сделать."
     ];
     host.querySelectorAll("[data-aiprompt]").forEach(b => b.addEventListener("click", () => {
       tgHaptic("light");

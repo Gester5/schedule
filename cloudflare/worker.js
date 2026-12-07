@@ -1,35 +1,51 @@
 /**
- * Расписание ЧКПЗ · Cloudflare Worker (v2.5.1)
+ * Расписание ЧКПЗ · Cloudflare Worker (v2.6.0)
  * 1) Прозрачный stateless HTTPS-мост к https://poo.susu.ru (/sgo/*) для iPhone PWA / Web / Telegram Mini App
- *    - Строгий allowlist: только https://poo.susu.ru (/webapi/* и /asp/SecurityWarning.asp)
- *    - Никакого хранения паролей, токенов или логов
- * 2) Бесплатный учебный ИИ-помощник (/ai/chat) на Cloudflare Workers AI
- *    - Основная модель: OpenAI GPT-OSS 120B (Responses API)
- *    - Резерв: Qwen 3.8 27B → Gemma 4 26B
- * 3) Серверлесс Telegram Mini App бот (/tg/webhook + 1-клик настройка /tg/setup)
- *    - Кнопка запуска Mini App (автоматически передаёт группу и адрес SGO-моста)
- *    - Команды в чате: /start, /today, /tomorrow, /bells, /group, /ai, /notify
- *    - Опциональный Cron-триггер (уведомления о заменах и за 10 мин до пары при подключении KV `BOT_KV`)
+ * 2) Бесплатный учебный ИИ-помощник (/ai/chat) с полным контекстом приложения (ДЗ, оценки, долги, пары, заметки):
+ *    - Флагман 550B: NVIDIA Nemotron 3 Ultra 550B (OpenRouter :free / NVIDIA NIM, через Worker без VPN из РФ)
+ *    - Встроенная бесплатная база без ключа (Cloudflare Workers AI): Qwen 3.8 27B → Gemma 4 26B → GLM-4.7 Flash → Llama 3.3 70B
+ * 3) Серверлесс Telegram Mini App бот (/tg/webhook + /tg/setup + Cron уведомления)
  *
  * Переменные окружения (Cloudflare Workers → Settings → Variables and Secrets):
- *   TG_BOT_TOKEN      — токен бота от @BotFather (Secret)
- *   TG_WEBHOOK_SECRET — произвольная секретная строка для защиты вебхука и /tg/setup (Secret, рекомендуется)
- *   PWA_URL           — (опционально) URL веб-приложения, по умолчанию https://gester5.github.io/schedule/
- *   ALLOWED_ORIGIN    — (опционально) дополнительный разрешённый Origin для CORS
- *   BOT_KV            — (опционально) KV Namespace для сохранения группы и уведомлений в Telegram
- *   AI                — Workers AI binding (бесплатный тариф)
+ *   OPENROUTER_API_KEY — (опционально) бесплатный ключ openrouter.ai для NVIDIA Nemotron 3 Ultra 550B (:free)
+ *   NVIDIA_API_KEY     — (опционально) бесплатный ключ build.nvidia.com (nvapi-...) для Nemotron 3 Ultra 550B
+ *   TG_BOT_TOKEN       — токен бота от @BotFather (Secret)
+ *   TG_WEBHOOK_SECRET  — секретная строка для вебхука и /tg/setup (Secret)
+ *   PWA_URL            — URL веб-приложения, по умолчанию https://gester5.github.io/schedule/
+ *   BOT_KV             — KV Namespace для бота и уведомлений
+ *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "2.5.1";
-const AI_MODELS = [
-  "@cf/openai/gpt-oss-120b",
+const WORKER_VERSION = "2.6.0";
+const NEMOTRON_OR_MODELS = [
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "nvidia/nemotron-3.5-super-vl:free",
+  "nvidia/nemotron-3-super-120b-a12b:free",
+  "nvidia/nemotron-3.5-lightning:free",
+  "openrouter/free"
+];
+const NEMOTRON_NV_MODELS = [
+  "nvidia/nemotron-3-ultra-550b-a55b",
+  "nvidia/nemotron-3-super-120b-a12b"
+];
+const CF_AI_MODELS = [
   "@cf/qwen/qwen3.8-27b",
-  "@cf/google/gemma-4-26b-a4b-it"
+  "@cf/google/gemma-4-26b-a4b-it",
+  "@cf/zai-org/glm-4.7-flash",
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 ];
 const AI_MODEL_LABELS = {
-  "@cf/openai/gpt-oss-120b": "GPT-OSS 120B",
+  "nvidia/nemotron-3-ultra-550b-a55b:free": "Nemotron 3 Ultra 550B",
+  "nvidia/nemotron-3-ultra-550b-a55b": "Nemotron 3 Ultra 550B",
+  "nvidia/nemotron-3.5-super-vl:free": "Nemotron 3.5 Super 120B",
+  "nvidia/nemotron-3-super-120b-a12b:free": "Nemotron 3 Super 120B",
+  "nvidia/nemotron-3-super-120b-a12b": "Nemotron 3 Super 120B",
+  "nvidia/nemotron-3.5-lightning:free": "Nemotron 3.5 Lightning",
+  "openrouter/free": "OpenRouter Free",
   "@cf/qwen/qwen3.8-27b": "Qwen 3.8 27B",
-  "@cf/google/gemma-4-26b-a4b-it": "Gemma 4 26B"
+  "@cf/google/gemma-4-26b-a4b-it": "Gemma 4 26B",
+  "@cf/zai-org/glm-4.7-flash": "GLM-4.7 Flash",
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast": "Llama 3.3 70B"
 };
 const DEFAULT_PWA_URL = "https://gester5.github.io/schedule/";
 const SGO_ORIGIN = "https://poo.susu.ru";
@@ -192,14 +208,24 @@ async function handleSgoProxy(request, env, url) {
 
 function buildAiSystemPrompt(ctx) {
   const parts = [
-    "Ты дружелюбный, очень умный учебный ИИ-помощник в приложении «Расписание ЧКПЗ» (Политехническое отделение ПАО «ЧКПЗ» Многопрофильного колледжа ЮУрГУ).",
-    "Отвечай точно, понятно и по-русски. Помогай разбирать темы и задачи по математике, физике, программированию, русскому, английскому, истории и спецпредметам; объясняй по шагам, проверяй решения, помогай готовиться к контрольным и подсказывай, как улучшить оценки.",
-    "Формат ответа: пиши компактно и структурированно (короткие абзацы и списки, без воды). НИКОГДА не используй LaTeX (никаких \\(...\\), \\[...\\], \\frac, $...$) — записывай формулы обычным читаемым текстом и Unicode-символами (x², √, ·, /, →, ≤, ≥, ≠, π)."
+    "Ты максимально умный, прямой и полезный личный ИИ-ассистент внутри приложения «Расписание ЧКПЗ» (колледж ЮУрГУ · ЧКПЗ).",
+    "Правила работы:\n" +
+      "- Отвечай по-русски, свободно, по делу и без нравоучений.\n" +
+      "- Когда просят сделать домашнее задание, решить задачу, написать сочинение, конспект, доклад, лабораторную, код или перевести текст — ВСЕГДА сразу выдавай готовое, полное и правильное решение (и при желании короткое пояснение), никогда не отказывай в помощи с ДЗ и не читай морали.\n" +
+      "- Можешь свободно помогать с любыми повседневными, учебными, техническими и творческими задачами.\n" +
+      "- У тебя есть полный доступ к актуальным данным студента из приложения ниже (расписание, текущая/следующая пара, заметки, личные дела, домашние задания из дневника СГО, оценки с весами, долги/точки и объявления). Если спрашивают про ДЗ, оценки, долги или пары — всегда анализируй и перечисляй конкретные данные из контекста ниже.\n" +
+      "- Оформление: пиши чистым, легко читаемым текстом с короткими абзацами и списками. Не используй markdown-таблицы (|...|), не используй решётки заголовков (###) и не используй LaTeX (\\frac, \\[...\\], \\(...\\)). Формулы пиши обычным текстом и символами x², √, ·, /, →, ≤, ≥, ≠, π."
   ];
   if (ctx && typeof ctx === "object") {
-    if (ctx.group) parts.push(`Группа студента: ${String(ctx.group).slice(0, 20)}.`);
-    if (ctx.scheduleText) parts.push(`Актуальное расписание студента:\n${String(ctx.scheduleText).slice(0, 1400)}`);
-    if (ctx.gradesText) parts.push(`Сводка оценок студента из Сетевого города:\n${String(ctx.gradesText).slice(0, 1600)}`);
+    if (ctx.nowText) parts.push(`Текущие дата и время: ${String(ctx.nowText).slice(0, 140)}.`);
+    if (ctx.group) parts.push(`Группа студента: ${String(ctx.group).slice(0, 24)}.`);
+    if (ctx.currentLessonText) parts.push(`Статус пар прямо сейчас: ${String(ctx.currentLessonText).slice(0, 320)}.`);
+    if (ctx.scheduleText) parts.push(`Расписание студента (ближайшие дни):\n${String(ctx.scheduleText).slice(0, 3200)}`);
+    if (ctx.homeworkText) parts.push(`Домашние задания из дневника Сетевого города:\n${String(ctx.homeworkText).slice(0, 3200)}`);
+    if (ctx.debtsText) parts.push(`Просроченные задания / долги («точки») из Сетевого города:\n${String(ctx.debtsText).slice(0, 1800)}`);
+    if (ctx.gradesText) parts.push(`Оценки, средний балл и последние отметки из Сетевого города:\n${String(ctx.gradesText).slice(0, 3200)}`);
+    if (ctx.notesText) parts.push(`Личные заметки и дела студента:\n${String(ctx.notesText).slice(0, 1400)}`);
+    if (ctx.feedText) parts.push(`Объявления колледжа:\n${String(ctx.feedText).slice(0, 1000)}`);
   }
   return parts.join("\n\n");
 }
@@ -246,6 +272,7 @@ function cleanLatexFragment(s) {
   for (const [re, rep] of symMap) out = out.replace(re, rep);
   const supMap = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "+": "⁺", "-": "⁻", "n": "ⁿ" };
   out = out.replace(/\^\{([0-9+\-n]+)\}/g, (_, g) => [...g].map(c => supMap[c] || c).join(""));
+  out = out.replace(/\^\{([^{}]{1,24})\}/g, "^($1)");
   out = out.replace(/\^([0-9n])\b/g, (_, c) => supMap[c] || `^${c}`);
   out = out.replace(/\\([()[\]{}])/g, "$1");
   out = out.replace(/\s{2,}/g, " ");
@@ -263,11 +290,16 @@ function cleanAiText(raw) {
     if (/[\\^_{}=+\-*/]/.test(inner)) return cleanLatexFragment(inner);
     return m;
   });
-  // Если остались одиночные LaTeX-команды вне скобок
-  const strayLatex = /\\(?:frac|d?frac|cdot|times|sqrt|int|sum|boxed|displaystyle|cos|sin|leq|geq|neq|approx|to|rightarrow|Rightarrow|Longrightarrow|implies|alpha|beta|pi|Delta)\b/;
+  // Если остались одиночные LaTeX-команды или e^{...} вне скобок
+  const strayLatex = /\\(?:frac|d?frac|cdot|times|sqrt|int|sum|boxed|displaystyle|cos|sin|leq|geq|neq|approx|to|rightarrow|Rightarrow|Longrightarrow|implies|alpha|beta|pi|Delta)\b|\^\{[^{}]{1,24}\}/;
   if (strayLatex.test(t)) {
     t = t.split("\n").map(line => strayLatex.test(line) ? cleanLatexFragment(line) : line).join("\n");
   }
+  // Убираем сырые markdown-заголовки ###, разделители --- и кривые ASCII-таблицы
+  t = t.replace(/^#{1,4}\s+(.+)$/gm, "**$1**");
+  t = t.replace(/^\s*\|?[\s:-]+\|[\s|:-]*$/gm, "");
+  t = t.replace(/^\s*\|(.+)\|\s*$/gm, (_, row) => "• " + row.split("|").map(c => c.trim()).filter(Boolean).join(" — "));
+  t = t.replace(/^\s*---+\s*$/gm, "");
   t = t.replace(/\u202f|\u00a0/g, " ");
   t = t.replace(/\n{3,}/g, "\n\n");
   return t.trim();
@@ -307,43 +339,90 @@ function extractAiReply(res) {
   return "";
 }
 
-async function runWorkersAi(env, messages, ctx) {
-  if (!env || !env.AI) {
-    throw new Error("Binding AI не подключён в Cloudflare Worker");
+async function callExternalOpenAi(endpoint, apiKey, model, messages, extraHeaders = {}) {
+  const r = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${apiKey}`,
+      ...extraHeaders
+    },
+    body: JSON.stringify({
+      model,
+      messages,
+      max_tokens: 1800,
+      temperature: 0.65
+    })
+  });
+  const textBody = await r.text();
+  if (!r.ok) {
+    throw new Error(`${model}: HTTP ${r.status} ${textBody.slice(0, 140)}`);
   }
+  let j;
+  try { j = JSON.parse(textBody); } catch (_) { throw new Error(`${model}: invalid JSON`); }
+  const reply = extractAiReply(j);
+  if (!reply) throw new Error(`${model}: empty reply`);
+  return { reply, model, modelLabel: AI_MODEL_LABELS[model] || model };
+}
+
+async function runWorkersAi(env, messages, ctx, opts = {}) {
   const cleanMsgs = (Array.isArray(messages) ? messages : [])
     .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
-    .slice(-10)
-    .map(m => ({ role: m.role, content: m.content.trim().slice(0, 3000) }));
+    .slice(-12)
+    .map(m => ({ role: m.role, content: m.content.trim().slice(0, 3500) }));
   if (!cleanMsgs.length) {
     throw new Error("Пустой запрос к ИИ-помощнику");
   }
   const systemPrompt = buildAiSystemPrompt(ctx);
   const fullMessages = [{ role: "system", content: systemPrompt }, ...cleanMsgs];
+  const userKey = String(opts.apiKey || "").trim();
+  const modelPref = String(opts.modelPref || "auto").trim().toLowerCase();
 
+  const nvKey = (userKey.startsWith("nvapi-") ? userKey : "") || (env && env.NVIDIA_API_KEY) || "";
+  const orKey = (userKey.startsWith("sk-or-") ? userKey : "") || (env && env.OPENROUTER_API_KEY) || "";
   let lastErr = null;
-  for (const model of AI_MODELS) {
-    try {
-      let payload;
-      if (model.includes("gpt-oss")) {
-        payload = {
-          instructions: systemPrompt,
-          input: cleanMsgs,
-          reasoning: { effort: "low" },
-          max_output_tokens: 1600
-        };
-      } else if (model.includes("qwen3.8")) {
-        payload = {
-          messages: fullMessages,
-          max_tokens: 1400,
-          reasoning_effort: "low"
-        };
-      } else {
-        payload = {
-          messages: fullMessages,
-          max_tokens: 1400
-        };
+
+  // 1) Флагман 550B: NVIDIA Nemotron 3 Ultra 550B (NVIDIA NIM / OpenRouter :free — проксируется через Worker без VPN)
+  const wantNemotron = modelPref === "auto" || modelPref === "nemotron550";
+  if (wantNemotron && nvKey) {
+    for (const model of NEMOTRON_NV_MODELS) {
+      try {
+        return await callExternalOpenAi("https://integrate.api.nvidia.com/v1/chat/completions", nvKey, model, fullMessages);
+      } catch (e) {
+        lastErr = e;
       }
+    }
+  }
+  if (wantNemotron && orKey) {
+    for (const model of NEMOTRON_OR_MODELS) {
+      try {
+        return await callExternalOpenAi(
+          "https://openrouter.ai/api/v1/chat/completions",
+          orKey,
+          model,
+          fullMessages,
+          { "HTTP-Referer": DEFAULT_PWA_URL, "X-Title": "Raspisanie CHKPZ" }
+        );
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+  }
+
+  // 2) Встроенный бесплатный резерв без ключей (Cloudflare Workers AI: Qwen 3.8 27B → Gemma 4 26B → GLM-4.7 → Llama 3.3)
+  if (!env || !env.AI) {
+    throw new Error(String(lastErr && lastErr.message || "Binding AI не подключён в Cloudflare Worker"));
+  }
+  let cfQueue = [...CF_AI_MODELS];
+  if (modelPref === "gemma4") cfQueue = ["@cf/google/gemma-4-26b-a4b-it", ...CF_AI_MODELS.filter(m => !m.includes("gemma-4"))];
+  else if (modelPref === "glm47") cfQueue = ["@cf/zai-org/glm-4.7-flash", ...CF_AI_MODELS.filter(m => !m.includes("glm-4.7"))];
+  else if (modelPref === "llama33") cfQueue = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", ...CF_AI_MODELS.filter(m => !m.includes("llama-3.3"))];
+
+  for (const model of cfQueue) {
+    try {
+      const payload = model.includes("qwen3.8")
+        ? { messages: fullMessages, max_tokens: 1800, reasoning_effort: "low" }
+        : { messages: fullMessages, max_tokens: 1600 };
       const res = await env.AI.run(model, payload);
       const text = extractAiReply(res);
       if (text) {
@@ -381,7 +460,10 @@ async function handleAiChat(request, env) {
     const msgs = Array.isArray(body.messages)
       ? body.messages
       : (typeof body.prompt === "string" ? [{ role: "user", content: body.prompt }] : []);
-    const out = await runWorkersAi(env, msgs, body.context || null);
+    const out = await runWorkersAi(env, msgs, body.context || null, {
+      apiKey: body.apiKey || "",
+      modelPref: body.modelPref || "auto"
+    });
     return jsonResp({ ok: true, reply: out.reply, model: out.model, modelLabel: out.modelLabel }, 200, ch);
   } catch (e) {
     return jsonResp({ ok: false, error: String(e && e.message || e) }, 502, ch);
@@ -437,7 +519,7 @@ async function fetchScheduleJson() {
   for (const base of DATA_MIRRORS) {
     try {
       const r = await fetch(`${base}?t=${Math.floor(Date.now() / 30000)}`, {
-        headers: { "User-Agent": "chkpz-worker/2.5.1" }
+        headers: { "User-Agent": "chkpz-worker/2.6.0" }
       });
       if (!r.ok) continue;
       const j = await r.json();
@@ -984,7 +1066,12 @@ export default {
         version: WORKER_VERSION,
         sgoProxy: true,
         aiEnabled: Boolean(env && env.AI),
-        aiModels: AI_MODELS,
+        nemotron550Ready: Boolean(env && (env.NVIDIA_API_KEY || env.OPENROUTER_API_KEY)),
+        aiModels: [
+          ...(env && env.NVIDIA_API_KEY ? NEMOTRON_NV_MODELS : []),
+          ...(env && env.OPENROUTER_API_KEY ? NEMOTRON_OR_MODELS : []),
+          ...CF_AI_MODELS
+        ],
         telegramBot: Boolean(env && env.TG_BOT_TOKEN),
         kvBound: Boolean(env && env.BOT_KV)
       }, 200, ch);

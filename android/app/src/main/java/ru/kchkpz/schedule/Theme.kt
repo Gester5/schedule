@@ -5,8 +5,11 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.ClipDrawable
@@ -15,6 +18,145 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
+import android.view.View
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Фирменная карточка стиля «Дневник 5.5» (Nothing OS):
+ * чистый чёрный #000000 фон со скруглением и внутренней кругло-точечной рамкой (• • • •) с отступом 5dp.
+ */
+class DottedFrameDrawable(
+    private val fillColor: Int,
+    private val dotColor: Int,
+    private val radiusDp: Float,
+    private val density: Float,
+    private val outerStrokeColor: Int = 0
+) : Drawable() {
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = fillColor
+    }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.25f * density
+        color = dotColor
+        strokeCap = Paint.Cap.ROUND
+        pathEffect = DashPathEffect(floatArrayOf(0.1f * density, 6f * density), 0f)
+    }
+    private val outerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * density
+        color = outerStrokeColor
+    }
+    private val rect = RectF()
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        val r = radiusDp * density
+        rect.set(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
+        canvas.drawRoundRect(rect, r, r, fillPaint)
+        if (outerStrokeColor != 0) {
+            val o = 0.8f * density
+            rect.set(b.left + o, b.top + o, b.right - o, b.bottom - o)
+            canvas.drawRoundRect(rect, (r - o).coerceAtLeast(0f), (r - o).coerceAtLeast(0f), outerPaint)
+        }
+        val inset = 5f * density
+        if (b.width() > inset * 2.5f && b.height() > inset * 2.5f) {
+            rect.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset)
+            val ir = (r - inset).coerceAtLeast(4f * density)
+            canvas.drawRoundRect(rect, ir, ir, dotPaint)
+        }
+    }
+
+    override fun setAlpha(alpha: Int) {
+        fillPaint.alpha = alpha
+        dotPaint.alpha = (alpha * 0.45f).toInt()
+    }
+
+    override fun setColorFilter(cf: ColorFilter?) {
+        fillPaint.colorFilter = cf
+        dotPaint.colorFilter = cf
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
+/**
+ * Оригинальный рендерер 5×7 кругло-точечных цифр (Dot-Matrix) для часов, таймера пары и среднего балла.
+ */
+class DotMatrixView(
+    context: Context,
+    private var textValue: String,
+    private val dotColor: Int = Color.WHITE,
+    private val cellDp: Float = 4.6f
+) : View(context) {
+    companion object {
+        private val GLYPHS: Map<Char, Array<String>> = mapOf(
+            '0' to arrayOf("01110", "10001", "10011", "10101", "11001", "10001", "01110"),
+            '1' to arrayOf("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
+            '2' to arrayOf("01110", "10001", "00001", "00010", "00100", "01000", "11111"),
+            '3' to arrayOf("11110", "00001", "00001", "01110", "00001", "00001", "11110"),
+            '4' to arrayOf("00010", "00110", "01010", "10010", "11111", "00010", "00010"),
+            '5' to arrayOf("11111", "10000", "11110", "00001", "00001", "10001", "01110"),
+            '6' to arrayOf("00110", "01000", "10000", "11110", "10001", "10001", "01110"),
+            '7' to arrayOf("11111", "00001", "00010", "00100", "01000", "01000", "01000"),
+            '8' to arrayOf("01110", "10001", "10001", "01110", "10001", "10001", "01110"),
+            '9' to arrayOf("01110", "10001", "10001", "01111", "00001", "00010", "01100"),
+            ':' to arrayOf("0", "0", "1", "0", "1", "0", "0"),
+            '.' to arrayOf("0", "0", "0", "0", "0", "0", "1"),
+            '-' to arrayOf("000", "000", "000", "111", "000", "000", "000")
+        )
+    }
+
+    private val density = resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dotColor }
+    private val dimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(26, Color.red(dotColor), Color.green(dotColor), Color.blue(dotColor))
+    }
+
+    private fun totalCols(): Int {
+        var cols = 0
+        for (i in textValue.indices) {
+            val g = GLYPHS[textValue[i]] ?: continue
+            if (cols > 0) cols += 1
+            cols += g[0].length
+        }
+        return max(1, cols)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val cell = cellDp * density
+        val w = (totalCols() * cell + 2 * density).toInt()
+        val h = (7 * cell + 2 * density).toInt()
+        setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(h, heightMeasureSpec))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val cols = totalCols()
+        val cell = min(width / cols.toFloat(), height / 7f)
+        val radius = cell * 0.38f
+        var xCol = 0
+        for (ch in textValue) {
+            val g = GLYPHS[ch] ?: continue
+            val cw = g[0].length
+            for (r in 0 until 7) {
+                val row = g[r]
+                for (c in 0 until cw) {
+                    val cx = (xCol + c + 0.5f) * cell
+                    val cy = (r + 0.5f) * cell
+                    if (row[c] == '1') {
+                        canvas.drawCircle(cx, cy, radius, paint)
+                    } else if (cw >= 3) {
+                        canvas.drawCircle(cx, cy, radius * 0.55f, dimPaint)
+                    }
+                }
+            }
+            xCol += cw + 1
+        }
+    }
+}
 
 data class AccentSpec(
     val name: String,
@@ -38,48 +180,52 @@ data class Palette(
     val isMySchool: Boolean = false
 ) {
     val bg: Int = when {
+        isMySchool -> Color.BLACK
         isGlass -> Color.parseColor("#08111F")
-        isMySchool -> Color.parseColor("#F2F6FC")
         light -> Color.parseColor("#F5F5F4")
         else -> Color.parseColor("#0B0B0D")
     }
     val surface: Int = when {
+        isMySchool -> Color.BLACK
         isGlass -> Color.parseColor("#1EEAF4FF")
         light -> Color.parseColor("#FFFFFF")
         else -> Color.parseColor("#141417")
     }
     val modalSurface: Int = when {
+        isMySchool -> Color.BLACK
         isGlass -> Color.parseColor("#EB0D1A2D")
         else -> surface
     }
     val surfaceRaised: Int = when {
+        isMySchool -> Color.parseColor("#0A0A0A")
         isGlass -> Color.parseColor("#1AFFFFFF")
-        isMySchool -> Color.parseColor("#EBF2FF")
         light -> Color.parseColor("#ECECE9")
         else -> Color.parseColor("#1D1D22")
     }
     val tabActiveBg: Int = when {
+        isMySchool -> Color.WHITE
         isGlass -> Color.parseColor("#34FFFFFF")
         light -> Color.parseColor("#FFFFFF")
         else -> Color.parseColor("#26262C")
     }
     val dockBg: Int = when {
+        isMySchool -> Color.BLACK
         isGlass -> Color.parseColor("#CF0B172A")
-        isMySchool -> Color.parseColor("#F5FFFFFF")
         hasLiveBg && light -> Color.parseColor("#E8FFFFFF")
         hasLiveBg -> Color.parseColor("#DF111114")
         light -> Color.parseColor("#F7FFFFFF")
         else -> Color.parseColor("#F5111114")
     }
     val surfaceSoft: Int = when {
+        isMySchool -> Color.BLACK
         isGlass -> Color.parseColor("#24F0F8FF")
-        isMySchool -> Color.parseColor("#FFFFFF")
         hasLiveBg && light -> Color.parseColor("#CCFFFFFF")
         hasLiveBg -> Color.parseColor("#B8141417")
         light -> Color.parseColor("#FFFFFF")
         else -> Color.parseColor("#141417")
     }
     val surfacePast: Int = when {
+        isMySchool -> Color.parseColor("#8C000000")
         isGlass -> Color.parseColor("#12E2F0FF")
         hasLiveBg && light -> Color.parseColor("#88FFFFFF")
         hasLiveBg -> Color.parseColor("#70141417")
@@ -87,53 +233,85 @@ data class Palette(
         else -> Color.parseColor("#8C141417")
     }
     val badgeBg: Int = when {
+        isMySchool -> Color.parseColor("#101010")
         isGlass -> Color.parseColor("#1EFFFFFF")
-        isMySchool -> Color.parseColor("#EEF4FF")
         light -> Color.parseColor("#F0F0ED")
         else -> Color.parseColor("#1D1D22")
     }
     val border: Int = when {
+        isMySchool -> Color.parseColor("#78FFFFFF")
         isGlass -> Color.parseColor("#42FFFFFF")
-        isMySchool -> Color.parseColor("#222563EB")
         hasLiveBg && light -> Color.parseColor("#2018181B")
         hasLiveBg -> Color.parseColor("#22FFFFFF")
         light -> Color.parseColor("#1418181B")
         else -> Color.parseColor("#17FFFFFF")
     }
     val borderSoft: Int = when {
+        isMySchool -> Color.parseColor("#52FFFFFF")
         isGlass -> Color.parseColor("#28FFFFFF")
-        isMySchool -> Color.parseColor("#162563EB")
         light -> Color.parseColor("#0D18181B")
         else -> Color.parseColor("#0FFFFFFF")
     }
     val divider: Int = when {
+        isMySchool -> Color.parseColor("#38FFFFFF")
         isGlass -> Color.parseColor("#2BFFFFFF")
-        isMySchool -> Color.parseColor("#1A2563EB")
         light -> Color.parseColor("#1218181B")
         else -> Color.parseColor("#14FFFFFF")
     }
 
-    val accent: Int = if (light) spec.lightModeText else spec.primary
-    val accentRaw: Int = spec.primary
-    val accent2: Int = spec.secondary
-    val accentTime: Int = if (light) spec.lightModeText else spec.softTextDark
-    val onAccent: Int = if (luminance(if (light) spec.lightModeText else spec.primary) > 0.56f) Color.parseColor("#0B0B0D") else Color.WHITE
+    val accent: Int = when {
+        isMySchool -> Color.WHITE
+        light -> spec.lightModeText
+        else -> spec.primary
+    }
+    val accentRaw: Int = if (isMySchool) Color.WHITE else spec.primary
+    val accent2: Int = if (isMySchool) Color.parseColor("#D4D4D8") else spec.secondary
+    val accentTime: Int = when {
+        isMySchool -> Color.WHITE
+        light -> spec.lightModeText
+        else -> spec.softTextDark
+    }
+    val onAccent: Int = if (isMySchool || luminance(accent) > 0.56f) Color.BLACK else Color.WHITE
 
-    // Спокойная основная кнопка: светлый графит на тёмном / сапфир в «Моя школа» / уголь на светлом
     val primaryFill: Int = when {
-        isMySchool -> Color.parseColor("#2563EB")
+        isMySchool -> Color.WHITE
         light -> Color.parseColor("#18181B")
         else -> Color.parseColor("#F4F4F5")
     }
-    val primaryFg: Int = if (light) Color.WHITE else Color.parseColor("#0B0B0D")
+    val primaryFg: Int = if (isMySchool) Color.BLACK else if (light) Color.WHITE else Color.parseColor("#0B0B0D")
 
-    val text: Int = if (light) Color.parseColor("#18181B") else if (isGlass) Color.parseColor("#F8FAFC") else Color.parseColor("#F4F4F5")
-    val text2: Int = if (light) Color.parseColor("#52525B") else if (isGlass) Color.parseColor("#CBD5E1") else Color.parseColor("#A1A1AA")
-    val muted: Int = if (light) Color.parseColor("#71717A") else if (isGlass) Color.parseColor("#94A3B8") else Color.parseColor("#7E7E88")
-    val dim: Int = if (light) Color.parseColor("#A1A1AA") else if (isGlass) Color.parseColor("#8FA8C4") else Color.parseColor("#52525B")
-    val faded: Int = if (light) Color.parseColor("#D4D4D8") else if (isGlass) Color.parseColor("#6E88A6") else Color.parseColor("#3F3F46")
-    val track: Int = if (light) Color.parseColor("#1418181B") else Color.parseColor("#1AFFFFFF")
-    val switchOffTrack: Int = if (light) Color.parseColor("#D4D4D8") else Color.parseColor("#2E2E35")
+    val text: Int = when {
+        isMySchool -> Color.WHITE
+        light -> Color.parseColor("#18181B")
+        isGlass -> Color.parseColor("#F8FAFC")
+        else -> Color.parseColor("#F4F4F5")
+    }
+    val text2: Int = when {
+        isMySchool -> Color.argb(195, 255, 255, 255)
+        light -> Color.parseColor("#52525B")
+        isGlass -> Color.parseColor("#CBD5E1")
+        else -> Color.parseColor("#A1A1AA")
+    }
+    val muted: Int = when {
+        isMySchool -> Color.argb(145, 255, 255, 255)
+        light -> Color.parseColor("#71717A")
+        isGlass -> Color.parseColor("#94A3B8")
+        else -> Color.parseColor("#7E7E88")
+    }
+    val dim: Int = when {
+        isMySchool -> Color.argb(105, 255, 255, 255)
+        light -> Color.parseColor("#A1A1AA")
+        isGlass -> Color.parseColor("#8FA8C4")
+        else -> Color.parseColor("#52525B")
+    }
+    val faded: Int = when {
+        isMySchool -> Color.argb(72, 255, 255, 255)
+        light -> Color.parseColor("#D4D4D8")
+        isGlass -> Color.parseColor("#6E88A6")
+        else -> Color.parseColor("#3F3F46")
+    }
+    val track: Int = if (isMySchool) Color.argb(46, 255, 255, 255) else if (light) Color.parseColor("#1418181B") else Color.parseColor("#1AFFFFFF")
+    val switchOffTrack: Int = if (isMySchool) Color.argb(60, 255, 255, 255) else if (light) Color.parseColor("#D4D4D8") else Color.parseColor("#2E2E35")
 
     fun accentAlpha(alphaByte: Int): Int =
         Color.argb(alphaByte.coerceIn(0, 255), Color.red(accent), Color.green(accent), Color.blue(accent))
@@ -220,7 +398,42 @@ data class Palette(
         }
 
     // --- Динамические Drawable для MainActivity ---
+    fun cardBg(radiusDp: Float, d: Float): Drawable =
+        if (isMySchool) DottedFrameDrawable(Color.BLACK, Color.argb(120, 255, 255, 255), max(radiusDp, 20f), d, Color.argb(56, 255, 255, 255))
+        else box(surfaceSoft, border, radiusDp, d)
+
+    fun outlinePill(radiusDp: Float, d: Float): Drawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(if (isMySchool) Color.BLACK else surfaceSoft)
+            cornerRadius = radiusDp * d
+            setStroke((1.2f * d).toInt().coerceAtLeast(1), if (isMySchool) Color.argb(155, 255, 255, 255) else border)
+        }
+
+    fun pillDot(color: Int, d: Float): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(color)
+        }
+
     fun box(fill: Int, stroke: Int, radiusDp: Float, d: Float): Drawable {
+        if (isMySchool && (fill == surface || fill == surfaceSoft || fill == modalSurface) && radiusDp >= 12f) {
+            return DottedFrameDrawable(
+                fillColor = Color.BLACK,
+                dotColor = Color.argb(115, 255, 255, 255),
+                radiusDp = max(radiusDp, 20f),
+                density = d,
+                outerStrokeColor = if (stroke != 0) Color.argb(65, 255, 255, 255) else 0
+            )
+        }
+        if (isMySchool && (fill == surfaceRaised || fill == badgeBg)) {
+            return GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(Color.BLACK)
+                cornerRadius = max(radiusDp, 16f) * d
+                setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.argb(135, 255, 255, 255))
+            }
+        }
         if (isGlass && (fill == surface || fill == surfaceSoft || fill == surfaceRaised || fill == badgeBg)) {
             val base = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
@@ -257,12 +470,18 @@ data class Palette(
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(primaryFill)
-            cornerRadius = radiusDp * d
+            cornerRadius = (if (isMySchool) max(radiusDp, 20f) else radiusDp) * d
         }
 
-    /** Активный элемент в компактной сегментированной полосе (нейтральный шаг поверхности или стеклянная капсула). */
+    /** Активный элемент в компактной сегментированной полосе (белая капсула в Дневник 5.5 / нейтральная / стеклянная). */
     fun tabActiveDrawable(radiusDp: Float, d: Float): GradientDrawable =
-        if (isGlass) {
+        if (isMySchool) {
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(Color.WHITE)
+                cornerRadius = max(radiusDp, 18f) * d
+            }
+        } else if (isGlass) {
             GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(Color.parseColor("#4CFFFFFF"), Color.parseColor("#28E0F2FE"))
@@ -281,9 +500,18 @@ data class Palette(
         }
 
     fun ripple(content: Drawable): RippleDrawable =
-        RippleDrawable(ColorStateList.valueOf(if (light) Color.parseColor("#1818181B") else Color.parseColor("#24FFFFFF")), content, null)
+        RippleDrawable(ColorStateList.valueOf(if (light) Color.parseColor("#1818181B") else Color.parseColor("#28FFFFFF")), content, null)
 
     fun nowCardBg(d: Float): Drawable {
+        if (isMySchool) {
+            return DottedFrameDrawable(
+                fillColor = Color.BLACK,
+                dotColor = Color.argb(190, 255, 255, 255),
+                radiusDp = 24f,
+                density = d,
+                outerStrokeColor = Color.argb(220, 255, 255, 255)
+            )
+        }
         val base = box(if (hasLiveBg || isGlass) surfaceSoft else surface, 0, 14f, d)
         val tint = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -295,10 +523,12 @@ data class Palette(
     }
 
     fun nextCardBg(d: Float): Drawable =
-        box(surfaceSoft, accentAlpha(if (light) 0x48 else 0x44), 14f, d)
+        if (isMySchool) DottedFrameDrawable(Color.BLACK, Color.argb(155, 255, 255, 255), 22f, d, Color.argb(135, 255, 255, 255))
+        else box(surfaceSoft, accentAlpha(if (light) 0x48 else 0x44), 14f, d)
 
     fun pillBg(d: Float): Drawable =
-        box(accentAlpha(if (light) 0x16 else 0x1F), accentAlpha(0x38), 8f, d)
+        if (isMySchool) outlinePill(16f, d)
+        else box(accentAlpha(if (light) 0x16 else 0x1F), accentAlpha(0x38), 8f, d)
 
     fun progressDrawable(d: Float): LayerDrawable {
         val bg = box(track, 0, 4f, d)
@@ -378,12 +608,13 @@ object Theme {
         val presetId = if (live) "" else Repo.bgPreset(c)
         val isGlass = presetId == "glass"
         val isMySchool = presetId == "myschool"
+        val effectiveLight = if (isMySchool) false else light
         val idx = Repo.accentIdx(c)
         if (idx == -1) {
             val custom = Repo.customAccent(c)
-            return Palette(light, -1, nearestBucket(custom), fromCustomColor(custom), live, isGlass, isMySchool)
+            return Palette(effectiveLight, -1, nearestBucket(custom), fromCustomColor(custom), live, isGlass, isMySchool)
         }
         val safe = idx.coerceIn(0, ACCENTS.lastIndex)
-        return Palette(light, safe, safe, ACCENTS[safe], live, isGlass, isMySchool)
+        return Palette(effectiveLight, safe, safe, ACCENTS[safe], live, isGlass, isMySchool)
     }
 }

@@ -320,10 +320,24 @@ object Repo {
         prefs(c).edit().putInt("bg_dim", pct.coerceIn(15, 85)).apply()
     }
 
-    /** Дизайнерский пресет оформления (пустая строка = стандарт / своё фото). */
-    fun bgPreset(c: Context): String = prefs(c).getString("bg_preset", "") ?: ""
+    /** Дизайнерский пресет оформления (по умолчанию «myschool» = Дневник 5.5 Nothing OS). */
+    fun bgPreset(c: Context): String = prefs(c).getString("bg_preset", "myschool") ?: "myschool"
     fun setBgPreset(c: Context, id: String) {
         prefs(c).edit().putString("bg_preset", id).apply()
+    }
+
+    /** Одноразовое переключение на новый дизайн «Дневник 5.5» (Nothing OS) при обновлении до v2.6.0. */
+    fun applyV26DefaultStyleOnce(c: Context) {
+        val p = prefs(c)
+        if (!p.getBoolean("migrated_dnevnik_v26", false)) {
+            p.edit()
+                .putBoolean("migrated_dnevnik_v26", true)
+                .putString("bg_preset", "myschool")
+                .putString("live_bg", "")
+                .putString("theme_mode", "dark")
+                .putInt("accent_idx", 4)
+                .apply()
+        }
     }
 
     /** Выбранный вариант иконки приложения на рабочем столе. */
