@@ -247,8 +247,26 @@ object Repo {
     /** Режим темы: 0 = Тёмная, 1 = Светлая, 2 = Как в системе, 3 = По времени (7:00–20:00 светлая). */
     fun themeMode(c: Context): Int {
         val p = prefs(c)
-        if (p.contains("theme_mode")) return p.getInt("theme_mode", THEME_DARK).coerceIn(0, 3)
-        return if (p.getBoolean("light_theme", false)) THEME_LIGHT else THEME_DARK
+        if (p.contains("theme_mode")) {
+            try {
+                return p.getInt("theme_mode", THEME_DARK).coerceIn(0, 3)
+            } catch (_: Exception) {
+                val raw = try { p.getString("theme_mode", null) } catch (_: Exception) { null }
+                val migrated = when (raw?.trim()?.lowercase()) {
+                    "light", "1" -> THEME_LIGHT
+                    "system", "2" -> THEME_SYSTEM
+                    "time", "3" -> THEME_TIME
+                    else -> THEME_DARK
+                }
+                p.edit()
+                    .putInt("theme_mode", migrated)
+                    .putBoolean("light_theme", migrated == THEME_LIGHT)
+                    .apply()
+                return migrated
+            }
+        }
+        val isLight = try { p.getBoolean("light_theme", false) } catch (_: Exception) { false }
+        return if (isLight) THEME_LIGHT else THEME_DARK
     }
 
     fun setThemeMode(c: Context, mode: Int) {
@@ -326,18 +344,22 @@ object Repo {
         prefs(c).edit().putString("bg_preset", id).apply()
     }
 
-    /** Одноразовое переключение на новый дизайн «Дневник 5.5» (Nothing OS) при обновлении до v2.6.0. */
+    /** Одноразовое переключение на новый дизайн «Дневник 5.5» (Nothing OS) при обновлении до v2.6.0+. */
     fun applyV26DefaultStyleOnce(c: Context) {
         val p = prefs(c)
-        if (!p.getBoolean("migrated_dnevnik_v26", false)) {
+        val alreadyMigrated = try { p.getBoolean("migrated_dnevnik_v26", false) } catch (_: Exception) { false }
+        if (!alreadyMigrated) {
             p.edit()
                 .putBoolean("migrated_dnevnik_v26", true)
                 .putString("bg_preset", "myschool")
                 .putString("live_bg", "")
-                .putString("theme_mode", "dark")
+                .putInt("theme_mode", THEME_DARK)
+                .putBoolean("light_theme", false)
                 .putInt("accent_idx", 4)
                 .apply()
         }
+        // Автолечение, если v2.6.0 ранее записала строковый "theme_mode"
+        themeMode(c)
     }
 
     /** Выбранный вариант иконки приложения на рабочем столе. */

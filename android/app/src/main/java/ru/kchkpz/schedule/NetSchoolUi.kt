@@ -515,7 +515,7 @@ class NetSchoolUi(
         val gpaBox = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
         }
-        if (pal.isMySchool && gpa != null) {
+        if (pal.isMySchool && gpa != null && gpa.isFinite()) {
             gpaBox.addView(
                 DotMatrixView(act, String.format(Locale.US, "%.2f", gpa), Color.WHITE, 5.2f),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)

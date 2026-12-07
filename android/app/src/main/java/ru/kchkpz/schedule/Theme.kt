@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
@@ -33,50 +34,75 @@ class DottedFrameDrawable(
     private val density: Float,
     private val outerStrokeColor: Int = 0
 ) : Drawable() {
+    private val safeDensity = density.coerceAtLeast(1f)
+    val cornerRadiusPx: Float get() = radiusDp * safeDensity
+
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         color = fillColor
     }
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.25f * density
+        strokeWidth = 1.25f * safeDensity
         color = dotColor
         strokeCap = Paint.Cap.ROUND
-        pathEffect = DashPathEffect(floatArrayOf(0.1f * density, 6f * density), 0f)
+        pathEffect = DashPathEffect(
+            floatArrayOf((0.45f * safeDensity).coerceAtLeast(0.5f), (5.6f * safeDensity).coerceAtLeast(2f)),
+            0f
+        )
     }
     private val outerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.2f * density
+        strokeWidth = 1.2f * safeDensity
         color = outerStrokeColor
     }
     private val rect = RectF()
 
     override fun draw(canvas: Canvas) {
         val b = bounds
-        val r = radiusDp * density
+        if (b.width() <= 2 || b.height() <= 2) return
+        val maxR = min(b.width(), b.height()) / 2f
+        val r = cornerRadiusPx.coerceIn(0f, maxR)
         rect.set(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
         canvas.drawRoundRect(rect, r, r, fillPaint)
-        if (outerStrokeColor != 0) {
-            val o = 0.8f * density
+        val o = 0.8f * safeDensity
+        if (outerStrokeColor != 0 && b.width() > o * 2f && b.height() > o * 2f) {
             rect.set(b.left + o, b.top + o, b.right - o, b.bottom - o)
-            canvas.drawRoundRect(rect, (r - o).coerceAtLeast(0f), (r - o).coerceAtLeast(0f), outerPaint)
+            val or = (r - o).coerceAtLeast(0f)
+            canvas.drawRoundRect(rect, or, or, outerPaint)
         }
-        val inset = 5f * density
+        val inset = 5f * safeDensity
         if (b.width() > inset * 2.5f && b.height() > inset * 2.5f) {
             rect.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset)
-            val ir = (r - inset).coerceAtLeast(4f * density)
+            val maxIr = min(rect.width(), rect.height()) / 2f
+            val ir = (r - inset).coerceAtLeast(4f * safeDensity).coerceIn(0f, maxIr)
             canvas.drawRoundRect(rect, ir, ir, dotPaint)
         }
     }
 
+    override fun getOutline(outline: Outline) {
+        val b = bounds
+        if (b.width() <= 0 || b.height() <= 0) {
+            outline.setRect(0, 0, 0, 0)
+            outline.alpha = 0f
+            return
+        }
+        val r = cornerRadiusPx.coerceIn(0f, min(b.width(), b.height()) / 2f)
+        outline.setRoundRect(b, r)
+        outline.alpha = if (Color.alpha(fillColor) >= 250) 1f else (Color.alpha(fillColor) / 255f).coerceIn(0f, 1f)
+    }
+
     override fun setAlpha(alpha: Int) {
-        fillPaint.alpha = alpha
-        dotPaint.alpha = (alpha * 0.45f).toInt()
+        val a = alpha.coerceIn(0, 255)
+        fillPaint.alpha = (Color.alpha(fillColor) * a) / 255
+        dotPaint.alpha = (Color.alpha(dotColor) * a) / 255
+        outerPaint.alpha = (Color.alpha(outerStrokeColor) * a) / 255
     }
 
     override fun setColorFilter(cf: ColorFilter?) {
         fillPaint.colorFilter = cf
         dotPaint.colorFilter = cf
+        outerPaint.colorFilter = cf
     }
 
     @Deprecated("Deprecated in Java")
@@ -110,7 +136,7 @@ class DotMatrixView(
         )
     }
 
-    private val density = resources.displayMetrics.density
+    private val density = resources.displayMetrics.density.coerceAtLeast(1f)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dotColor }
     private val dimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(26, Color.red(dotColor), Color.green(dotColor), Color.blue(dotColor))
@@ -134,9 +160,11 @@ class DotMatrixView(
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (width <= 0 || height <= 0) return
         val cols = totalCols()
         val cell = min(width / cols.toFloat(), height / 7f)
         val radius = cell * 0.38f
+        if (radius <= 0f) return
         var xCol = 0
         for (ch in textValue) {
             val g = GLYPHS[ch] ?: continue
@@ -499,8 +527,20 @@ data class Palette(
             }
         }
 
-    fun ripple(content: Drawable): RippleDrawable =
-        RippleDrawable(ColorStateList.valueOf(if (light) Color.parseColor("#1818181B") else Color.parseColor("#28FFFFFF")), content, null)
+    fun ripple(content: Drawable): RippleDrawable {
+        val mask = if (content is DottedFrameDrawable) {
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(Color.WHITE)
+                cornerRadius = content.cornerRadiusPx
+            }
+        } else null
+        return RippleDrawable(
+            ColorStateList.valueOf(if (light) Color.parseColor("#1818181B") else Color.parseColor("#28FFFFFF")),
+            content,
+            mask
+        )
+    }
 
     fun nowCardBg(d: Float): Drawable {
         if (isMySchool) {

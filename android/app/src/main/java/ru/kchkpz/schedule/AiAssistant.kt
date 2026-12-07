@@ -395,6 +395,7 @@ class AiAssistantUi(
                 } else {
                     errorMsg = err ?: "Не удалось получить ответ от нейросети"
                 }
+                if (act.isFinishing || act.isDestroyed) return@runOnUiThread
                 onStateChanged()
                 onScrollBottom()
             }

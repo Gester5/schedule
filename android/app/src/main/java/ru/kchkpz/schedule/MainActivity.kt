@@ -156,7 +156,7 @@ class MainActivity : Activity() {
     private val uiHandler = Handler(Looper.getMainLooper())
     private val liveTick = object : Runnable {
         override fun run() {
-            if (pal.light != Repo.lightTheme(this@MainActivity)) {
+            if (pal.light != Theme.current(this@MainActivity).light) {
                 applyChromeTheme()
                 renderCurrentTab(animate = false)
                 ScheduleWidget.draw(this@MainActivity)
@@ -174,8 +174,10 @@ class MainActivity : Activity() {
 
     private val density get() = resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).toInt()
-    private val springEase = PathInterpolator(0.22f, 1.15f, 0.36f, 1f)
-    private val springBounce = OvershootInterpolator(2.2f)
+    private val springEase: android.view.animation.Interpolator by lazy {
+        try { PathInterpolator(0.22f, 1.15f, 0.36f, 1f) } catch (_: Throwable) { OvershootInterpolator(0.9f) }
+    }
+    private val springBounce: android.view.animation.Interpolator by lazy { OvershootInterpolator(2.2f) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -328,7 +330,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // Если включена авто-тема (система / время суток) и режим сменился — плавно перекрашиваем UI
-        if (pal.light != Repo.lightTheme(this)) {
+        if (pal.light != Theme.current(this).light) {
             applyChromeTheme()
             renderCurrentTab(animate = false)
         } else if (mainSection == 0 && activeTab == 0) {
@@ -2343,7 +2345,7 @@ class MainActivity : Activity() {
 
             // Кругло-точечные 5x7 цифры (как в Dnevnik 5.5) для времени / обратного отсчёта
             val timeMatch = Regex("\\d{1,2}:\\d{2}").find(st.right + " " + st.text)
-                ?: Regex("\\d{1,2}:\\d{2}").find(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
+                ?: Regex("\\d{1,2}:\\d{2}").find(SimpleDateFormat("HH:mm", Locale.US).format(Date()))
             val mainRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL

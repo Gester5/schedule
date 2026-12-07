@@ -242,6 +242,7 @@ object CustomBg {
         val th = hPx.coerceIn(320, 1280)
         val preset = presetById(Repo.bgPreset(c))
         if (preset != null) {
+            if (preset.id == "myschool") return null
             return renderPresetBitmap(preset, tw, th, cornerRadiusPx = 0f)
         }
         if (!Repo.bgApplyApp(c)) return null
