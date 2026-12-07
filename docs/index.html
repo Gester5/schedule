@@ -3931,7 +3931,7 @@ function buildAiContext() {
   const todayIso = iso(now);
   const ctx = {
     group: state.group,
-    nowText: `${todayIso} (${WEEKDAYS[now.getDay()]}), ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
+    nowText: `${todayIso} (${WDAYS[now.getDay()]}), ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
   };
   const allDays = getDays() || [];
   const days = allDays.filter(d => d.date >= todayIso && d.lessons && d.lessons.length).slice(0, 7);
