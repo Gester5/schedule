@@ -6,6 +6,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Typeface
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -24,10 +28,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
 
-data class AiChatMsg(val role: String, val content: String)
+data class AiChatMsg(val role: String, val content: String, val modelLabel: String = "")
 
 /**
- * Нативный учебный ИИ-помощник (Cloudflare Workers AI · Llama 3.3 70B).
+ * Нативный учебный ИИ-помощник (Cloudflare Workers AI · GPT-OSS 120B / Qwen 3.8 27B / Gemma 4 26B).
  * Работает бесплатно через собственный Cloudflare Worker пользователя с учётом расписания и оценок СГО.
  */
 class AiAssistantUi(
@@ -67,8 +71,9 @@ class AiAssistantUi(
                 val o = arr.optJSONObject(i) ?: continue
                 val role = o.optString("role", "")
                 val content = o.optString("content", "").trim()
+                val modelLabel = o.optString("model", "").trim()
                 if ((role == "user" || role == "assistant") && content.isNotEmpty()) {
-                    messages.add(AiChatMsg(role, content))
+                    messages.add(AiChatMsg(role, content, modelLabel))
                 }
             }
         } catch (_: Exception) {}
@@ -79,10 +84,43 @@ class AiAssistantUi(
             val arr = JSONArray()
             val tail = if (messages.size > 20) messages.subList(messages.size - 20, messages.size) else messages
             for (m in tail) {
-                arr.put(JSONObject().put("role", m.role).put("content", m.content))
+                val obj = JSONObject().put("role", m.role).put("content", m.content)
+                if (m.modelLabel.isNotBlank()) obj.put("model", m.modelLabel)
+                arr.put(obj)
             }
             act.getSharedPreferences(PREFS, 0).edit().putString(KEY_HISTORY, arr.toString()).apply()
         } catch (_: Exception) {}
+    }
+
+    private fun formatRichReply(raw: String): CharSequence {
+        val sb = SpannableStringBuilder()
+        var i = 0
+        val n = raw.length
+        while (i < n) {
+            if (i + 1 < n && raw[i] == '*' && raw[i + 1] == '*') {
+                val end = raw.indexOf("**", i + 2)
+                if (end > i + 2) {
+                    val start = sb.length
+                    sb.append(raw, i + 2, end)
+                    sb.setSpan(StyleSpan(Typeface.BOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    i = end + 2
+                    continue
+                }
+            }
+            if (raw[i] == '`') {
+                val end = raw.indexOf('`', i + 1)
+                if (end > i + 1) {
+                    val start = sb.length
+                    sb.append(raw, i + 1, end)
+                    sb.setSpan(TypefaceSpan("monospace"), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    i = end + 1
+                    continue
+                }
+            }
+            sb.append(raw[i])
+            i++
+        }
+        return sb
     }
 
     fun clearHistory() {
@@ -153,15 +191,16 @@ class AiAssistantUi(
 
         Thread {
             var replyText: String? = null
+            var replyModel = ""
             var err: String? = null
             try {
                 val conn = (URL(AI_ENDPOINT).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 15_000
-                    readTimeout = 35_000
+                    readTimeout = 45_000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                    setRequestProperty("User-Agent", "chkpz-schedule-android/2.5.0")
+                    setRequestProperty("User-Agent", "chkpz-schedule-android/2.5.1")
                     setRequestProperty("Accept", "application/json")
                 }
                 try {
@@ -175,6 +214,7 @@ class AiAssistantUi(
                         val j = JSONObject(body)
                         if (j.optBoolean("ok", false)) {
                             replyText = j.optString("reply", "").trim().ifBlank { null }
+                            replyModel = j.optString("modelLabel", "").trim()
                         } else {
                             err = j.optString("error", "Ошибка ответа нейросети")
                         }
@@ -191,7 +231,7 @@ class AiAssistantUi(
             act.runOnUiThread {
                 busy = false
                 if (!replyText.isNullOrBlank()) {
-                    messages.add(AiChatMsg("assistant", replyText))
+                    messages.add(AiChatMsg("assistant", replyText, replyModel))
                     saveHistory()
                 } else {
                     errorMsg = err ?: "Не удалось получить ответ от нейросети"
@@ -245,7 +285,7 @@ class AiAssistantUi(
             topRow.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             hero.addView(topRow)
             hero.addView(TextView(act).apply {
-                text = "Работает бесплатно на Cloudflare Workers AI (Llama 3.3). Задай вопрос ниже или выбери быстрый сценарий:"
+                text = "Работает бесплатно на GPT-OSS 120B (резерв: Qwen 3.8 / Gemma 4). Задай вопрос ниже или выбери быстрый сценарий:"
                 textSize = 12.5f
                 setTextColor(pal.text2)
                 setLineSpacing(dp(2).toFloat(), 1f)
@@ -307,9 +347,8 @@ class AiAssistantUi(
                     else pal.box(pal.surfaceSoft, pal.border, 15f, density)
                     setPadding(dp(13), dp(10), dp(13), dp(10))
                 }
-                val cleanTxt = m.content.replace("**", "")
                 bubble.addView(TextView(act).apply {
-                    text = cleanTxt
+                    text = if (isUser) m.content else formatRichReply(m.content)
                     textSize = 13.5f
                     setTextColor(if (isUser) pal.primaryFg else pal.text)
                     setLineSpacing(dp(2).toFloat(), 1f)
@@ -321,7 +360,7 @@ class AiAssistantUi(
                         gravity = Gravity.CENTER_VERTICAL
                     }
                     foot.addView(TextView(act).apply {
-                        text = "ИИ-помощник"
+                        text = if (m.modelLabel.isNotBlank()) "ИИ · ${m.modelLabel}" else "ИИ-помощник"
                         textSize = 10.5f
                         setTextColor(pal.muted)
                     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
 
 /**
  * Нативный GPU-рендерер живых обоев на OpenGL ES 2.0 (TextureView + EGL14).
- * 5 объёмных шейдеров: Космос (Star Nest), Полярное сияние с отражением в воде,
+ * 5 объёмных шейдеров: Космос (60 FPS параллакс + туманность + метеоры), Полярное сияние с отражением в воде,
  * Ночной 3D-Океан с полной луной, Альпийский Закат с облаками и озером и Жидкий шёлк (Неон).
  * Автоматически уходит в сон (0% CPU/GPU) при паузе или выключении живого фона.
  */
@@ -58,80 +58,123 @@ uniform vec3 uAcc2;
 uniform float uLight;
 
 float hash21(vec2 p) {
-    p = fract(p * vec2(234.34, 435.345));
-    p += dot(p, p + 34.23);
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
     return fract(p.x * p.y);
 }
 
-float starField(vec2 uv, float t) {
-    vec2 gv = fract(uv) - 0.5;
-    vec2 id = floor(uv);
+float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float fbm3(vec2 p) {
+    float v = 0.0;
+    float a = 0.52;
+    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+    v += a * vnoise(p); p = rot * p * 2.04 + vec2(17.1, 31.7); a *= 0.5;
+    v += a * vnoise(p); p = rot * p * 2.02 + vec2(11.3, 23.9); a *= 0.5;
+    v += a * vnoise(p);
+    return v;
+}
+
+vec3 starColor(float h) {
+    vec3 cool = vec3(0.66, 0.82, 1.00);
+    vec3 white = vec3(0.96, 0.97, 1.00);
+    vec3 warm = vec3(1.00, 0.86, 0.66);
+    return h < 0.45 ? mix(cool, white, h / 0.45) : mix(white, warm, (h - 0.45) / 0.55);
+}
+
+vec3 starLayer(vec2 uv, float scale, float density, float t, float glintStrength) {
+    vec2 p = uv * scale;
+    vec2 gv = fract(p) - 0.5;
+    vec2 id = floor(p);
     float n = hash21(id);
-    if (n < 0.82) return 0.0;
-    vec2 offs = vec2(fract(n * 34.5) - 0.5, fract(n * 71.3) - 0.5) * 0.62;
-    float d = length(gv - offs);
-    float tw = 0.55 + 0.45 * sin(t * (1.8 + n * 4.2) + n * 41.0);
-    float core = 0.0052 / max(d * d + 0.0007, 0.0007);
-    float crossGlint = max(0.0, 1.0 - abs(gv.x - offs.x) * 26.0) * max(0.0, 1.0 - abs(gv.y - offs.y) * 4.5)
-                     + max(0.0, 1.0 - abs(gv.y - offs.y) * 26.0) * max(0.0, 1.0 - abs(gv.x - offs.x) * 4.5);
-    return (core * 0.19 + crossGlint * 0.34 * smoothstep(0.94, 0.995, n)) * tw * smoothstep(0.46, 0.02, d);
+    if (n < density) return vec3(0.0);
+
+    float h1 = fract(n * 34.57);
+    float h2 = fract(n * 71.93);
+    float h3 = fract(n * 19.13);
+    vec2 offs = (vec2(h1, h2) - 0.5) * 0.52;
+    vec2 dvec = gv - offs;
+    float d2 = dot(dvec, dvec);
+    float d = sqrt(d2);
+
+    float tw = 0.62 + 0.38 * sin(t * (1.4 + h3 * 3.1) + n * 62.83);
+    float size = 0.45 + 0.85 * fract(n * 113.1);
+    float core = (0.0020 * size) / (d2 + 0.0005);
+    float halo = exp(-d * 14.0) * 0.30 * size;
+
+    float glint = 0.0;
+    if (glintStrength > 0.0 && n > 0.945) {
+        float gx = max(0.0, 1.0 - abs(dvec.x) * 34.0) * max(0.0, 1.0 - abs(dvec.y) * 5.0);
+        float gy = max(0.0, 1.0 - abs(dvec.y) * 34.0) * max(0.0, 1.0 - abs(dvec.x) * 5.0);
+        glint = (gx + gy) * glintStrength * smoothstep(0.945, 0.995, n);
+    }
+
+    float mask = smoothstep(0.23, 0.015, d);
+    float lum = (core * 0.24 + halo + glint) * tw * mask;
+    return starColor(h3) * lum;
+}
+
+float shootingStar(vec2 uv, float t) {
+    float period = 7.5;
+    float seg = floor(t / period);
+    float ph = fract(t / period);
+    if (ph > 0.16) return 0.0;
+    float prog = ph / 0.16;
+    float rnd = hash21(vec2(seg, 13.7));
+    float rnd2 = hash21(vec2(seg, 47.3));
+
+    vec2 startPos = vec2(-0.55 + rnd * 0.95, 0.25 + rnd2 * 0.45);
+    vec2 vel = normalize(vec2(0.82, -0.46 - rnd * 0.18));
+    vec2 head = startPos + vel * (prog * 1.15);
+
+    vec2 rel = uv - head;
+    float along = dot(rel, -vel);
+    float perp = abs(dot(rel, vec2(-vel.y, vel.x)));
+
+    float tailLen = 0.26;
+    float inTail = smoothstep(0.0, 0.012, along) * smoothstep(tailLen, 0.0, along);
+    float core = exp(-perp * 260.0) * inTail * (1.0 - along / tailLen);
+    float tip = exp(-length(rel) * 55.0) * 0.85;
+    float fadeEnv = sin(prog * 3.14159);
+    return (core * 1.15 + tip) * fadeEnv;
 }
 
 void main() {
-    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
-    vec3 dir = vec3(uv * 0.82, 1.0);
-    float t = uTime * 0.011 + 0.36;
-
-    float a1 = 0.52 + sin(uTime * 0.024) * 0.15;
-    float a2 = 0.80 + cos(uTime * 0.019) * 0.11;
-    mat2 rot1 = mat2(cos(a1), sin(a1), -sin(a1), cos(a1));
-    mat2 rot2 = mat2(cos(a2), sin(a2), -sin(a2), cos(a2));
-    dir.xz = rot1 * dir.xz;
-    dir.xy = rot2 * dir.xy;
-
-    vec3 from = vec3(1.0, 0.5, 0.5) + vec3(t * 1.95, t * 0.95, -2.0);
-    from.xz = rot1 * from.xz;
-    from.xy = rot2 * from.xy;
-
-    float s = 0.11;
-    float fade = 1.0;
-    vec3 v = vec3(0.0);
-    for (int r = 0; r < 15; r++) {
-        vec3 p = from + s * dir * 0.52;
-        p = abs(vec3(0.85) - mod(p, vec3(1.70)));
-        float pa = 0.0;
-        float a = 0.0;
-        for (int i = 0; i < 15; i++) {
-            float dp = max(dot(p, p), 0.0005);
-            p = abs(p) / dp - 0.53;
-            float lp = length(p);
-            a += abs(lp - pa);
-            pa = lp;
-        }
-        float dm = max(0.0, 0.34 - a * a * 0.001);
-        a *= a * a;
-        if (r > 5) fade *= 1.0 - dm;
-        v += vec3(0.016, 0.028, 0.068) * fade;
-        v += vec3(s * 0.82, s * s * 1.18, s * s * s * s * 1.85) * a * 0.00185 * fade;
-        fade *= 0.745;
-        s += 0.115;
-    }
-
-    v = mix(vec3(length(v)), v, 0.88);
-    vec3 col = v * 0.0155;
-
     vec2 q = gl_FragCoord.xy / uRes;
-    float neb1 = exp(-length((q - vec2(0.70, 0.72)) * vec2(1.0, 1.25)) * 2.1);
-    float neb2 = exp(-length((q - vec2(0.24, 0.34)) * vec2(1.1, 1.30)) * 2.4);
-    col += vec3(0.045, 0.095, 0.240) * neb1 + vec3(0.115, 0.045, 0.185) * neb2;
+    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
+    float t = mod(uTime, 3600.0);
 
-    float fgStars = starField(uv * 7.2 + vec2(uTime * 0.018, uTime * 0.010), uTime)
-                  + starField(uv * 12.5 - vec2(uTime * 0.011, -uTime * 0.008) + 19.3, uTime + 4.0) * 0.58;
-    col += vec3(0.88, 0.94, 1.0) * fgStars * 0.62;
+    vec3 col = mix(vec3(0.010, 0.014, 0.036), vec3(0.022, 0.036, 0.088), clamp(q.y * 0.85 + 0.12, 0.0, 1.0));
 
-    col = col / (1.0 + col * 0.28);
-    col = pow(max(col, vec3(0.0)), vec3(0.92));
-    col = max(col, vec3(0.008, 0.012, 0.032));
+    vec2 nebUv = uv * 1.65 + vec2(t * 0.008, -t * 0.005);
+    float n1 = fbm3(nebUv);
+    float n2 = fbm3(nebUv * 1.55 - vec2(t * 0.006, t * 0.004) + vec2(4.2, 8.7));
+    float band = exp(-abs(uv.y - uv.x * 0.42 + 0.06) * 2.5);
+
+    vec3 nebSapphire = vec3(0.045, 0.115, 0.290) * smoothstep(0.28, 0.86, n1) * (0.52 + 0.65 * band);
+    vec3 nebViolet = vec3(0.145, 0.055, 0.245) * smoothstep(0.36, 0.90, n2) * (0.45 + 0.55 * band);
+    vec3 nebGlow = mix(vec3(0.08, 0.16, 0.34), uAcc1 * 0.35 + vec3(0.06, 0.10, 0.22), 0.22) * (n1 * n2) * band * 0.72;
+    col += nebSapphire + nebViolet + nebGlow;
+
+    col += starLayer(uv + vec2(t * 0.0022, t * 0.0010), 23.0, 0.72, t * 0.85, 0.0) * 0.44;
+    col += starLayer(uv + vec2(t * 0.0046, t * 0.0020) + vec2(7.3, 13.1), 15.0, 0.78, t * 1.0, 0.0) * 0.66;
+    col += starLayer(uv + vec2(t * 0.0085, t * 0.0038) + vec2(21.7, 5.4), 9.6, 0.84, t * 1.15, 0.24) * 0.88;
+    col += starLayer(uv + vec2(t * 0.0145, t * 0.0062) + vec2(41.2, 18.9), 5.6, 0.88, t * 1.3, 0.62) * 1.08;
+
+    float meteor = shootingStar(uv, t);
+    col += vec3(0.84, 0.93, 1.00) * meteor * 0.95;
+
+    col = col / (1.0 + col * 0.32);
+    col = max(col, vec3(0.008, 0.011, 0.028));
     gl_FragColor = vec4(col, 1.0);
 }
 """,
@@ -980,7 +1023,8 @@ void main() {
                     EGL14.eglSwapBuffers(eglDisplay, eglSurface)
 
                     val frameMs = (System.nanoTime() - nowNs) / 1_000_000L
-                    val sleepMs = 24L - frameMs
+                    val targetMs = if (curMode == "stars") 16L else 24L
+                    val sleepMs = targetMs - frameMs
                     if (sleepMs > 2L && !stopped) {
                         synchronized(lock) {
                             if (!stopped && running && viewVisible && mode.isNotBlank()) {
@@ -1000,7 +1044,7 @@ void main() {
 
         private fun applyScaledBufferSize(vw: Int, vh: Int) {
             val maxDim = max(vw, vh).toFloat()
-            val scale = if (maxDim > 820f) 820f / maxDim else 1f
+            val scale = if (maxDim > 720f) 720f / maxDim else 1f
             val bw = max(180, (vw * scale).roundToInt())
             val bh = max(240, (vh * scale).roundToInt())
             try {

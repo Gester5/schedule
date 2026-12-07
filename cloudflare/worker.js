@@ -1,11 +1,14 @@
 /**
- * Расписание ЧКПЗ · Cloudflare Worker (v2.4.0)
+ * Расписание ЧКПЗ · Cloudflare Worker (v2.5.1)
  * 1) Прозрачный stateless HTTPS-мост к https://poo.susu.ru (/sgo/*) для iPhone PWA / Web / Telegram Mini App
  *    - Строгий allowlist: только https://poo.susu.ru (/webapi/* и /asp/SecurityWarning.asp)
  *    - Никакого хранения паролей, токенов или логов
- * 2) Серверлесс Telegram Mini App бот (/tg/webhook + 1-клик настройка /tg/setup)
+ * 2) Бесплатный учебный ИИ-помощник (/ai/chat) на Cloudflare Workers AI
+ *    - Основная модель: OpenAI GPT-OSS 120B (Responses API)
+ *    - Резерв: Qwen 3.8 27B → Gemma 4 26B
+ * 3) Серверлесс Telegram Mini App бот (/tg/webhook + 1-клик настройка /tg/setup)
  *    - Кнопка запуска Mini App (автоматически передаёт группу и адрес SGO-моста)
- *    - Команды в чате: /start, /today, /tomorrow, /bells, /group, /notify
+ *    - Команды в чате: /start, /today, /tomorrow, /bells, /group, /ai, /notify
  *    - Опциональный Cron-триггер (уведомления о заменах и за 10 мин до пары при подключении KV `BOT_KV`)
  *
  * Переменные окружения (Cloudflare Workers → Settings → Variables and Secrets):
@@ -14,11 +17,20 @@
  *   PWA_URL           — (опционально) URL веб-приложения, по умолчанию https://gester5.github.io/schedule/
  *   ALLOWED_ORIGIN    — (опционально) дополнительный разрешённый Origin для CORS
  *   BOT_KV            — (опционально) KV Namespace для сохранения группы и уведомлений в Telegram
+ *   AI                — Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "2.5.0";
-const AI_PRIMARY_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
-const AI_FALLBACK_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+const WORKER_VERSION = "2.5.1";
+const AI_MODELS = [
+  "@cf/openai/gpt-oss-120b",
+  "@cf/qwen/qwen3.8-27b",
+  "@cf/google/gemma-4-26b-a4b-it"
+];
+const AI_MODEL_LABELS = {
+  "@cf/openai/gpt-oss-120b": "GPT-OSS 120B",
+  "@cf/qwen/qwen3.8-27b": "Qwen 3.8 27B",
+  "@cf/google/gemma-4-26b-a4b-it": "Gemma 4 26B"
+};
 const DEFAULT_PWA_URL = "https://gester5.github.io/schedule/";
 const SGO_ORIGIN = "https://poo.susu.ru";
 const SGO_PORTAL_URL = "https://poo.susu.ru/?AL=Y";
@@ -180,9 +192,9 @@ async function handleSgoProxy(request, env, url) {
 
 function buildAiSystemPrompt(ctx) {
   const parts = [
-    "Ты дружелюбный, умный учебный ИИ-помощник в приложении «Расписание ЧКПЗ» (Политехническое отделение ПАО «ЧКПЗ» Многопрофильного колледжа ЮУрГУ).",
-    "Отвечай чётко, понятно и по-русски. Помогай разбирать темы и домашние задания по математике, физике, информатике, русскому, английскому, истории и спецпредметам, объясняй по шагам, помогай готовиться к контрольным и подсказывай, как улучшить средний балл.",
-    "Пиши компактно и структурированно (короткие абзацы и списки, без лишней воды)."
+    "Ты дружелюбный, очень умный учебный ИИ-помощник в приложении «Расписание ЧКПЗ» (Политехническое отделение ПАО «ЧКПЗ» Многопрофильного колледжа ЮУрГУ).",
+    "Отвечай точно, понятно и по-русски. Помогай разбирать темы и задачи по математике, физике, программированию, русскому, английскому, истории и спецпредметам; объясняй по шагам, проверяй решения, помогай готовиться к контрольным и подсказывай, как улучшить оценки.",
+    "Формат ответа: пиши компактно и структурированно (короткие абзацы и списки, без воды). НИКОГДА не используй LaTeX (никаких \\(...\\), \\[...\\], \\frac, $...$) — записывай формулы обычным читаемым текстом и Unicode-символами (x², √, ·, /, →, ≤, ≥, ≠, π)."
   ];
   if (ctx && typeof ctx === "object") {
     if (ctx.group) parts.push(`Группа студента: ${String(ctx.group).slice(0, 20)}.`);
@@ -192,13 +204,105 @@ function buildAiSystemPrompt(ctx) {
   return parts.join("\n\n");
 }
 
+function cleanLatexFragment(s) {
+  let out = String(s || "");
+  out = out.replace(/\\(?:left|right|bigl|bigr|Bigl|Bigr|biggl|biggr|big|Big|displaystyle|textstyle|!)/g, "");
+  out = out.replace(/\\(?:quad|qquad|,|;|:)/g, " ");
+  // \frac{a}{b} -> (a)/(b) (2 прохода для простых вложений)
+  for (let i = 0; i < 2; i++) {
+    out = out.replace(/\\d?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, (_, a, b) => {
+      const ca = a.trim(), cb = b.trim();
+      const sa = /[+\-\s]/.test(ca) ? `(${ca})` : ca;
+      const sb = /[+\-\s]/.test(cb) ? `(${cb})` : cb;
+      return `${sa}/${sb}`;
+    });
+  }
+  out = out.replace(/\\sqrt\s*\{([^{}]+)\}/g, "√($1)");
+  for (let i = 0; i < 2; i++) {
+    out = out.replace(/\\(?:boxed|text|mathrm|mathbf|mathit|operatorname)\s*\{([^{}]*)\}/g, "$1");
+  }
+  const symMap = [
+    [/\\cdot\b/g, "·"], [/\\times\b/g, "×"], [/\\div\b/g, "÷"],
+    [/\\pm\b/g, "±"], [/\\mp\b/g, "∓"],
+    [/\\leq?\b/g, "≤"], [/\\geq?\b/g, "≥"], [/\\neq?\b/g, "≠"],
+    [/\\approx\b/g, "≈"], [/\\equiv\b/g, "≡"],
+    [/\\Longrightarrow\b|\\Rightarrow\b|\\implies\b/g, "⇒"],
+    [/\\Longleftarrow\b|\\Leftarrow\b/g, "⇐"],
+    [/\\Longleftrightarrow\b|\\Leftrightarrow\b|\\iff\b/g, "⇔"],
+    [/\\longrightarrow\b|\\rightarrow\b|\\to\b/g, "→"], [/\\longleftarrow\b|\\leftarrow\b/g, "←"],
+    [/\\int\b/g, "∫"], [/\\sum\b/g, "∑"], [/\\prod\b/g, "∏"],
+    [/\\partial\b/g, "∂"], [/\\nabla\b/g, "∇"],
+    [/\\forall\b/g, "∀"], [/\\exists\b/g, "∃"],
+    [/\\notin\b/g, "∉"], [/\\in\b/g, "∈"], [/\\subset\b/g, "⊂"],
+    [/\\cup\b/g, "∪"], [/\\cap\b/g, "∩"],
+    [/\\infty\b/g, "∞"], [/\\pi\b/g, "π"], [/\\alpha\b/g, "α"],
+    [/\\beta\b/g, "β"], [/\\gamma\b/g, "γ"], [/\\delta\b/g, "δ"],
+    [/\\Delta\b/g, "Δ"], [/\\theta\b/g, "θ"], [/\\lambda\b/g, "λ"],
+    [/\\mu\b/g, "μ"], [/\\sigma\b/g, "σ"], [/\\Sigma\b/g, "Σ"],
+    [/\\omega\b/g, "ω"], [/\\Omega\b/g, "Ω"], [/\\varphi\b|\\phi\b/g, "φ"],
+    [/\\varepsilon\b|\\epsilon\b/g, "ε"], [/\\degree\b|\^\s*\{?\\circ\}?/g, "°"],
+    [/\\(sin|cos|tan|tg|ctg|cot|arcsin|arccos|arctg|ln|log|lg|exp|lim|max|min)\b/g, "$1"]
+  ];
+  for (const [re, rep] of symMap) out = out.replace(re, rep);
+  const supMap = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "+": "⁺", "-": "⁻", "n": "ⁿ" };
+  out = out.replace(/\^\{([0-9+\-n]+)\}/g, (_, g) => [...g].map(c => supMap[c] || c).join(""));
+  out = out.replace(/\^([0-9n])\b/g, (_, c) => supMap[c] || `^${c}`);
+  out = out.replace(/\\([()[\]{}])/g, "$1");
+  out = out.replace(/\s{2,}/g, " ");
+  return out.trim();
+}
+
+function cleanAiText(raw) {
+  let t = String(raw || "");
+  t = t.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  // Конвертируем display/inline LaTeX-блоки в читаемый Unicode
+  t = t.replace(/\\\[([\s\S]*?)\\\]/g, (_, inner) => `\n${cleanLatexFragment(inner)}\n`);
+  t = t.replace(/\$\$([\s\S]*?)\$\$/g, (_, inner) => `\n${cleanLatexFragment(inner)}\n`);
+  t = t.replace(/\\\(([\s\S]*?)\\\)/g, (_, inner) => cleanLatexFragment(inner));
+  t = t.replace(/\$([^$\n]{1,120})\$/g, (m, inner) => {
+    if (/[\\^_{}=+\-*/]/.test(inner)) return cleanLatexFragment(inner);
+    return m;
+  });
+  // Если остались одиночные LaTeX-команды вне скобок
+  const strayLatex = /\\(?:frac|d?frac|cdot|times|sqrt|int|sum|boxed|displaystyle|cos|sin|leq|geq|neq|approx|to|rightarrow|Rightarrow|Longrightarrow|implies|alpha|beta|pi|Delta)\b/;
+  if (strayLatex.test(t)) {
+    t = t.split("\n").map(line => strayLatex.test(line) ? cleanLatexFragment(line) : line).join("\n");
+  }
+  t = t.replace(/\u202f|\u00a0/g, " ");
+  t = t.replace(/\n{3,}/g, "\n\n");
+  return t.trim();
+}
+
 function extractAiReply(res) {
   if (!res) return "";
-  if (typeof res === "string") return res.trim();
-  if (typeof res.response === "string") return res.response.trim();
+  if (typeof res === "string") return cleanAiText(res);
+  // 1) OpenAI Responses API (@cf/openai/gpt-oss-120b) — пропускаем type === "reasoning"
+  if (Array.isArray(res.output)) {
+    const chunks = [];
+    for (const item of res.output) {
+      if (!item || item.type !== "message") continue;
+      if (typeof item.content === "string") {
+        chunks.push(item.content);
+      } else if (Array.isArray(item.content)) {
+        for (const part of item.content) {
+          if (part && (part.type === "output_text" || part.type === "text" || typeof part.text === "string")) {
+            if (part.text) chunks.push(String(part.text));
+          }
+        }
+      }
+    }
+    const joined = cleanAiText(chunks.join("\n"));
+    if (joined) return joined;
+  }
+  // 2) OpenAI Chat Completions (@cf/qwen/qwen3.8-27b, @cf/google/gemma-4-26b-a4b-it)
   const choice = res.choices && res.choices[0];
   if (choice && choice.message && typeof choice.message.content === "string") {
-    return choice.message.content.trim();
+    const cleaned = cleanAiText(choice.message.content);
+    if (cleaned) return cleaned;
+  }
+  // 3) Legacy Workers AI format
+  if (typeof res.response === "string") {
+    return cleanAiText(res.response);
   }
   return "";
 }
@@ -214,14 +318,41 @@ async function runWorkersAi(env, messages, ctx) {
   if (!cleanMsgs.length) {
     throw new Error("Пустой запрос к ИИ-помощнику");
   }
-  const fullMessages = [{ role: "system", content: buildAiSystemPrompt(ctx) }, ...cleanMsgs];
+  const systemPrompt = buildAiSystemPrompt(ctx);
+  const fullMessages = [{ role: "system", content: systemPrompt }, ...cleanMsgs];
 
   let lastErr = null;
-  for (const model of [AI_PRIMARY_MODEL, AI_FALLBACK_MODEL]) {
+  for (const model of AI_MODELS) {
     try {
-      const res = await env.AI.run(model, { messages: fullMessages, max_tokens: 900 });
+      let payload;
+      if (model.includes("gpt-oss")) {
+        payload = {
+          instructions: systemPrompt,
+          input: cleanMsgs,
+          reasoning: { effort: "low" },
+          max_output_tokens: 1600
+        };
+      } else if (model.includes("qwen3.8")) {
+        payload = {
+          messages: fullMessages,
+          max_tokens: 1400,
+          reasoning_effort: "low"
+        };
+      } else {
+        payload = {
+          messages: fullMessages,
+          max_tokens: 1400
+        };
+      }
+      const res = await env.AI.run(model, payload);
       const text = extractAiReply(res);
-      if (text) return { reply: text, model };
+      if (text) {
+        return {
+          reply: text,
+          model,
+          modelLabel: AI_MODEL_LABELS[model] || model
+        };
+      }
     } catch (e) {
       lastErr = e;
     }
@@ -251,7 +382,7 @@ async function handleAiChat(request, env) {
       ? body.messages
       : (typeof body.prompt === "string" ? [{ role: "user", content: body.prompt }] : []);
     const out = await runWorkersAi(env, msgs, body.context || null);
-    return jsonResp({ ok: true, reply: out.reply, model: out.model }, 200, ch);
+    return jsonResp({ ok: true, reply: out.reply, model: out.model, modelLabel: out.modelLabel }, 200, ch);
   } catch (e) {
     return jsonResp({ ok: false, error: String(e && e.message || e) }, 502, ch);
   }
@@ -306,7 +437,7 @@ async function fetchScheduleJson() {
   for (const base of DATA_MIRRORS) {
     try {
       const r = await fetch(`${base}?t=${Math.floor(Date.now() / 30000)}`, {
-        headers: { "User-Agent": "chkpz-worker/2.4.0" }
+        headers: { "User-Agent": "chkpz-worker/2.5.1" }
       });
       if (!r.ok) continue;
       const j = await r.json();
@@ -853,6 +984,7 @@ export default {
         version: WORKER_VERSION,
         sgoProxy: true,
         aiEnabled: Boolean(env && env.AI),
+        aiModels: AI_MODELS,
         telegramBot: Boolean(env && env.TG_BOT_TOKEN),
         kvBound: Boolean(env && env.BOT_KV)
       }, 200, ch);

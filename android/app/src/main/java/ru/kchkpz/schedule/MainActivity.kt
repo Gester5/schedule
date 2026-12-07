@@ -253,7 +253,7 @@ class MainActivity : Activity() {
                 if (mainSection == 2) renderCurrentTab(animate = false)
             },
             onScrollBottom = {
-                scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
+                scrollAiToBottom(smooth = true)
             }
         )
 
@@ -327,6 +327,8 @@ class MainActivity : Activity() {
             renderCurrentTab(animate = false)
         } else if (mainSection == 0 && activeTab == 0) {
             refreshScheduleDayInPlace()
+        } else if (mainSection == 2 && aiUi.messages.isNotEmpty()) {
+            scrollAiToBottom(smooth = false)
         }
         liveBgView.setRunning(true)
         ScheduleWidget.draw(this)
@@ -692,8 +694,33 @@ class MainActivity : Activity() {
         navAiTxt.setTextColor(if (onAi) pal.accent else pal.muted)
     }
 
+    private fun scrollAiToBottom(smooth: Boolean = false) {
+        if (mainSection != 2 || aiUi.messages.isEmpty()) return
+        val jump = Runnable {
+            if (mainSection != 2) return@Runnable
+            val child = scrollView.getChildAt(0) ?: return@Runnable
+            val targetY = (child.bottom - scrollView.height + scrollView.paddingBottom).coerceAtLeast(0)
+            if (smooth) scrollView.smoothScrollTo(0, targetY) else scrollView.scrollTo(0, targetY)
+        }
+        val vto = scrollView.viewTreeObserver
+        if (vto.isAlive) {
+            vto.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                override fun onGlobalLayout() {
+                    val cur = scrollView.viewTreeObserver
+                    if (cur.isAlive) cur.removeOnGlobalLayoutListener(this)
+                    jump.run()
+                }
+            })
+        }
+        scrollView.post(jump)
+        scrollView.postDelayed(jump, 120L)
+    }
+
     private fun switchMainSection(target: Int) {
-        if (mainSection == target) return
+        if (mainSection == target) {
+            if (target == 2 && aiUi.messages.isNotEmpty()) scrollAiToBottom(smooth = true)
+            return
+        }
         haptic(bottomDock)
         val dir = if (target > mainSection) 1 else -1
         mainSection = target
@@ -701,8 +728,13 @@ class MainActivity : Activity() {
         updateTabBar()
         updateSectionChrome()
         updateHeader()
-        renderCurrentTab(animate = true, slideDir = dir)
-        scrollView.smoothScrollTo(0, 0)
+        val returnToAiChat = (target == 2 && aiUi.messages.isNotEmpty())
+        renderCurrentTab(animate = !returnToAiChat, slideDir = dir)
+        if (returnToAiChat) {
+            scrollAiToBottom(smooth = false)
+        } else {
+            scrollView.smoothScrollTo(0, 0)
+        }
         // Тихое автообновление оценок, официального отчёта и весов при первом входе в Сетевой город
         val needsSync = !sgoAutoRefreshed ||
             sgoSnapshot?.weightsSynced == false ||
@@ -752,7 +784,7 @@ class MainActivity : Activity() {
 
     private fun updateHeader() {
         if (mainSection == 2) {
-            topSubtitle.text = "Llama 3.3 · учебный помощник · гр. ${Repo.group(this)}"
+            topSubtitle.text = "GPT-OSS 120B · учебный помощник · гр. ${Repo.group(this)}"
             return
         }
         if (mainSection == 1) {
@@ -1155,6 +1187,9 @@ class MainActivity : Activity() {
         }
         contentHost.removeAllViews()
         contentHost.addView(view)
+        if (mainSection == 2 && aiUi.messages.isNotEmpty()) {
+            scrollAiToBottom(smooth = false)
+        }
         if (animate) {
             view.alpha = 0f
             if (slideDir != 0) {
