@@ -2306,74 +2306,98 @@ class MainActivity : Activity() {
     private fun buildStatusCard(st: Status): View {
         val isNothing = pal.isMySchool
         val fill = if (CustomBg.hasActiveAppBackdrop(this)) pal.surfaceSoft else pal.surface
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = if (isNothing) pal.cardBg(24f, density) else pal.box(fill, pal.border, 18f, density)
-            setPadding(dp(if (isNothing) 18 else 14), dp(if (isNothing) 16 else 12), dp(if (isNothing) 18 else 14), dp(if (isNothing) 15 else 12))
-            elevation = if (isNothing) 0f else dp(3).toFloat()
-        }
         if (isNothing) {
-            val microLabel = when (st.kind) {
-                StatusKind.NOW -> "ИДЁТ ПАРА · СЕЙЧАС"
-                StatusKind.BREAK -> "ПЕРЕМЕНА"
-                StatusKind.BEFORE -> "СЛЕДУЮЩАЯ ПАРА"
-                StatusKind.DONE -> "ДЕНЬ ЗАВЕРШЁН"
-                else -> "РАСПИСАНИЕ"
+            // На другие дни: без часов и без времени начала пар — только чистая карточка количества пар
+            if (st.kind == StatusKind.DAY) {
+                val dayCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = pal.cardBg(22f, density)
+                    setPadding(dp(16), dp(13), dp(16), dp(13))
+                }
+                dayCard.addView(iconView(ScheduleWidget.statusIcon(st.kind), 16, pal.muted))
+                dayCard.addView(TextView(this).apply {
+                    text = st.text
+                    textSize = 14.5f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    setPadding(dp(10), 0, dp(8), 0)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                if (st.right.isNotEmpty()) {
+                    dayCard.addView(TextView(this).apply {
+                        text = st.right
+                        textSize = 11f
+                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        setTextColor(Color.WHITE)
+                        background = pal.outlinePill(12f, density)
+                        setPadding(dp(10), dp(3), dp(10), dp(3))
+                    })
+                }
+                return dayCard
             }
-            val topHeader = LinearLayout(this).apply {
+
+            // Сегодня: текущее время вынесено в отдельную карточку слева + отдельная карточка статуса справа
+            val splitRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            val timeCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                background = pal.cardBg(22f, density)
+                setPadding(dp(15), dp(13), dp(15), dp(13))
+                minimumWidth = dp(92)
+            }
+            timeCard.addView(TextView(this).apply {
+                text = "Сейчас"
+                textSize = 11f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(pal.muted)
+            })
+            timeCard.addView(TextView(this).apply {
+                text = SimpleDateFormat("HH:mm", Locale.US).format(Date())
+                textSize = 21f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                fontFeatureSettings = "tnum"
+                includeFontPadding = false
+                setTextColor(Color.WHITE)
+                setPadding(0, dp(3), 0, 0)
+            })
+            splitRow.addView(
+                timeCard,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                    rightMargin = dp(9)
+                }
+            )
+
+            val statusCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = pal.cardBg(22f, density)
+                setPadding(dp(16), dp(13), dp(16), dp(13))
+            }
+            val mainRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            topHeader.addView(TextView(this).apply {
-                text = microLabel
-                textSize = 10.5f
-                letterSpacing = 0.16f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(pal.muted)
+            mainRow.addView(TextView(this).apply {
+                text = st.text
+                textSize = 15f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setTextColor(Color.WHITE)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             if (st.right.isNotEmpty()) {
-                topHeader.addView(TextView(this).apply {
+                mainRow.addView(TextView(this).apply {
                     text = st.right
                     textSize = 11f
                     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                     setTextColor(Color.WHITE)
                     background = pal.outlinePill(12f, density)
-                    setPadding(dp(10), dp(3), dp(10), dp(3))
+                    setPadding(dp(9), dp(3), dp(9), dp(3))
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    leftMargin = dp(8)
                 })
             }
-            box.addView(topHeader, lpMatchWrap(bottom = dp(10)))
-
-            // Кругло-точечные 5x7 цифры (как в Dnevnik 5.5) для времени / обратного отсчёта
-            val timeMatch = Regex("\\d{1,2}:\\d{2}").find(st.right + " " + st.text)
-                ?: Regex("\\d{1,2}:\\d{2}").find(SimpleDateFormat("HH:mm", Locale.US).format(Date()))
-            val mainRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            if (timeMatch != null) {
-                mainRow.addView(
-                    DotMatrixView(this, timeMatch.value, Color.WHITE, 4.4f),
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        rightMargin = dp(14)
-                    }
-                )
-            }
-            val infoCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            infoCol.addView(TextView(this).apply {
-                text = st.text
-                textSize = 16f
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                setTextColor(Color.WHITE)
-            })
-            if (st.remaining.isNotEmpty()) {
-                infoCol.addView(TextView(this).apply {
-                    text = st.remaining
-                    textSize = 12f
-                    setTextColor(pal.text2)
-                    setPadding(0, dp(3), 0, 0)
-                })
-            }
-            mainRow.addView(infoCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             if (st.kind == StatusKind.BEFORE) {
                 val routePill = TextView(this).apply {
                     text = "Маршрут"
@@ -2381,25 +2405,59 @@ class MainActivity : Activity() {
                     typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                     setTextColor(Color.BLACK)
                     background = pal.primaryBtnBg(18f, density)
-                    setPadding(dp(12), dp(6), dp(12), dp(6))
+                    setPadding(dp(11), dp(5), dp(11), dp(5))
                     isClickable = true
                     isFocusable = true
                 }
                 attachPressScale(routePill)
                 routePill.setOnClickListener { haptic(it); showRouteDialog() }
-                mainRow.addView(routePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
+                mainRow.addView(routePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(7) })
             }
             if (st.kind == StatusKind.DONE) {
-                box.isClickable = true
-                box.isFocusable = true
-                attachPressScale(box)
-                box.setOnClickListener { fireConfetti() }
+                statusCard.isClickable = true
+                statusCard.isFocusable = true
+                attachPressScale(statusCard)
+                statusCard.setOnClickListener { fireConfetti() }
             }
-            box.addView(mainRow)
+            statusCard.addView(mainRow)
             if (st.progress >= 0) {
-                box.addView(buildProgressStrip(st.progress, st.elapsed, st.remaining), lpMatchWrap(top = dp(12)))
+                val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 1000
+                    progress = st.progress.coerceIn(0, 1000)
+                    progressDrawable = pal.progressDrawable(density)
+                }
+                statusCard.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)).apply {
+                    topMargin = dp(10)
+                })
+                if (st.elapsed.isNotEmpty() || st.remaining.isNotEmpty()) {
+                    val subRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    subRow.addView(TextView(this).apply {
+                        text = st.elapsed
+                        textSize = 11f
+                        setTextColor(pal.muted)
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    if (st.remaining.isNotEmpty()) {
+                        subRow.addView(TextView(this).apply {
+                            text = st.remaining
+                            textSize = 11f
+                            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                            setTextColor(Color.WHITE)
+                        })
+                    }
+                    statusCard.addView(subRow, lpMatchWrap(top = dp(5)))
+                }
             }
-            return box
+            splitRow.addView(statusCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            return splitRow
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.box(fill, pal.border, 18f, density)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            elevation = dp(3).toFloat()
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2543,7 +2601,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL or Gravity.END
             }
-            if (isNow) {
+            if (isNow && !pal.isMySchool) {
                 startRow.addView(View(this).apply {
                     background = pal.box(pal.accent, 0, 99f, density)
                 }, LinearLayout.LayoutParams(dp(5), dp(5)).apply { rightMargin = dp(4) })

@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
-import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Outline
 import android.graphics.Paint
@@ -24,15 +23,14 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Фирменная карточка стиля «Дневник 5.5» (Nothing OS):
- * чистый чёрный #000000 фон со скруглением и внутренней кругло-точечной рамкой (• • • •) с отступом 5dp.
+ * Карточка темы «Тёмная»: глубокий чёрный фон со скруглением и тонким сплошным контуром без точек.
  */
 class DottedFrameDrawable(
     private val fillColor: Int,
-    private val dotColor: Int,
+    private val strokeColor: Int,
     private val radiusDp: Float,
     private val density: Float,
-    private val outerStrokeColor: Int = 0
+    private val strokeWidthDp: Float = 1.1f
 ) : Drawable() {
     private val safeDensity = density.coerceAtLeast(1f)
     val cornerRadiusPx: Float get() = radiusDp * safeDensity
@@ -41,20 +39,10 @@ class DottedFrameDrawable(
         style = Paint.Style.FILL
         color = fillColor
     }
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.25f * safeDensity
-        color = dotColor
-        strokeCap = Paint.Cap.ROUND
-        pathEffect = DashPathEffect(
-            floatArrayOf((0.45f * safeDensity).coerceAtLeast(0.5f), (5.6f * safeDensity).coerceAtLeast(2f)),
-            0f
-        )
-    }
-    private val outerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 1.2f * safeDensity
-        color = outerStrokeColor
+        strokeWidth = strokeWidthDp * safeDensity
+        color = strokeColor
     }
     private val rect = RectF()
 
@@ -65,18 +53,11 @@ class DottedFrameDrawable(
         val r = cornerRadiusPx.coerceIn(0f, maxR)
         rect.set(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
         canvas.drawRoundRect(rect, r, r, fillPaint)
-        val o = 0.8f * safeDensity
-        if (outerStrokeColor != 0 && b.width() > o * 2f && b.height() > o * 2f) {
+        val o = (strokeWidthDp * 0.5f) * safeDensity
+        if (strokeColor != 0 && b.width() > o * 2f && b.height() > o * 2f) {
             rect.set(b.left + o, b.top + o, b.right - o, b.bottom - o)
             val or = (r - o).coerceAtLeast(0f)
-            canvas.drawRoundRect(rect, or, or, outerPaint)
-        }
-        val inset = 5f * safeDensity
-        if (b.width() > inset * 2.5f && b.height() > inset * 2.5f) {
-            rect.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset)
-            val maxIr = min(rect.width(), rect.height()) / 2f
-            val ir = (r - inset).coerceAtLeast(4f * safeDensity).coerceIn(0f, maxIr)
-            canvas.drawRoundRect(rect, ir, ir, dotPaint)
+            canvas.drawRoundRect(rect, or, or, strokePaint)
         }
     }
 
@@ -95,95 +76,16 @@ class DottedFrameDrawable(
     override fun setAlpha(alpha: Int) {
         val a = alpha.coerceIn(0, 255)
         fillPaint.alpha = (Color.alpha(fillColor) * a) / 255
-        dotPaint.alpha = (Color.alpha(dotColor) * a) / 255
-        outerPaint.alpha = (Color.alpha(outerStrokeColor) * a) / 255
+        strokePaint.alpha = (Color.alpha(strokeColor) * a) / 255
     }
 
     override fun setColorFilter(cf: ColorFilter?) {
         fillPaint.colorFilter = cf
-        dotPaint.colorFilter = cf
-        outerPaint.colorFilter = cf
+        strokePaint.colorFilter = cf
     }
 
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-}
-
-/**
- * Оригинальный рендерер 5×7 кругло-точечных цифр (Dot-Matrix) для часов, таймера пары и среднего балла.
- */
-class DotMatrixView(
-    context: Context,
-    private var textValue: String,
-    private val dotColor: Int = Color.WHITE,
-    private val cellDp: Float = 4.6f
-) : View(context) {
-    companion object {
-        private val GLYPHS: Map<Char, Array<String>> = mapOf(
-            '0' to arrayOf("01110", "10001", "10011", "10101", "11001", "10001", "01110"),
-            '1' to arrayOf("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
-            '2' to arrayOf("01110", "10001", "00001", "00010", "00100", "01000", "11111"),
-            '3' to arrayOf("11110", "00001", "00001", "01110", "00001", "00001", "11110"),
-            '4' to arrayOf("00010", "00110", "01010", "10010", "11111", "00010", "00010"),
-            '5' to arrayOf("11111", "10000", "11110", "00001", "00001", "10001", "01110"),
-            '6' to arrayOf("00110", "01000", "10000", "11110", "10001", "10001", "01110"),
-            '7' to arrayOf("11111", "00001", "00010", "00100", "01000", "01000", "01000"),
-            '8' to arrayOf("01110", "10001", "10001", "01110", "10001", "10001", "01110"),
-            '9' to arrayOf("01110", "10001", "10001", "01111", "00001", "00010", "01100"),
-            ':' to arrayOf("0", "0", "1", "0", "1", "0", "0"),
-            '.' to arrayOf("0", "0", "0", "0", "0", "0", "1"),
-            '-' to arrayOf("000", "000", "000", "111", "000", "000", "000")
-        )
-    }
-
-    private val density = resources.displayMetrics.density.coerceAtLeast(1f)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dotColor }
-    private val dimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(26, Color.red(dotColor), Color.green(dotColor), Color.blue(dotColor))
-    }
-
-    private fun totalCols(): Int {
-        var cols = 0
-        for (i in textValue.indices) {
-            val g = GLYPHS[textValue[i]] ?: continue
-            if (cols > 0) cols += 1
-            cols += g[0].length
-        }
-        return max(1, cols)
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val cell = cellDp * density
-        val w = (totalCols() * cell + 2 * density).toInt()
-        val h = (7 * cell + 2 * density).toInt()
-        setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(h, heightMeasureSpec))
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        if (width <= 0 || height <= 0) return
-        val cols = totalCols()
-        val cell = min(width / cols.toFloat(), height / 7f)
-        val radius = cell * 0.38f
-        if (radius <= 0f) return
-        var xCol = 0
-        for (ch in textValue) {
-            val g = GLYPHS[ch] ?: continue
-            val cw = g[0].length
-            for (r in 0 until 7) {
-                val row = g[r]
-                for (c in 0 until cw) {
-                    val cx = (xCol + c + 0.5f) * cell
-                    val cy = (r + 0.5f) * cell
-                    if (row[c] == '1') {
-                        canvas.drawCircle(cx, cy, radius, paint)
-                    } else if (cw >= 3) {
-                        canvas.drawCircle(cx, cy, radius * 0.55f, dimPaint)
-                    }
-                }
-            }
-            xCol += cw + 1
-        }
-    }
 }
 
 data class AccentSpec(
@@ -427,15 +329,15 @@ data class Palette(
 
     // --- Динамические Drawable для MainActivity ---
     fun cardBg(radiusDp: Float, d: Float): Drawable =
-        if (isMySchool) DottedFrameDrawable(Color.BLACK, Color.argb(120, 255, 255, 255), max(radiusDp, 20f), d, Color.argb(56, 255, 255, 255))
+        if (isMySchool) DottedFrameDrawable(Color.parseColor("#070709"), Color.argb(54, 255, 255, 255), max(radiusDp, 20f), d, 1.05f)
         else box(surfaceSoft, border, radiusDp, d)
 
     fun outlinePill(radiusDp: Float, d: Float): Drawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            setColor(if (isMySchool) Color.BLACK else surfaceSoft)
+            setColor(if (isMySchool) Color.parseColor("#09090C") else surfaceSoft)
             cornerRadius = radiusDp * d
-            setStroke((1.2f * d).toInt().coerceAtLeast(1), if (isMySchool) Color.argb(155, 255, 255, 255) else border)
+            setStroke((1.1f * d).toInt().coerceAtLeast(1), if (isMySchool) Color.argb(95, 255, 255, 255) else border)
         }
 
     fun pillDot(color: Int, d: Float): GradientDrawable =
@@ -447,19 +349,28 @@ data class Palette(
     fun box(fill: Int, stroke: Int, radiusDp: Float, d: Float): Drawable {
         if (isMySchool && (fill == surface || fill == surfaceSoft || fill == modalSurface) && radiusDp >= 12f) {
             return DottedFrameDrawable(
-                fillColor = Color.BLACK,
-                dotColor = Color.argb(115, 255, 255, 255),
+                fillColor = Color.parseColor("#070709"),
+                strokeColor = if (stroke != 0) Color.argb(54, 255, 255, 255) else 0,
                 radiusDp = max(radiusDp, 20f),
                 density = d,
-                outerStrokeColor = if (stroke != 0) Color.argb(65, 255, 255, 255) else 0
+                strokeWidthDp = 1.05f
+            )
+        }
+        if (isMySchool && fill == surfacePast && radiusDp >= 12f) {
+            return DottedFrameDrawable(
+                fillColor = Color.parseColor("#040406"),
+                strokeColor = if (stroke != 0) Color.argb(32, 255, 255, 255) else 0,
+                radiusDp = max(radiusDp, 20f),
+                density = d,
+                strokeWidthDp = 1.0f
             )
         }
         if (isMySchool && (fill == surfaceRaised || fill == badgeBg)) {
             return GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                setColor(Color.BLACK)
+                setColor(Color.parseColor("#0C0C10"))
                 cornerRadius = max(radiusDp, 16f) * d
-                setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.argb(135, 255, 255, 255))
+                setStroke((1.05f * d).toInt().coerceAtLeast(1), Color.argb(72, 255, 255, 255))
             }
         }
         if (isGlass && (fill == surface || fill == surfaceSoft || fill == surfaceRaised || fill == badgeBg)) {
@@ -545,11 +456,11 @@ data class Palette(
     fun nowCardBg(d: Float): Drawable {
         if (isMySchool) {
             return DottedFrameDrawable(
-                fillColor = Color.BLACK,
-                dotColor = Color.argb(190, 255, 255, 255),
-                radiusDp = 24f,
+                fillColor = Color.parseColor("#0B0B10"),
+                strokeColor = Color.argb(225, 255, 255, 255),
+                radiusDp = 22f,
                 density = d,
-                outerStrokeColor = Color.argb(220, 255, 255, 255)
+                strokeWidthDp = 1.45f
             )
         }
         val base = box(if (hasLiveBg || isGlass) surfaceSoft else surface, 0, 14f, d)
@@ -563,7 +474,7 @@ data class Palette(
     }
 
     fun nextCardBg(d: Float): Drawable =
-        if (isMySchool) DottedFrameDrawable(Color.BLACK, Color.argb(155, 255, 255, 255), 22f, d, Color.argb(135, 255, 255, 255))
+        if (isMySchool) DottedFrameDrawable(Color.parseColor("#09090D"), Color.argb(128, 255, 255, 255), 22f, d, 1.2f)
         else box(surfaceSoft, accentAlpha(if (light) 0x48 else 0x44), 14f, d)
 
     fun pillBg(d: Float): Drawable =

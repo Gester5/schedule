@@ -19,8 +19,8 @@ const SCRIPT_URL = "https://github.com/Gester5/schedule/releases/latest/download
 const SCRIPT_FALLBACK_URL = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "2.6.1";
-const SCRIPT_CODE = 39;
+const SCRIPT_VERSION = "2.6.2";
+const SCRIPT_CODE = 40;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000; // автопроверка кода виджета раз в 12 часов
 
 const ACCENTS = [
@@ -348,8 +348,7 @@ function resolveView(data, group) {
   const ends = lessons.map(l => { const h = lessonHalves(l); return h.length ? h[h.length - 1][1] : null; }).filter(x => x != null);
 
   if (diffDays !== 0) {
-    const range = starts.length && ends.length ? ` · ${fmtMin(Math.min(...starts))}–${fmtMin(Math.max(...ends))}` : "";
-    status = { icon: "calendar", text: `${count} ${pairsWord(count)}${range}`, right: "", progress: -1, elapsed: "", remaining: "" };
+    status = { icon: "calendar", text: `${count} ${pairsWord(count)}`, right: "", progress: -1, elapsed: "", remaining: "" };
   } else {
     const ci = states.indexOf("NOW");
     if (ci >= 0) {

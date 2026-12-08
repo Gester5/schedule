@@ -1009,11 +1009,8 @@ object Repo {
             return Status(StatusKind.DAY, "Пример · $count ${pairsWord(count)}", "обновите")
         }
         val count = d.lessons.size
-        val first = d.lessons.mapNotNull { it.start }.minOrNull()
-        val last = dayEnd(d)
         if (d.date != now.toLocalDate()) {
-            val range = if (first != null && last != null) " · ${fmt(first)}–${fmt(last)}" else ""
-            return Status(StatusKind.DAY, "$count ${pairsWord(count)}$range", "")
+            return Status(StatusKind.DAY, "$count ${pairsWord(count)}", "")
         }
         val t = now.toLocalTime()
         val cur = st.indexOf(LessonState.NOW)

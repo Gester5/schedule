@@ -71,7 +71,7 @@ object CustomBg {
 
     val DESIGN_PRESETS = listOf(
         DesignPreset(
-            id = "myschool", name = "Дневник 5.5", light = false, accentHex = "#FFFFFF",
+            id = "myschool", name = "Тёмная", light = false, accentHex = "#FFFFFF",
             bgTop = Color.BLACK, bgMid = Color.BLACK, bgBot = Color.BLACK,
             glow1 = Color.TRANSPARENT, glow2 = Color.TRANSPARENT
         ),

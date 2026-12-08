@@ -16,11 +16,10 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "2.6.0";
+const WORKER_VERSION = "2.6.2";
 const NEMOTRON_OR_MODELS = [
   "nvidia/nemotron-3-ultra-550b-a55b:free",
   "nvidia/nemotron-3.5-super-vl:free",
-  "nvidia/nemotron-3-super-120b-a12b:free",
   "nvidia/nemotron-3.5-lightning:free",
   "openrouter/free"
 ];
@@ -30,22 +29,19 @@ const NEMOTRON_NV_MODELS = [
 ];
 const CF_AI_MODELS = [
   "@cf/qwen/qwen3.8-27b",
-  "@cf/google/gemma-4-26b-a4b-it",
-  "@cf/zai-org/glm-4.7-flash",
-  "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/google/gemma-4-26b-a4b-it"
 ];
 const AI_MODEL_LABELS = {
-  "nvidia/nemotron-3-ultra-550b-a55b:free": "Nemotron 3 Ultra 550B",
-  "nvidia/nemotron-3-ultra-550b-a55b": "Nemotron 3 Ultra 550B",
-  "nvidia/nemotron-3.5-super-vl:free": "Nemotron 3.5 Super 120B",
-  "nvidia/nemotron-3-super-120b-a12b:free": "Nemotron 3 Super 120B",
-  "nvidia/nemotron-3-super-120b-a12b": "Nemotron 3 Super 120B",
-  "nvidia/nemotron-3.5-lightning:free": "Nemotron 3.5 Lightning",
+  "nvidia/nemotron-3-ultra-550b-a55b:free": "NVIDIA: Nemotron 3 Ultra (free)",
+  "nvidia/nemotron-3-ultra-550b-a55b": "NVIDIA: Nemotron 3 Ultra",
+  "nvidia/nemotron-3.5-super-vl:free": "NVIDIA: Nemotron 3.5 Super (free)",
+  "nvidia/nemotron-3-super-120b-a12b": "NVIDIA: Nemotron 3 Super",
+  "nvidia/nemotron-3.5-lightning:free": "NVIDIA: Nemotron 3.5 Lightning (free)",
   "openrouter/free": "OpenRouter Free",
   "@cf/qwen/qwen3.8-27b": "Qwen 3.8 27B",
-  "@cf/google/gemma-4-26b-a4b-it": "Gemma 4 26B",
-  "@cf/zai-org/glm-4.7-flash": "GLM-4.7 Flash",
-  "@cf/meta/llama-3.3-70b-instruct-fp8-fast": "Llama 3.3 70B"
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast": "Llama 3.3 70B",
+  "@cf/google/gemma-4-26b-a4b-it": "Gemma 4 26B"
 };
 const DEFAULT_PWA_URL = "https://gester5.github.io/schedule/";
 const SGO_ORIGIN = "https://poo.susu.ru";
@@ -217,15 +213,15 @@ function buildAiSystemPrompt(ctx) {
       "- Оформление: пиши чистым, легко читаемым текстом с короткими абзацами и списками. Не используй markdown-таблицы (|...|), не используй решётки заголовков (###) и не используй LaTeX (\\frac, \\[...\\], \\(...\\)). Формулы пиши обычным текстом и символами x², √, ·, /, →, ≤, ≥, ≠, π."
   ];
   if (ctx && typeof ctx === "object") {
-    if (ctx.nowText) parts.push(`Текущие дата и время: ${String(ctx.nowText).slice(0, 140)}.`);
+    if (ctx.nowText) parts.push(`Текущие дата и время: ${String(ctx.nowText).slice(0, 120)}.`);
     if (ctx.group) parts.push(`Группа студента: ${String(ctx.group).slice(0, 24)}.`);
-    if (ctx.currentLessonText) parts.push(`Статус пар прямо сейчас: ${String(ctx.currentLessonText).slice(0, 320)}.`);
-    if (ctx.scheduleText) parts.push(`Расписание студента (ближайшие дни):\n${String(ctx.scheduleText).slice(0, 3200)}`);
-    if (ctx.homeworkText) parts.push(`Домашние задания из дневника Сетевого города:\n${String(ctx.homeworkText).slice(0, 3200)}`);
-    if (ctx.debtsText) parts.push(`Просроченные задания / долги («точки») из Сетевого города:\n${String(ctx.debtsText).slice(0, 1800)}`);
-    if (ctx.gradesText) parts.push(`Оценки, средний балл и последние отметки из Сетевого города:\n${String(ctx.gradesText).slice(0, 3200)}`);
-    if (ctx.notesText) parts.push(`Личные заметки и дела студента:\n${String(ctx.notesText).slice(0, 1400)}`);
-    if (ctx.feedText) parts.push(`Объявления колледжа:\n${String(ctx.feedText).slice(0, 1000)}`);
+    if (ctx.currentLessonText) parts.push(`Статус пар прямо сейчас: ${String(ctx.currentLessonText).slice(0, 260)}.`);
+    if (ctx.scheduleText) parts.push(`Расписание студента (ближайшие дни):\n${String(ctx.scheduleText).slice(0, 2000)}`);
+    if (ctx.homeworkText) parts.push(`Домашние задания из дневника Сетевого города:\n${String(ctx.homeworkText).slice(0, 2000)}`);
+    if (ctx.debtsText) parts.push(`Просроченные задания / долги («точки») из Сетевого города:\n${String(ctx.debtsText).slice(0, 1200)}`);
+    if (ctx.gradesText) parts.push(`Оценки, средний балл и последние отметки из Сетевого города:\n${String(ctx.gradesText).slice(0, 2000)}`);
+    if (ctx.notesText) parts.push(`Личные заметки и дела студента:\n${String(ctx.notesText).slice(0, 900)}`);
+    if (ctx.feedText) parts.push(`Объявления колледжа:\n${String(ctx.feedText).slice(0, 700)}`);
   }
   return parts.join("\n\n");
 }
@@ -339,60 +335,69 @@ function extractAiReply(res) {
   return "";
 }
 
-async function callExternalOpenAi(endpoint, apiKey, model, messages, extraHeaders = {}) {
-  const r = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${apiKey}`,
-      ...extraHeaders
-    },
-    body: JSON.stringify({
-      model,
-      messages,
-      max_tokens: 1800,
-      temperature: 0.65
-    })
+function withTimeout(promise, ms, label) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${label}: timeout ${ms}ms`)), ms);
+    promise.then(
+      v => { clearTimeout(t); resolve(v); },
+      e => { clearTimeout(t); reject(e); }
+    );
   });
-  const textBody = await r.text();
-  if (!r.ok) {
-    throw new Error(`${model}: HTTP ${r.status} ${textBody.slice(0, 140)}`);
+}
+
+async function callExternalOpenAi(endpoint, apiKey, model, messages, extraHeaders = {}, timeoutMs = 26000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(endpoint, {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${apiKey}`,
+        ...extraHeaders
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        max_tokens: 1400,
+        temperature: 0.6,
+        reasoning: { effort: "low" }
+      })
+    });
+    const textBody = await r.text();
+    if (!r.ok) {
+      throw new Error(`${model}: HTTP ${r.status} ${textBody.slice(0, 140)}`);
+    }
+    let j;
+    try { j = JSON.parse(textBody); } catch (_) { throw new Error(`${model}: invalid JSON`); }
+    const reply = extractAiReply(j);
+    if (!reply) throw new Error(`${model}: empty reply`);
+    return { reply, model, modelLabel: AI_MODEL_LABELS[model] || model };
+  } finally {
+    clearTimeout(timer);
   }
-  let j;
-  try { j = JSON.parse(textBody); } catch (_) { throw new Error(`${model}: invalid JSON`); }
-  const reply = extractAiReply(j);
-  if (!reply) throw new Error(`${model}: empty reply`);
-  return { reply, model, modelLabel: AI_MODEL_LABELS[model] || model };
 }
 
 async function runWorkersAi(env, messages, ctx, opts = {}) {
   const cleanMsgs = (Array.isArray(messages) ? messages : [])
     .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
-    .slice(-12)
-    .map(m => ({ role: m.role, content: m.content.trim().slice(0, 3500) }));
+    .slice(-10)
+    .map(m => ({ role: m.role, content: m.content.trim().slice(0, 2800) }));
   if (!cleanMsgs.length) {
     throw new Error("Пустой запрос к ИИ-помощнику");
   }
   const systemPrompt = buildAiSystemPrompt(ctx);
   const fullMessages = [{ role: "system", content: systemPrompt }, ...cleanMsgs];
   const userKey = String(opts.apiKey || "").trim();
-  const modelPref = String(opts.modelPref || "auto").trim().toLowerCase();
+  const modelPref = String(opts.modelPref || "nemotron550").trim().toLowerCase();
 
   const nvKey = (userKey.startsWith("nvapi-") ? userKey : "") || (env && env.NVIDIA_API_KEY) || "";
-  const orKey = (userKey.startsWith("sk-or-") ? userKey : "") || (env && env.OPENROUTER_API_KEY) || "";
+  const orKey = (userKey.startsWith("sk-or-") ? userKey : "") || (!userKey.startsWith("nvapi-") && userKey.length > 20 ? userKey : "") || (env && env.OPENROUTER_API_KEY) || "";
   let lastErr = null;
 
-  // 1) Флагман 550B: NVIDIA Nemotron 3 Ultra 550B (NVIDIA NIM / OpenRouter :free — проксируется через Worker без VPN)
+  // 1) NVIDIA: Nemotron 3 Ultra (free) — nvidia/nemotron-3-ultra-550b-a55b:free (OpenRouter / NVIDIA NIM)
   const wantNemotron = modelPref === "auto" || modelPref === "nemotron550";
-  if (wantNemotron && nvKey) {
-    for (const model of NEMOTRON_NV_MODELS) {
-      try {
-        return await callExternalOpenAi("https://integrate.api.nvidia.com/v1/chat/completions", nvKey, model, fullMessages);
-      } catch (e) {
-        lastErr = e;
-      }
-    }
-  }
   if (wantNemotron && orKey) {
     for (const model of NEMOTRON_OR_MODELS) {
       try {
@@ -401,29 +406,39 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
           orKey,
           model,
           fullMessages,
-          { "HTTP-Referer": DEFAULT_PWA_URL, "X-Title": "Raspisanie CHKPZ" }
+          { "HTTP-Referer": DEFAULT_PWA_URL, "X-Title": "Raspisanie CHKPZ" },
+          26000
         );
       } catch (e) {
         lastErr = e;
       }
     }
   }
+  if (wantNemotron && nvKey) {
+    for (const model of NEMOTRON_NV_MODELS) {
+      try {
+        return await callExternalOpenAi("https://integrate.api.nvidia.com/v1/chat/completions", nvKey, model, fullMessages, {}, 26000);
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+  }
 
-  // 2) Встроенный бесплатный резерв без ключей (Cloudflare Workers AI: Qwen 3.8 27B → Gemma 4 26B → GLM-4.7 → Llama 3.3)
+  // 2) Быстрый встроенный резерв без долгих "раздумий" (чтобы НИКОГДА не было Read timed out)
   if (!env || !env.AI) {
     throw new Error(String(lastErr && lastErr.message || "Binding AI не подключён в Cloudflare Worker"));
   }
   let cfQueue = [...CF_AI_MODELS];
-  if (modelPref === "gemma4") cfQueue = ["@cf/google/gemma-4-26b-a4b-it", ...CF_AI_MODELS.filter(m => !m.includes("gemma-4"))];
-  else if (modelPref === "glm47") cfQueue = ["@cf/zai-org/glm-4.7-flash", ...CF_AI_MODELS.filter(m => !m.includes("glm-4.7"))];
-  else if (modelPref === "llama33") cfQueue = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", ...CF_AI_MODELS.filter(m => !m.includes("llama-3.3"))];
+  if (modelPref === "llama33") cfQueue = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", ...CF_AI_MODELS.filter(m => !m.includes("llama-3.3"))];
+  else if (modelPref === "gemma4") cfQueue = ["@cf/google/gemma-4-26b-a4b-it", ...CF_AI_MODELS.filter(m => !m.includes("gemma-4"))];
 
   for (const model of cfQueue) {
     try {
-      const payload = model.includes("qwen3.8")
-        ? { messages: fullMessages, max_tokens: 1800, reasoning_effort: "low" }
-        : { messages: fullMessages, max_tokens: 1600 };
-      const res = await env.AI.run(model, payload);
+      // Отключаем многоминутный hidden-thinking (причина Read timed out!) и ограничиваем ожидание 22 сек на модель
+      const payload = (model.includes("qwen") || model.includes("gemma"))
+        ? { messages: fullMessages, max_tokens: 1200, chat_template_kwargs: { enable_thinking: false } }
+        : { messages: fullMessages, max_tokens: 1200 };
+      const res = await withTimeout(env.AI.run(model, payload), 22000, model);
       const text = extractAiReply(res);
       if (text) {
         return {
@@ -519,7 +534,7 @@ async function fetchScheduleJson() {
   for (const base of DATA_MIRRORS) {
     try {
       const r = await fetch(`${base}?t=${Math.floor(Date.now() / 30000)}`, {
-        headers: { "User-Agent": "chkpz-worker/2.6.0" }
+        headers: { "User-Agent": "chkpz-worker/2.6.2" }
       });
       if (!r.ok) continue;
       const j = await r.json();
