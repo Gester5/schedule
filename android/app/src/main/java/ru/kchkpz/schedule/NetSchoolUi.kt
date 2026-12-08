@@ -224,7 +224,7 @@ class NetSchoolUi(
             includeFontPadding = false
         })
         heroTxt.addView(TextView(act).apply {
-            text = "Оценки, калькулятор, дневник и долги"
+            text = "Оценки, калькулятор, дневник и отчёты"
             textSize = 12.5f
             setTextColor(pal.muted)
             setPadding(0, dp(3), 0, 0)
@@ -557,8 +557,15 @@ class NetSchoolUi(
             textSize = 11f
             setTextColor(gradeTextColor(debtBadgeCol))
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            background = pal.box(alphaCol(debtBadgeCol, if (pal.light) 0x18 else 0x20), alphaCol(debtBadgeCol, 0x45), 7f, density)
+            background = pal.ripple(pal.box(alphaCol(debtBadgeCol, if (pal.light) 0x18 else 0x20), alphaCol(debtBadgeCol, 0x45), 7f, density))
             setPadding(dp(8), dp(3), dp(8), dp(3))
+            isClickable = true
+            isFocusable = true
+        }
+        attachPressScale(debtPill)
+        debtPill.setOnClickListener {
+            haptic(it)
+            showDebtsDialog(snap)
         }
         statsCol.addView(debtPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         topRow.addView(statsCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -734,7 +741,7 @@ class NetSchoolUi(
         })
         val meta = buildString {
             when {
-                s.numericCount == 0 && s.dutyCount > 0 -> append("Долгов: ${s.dutyCount} (в ср. как 2)")
+                s.numericCount == 0 && s.dutyCount > 0 -> append("Долгов: ${s.dutyCount} (не в ср.)")
                 s.numericCount == 0 -> append("Пока нет оценок")
                 else -> {
                     append("${s.numericCount} оц.")
@@ -1083,7 +1090,7 @@ class NetSchoolUi(
                     if (m.weight > 0) append(" · вес ${m.weight}")
                     else if (m.numericMark != null || m.isDuty) append(" · вес 0 (не учит.)")
                     if (m.isDuty && m.numericMark == null) {
-                        append(if (m.dateIso.isBlank() || m.dateIso < todayIso) " · долг (=2)" else " · срок не истёк")
+                        append(if (m.dateIso.isBlank() || m.dateIso < todayIso) " · долг" else " · срок не истёк")
                     }
                     if (m.comment.isNotBlank()) append("\n«${m.comment}»")
                 }
@@ -1434,8 +1441,59 @@ class NetSchoolUi(
     }
 
     // =========================================================================
-    // 4. ВКЛАДКА «ДОЛГИ» (ПРОСРОЧЕННЫЕ РАБОТЫ + ТОЧКИ + ПРОПУСКИ)
+    // 4. ДОЛГИ И ПОСЕЩАЕМОСТЬ (ОТКРЫВАЕТСЯ ПО ТАПУ НА ПЛАШКУ «ДОЛГОВ» В ОЦЕНКАХ)
     // =========================================================================
+    private fun showDebtsDialog(snap: SgoSnapshot) {
+        val dlg = Dialog(act)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val card = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.box(pal.modalSurface, pal.border, 22f, density)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+        val head = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(TextView(act).apply {
+            text = "Долги и посещаемость"
+            textSize = 17f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val closeBtn = TextView(act).apply {
+            text = "×"
+            textSize = 20f
+            setTextColor(pal.muted)
+            gravity = Gravity.CENTER
+            background = pal.box(pal.badgeBg, pal.border, 10f, density)
+            setOnClickListener { dlg.dismiss() }
+        }
+        head.addView(closeBtn, LinearLayout.LayoutParams(dp(32), dp(32)).apply { leftMargin = dp(8) })
+        card.addView(head, lpMatchWrap(bottom = dp(12)))
+
+        val scroll = ScrollView(act).apply { isVerticalScrollBarEnabled = true }
+        scroll.addView(buildDebtsTab(snap))
+        val maxH = (act.resources.displayMetrics.heightPixels * 0.68f).toInt()
+        card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        dlg.setContentView(card)
+        val dlgW = (act.resources.displayMetrics.widthPixels * 0.93f).toInt()
+        dlg.window?.setLayout(dlgW, ViewGroup.LayoutParams.WRAP_CONTENT)
+        card.post {
+            if (card.height > maxH) {
+                val lp = scroll.layoutParams
+                lp.height = (maxH - head.height - dp(44)).coerceAtLeast(dp(200))
+                scroll.layoutParams = lp
+                dlg.window?.setLayout(dlgW, maxH)
+            }
+        }
+        dlg.show()
+    }
+
     fun buildDebtsTab(snap: SgoSnapshot): View {
         val root = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL

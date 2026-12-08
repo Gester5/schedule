@@ -145,10 +145,15 @@
   }
   .seg button {
     display: flex; align-items: center; justify-content: center; gap: 5px;
+    min-width: 0; padding: 0 4px; overflow: hidden;
     height: 36px; border: 1px solid transparent; border-radius: 9px;
     background: transparent; color: var(--muted);
     font: 500 12px/1 var(--font-ui); cursor: pointer; white-space: nowrap;
     transition: background .22s var(--spring-soft, cubic-bezier(.16,1,.3,1)), color .18s ease, border-color .18s ease, transform .26s cubic-bezier(.34,1.56,.64,1);
+  }
+  @media (max-width: 375px) {
+    .seg button { font-size: 11px; gap: 3px; padding: 0 2px; }
+    .seg button svg { font-size: 13px !important; }
   }
   .seg button svg { font-size: 14px !important; }
   .seg button.on {
@@ -441,12 +446,34 @@
   }
   .grp-cell.on { background: var(--primary-bg); border-color: transparent; color: var(--primary-fg); }
 
-  .search-input, .note-area {
+  .search-input, .note-area, .inp {
     width: 100%; border: 1px solid var(--border); border-radius: 10px;
     background: var(--badge-bg); color: var(--text);
     font: 400 14px/1.4 var(--font-ui); padding: 10px 12px; outline: none;
+    -webkit-appearance: none; appearance: none;
   }
-  .search-input:focus, .note-area:focus { border-color: var(--accent); }
+  .search-input::placeholder, .note-area::placeholder, .inp::placeholder, .sgo-field::placeholder { color: var(--muted); opacity: 1; }
+  .search-input:focus, .note-area:focus, .inp:focus { border-color: var(--accent); }
+  body.myschool-style .inp,
+  body.myschool-style .sgo-field,
+  body.myschool-style .search-input,
+  body.myschool-style .note-area {
+    background: #111115;
+    border-color: rgba(255, 255, 255, 0.28);
+    color: #FFFFFF;
+  }
+  body.myschool-style .inp:focus,
+  body.myschool-style .sgo-field:focus,
+  body.myschool-style .search-input:focus,
+  body.myschool-style .note-area:focus {
+    border-color: rgba(255, 255, 255, 0.72);
+  }
+  .btn-main {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border: 0; border-radius: 10px; padding: 8px 14px;
+    background: var(--primary-bg); color: var(--primary-fg);
+    font: 600 13px/1 var(--font-ui); cursor: pointer;
+  }
   .q-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 2px 10px; }
   #searchChips {
     max-height: 118px; overflow-y: auto; overflow-x: hidden;
@@ -601,6 +628,7 @@
     --bg: #000000;
     --card: #070709;
     --card-solid: #070709;
+    --modal-bg: #000000;
     --raised: #0C0C10;
     --badge-bg: #111115;
     --border: rgba(255, 255, 255, 0.21);
@@ -687,7 +715,7 @@
     border-radius: 99px;
     color: #FFFFFF;
   }
-  body.myschool-style .group-btn,
+  body.myschool-style .grp-btn,
   body.myschool-style .icon-btn {
     background: #000000;
     border: 1.2px solid rgba(255, 255, 255, 0.48);
@@ -975,28 +1003,85 @@
   .sgo-status-dot {
     width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 6px;
   }
-  /* ИИ-помощник v2.6.2 (NVIDIA: Nemotron 3 Ultra (free) + Qwen 3.8 27B) */
+  /* ИИ-помощник v2.7.0 (Gemini-style Model Picker + Мультимодальность: голос, фото, видео, файлы) */
   .ai-wrap { display: flex; flex-direction: column; gap: 10px; }
-  .ai-model-bar {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    padding: 10px 14px !important; margin: 0 !important;
+  .ai-wrap.drag-over .ai-composer { border-color: var(--accent); background: var(--accent-soft); }
+  .ai-model-pill {
+    width: 100%;
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 13px; border-radius: 22px;
+    background: var(--card); border: 1px solid var(--border);
+    color: var(--text); font: 600 13px/1.2 var(--font-ui); cursor: pointer;
+    box-shadow: var(--card-shadow); text-align: left;
+    transition: border-color .16s var(--ease), transform .12s var(--ease), background .16s var(--ease);
   }
-  .ai-model-name {
-    font-size: 12.5px; font-weight: 600; color: var(--text);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  .ai-model-pill:hover { border-color: var(--border-strong); }
+  .ai-model-pill:active { transform: scale(.985); }
+  .ai-model-pill .amp-ic { color: var(--accent); display: flex; flex-shrink: 0; font-size: 15px; }
+  .ai-model-pill .amp-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ai-model-pill .amp-chev { color: var(--muted); display: flex; flex-shrink: 0; font-size: 16px; }
+  body.myschool-style .ai-model-pill {
+    background: #000000; border: 1.2px solid rgba(255, 255, 255, 0.48); border-radius: 22px;
   }
-  .ai-cfg-btn {
-    border: 1.1px solid var(--border-strong); background: transparent; color: var(--text);
-    border-radius: 99px; padding: 6px 12px; font: 600 12px/1 var(--font-ui); cursor: pointer; flex-shrink: 0;
+  body.myschool-style .ai-model-pill .amp-ic { color: #FFFFFF; }
+  body.glass-style .ai-model-pill {
+    backdrop-filter: blur(26px) saturate(185%); -webkit-backdrop-filter: blur(26px) saturate(185%);
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.06) 60%, rgba(186, 230, 253, 0.11) 100%);
+    border-color: rgba(255, 255, 255, 0.24);
   }
-  .ai-cfg-btn.on { background: var(--primary-bg); color: var(--primary-fg); border-color: transparent; }
-  .ai-cfg-panel { margin: 0 !important; }
-  .ai-model-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .ai-mchip {
-    border: 1.1px solid var(--border); background: transparent; color: var(--text);
-    border-radius: 99px; padding: 7px 12px; font: 500 12px/1 var(--font-ui); cursor: pointer;
+
+  /* Gemini-style bottom sheet modal */
+  .modal-bg.sheet {
+    align-items: flex-end; justify-content: center;
+    padding: 12px 10px calc(10px + env(safe-area-inset-bottom));
   }
-  .ai-mchip.on { background: var(--primary-bg); color: var(--primary-fg); border-color: transparent; font-weight: 700; }
+  .modal-bg.sheet .modal {
+    max-width: 460px; border-radius: 24px; padding: 12px 18px 18px;
+    animation: sheetSlideUp .26s var(--ease) both;
+  }
+  @keyframes sheetSlideUp {
+    from { opacity: 0; transform: translateY(34px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .sheet-handle {
+    width: 36px; height: 4px; border-radius: 99px;
+    background: var(--border-strong); margin: 0 auto 12px; opacity: .7;
+  }
+  .ai-sheet-list { display: flex; flex-direction: column; gap: 4px; }
+  .ai-model-row {
+    width: 100%; display: flex; align-items: center; gap: 10px; text-align: left;
+    padding: 11px 13px; border-radius: 15px; border: 1px solid transparent;
+    background: transparent; color: var(--text); cursor: pointer;
+    transition: background .14s var(--ease), border-color .14s var(--ease), transform .12s var(--ease);
+  }
+  .ai-model-row:hover { background: var(--raised); }
+  .ai-model-row:active { transform: scale(.985); }
+  .ai-model-row.on { background: var(--raised); border-color: var(--accent-bdr); }
+  body.myschool-style .ai-model-row.on { background: #121218; border-color: rgba(255, 255, 255, 0.45); }
+  .ai-model-row .amr-txt { flex: 1; min-width: 0; }
+  .ai-model-row .amr-title { font-size: 14px; font-weight: 500; line-height: 1.25; }
+  .ai-model-row.on .amr-title { font-weight: 700; }
+  .ai-model-row .amr-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .ai-model-row .amr-chk {
+    font-size: 17px; font-weight: 700; color: var(--accent); width: 22px; text-align: center; flex-shrink: 0;
+  }
+  body.myschool-style .ai-model-row .amr-chk { color: #FFFFFF; }
+  .ai-att-opt {
+    width: 100%; display: flex; align-items: center; gap: 12px; text-align: left;
+    padding: 10px 12px; border-radius: 15px; border: 1px solid transparent;
+    background: transparent; color: var(--text); cursor: pointer;
+    transition: background .14s var(--ease), transform .12s var(--ease);
+  }
+  .ai-att-opt:hover { background: var(--raised); }
+  .ai-att-opt:active { transform: scale(.985); }
+  .ai-att-opt .aao-ic {
+    width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
+    background: var(--badge-bg); border: 1px solid var(--border);
+    color: var(--text); display: grid; place-items: center; font-size: 18px;
+  }
+  .ai-att-opt .aao-h { font-size: 14px; font-weight: 600; }
+  .ai-att-opt .aao-s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
   .ai-hero-ic {
     width: 40px; height: 40px; border-radius: 14px; background: var(--accent-soft);
     border: 1px solid var(--accent-bdr); color: var(--accent);
@@ -1031,6 +1116,16 @@
     align-self: flex-end; background: var(--primary-bg); color: var(--primary-fg);
     border-bottom-right-radius: 5px; font-weight: 500;
   }
+  .ai-msg-atts {
+    display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px;
+  }
+  .ai-msg-att-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 8px; border-radius: 8px; font-size: 11px; font-weight: 600;
+    background: rgba(0, 0, 0, 0.14); color: inherit; max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  body.light .ai-msg.u .ai-msg-att-badge { background: rgba(255, 255, 255, 0.18); }
   .ai-msg.a {
     align-self: flex-start; background: var(--card); color: var(--text);
     border: 1px solid var(--border); border-bottom-left-radius: 5px;
@@ -1049,16 +1144,79 @@
     border: 0; background: transparent; color: var(--accent); cursor: pointer;
     font: 600 11px/1 var(--font-ui); padding: 2px 4px;
   }
+
+  /* Вложения и запись голоса над строкой ввода */
+  .ai-att-bar {
+    display: flex; gap: 7px; overflow-x: auto; scrollbar-width: none; padding: 2px 0;
+  }
+  .ai-att-bar::-webkit-scrollbar { display: none; }
+  .ai-att-chip {
+    display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0;
+    padding: 6px 6px 6px 8px; border-radius: 13px;
+    background: var(--raised); border: 1px solid var(--border); max-width: 215px;
+  }
+  body.myschool-style .ai-att-chip { background: #111116; border-color: rgba(255, 255, 255, 0.25); }
+  .ai-att-thumb {
+    width: 32px; height: 32px; border-radius: 8px; object-fit: cover; flex-shrink: 0;
+    background: var(--badge-bg); border: 1px solid var(--border-soft);
+  }
+  .ai-att-ic {
+    width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
+    background: var(--badge-bg); border: 1px solid var(--border-soft);
+    color: var(--text); display: grid; place-items: center; font-size: 15px;
+  }
+  .ai-att-info { min-width: 0; flex: 1; }
+  .ai-att-name { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ai-att-sub { font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+  .ai-att-rm {
+    width: 24px; height: 24px; border-radius: 8px; border: 0; flex-shrink: 0;
+    background: transparent; color: var(--muted); font-size: 16px; line-height: 1;
+    cursor: pointer; display: grid; place-items: center;
+  }
+  .ai-att-rm:hover { color: var(--text); background: var(--badge-bg); }
+
+  .ai-rec-bar {
+    display: flex; align-items: center; gap: 8px; padding: 9px 10px 9px 13px;
+    border-radius: 15px; background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.42);
+  }
+  .ai-rec-info { flex: 1; min-width: 0; }
+  .ai-rec-timer { font: 600 13px/1.2 var(--font-mono); font-variant-numeric: tabular-nums; color: #FCA5A5; }
+  html.light .ai-rec-timer { color: #B91C1C; }
+  .ai-rec-preview { font-size: 11.5px; color: var(--text2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ai-rec-btn {
+    border-radius: 11px; padding: 6px 11px; font: 600 12px/1 var(--font-ui); cursor: pointer; flex-shrink: 0;
+  }
+  .ai-rec-cancel { border: 1px solid var(--border-strong); background: transparent; color: var(--text); }
+  .ai-rec-done { border: 0; background: var(--primary-bg); color: var(--primary-fg); }
+
   .ai-composer {
-    display: flex; align-items: flex-end; gap: 8px; padding: 8px;
+    display: flex; align-items: flex-end; gap: 6px; padding: 7px 8px;
     border-radius: 15px; background: var(--card); border: 1px solid var(--border);
     box-shadow: var(--card-shadow); margin-top: 4px;
+    transition: border-color .16s var(--ease), background .16s var(--ease);
+  }
+  .ai-tool-btn {
+    width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--badge-bg); color: var(--text);
+    display: grid; place-items: center; cursor: pointer; font-size: 17px;
+    transition: transform .12s var(--ease), border-color .15s var(--ease), background .15s var(--ease);
+  }
+  .ai-tool-btn:hover { border-color: var(--border-strong); }
+  .ai-tool-btn:active { transform: scale(.94); }
+  .ai-tool-btn:disabled { opacity: .45; cursor: default; }
+  .ai-tool-btn.rec { background: rgba(239, 68, 68, 0.22); border-color: rgba(239, 68, 68, 0.55); color: #FCA5A5; }
+  body.myschool-style .ai-tool-btn {
+    background: #111116; border-color: rgba(255, 255, 255, 0.36); border-radius: 99px; color: #FFFFFF;
   }
   .ai-inp {
-    flex: 1; min-height: 38px; max-height: 120px; resize: none;
+    flex: 1; min-width: 0; min-height: 38px; height: 38px; max-height: 120px; resize: none;
     border: 0; background: transparent; color: var(--text);
-    font: 400 14px/1.38 var(--font-ui); padding: 7px 6px; outline: none;
+    font: 400 14px/1.35 var(--font-ui); padding: 9px 4px; outline: none;
+    overflow-y: hidden; scrollbar-width: none;
   }
+  .ai-inp::placeholder { color: var(--muted); opacity: 1; }
+  .ai-inp::-webkit-scrollbar { display: none; }
   .ai-send {
     width: 38px; height: 38px; flex-shrink: 0; border-radius: 11px; border: 0;
     background: var(--primary-bg); color: var(--primary-fg);
@@ -1067,6 +1225,104 @@
   }
   .ai-send:disabled { opacity: .45; cursor: default; }
   .ai-send:active { transform: scale(.94); }
+
+  /* Сетевой город · Отчёты v2.7.0 */
+  .sgo-rep-feat {
+    position: relative; overflow: hidden; text-align: left; width: 100%;
+    background: var(--card); border: 1px solid var(--border); border-top: 3px solid #76951D;
+    border-radius: 16px; padding: 16px 16px 14px; margin-bottom: 14px;
+    cursor: pointer; display: flex; flex-direction: column; gap: 8px;
+    box-shadow: var(--card-shadow); color: var(--text);
+    transition: border-color .16s var(--ease), transform .12s var(--ease);
+  }
+  .sgo-rep-feat:hover { border-color: var(--border-strong); border-top-color: #8EB224; }
+  .sgo-rep-feat:active { transform: scale(.985); }
+  body.myschool-style .sgo-rep-feat { background: #09090B; border-color: rgba(255, 255, 255, 0.22); border-top: 3px solid #76951D; border-radius: 20px; }
+  .sgo-rep-feat-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  .sgo-rep-feat-title { font-size: 16px; font-weight: 700; letter-spacing: .01em; line-height: 1.25; color: #7CB8FF; }
+  html.light .sgo-rep-feat-title { color: #1D4ED8; }
+  body.myschool-style .sgo-rep-feat-title { color: #93C5FD; }
+  .sgo-rep-feat-sub { font-size: 13px; color: var(--text2); line-height: 1.4; margin-top: 5px; }
+  .sgo-rep-feat-grp { font-size: 12px; font-style: italic; color: var(--muted); margin-top: 6px; }
+  .sgo-rep-feat-art { width: 68px; height: 64px; flex-shrink: 0; color: #76951D; opacity: .92; }
+
+  .sgo-rep-group-title { font-size: 13.5px; font-weight: 700; color: var(--text); margin: 12px 2px 7px; }
+  .sgo-rep-list {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    overflow: hidden; margin-bottom: 12px; box-shadow: var(--card-shadow);
+  }
+  body.myschool-style .sgo-rep-list { background: #070709; border-color: rgba(255, 255, 255, 0.21); border-radius: 20px; }
+  .sgo-rep-item {
+    width: 100%; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 14px; border: 0; border-bottom: 1px solid var(--border);
+    background: transparent; color: var(--text); cursor: pointer;
+    transition: background .14s var(--ease);
+  }
+  .sgo-rep-item:last-child { border-bottom: 0; }
+  .sgo-rep-item:hover { background: var(--raised); }
+  .sgo-rep-item-t { font-size: 13.5px; font-weight: 500; color: #7CB8FF; line-height: 1.3; }
+  html.light .sgo-rep-item-t { color: #1D4ED8; }
+  body.myschool-style .sgo-rep-item-t { color: #93C5FD; }
+  .sgo-rep-item-s { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .sgo-rep-item-chev { color: var(--dim); display: flex; flex-shrink: 0; font-size: 15px; }
+
+  .sgo-rep-back {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 12px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); font: 600 12.5px/1 var(--font-ui);
+    cursor: pointer; margin-bottom: 10px;
+  }
+  body.myschool-style .sgo-rep-back { background: #000000; border-color: rgba(255, 255, 255, 0.42); border-radius: 99px; }
+  .sgo-rep-periods {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+    background: var(--raised); border: 1px solid var(--border-soft);
+    border-radius: 10px; padding: 3px; margin-bottom: 10px;
+  }
+  .sgo-rep-periods button {
+    border: 1px solid transparent; border-radius: 7px; padding: 7px 3px;
+    background: transparent; color: var(--muted); font: 500 11.5px/1 var(--font-ui); cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .sgo-rep-periods button.on { background: var(--tab-active); border-color: var(--border); color: var(--text); font-weight: 600; }
+  body.myschool-style .sgo-rep-periods button.on { background: #FFFFFF; color: #000000; border-color: transparent; }
+  .sgo-rep-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+  .sgo-rep-actions button { flex: 1; min-width: 96px; margin: 0 !important; padding: 9px 10px !important; font-size: 12.5px !important; }
+
+  .sgo-rep-table-wrap {
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+    border: 1px solid var(--border-strong); border-radius: 12px;
+    background: var(--card); margin-bottom: 12px;
+  }
+  body.myschool-style .sgo-rep-table-wrap { background: #09090B; border-color: rgba(255, 255, 255, 0.26); }
+  .sgo-rep-tbl {
+    width: 100%; border-collapse: collapse;
+    font: 400 12px/1.3 var(--font-ui); font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .sgo-rep-tbl th, .sgo-rep-tbl td {
+    border: 1px solid var(--border); padding: 6px 6px; text-align: center; white-space: nowrap;
+  }
+  body.myschool-style .sgo-rep-tbl th, body.myschool-style .sgo-rep-tbl td { border-color: rgba(255, 255, 255, 0.18); }
+  .sgo-rep-tbl thead th {
+    background: var(--raised); font-weight: 600; color: var(--text); font-size: 11.5px;
+  }
+  body.myschool-style .sgo-rep-tbl thead th { background: #141418; }
+  .sgo-rep-tbl td.subj-col, .sgo-rep-tbl th.subj-col {
+    text-align: left; padding: 6px 9px; white-space: normal; min-width: 132px; max-width: 195px;
+  }
+  .sgo-rep-tbl td.num-col { font-family: var(--font-mono); font-size: 12px; }
+  .sgo-rep-tbl tr.total-row td {
+    background: var(--raised); font-weight: 700; color: var(--text);
+  }
+  body.myschool-style .sgo-rep-tbl tr.total-row td { background: #141418; }
+  .sgo-rep-tbl tr.total-row td.subj-col { text-align: center; }
+  .sgo-rep-svg { width: 100%; height: auto; display: block; }
+  .sgo-rep-bar-row { padding: 8px 0; border-bottom: 1px solid var(--border-soft); }
+  .sgo-rep-bar-row:last-child { border-bottom: 0; }
+  .sgo-rep-kv { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border-soft); font-size: 12.5px; }
+  .sgo-rep-kv:last-child { border-bottom: 0; }
+  .sgo-rep-kv span:first-child { color: var(--muted); }
+  .sgo-rep-kv b { text-align: right; color: var(--text); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -1133,8 +1389,8 @@
       Дневник
     </button>
     <button data-sgotab="2">
-      <svg class="ic" style="font-size:16px" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
-      Долги
+      <svg class="ic" style="font-size:16px" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h8M8 9h2"/></svg>
+      Отчёты
     </button>
     <button data-sgotab="3">
       <svg class="ic" style="font-size:16px" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
@@ -1296,6 +1552,55 @@
   </div>
 </div>
 
+<!-- Gemini-style шторка выбора модели ИИ -->
+<div class="modal-bg sheet" id="aiModelModalBg">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Модель ИИ">
+    <div class="sheet-handle"></div>
+    <div class="modal-head">
+      <h2>Модель ИИ</h2>
+      <button class="modal-close" data-close="aiModelModalBg" aria-label="Закрыть">&times;</button>
+    </div>
+    <div class="modal-scroll">
+      <div class="ai-sheet-list" id="aiModelList"></div>
+      <div class="divider"></div>
+      <div style="font-size:13.5px;font-weight:600;color:var(--text);margin-bottom:9px">🔑 Добавить свой API-ключ</div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input class="inp" id="aiModalKeyInp" type="text" placeholder="Вставьте API-ключ" style="flex:1;margin:0;height:40px">
+        <button class="btn-main" id="aiModalKeySaveBtn" style="padding:0 18px;height:40px;flex-shrink:0">OK</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Шторка прикрепления вложений в ИИ-чат -->
+<div class="modal-bg sheet" id="aiAttachModalBg">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Прикрепить">
+    <div class="sheet-handle"></div>
+    <div class="modal-head">
+      <h2>Прикрепить</h2>
+      <button class="modal-close" data-close="aiAttachModalBg" aria-label="Закрыть">&times;</button>
+    </div>
+    <div class="ai-sheet-list">
+      <button type="button" class="ai-att-opt" id="aiPickImgBtn">
+        <span class="aao-ic"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg></span>
+        <span><span class="aao-h" style="display:block">Фото</span><span class="aao-s" style="display:block">Галерея или скриншот задания</span></span>
+      </button>
+      <button type="button" class="ai-att-opt" id="aiPickVidBtn">
+        <span class="aao-ic"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3z"/></svg></span>
+        <span><span class="aao-h" style="display:block">Видео</span><span class="aao-s" style="display:block">Извлечение до 3 ключевых кадров</span></span>
+      </button>
+      <button type="button" class="ai-att-opt" id="aiPickFileBtn">
+        <span class="aao-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></svg></span>
+        <span><span class="aao-h" style="display:block">Файл</span><span class="aao-s" style="display:block">DOCX, PDF, код, таблицы, текст</span></span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="aiPickImg" accept="image/*" multiple style="display:none">
+<input type="file" id="aiPickVid" accept="video/*" style="display:none">
+<input type="file" id="aiPickFile" accept="*/*" multiple style="display:none">
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -1405,7 +1710,11 @@ const IC = {
   eyeOff: `<svg class="ic" viewBox="0 0 24 24"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`,
   chevL: `<svg class="ic" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>`,
   chevR: `<svg class="ic" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>`,
-  refresh: `<svg class="ic" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>`
+  refresh: `<svg class="ic" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>`,
+  mic: `<svg class="ic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>`,
+  video: `<svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3z"/></svg>`,
+  arrowL: `<svg class="ic" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>`,
+  report: `<svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h8M8 9h2"/></svg>`
 };
 
 function resolveEffectiveLight(mode) {
@@ -1443,7 +1752,7 @@ function getSgoProxyUrl() {
 let savedSgoSnap = null;
 try {
   const rawSnap = JSON.parse(localStorage.getItem("chkpz_sgo_snap_v2") || "null");
-  if (rawSnap && rawSnap.syncVersion === 2 && Array.isArray(rawSnap.days)) savedSgoSnap = rawSnap;
+  if (rawSnap && rawSnap.syncVersion >= 2 && Array.isArray(rawSnap.days)) savedSgoSnap = rawSnap;
 } catch (_) {}
 let savedSgoCreds = null;
 try { savedSgoCreds = JSON.parse(localStorage.getItem("chkpz_sgo_creds") || "null"); } catch (_) {}
@@ -1463,20 +1772,33 @@ let state = {
   sgoBusyMsg: "",
   sgoError: "",
   sgoSchool: (savedSgoCreds && savedSgoCreds.schoolId) || 3,
+  sgoDraftUser: (savedSgoCreds && savedSgoCreds.username) || "",
+  sgoDraftPass: (savedSgoCreds && savedSgoCreds.password) || "",
+  sgoDraftRem: savedSgoCreds ? !!savedSgoCreds.remember : true,
   sgoProxyOpen: false,
   sgoProxyMsg: "",
   sgoDiaryWeek: null, // ISO понедельника текущей выбранной недели дневника
   sgoExtraWeeks: {},
   sgoWeekBusy: false,
+  sgoReportId: null,
+  sgoReportWeek: null,
+  sgoReportPeriod: "all",
+  sgoReportBusy: false,
   aiMessages: savedAiMsgs,
   aiBusy: false,
   aiError: "",
+  aiDraft: "",
+  aiAttachments: [],
+  aiAttBusy: 0,
+  aiRecording: false,
+  aiRecMode: "",
+  aiRecStart: 0,
+  aiRecText: "",
   aiModelPref: (() => {
     const raw = localStorage.getItem("chkpz_ai_model") || "nemotron550";
     return ["nemotron550", "qwen38", "llama33", "gemma4"].includes(raw) ? raw : "nemotron550";
   })(),
   aiApiKey: localStorage.getItem("chkpz_ai_key") || "",
-  aiCfgOpen: false,
   group: qsGroup || localStorage.getItem("chkpz_group") || "182",
   selectedDate: null,
   bellTab: ({ 2: 1, 6: 2 })[new Date().getDay()] ?? 0,
@@ -1744,6 +2066,7 @@ function applyBgPhoto() {
     img.style.backgroundImage = preset.grad;
     img.style.filter = "none";
     dim.style.background = "transparent";
+    document.documentElement.style.background = isMySchool ? "#000000" : isGlass ? "#08111F" : "";
     if (isGlass) {
       document.getElementById("metaTheme").setAttribute("content", "#08111F");
       syncTelegramTheme("#08111F");
@@ -1752,6 +2075,7 @@ function applyBgPhoto() {
       syncTelegramTheme("#000000");
     }
   } else if (state.bgImg) {
+    document.documentElement.style.background = "";
     layer.classList.add("on");
     document.body.classList.add("has-bg");
     img.style.backgroundImage = `url(${state.bgImg})`;
@@ -1760,6 +2084,7 @@ function applyBgPhoto() {
       ? `rgba(241, 245, 249, ${(state.bgDim / 100).toFixed(2)})`
       : `rgba(11, 17, 32, ${(state.bgDim / 100).toFixed(2)})`;
   } else {
+    document.documentElement.style.background = "";
     layer.classList.remove("on");
     document.body.classList.remove("has-bg");
     img.style.backgroundImage = "";
@@ -1838,11 +2163,11 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 }
 
-function getDays() {
+function getDays(grp = state.group) {
   if (!state.data) return null;
-  const g = state.data.groups && state.data.groups[state.group];
+  const g = state.data.groups && state.data.groups[grp];
   if (g) return g;
-  if (state.group === (state.data.group || "182") && state.data.days) return state.data.days;
+  if (grp === (state.data.group || "182") && state.data.days) return state.data.days;
   if (state.data.groups) {
     const first = Object.keys(state.data.groups).sort()[0];
     return first ? state.data.groups[first] : null;
@@ -2417,8 +2742,12 @@ function bindDayBodyEvents(scope) {
   scope.querySelectorAll("[data-lesson]").forEach(el => el.addEventListener("click", e => {
     if (e.target.closest("[data-note]")) return;
     const n = Number(el.dataset.lesson);
-    state.openLesson = state.openLesson === n ? null : n;
-    el.classList.toggle("open");
+    const willOpen = state.openLesson !== n;
+    scope.querySelectorAll("[data-lesson].open").forEach(other => {
+      if (other !== el) other.classList.remove("open");
+    });
+    state.openLesson = willOpen ? n : null;
+    el.classList.toggle("open", willOpen);
   }));
   scope.querySelectorAll("[data-note]").forEach(el => el.addEventListener("click", e => {
     e.stopPropagation();
@@ -2615,19 +2944,70 @@ function sgoCaptureCookies(rawHdr) {
   let list = [];
   try { list = JSON.parse(rawHdr); } catch (_) { list = [rawHdr]; }
   for (const item of list) {
-    const first = String(item || "").split(";")[0].trim();
+    const raw = String(item || "");
+    const first = raw.split(";")[0].trim();
     const eq = first.indexOf("=");
     if (eq > 0) {
       const k = first.slice(0, eq).trim();
       const v = first.slice(eq + 1).trim();
-      if (k) sgoSession.cookies[k] = v;
+      if (!k) continue;
+      if (!v && /max-age\s*=\s*0|expires=.*1970/i.test(raw)) delete sgoSession.cookies[k];
+      else sgoSession.cookies[k] = v;
     }
+  }
+}
+
+function sgoSafeJson(text) {
+  try {
+    const s = String(text || "").trim();
+    if (!s || (s[0] !== "{" && s[0] !== "[")) return null;
+    return JSON.parse(s);
+  } catch (_) {
+    return null;
+  }
+}
+
+function sgoBridgeUnreachableMsg(proxy, isTimeout) {
+  const isWorkersDev = /\.workers\.dev\b/i.test(proxy || "");
+  if (isWorkersDev) {
+    return (isTimeout ? "Мост Cloudflare (workers.dev) не отвечает — " : "Нет связи с мостом Cloudflare (workers.dev) — ") +
+      "в РФ провайдеры (РКН/ТСПУ) часто блокируют домен *.workers.dev. " +
+      "Включите VPN, укажите свой мост на другом домене в «Настроить» ниже, или откройте Android-приложение (там вход в poo.susu.ru работает напрямую без моста).";
+  }
+  return isTimeout
+    ? "Превышено время ожидания сервера-моста. Проверьте адрес в «Настроить» ниже или подключение к интернету."
+    : "Нет связи с сервером-мостом. Проверьте адрес в «Настроить» ниже или включите VPN.";
+}
+
+async function sgoCheckBridge(proxy, timeoutMs = 5500) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${proxy}/health`, { method: "GET", cache: "no-store", signal: ctrl.signal });
+    const j = sgoSafeJson(await res.text());
+    if (!res.ok || !j || !j.ok) {
+      const err = new Error(`Мост ответил с ошибкой (HTTP ${res.status}). Проверьте адрес в «Настроить» ниже.`);
+      err.isBridgeError = true;
+      throw err;
+    }
+    return j;
+  } catch (e) {
+    if (e && e.isBridgeError) throw e;
+    const err = new Error(sgoBridgeUnreachableMsg(proxy, e && e.name === "AbortError"));
+    err.isBridgeError = true;
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 async function sgoRequest(path, opts = {}) {
   const proxy = getSgoProxyUrl();
-  if (!proxy) throw new Error("Не указан адрес сервера-моста Cloudflare Worker");
+  if (!proxy) {
+    const err = new Error("Не указан адрес сервера-моста Cloudflare Worker");
+    err.isBridgeError = true;
+    throw err;
+  }
   const method = opts.method || "GET";
   const useAuth = opts.useAuth !== false;
   const allowSecRetry = opts.allowSecRetry !== false;
@@ -2650,13 +3030,20 @@ async function sgoRequest(path, opts = {}) {
     });
   } catch (e) {
     clearTimeout(timer);
-    if (e && e.name === "AbortError") throw new Error("Превышено время ожидания poo.susu.ru");
-    throw new Error("Нет связи с сервером-мостом Cloudflare Worker");
+    const err = new Error(sgoBridgeUnreachableMsg(proxy, e && e.name === "AbortError"));
+    err.isBridgeError = true;
+    throw err;
   }
   clearTimeout(timer);
   sgoCaptureCookies(res.headers.get("X-Sgo-Set-Cookie"));
+  const loc = res.headers.get("X-Sgo-Location") || "";
   const text = await res.text();
-  if (allowSecRetry && useAuth && res.status === 200 && text.length < 1500 && /SecurityWarning\.asp/i.test(text) && sgoSession.at) {
+  if (res.status === 502 || res.status === 504) {
+    throw new Error(res.status === 504 ? "Сервер poo.susu.ru слишком долго отвечает (504)" : "Сервер poo.susu.ru временно недоступен через мост (502)");
+  }
+  const isSecWarn = (res.status === 200 && text.length < 1500 && /SecurityWarning\.asp/i.test(text)) ||
+    (res.status >= 300 && res.status < 400 && /SecurityWarning\.asp/i.test(loc));
+  if (allowSecRetry && useAuth && isSecWarn && sgoSession.at) {
     try {
       await sgoRequest("/asp/SecurityWarning.asp", {
         method: "POST",
@@ -2667,7 +3054,52 @@ async function sgoRequest(path, opts = {}) {
     } catch (_) {}
     return sgoRequest(path, { ...opts, allowSecRetry: false });
   }
-  return { code: res.status, body: text };
+  return { code: res.status, body: text, location: loc };
+}
+
+function sgoIsTotalRowLabel(s) {
+  const t = String(s || "").trim().toLowerCase();
+  return t.startsWith("итого") || t.startsWith("всего") || t.startsWith("средний балл") || t.startsWith("ср. балл");
+}
+
+function sgoParseOfficialOverallGpa(html) {
+  if (!html) return null;
+  let avgColIdx = -1;
+  let found = null;
+  for (const rm of html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const rawCells = [...rm[1].matchAll(/<t[dh]([^>]*)>([\s\S]*?)<\/t[dh]>/gi)]
+      .map(m => [m[1], sgoCleanCell(m[2])]);
+    if (rawCells.length < 2) continue;
+    if (avgColIdx < 0) {
+      const firstLow = rawCells[0][1].toLowerCase();
+      const colShift = (!firstLow.includes("предмет") && (firstLow.includes("5"))) ? 1 : 0;
+      rawCells.forEach((c, idx) => {
+        const low = c[1].toLowerCase();
+        if (low.includes("ср. балл") || low.includes("средн")) avgColIdx = idx + colShift;
+      });
+    }
+    if (!sgoIsTotalRowLabel(rawCells[0][1])) continue;
+    let best = null;
+    for (let i = 1; i < rawCells.length; i++) {
+      const v = rawCells[i][1].trim();
+      if (!/^\d[.,]\d{1,2}$/.test(v)) continue;
+      const d = Number(v.replace(",", "."));
+      if (Number.isFinite(d) && d >= 1 && d <= 5) best = d;
+    }
+    if (best === null) {
+      const byClass = rawCells.slice(1).find(c => /cell-num-2/i.test(c[0]));
+      if (byClass) {
+        const d = Number(byClass[1].replace(",", "."));
+        if (Number.isFinite(d) && d >= 1 && d <= 5) best = d;
+      }
+    }
+    if (best === null && avgColIdx >= 1 && avgColIdx < rawCells.length) {
+      const d = Number(rawCells[avgColIdx][1].replace(",", "."));
+      if (Number.isFinite(d) && d >= 1 && d <= 5) best = d;
+    }
+    if (best !== null) found = best;
+  }
+  return found;
 }
 
 function sgoParseOfficialHtml(html) {
@@ -2686,7 +3118,7 @@ function sgoParseOfficialHtml(html) {
     const cells = [...rows[rIdx].matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/gi)].map(m => [m[1], sgoCleanCell(m[2])]);
     if (!cells.length) continue;
     const subj = cells[0][1];
-    if (!subj || /^предмет$/i.test(subj)) continue;
+    if (!subj || /^предмет$/i.test(subj) || sgoIsTotalRowLabel(subj)) continue;
     let numCells = cells.slice(1).filter(c => /cell-num-2/i.test(c[0])).map(c => c[1]);
     if (!numCells.length && summaryHeaders.length && cells.length > summaryHeaders.length) {
       numCells = cells.slice(-summaryHeaders.length).map(c => c[1]);
@@ -2722,16 +3154,25 @@ async function sgoPerformLogin(username, password, schoolId, onProgress) {
   const un = String(username || "").trim();
   const pwRaw = String(password || "");
   if (!un || !pwRaw) throw new Error("Введите логин и пароль");
+  const proxy = getSgoProxyUrl();
+  if (!proxy) {
+    const err = new Error("Не указан адрес сервера-моста Cloudflare Worker");
+    err.isBridgeError = true;
+    throw err;
+  }
   sgoSession.cookies = {};
   sgoSession.at = "";
   sgoSession.studentId = -1;
   sgoSession.yearId = -1;
 
+  if (onProgress) onProgress("Проверяем связь с мостом…");
+  await sgoCheckBridge(proxy, 5500);
+
   if (onProgress) onProgress("Подключаемся к poo.susu.ru…");
   try {
     const pr = await sgoRequest("/webapi/prepareloginform", { useAuth: false, timeoutMs: 12000 });
-    if (pr.code === 200) {
-      const j = JSON.parse(pr.body);
+    const j = pr.code === 200 ? sgoSafeJson(pr.body) : null;
+    if (j) {
       if (j.cid != null) sgoSession.cid = j.cid;
       if (j.sid != null) sgoSession.sid = j.sid;
       if (j.pid != null) sgoSession.pid = j.pid;
@@ -2739,17 +3180,22 @@ async function sgoPerformLogin(username, password, schoolId, onProgress) {
       if (j.sft != null) sgoSession.sft = j.sft;
       const found = (j.schools || []).find(x => Number(x.id) === Number(schoolId));
       sgoSession.schoolName = (found && found.name) || (schoolId === 2 ? "МпК ЮУрГУ" : "Политех.отделение МпК");
+    } else {
+      sgoSession.schoolName = schoolId === 2 ? "МпК ЮУрГУ" : "Политех.отделение МпК";
     }
-  } catch (_) {
+  } catch (e) {
+    if (e && e.isBridgeError) throw e;
     sgoSession.schoolName = schoolId === 2 ? "МпК ЮУрГУ" : "Политех.отделение МпК";
   }
 
-  await sgoRequest("/webapi/logindata", { useAuth: false });
-  const gd = await sgoRequest("/webapi/auth/getdata", { method: "POST", body: "", useAuth: false });
-  if (gd.code !== 200 || !gd.body) throw new Error(`Сервер poo.susu.ru недоступен (HTTP ${gd.code})`);
-  const aj = JSON.parse(gd.body);
+  await sgoRequest("/webapi/logindata", { useAuth: false, timeoutMs: 12000 });
+  const gd = await sgoRequest("/webapi/auth/getdata", { method: "POST", body: "", useAuth: false, timeoutMs: 12000 });
+  if (gd.code !== 200 || !gd.body) {
+    throw new Error(`Сервер poo.susu.ru вернул HTTP ${gd.code} на этапе авторизации`);
+  }
+  const aj = sgoSafeJson(gd.body);
+  if (!aj || !aj.salt) throw new Error("Не удалось получить параметры входа с poo.susu.ru");
   const { lt = "", ver = "", salt = "" } = aj;
-  if (!salt) throw new Error("Не удалось получить параметры входа");
   sgoSession.ver = ver;
 
   const pw2 = hexMd5Sgo(salt + hexMd5Sgo(pwRaw));
@@ -2760,22 +3206,35 @@ async function sgoPerformLogin(username, password, schoolId, onProgress) {
     cn: sgoSession.cn, sft: sgoSession.sft, scid: schoolId,
     UN: un, PW: pw, lt, pw2, ver
   });
-  const lr = await sgoRequest("/webapi/login", { method: "POST", body: form, useAuth: false });
+  const lr = await sgoRequest("/webapi/login", { method: "POST", body: form, useAuth: false, timeoutMs: 15000 });
   if (lr.code === 409 || lr.code === 400 || lr.code === 401) {
-    let msg = "Неверный логин или пароль";
-    try { const ej = JSON.parse(lr.body); if (ej.message) msg = ej.message; } catch (_) {}
+    const ej = sgoSafeJson(lr.body);
+    let msg = (ej && ej.message) || "Неверный логин или пароль";
+    if (!sgoCookieHeader() && /ошибка входа/i.test(msg)) {
+      msg = "Мост не передал cookie сессии от poo.susu.ru — обновите Cloudflare Worker до v2.7.0";
+    }
     throw new Error(msg);
   }
   if (lr.code < 200 || lr.code >= 300 || !lr.body) throw new Error(`Ошибка входа (HTTP ${lr.code})`);
-  const lj = JSON.parse(lr.body);
-  if (!lj.at) throw new Error(lj.errorMessage || lj.message || "Неверный логин или пароль");
+  const lj = sgoSafeJson(lr.body);
+  if (!lj || !lj.at) throw new Error((lj && (lj.errorMessage || lj.message)) || "Неверный логин или пароль");
   sgoSession.at = lj.at;
   sgoSession.studentName = (lj.accountInfo && lj.accountInfo.user && lj.accountInfo.user.name || "").trim();
+  if (lj.entryPoint && /SecurityWarning/i.test(String(lj.entryPoint))) {
+    try {
+      await sgoRequest("/asp/SecurityWarning.asp", {
+        method: "POST",
+        body: sgoBuildForm({ at: sgoSession.at, WarnType: "2" }),
+        useAuth: true,
+        allowSecRetry: false
+      });
+    } catch (_) {}
+  }
 
   const initR = await sgoRequest("/webapi/student/diary/init");
   if (initR.code === 401) throw new Error("Сессия отклонена сервером");
-  if (initR.code === 200 && initR.body) {
-    const ij = JSON.parse(initR.body);
+  const ij = initR.code === 200 ? sgoSafeJson(initR.body) : null;
+  if (ij) {
     const curKey = Number(ij.currentStudentId || 0);
     const studs = ij.students || [];
     let picked = studs.find(s => Number(s.studentId) === curKey) || studs[curKey] || studs[0];
@@ -3030,7 +3489,13 @@ async function sgoFetchOfficialReport() {
     if (!fileCode) return { termStart: pStart, termEnd: pEnd, termName: termTitle, subjects: [] };
     const fr = await sgoRequest(`/webapi/files/${fileCode}`, { timeoutMs: 12000 });
     if (fr.code !== 200 || !fr.body) return { termStart: pStart, termEnd: pEnd, termName: termTitle, subjects: [] };
-    return { termStart: pStart, termEnd: pEnd, termName: termTitle, subjects: sgoParseOfficialHtml(fr.body) };
+    return {
+      termStart: pStart,
+      termEnd: pEnd,
+      termName: termTitle,
+      subjects: sgoParseOfficialHtml(fr.body),
+      overallGpa: sgoParseOfficialOverallGpa(fr.body)
+    };
   } catch (_) {
     return null;
   }
@@ -3176,7 +3641,7 @@ async function sgoLoadFullSnapshot(schoolId, onProgress) {
   } catch (_) {}
 
   return {
-    syncVersion: 2,
+    syncVersion: 3,
     isDemo: false,
     studentName: sgoSession.studentName || "Студент",
     className,
@@ -3187,7 +3652,8 @@ async function sgoLoadFullSnapshot(schoolId, onProgress) {
     overdues,
     announcements,
     mails,
-    officialSubjects: official?.subjects || []
+    officialSubjects: official?.subjects || [],
+    officialOverallGpa: official?.overallGpa ?? null
   };
 }
 
@@ -3304,18 +3770,19 @@ function sgoComputeModel(snap) {
   const officialMap = new Map();
   for (const os of (snap.officialSubjects || [])) {
     const k = normSubj(os.subject);
-    if (!k) continue;
+    if (!k || sgoIsTotalRowLabel(k)) continue;
     officialMap.set(k, os);
     if (![...bySubj.keys()].some(x => normSubj(x) === k)) bySubj.set(os.subject.trim(), []);
   }
   const subjects = [...bySubj.entries()].map(([subject, list]) => {
     const sorted = [...list].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+    // В средний балл идут ТОЛЬКО числовые оценки 5/4/3/2 — «точки» (isDuty) исключены!
     let wSum = 0, wTot = 0, sSum = 0, sCnt = 0, numCnt = 0, dutyCnt = 0;
     for (const m of sorted) {
       if (m.numericMark !== null) numCnt++;
       if (m.isDuty && m.numericMark === null) dutyCnt++;
-      const eff = m.numericMark !== null ? m.numericMark : (m.isDuty && (!m.dateIso || m.dateIso < todayIso) ? 2 : null);
-      if (eff !== null) {
+      const eff = m.numericMark;
+      if (eff !== null && eff >= 1 && eff <= 5) {
         sSum += eff; sCnt++;
         if (m.weight > 0) { wSum += eff * m.weight; wTot += m.weight; }
       }
@@ -3338,8 +3805,28 @@ function sgoComputeModel(snap) {
     return a.subject.localeCompare(b.subject, "ru");
   });
 
-  const avgs = subjects.map(s => s.weightedAvg).filter(v => v !== null);
-  const gpa = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
+  // Общий средний балл как в строке «Итого» Сетевого города:
+  // 1) официальный «Итого» (если распарсен), 2) средневзвешенное по ВСЕМ числовым оценкам без «точек»
+  let gpa = (typeof snap.officialOverallGpa === "number" && snap.officialOverallGpa >= 1 && snap.officialOverallGpa <= 5)
+    ? snap.officialOverallGpa
+    : null;
+  if (gpa === null) {
+    let gwSum = 0, gwTot = 0, gsSum = 0, gsCnt = 0;
+    const gSeen = new Set();
+    for (const m of allMarks) {
+      const v = m.numericMark;
+      if (v === null || v < 1 || v > 5) continue;
+      if (m.id > 0) { if (gSeen.has(m.id)) continue; gSeen.add(m.id); }
+      gsSum += v; gsCnt++;
+      if (m.weight > 0) { gwSum += v * m.weight; gwTot += m.weight; }
+    }
+    if (gwTot > 0) gpa = gwSum / gwTot;
+    else if (gsCnt > 0) gpa = gsSum / gsCnt;
+    else {
+      const avgs = subjects.map(s => s.weightedAvg).filter(v => v !== null);
+      gpa = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
+    }
+  }
   const counts = [5, 4, 3, 2].map(v => allMarks.filter(m => m.numericMark === v).length);
   const absCodes = new Set(["Н", "У", "Б", "О", "ОТ", "ОП", "УП", "НП", "ОСВ"]);
   const absences = allMarks.filter(m => absCodes.has(String(m.markText || "").toUpperCase()));
@@ -3380,9 +3867,10 @@ function sgoMarkHtml(v, w, duty, big = false) {
 
 function renderSgoLogin(anim) {
   const proxy = getSgoProxyUrl();
-  const savedUn = (savedSgoCreds && savedSgoCreds.username) || "";
-  const savedPw = (savedSgoCreds && savedSgoCreds.password) || "";
-  const savedRem = savedSgoCreds ? !!savedSgoCreds.remember : true;
+  const isCustomProxy = Boolean(proxy && proxy !== DEFAULT_SGO_PROXY);
+  const savedUn = state.sgoDraftUser !== undefined ? state.sgoDraftUser : ((savedSgoCreds && savedSgoCreds.username) || "");
+  const savedPw = state.sgoDraftPass !== undefined ? state.sgoDraftPass : ((savedSgoCreds && savedSgoCreds.password) || "");
+  const savedRem = state.sgoDraftRem !== undefined ? !!state.sgoDraftRem : (savedSgoCreds ? !!savedSgoCreds.remember : true);
   return `<div class="pane${anim ? " anim" : ""}">
     <div class="panel">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
@@ -3436,7 +3924,8 @@ function renderSgoLogin(anim) {
               <button type="button" class="btn-ghost" id="sgoProxyTestBtn" style="margin:0;flex:1;padding:9px">Проверить</button>
               <button type="button" class="btn-primary" id="sgoProxySaveBtn" style="margin:0;flex:1;padding:9px;font-size:13px">Сохранить</button>
             </div>
-            ${state.sgoProxyMsg ? `<div style="margin-top:7px;font-size:11.5px;color:var(--text2)">${esc(state.sgoProxyMsg)}</div>` : ""}
+            ${isCustomProxy ? `<button type="button" class="btn-ghost" id="sgoProxyResetBtn" style="margin-top:6px;padding:8px;font-size:12px">Сбросить на стандартный мост</button>` : ""}
+            ${state.sgoProxyMsg ? `<div style="margin-top:7px;font-size:11.5px;color:var(--text2);line-height:1.4">${esc(state.sgoProxyMsg)}</div>` : ""}
           </div>` : ""}
       </div>
     </div>
@@ -3486,7 +3975,7 @@ function renderSgoGrades(anim) {
         <div style="text-align:right">
           <div style="font-size:14px;font-weight:600">${esc(snap.termName || "Текущий период")}</div>
           <div class="mono" style="font-size:12px;color:var(--muted);margin:3px 0 6px">${totalNums} оц. · ${subjects.length} предм.</div>
-          ${debts.length ? `<span class="sgo-mark g2" style="font-size:11px;padding:3px 8px">Долгов: ${debts.length}</span>` : `<span class="sgo-mark g5" style="font-size:11px;padding:3px 8px">Долгов нет</span>`}
+          ${debts.length ? `<button type="button" id="sgoDebtsBadgeBtn" class="sgo-mark g2" style="font-size:11px;padding:3px 8px;cursor:pointer">Долгов: ${debts.length}</button>` : `<span class="sgo-mark g5" style="font-size:11px;padding:3px 8px">Долгов нет</span>`}
         </div>
       </div>
       <div class="sgo-stack-bar">${counts.map((c, i) => c > 0 ? `<i style="flex:${c};background:${barColors[i]}"></i>` : "").join("")}</div>
@@ -3577,36 +4066,795 @@ function renderSgoDiary(anim) {
   return html + `</div>`;
 }
 
-function renderSgoDebts(anim) {
-  const snap = state.sgoSnap;
-  const { debts, absences } = sgoComputeModel(snap);
-  let html = `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner(snap)}
-    <div style="font-size:13.5px;font-weight:600;color:#FB7185;margin-bottom:8px">Несданные работы и «точки» (${debts.length})</div>`;
-  if (!debts.length) {
-    html += `<div class="empty" style="margin-bottom:12px">Просроченных обязательных работ нет</div>`;
+// ---------- Сетевой город · Отчёты (v2.7.0 — 8 отчётов, включая «Информационное письмо для родителей») ----------
+const SGO_REPORT_CATALOG = [
+  {
+    group: "Итоги успеваемости",
+    items: [
+      { id: "final_marks", title: "Итоговые отметки", sub: "Итоговые и прогнозируемые оценки за период" },
+      { id: "avg_score", title: "Средний балл", sub: "Рейтинг предметов по средневзвешенному баллу" },
+      { id: "avg_dynamics", title: "Динамика среднего балла", sub: "График и таблица изменений по неделям" }
+    ]
+  },
+  {
+    group: "Текущая успеваемость и посещаемость",
+    items: [
+      { id: "student_perf", title: "Отчёт об успеваемости ученика", sub: "Подробный список оценок, весов и комментариев" },
+      { id: "student_perf_att", title: "Отчёт об успеваемости и посещаемости ученика", sub: "Оценки, пропуски и несданные работы" },
+      { id: "quality_summary", title: "Итоги успеваемости и качества знаний", sub: "% успеваемости, % качества, СОУ и пограничные предметы" },
+      { id: "journal_access", title: "Отчёт о доступе к классному журналу", sub: "Статус синхронизации и охват данных журнала" },
+      { id: "parent_letter", title: "Информационное письмо для родителей", sub: "Сводка оценок и пропусков за последнюю неделю обучающегося" }
+    ]
+  }
+];
+let sgoLastReportExport = { title: "", text: "" };
+
+function sgoFmtDotDate(isoStr) {
+  if (!isoStr || isoStr.length < 10) return "";
+  const dt = parseIso(isoStr);
+  return `${dt.getDate()}.${dt.getMonth() + 1}.${String(dt.getFullYear()).slice(-2)}`;
+}
+function sgoFmtRuAvg(val) {
+  if (val === null || val === undefined || !Number.isFinite(val)) return "";
+  return String(Number(val.toFixed(2))).replace(".", ",");
+}
+function sgoProjectedMark(avg) {
+  if (avg === null || avg === undefined || !Number.isFinite(avg)) return null;
+  if (avg >= 4.5) return 5;
+  if (avg >= 3.5) return 4;
+  if (avg >= 2.5) return 3;
+  return 2;
+}
+function sgoAllSnapDays(snap) {
+  const byDate = new Map();
+  for (const d of (snap.days || [])) {
+    if (d && d.dateIso) byDate.set(d.dateIso, d);
+  }
+  for (const arr of Object.values(state.sgoExtraWeeks || {})) {
+    for (const d of (arr || [])) {
+      if (d && d.dateIso && !byDate.has(d.dateIso)) byDate.set(d.dateIso, d);
+    }
+  }
+  return [...byDate.values()].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+}
+function sgoOrderedSubjects(snap, model) {
+  const norm = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+  const byNorm = new Map();
+  for (const s of model.subjects) byNorm.set(norm(s.subject), s);
+  const ordered = [];
+  const added = new Set();
+  const pushByName = name => {
+    const k = norm(name);
+    if (!k || added.has(k)) return;
+    const item = byNorm.get(k);
+    if (item) { ordered.push(item); added.add(k); }
+  };
+  for (const os of (snap.officialSubjects || [])) pushByName(os.subject);
+  for (const d of (snap.days || [])) for (const l of (d.lessons || [])) pushByName(l.subject);
+  for (const s of model.subjects) pushByName(s.subject);
+  return ordered;
+}
+function sgoPeriodCutoffIso(period) {
+  if (!period || period === "all") return "";
+  const days = Number(period);
+  if (!Number.isFinite(days) || days <= 0) return "";
+  const dt = new Date();
+  dt.setDate(dt.getDate() - (days - 1));
+  return iso(dt);
+}
+function sgoPeriodLabel(period) {
+  if (period === "7") return "За 7 дней";
+  if (period === "14") return "За 14 дней";
+  if (period === "30") return "За 30 дней";
+  return "За весь период";
+}
+function sgoWeightedAvgOf(marks) {
+  let wSum = 0, wTot = 0, sSum = 0, sCnt = 0;
+  for (const m of marks) {
+    const v = m.numericMark;
+    if (v === null || v === undefined || v < 1 || v > 5) continue;
+    sSum += v; sCnt++;
+    if (m.weight > 0) { wSum += v * m.weight; wTot += m.weight; }
+  }
+  return wTot > 0 ? wSum / wTot : (sCnt > 0 ? sSum / sCnt : null);
+}
+function sgoReportTitleById(id) {
+  for (const g of SGO_REPORT_CATALOG) {
+    const f = g.items.find(x => x.id === id);
+    if (f) return f.title;
+  }
+  return "Отчёт";
+}
+
+function buildSgoParentLetterReport(snap, model) {
+  const monIso = state.sgoReportWeek || iso(mondayOf(new Date()));
+  const monDt = parseIso(monIso);
+  const weekDates = [];
+  for (let i = 0; i < 6; i++) {
+    const d = new Date(monDt); d.setDate(monDt.getDate() + i);
+    weekDates.push({ iso: iso(d), dayNum: d.getDate() });
+  }
+  const sunDt = new Date(monDt); sunDt.setDate(monDt.getDate() + 6);
+  const sunIso = iso(sunDt);
+  const periodRangeTxt = `${sgoFmtDotDate(monIso)} - ${sgoFmtDotDate(sunIso)}`;
+  const subjects = sgoOrderedSubjects(snap, model);
+  const norm = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+
+  // Собираем оценки и пропуски за выбранную неделю по (предмет, дата)
+  const weekMarksMap = new Map();
+  const weekAbsences = [];
+  const absCodes = new Set(["Н", "У", "Б", "О", "ОТ", "ОП", "УП", "НП", "ОСВ"]);
+  const seenWeekAssignIds = new Set();
+  const addCell = (subjNorm, dIso, token) => {
+    const key = `${subjNorm}|${dIso}`;
+    if (!weekMarksMap.has(key)) weekMarksMap.set(key, []);
+    weekMarksMap.get(key).push(token);
+  };
+  for (const d of sgoAllSnapDays(snap)) {
+    if (d.dateIso < monIso || d.dateIso > weekDates[5].iso) continue;
+    for (const l of (d.lessons || [])) {
+      const sn = norm(l.subject);
+      if (l.attendance && absCodes.has(String(l.attendance).toUpperCase())) {
+        addCell(sn, d.dateIso, String(l.attendance).trim());
+        weekAbsences.push({ dateIso: d.dateIso, subject: l.subject, code: String(l.attendance).trim() });
+      }
+      for (const a of (l.assignments || [])) {
+        if (a.numericMark !== null && a.numericMark >= 1 && a.numericMark <= 5) {
+          if (a.id > 0 && seenWeekAssignIds.has(a.id)) continue;
+          if (a.id > 0) seenWeekAssignIds.add(a.id);
+          const targetDate = (a.dueDateIso && a.dueDateIso >= monIso && a.dueDateIso <= weekDates[5].iso) ? a.dueDateIso : d.dateIso;
+          addCell(sn, targetDate, String(a.numericMark));
+        }
+      }
+    }
+  }
+  // Также учтём оценки из model.allMarks, у которых dueDateIso попал в выбранную неделю
+  for (const m of model.allMarks) {
+    if (m.dateIso < monIso || m.dateIso > weekDates[5].iso) continue;
+    if (m.numericMark !== null && m.numericMark >= 1 && m.numericMark <= 5) {
+      if (m.id > 0 && seenWeekAssignIds.has(m.id)) continue;
+      if (m.id > 0) seenWeekAssignIds.add(m.id);
+      addCell(norm(m.subject), m.dateIso, String(m.numericMark));
+    }
+  }
+
+  let tot5 = 0, tot4 = 0, tot3 = 0, tot2 = 0;
+  const rowsHtml = [];
+  const exportLines = [
+    "ИНФОРМАЦИОННОЕ ПИСЬМО ДЛЯ РОДИТЕЛЕЙ",
+    `${snap.studentName || "Студент"}${snap.className ? ` · ${snap.className}` : ""} · ${snap.schoolName || ""}`,
+    `Период: ${periodRangeTxt} (${snap.termName || "Текущий период"})`,
+    ""
+  ];
+
+  for (const s of subjects) {
+    const c5 = s.marks.filter(x => x.numericMark === 5).length;
+    const c4 = s.marks.filter(x => x.numericMark === 4).length;
+    const c3 = s.marks.filter(x => x.numericMark === 3).length;
+    const c2 = s.marks.filter(x => x.numericMark === 2).length;
+    tot5 += c5; tot4 += c4; tot3 += c3; tot2 += c2;
+    const avgStr = sgoFmtRuAvg(s.weightedAvg);
+    const sn = norm(s.subject);
+    const dayCells = weekDates.map(wd => (weekMarksMap.get(`${sn}|${wd.iso}`) || []).join(" "));
+
+    rowsHtml.push(`<tr>
+      <td class="subj-col">${esc(s.subject)}</td>
+      <td class="num-col">${c5 || ""}</td>
+      <td class="num-col">${c4 || ""}</td>
+      <td class="num-col">${c3 || ""}</td>
+      <td class="num-col">${c2 || ""}</td>
+      <td class="num-col">${esc(avgStr)}</td>
+      ${dayCells.map(v => `<td class="num-col">${esc(v)}</td>`).join("")}
+    </tr>`);
+
+    const weekPart = weekDates.map((wd, idx) => dayCells[idx] ? `${wd.dayNum}: ${dayCells[idx]}` : "").filter(Boolean).join(", ");
+    if (c5 + c4 + c3 + c2 > 0 || weekPart) {
+      exportLines.push(`${s.subject}: "5"-${c5}, "4"-${c4}, "3"-${c3}, "2"-${c2}${avgStr ? ` | ср. ${avgStr}` : ""}${weekPart ? ` | за неделю: ${weekPart}` : ""}`);
+    }
+  }
+
+  const totalGpaStr = sgoFmtRuAvg(model.gpa);
+  exportLines.push("", `Итого: "5"-${tot5}, "4"-${tot4}, "3"-${tot3}, "2"-${tot2} | Ср. балл: ${totalGpaStr || "—"}`);
+  if (weekAbsences.length) {
+    exportLines.push(`Пропуски за неделю (${weekAbsences.length}): ${weekAbsences.map(a => `${sgoFmtDotDate(a.dateIso)} ${a.subject} (${a.code})`).join("; ")}`);
+  }
+
+  let html = `<div class="sgo-rep-table-wrap">
+    <table class="sgo-rep-tbl">
+      <thead>
+        <tr>
+          <th class="subj-col" rowspan="2">Предмет</th>
+          <th colspan="5">Получено оценок<br>с начала полугодия</th>
+          <th colspan="6">В том числе за период<br>${esc(periodRangeTxt)}</th>
+        </tr>
+        <tr>
+          <th>"5"</th><th>"4"</th><th>"3"</th><th>"2"</th><th>Ср. балл</th>
+          ${weekDates.map(wd => `<th>${wd.dayNum}</th>`).join("")}
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml.join("")}
+        <tr class="total-row">
+          <td class="subj-col">Итого</td>
+          <td class="num-col">${tot5 || ""}</td>
+          <td class="num-col">${tot4 || ""}</td>
+          <td class="num-col">${tot3 || ""}</td>
+          <td class="num-col">${tot2 || ""}</td>
+          <td class="num-col">${esc(totalGpaStr)}</td>
+          <td colspan="6"></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>`;
+
+  if (weekAbsences.length) {
+    html += `<div class="panel" style="padding:12px 14px">
+      <div style="font-size:13px;font-weight:600;margin-bottom:7px">Пропуски за неделю (${weekAbsences.length})</div>
+      ${weekAbsences.map(a => `<div class="sgo-rep-kv">
+        <span>${esc(a.subject)} · ${esc(sgoFmtDotDate(a.dateIso))}</span>
+        <span class="sgo-mark gn">${esc(a.code)}</span>
+      </div>`).join("")}
+    </div>`;
+  }
+  return { html, exportText: exportLines.join("\n") };
+}
+
+function buildSgoFinalMarksReport(snap, model) {
+  const subjects = sgoOrderedSubjects(snap, model);
+  let totalNum = 0;
+  const exportLines = [
+    `ИТОГОВЫЕ ОТМЕТКИ · ${snap.termName || "Текущий период"}`,
+    `${snap.studentName || "Студент"}${snap.className ? ` · ${snap.className}` : ""}`,
+    ""
+  ];
+  const rows = subjects.map(s => {
+    totalNum += s.numericCount;
+    const avgStr = sgoFmtRuAvg(s.weightedAvg);
+    const proj = sgoProjectedMark(s.weightedAvg);
+    const hasOfficial = Boolean(s.termMark);
+    const finalHtml = hasOfficial
+      ? `<span class="sgo-mark ${sgoGradeCls(s.termMark)}">${esc(s.termMark)}</span>`
+      : proj !== null
+      ? `<span class="sgo-mark ${sgoGradeCls(proj)}">${proj}</span> <span style="font-size:10px;color:var(--muted)">прогн.</span>`
+      : `<span style="color:var(--dim)">—</span>`;
+    exportLines.push(`${s.subject}: ср. ${avgStr || "—"} | итог: ${hasOfficial ? s.termMark : (proj !== null ? `${proj} (прогноз)` : "—")} (${s.numericCount} оц.)`);
+    return `<tr>
+      <td class="subj-col">${esc(s.subject)}</td>
+      <td class="num-col">${s.numericCount || ""}</td>
+      <td class="num-col">${esc(avgStr || "—")}</td>
+      <td>${finalHtml}</td>
+    </tr>`;
+  });
+  const totalGpa = sgoFmtRuAvg(model.gpa);
+  exportLines.push("", `Итого: ${totalNum} оц., общий средний балл: ${totalGpa || "—"}`);
+
+  const html = `<div class="sgo-rep-table-wrap">
+    <table class="sgo-rep-tbl">
+      <thead><tr><th class="subj-col">Предмет</th><th>Оц.</th><th>Ср. балл</th><th>Итог</th></tr></thead>
+      <tbody>
+        ${rows.join("")}
+        <tr class="total-row">
+          <td class="subj-col">Итого</td>
+          <td class="num-col">${totalNum}</td>
+          <td class="num-col">${esc(totalGpa || "—")}</td>
+          <td class="num-col">${model.gpa !== null ? sgoProjectedMark(model.gpa) : "—"}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>`;
+  return { html, exportText: exportLines.join("\n") };
+}
+
+function buildSgoAvgScoreReport(snap, model) {
+  const cutoff = sgoPeriodCutoffIso(state.sgoReportPeriod);
+  const periodTxt = sgoPeriodLabel(state.sgoReportPeriod);
+  const rows = model.subjects.map(s => {
+    const marks = cutoff ? s.marks.filter(m => m.numericMark !== null && m.dateIso >= cutoff) : s.marks.filter(m => m.numericMark !== null);
+    const avg = cutoff ? sgoWeightedAvgOf(marks) : s.weightedAvg;
+    return { subject: s.subject, count: marks.length, avg };
+  }).filter(x => x.avg !== null).sort((a, b) => b.avg - a.avg || a.subject.localeCompare(b.subject, "ru"));
+
+  const periodMarks = cutoff ? model.allMarks.filter(m => m.numericMark !== null && m.dateIso >= cutoff) : model.allMarks.filter(m => m.numericMark !== null);
+  const overallAvg = cutoff ? sgoWeightedAvgOf(periodMarks) : model.gpa;
+  const hiCnt = rows.filter(r => r.avg >= 4.5).length;
+  const loCnt = rows.filter(r => r.avg < 3.5).length;
+
+  const exportLines = [
+    `СРЕДНИЙ БАЛЛ (${periodTxt})`,
+    `${snap.studentName || "Студент"} · Общий средний балл: ${sgoFmtRuAvg(overallAvg) || "—"} (${periodMarks.length} оц.)`,
+    ""
+  ];
+  rows.forEach(r => exportLines.push(`${r.subject}: ${sgoFmtRuAvg(r.avg)} (${r.count} оц.)`));
+
+  let html = `<div class="kpi-grid">
+    <div class="kpi"><div class="kl">Средний балл</div><div class="kv">${esc(sgoFmtRuAvg(overallAvg) || "—")}</div><div class="ks">${esc(periodTxt)}</div></div>
+    <div class="kpi"><div class="kl">Оценок</div><div class="kv">${periodMarks.length}</div><div class="ks">На «5»: ${hiCnt} · Ниже 3,5: ${loCnt}</div></div>
+  </div>`;
+
+  if (!rows.length) {
+    html += `<div class="empty">За выбранный период числовых оценок нет</div>`;
   } else {
-    html += debts.map(o => `<div class="panel" style="padding:12px 13px;border-color:rgba(244,63,94,.42);display:flex;align-items:center;gap:11px;cursor:pointer" data-assignid="${o.id || 0}" data-assignsubj="${esc(o.subject)}" data-assigntitle="${esc(o.title)}">
+    html += `<div class="panel" style="padding:8px 14px">${rows.map(r => {
+      const pct = Math.max(8, Math.min(100, (r.avg / 5) * 100));
+      const cls = sgoGradeCls(r.avg);
+      const barCol = cls === "g5" ? "#22C55E" : cls === "g4" ? "#3B82F6" : cls === "g3" ? "#EAB308" : "#EF4444";
+      return `<div class="sgo-rep-bar-row">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px">
+          <span style="font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.subject)}</span>
+          <span class="mono ${cls}-txt" style="font-size:13px;font-weight:700;flex-shrink:0">${esc(sgoFmtRuAvg(r.avg))} <span style="font-weight:400;color:var(--muted);font-size:11px">(${r.count})</span></span>
+        </div>
+        <div class="pbar"><i style="width:${pct.toFixed(1)}%;background:${barCol}"></i></div>
+      </div>`;
+    }).join("")}</div>`;
+  }
+  return { html, exportText: exportLines.join("\n") };
+}
+
+function buildSgoAvgDynamicsReport(snap, model) {
+  const numMarks = model.allMarks.filter(m => m.numericMark !== null && m.dateIso && m.dateIso.length >= 10)
+    .slice().sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+  const byWeek = new Map();
+  for (const m of numMarks) {
+    const mon = iso(mondayOf(parseIso(m.dateIso)));
+    if (!byWeek.has(mon)) byWeek.set(mon, []);
+    byWeek.get(mon).push(m);
+  }
+  const weeks = [];
+  let cumWSum = 0, cumWTot = 0, prevRun = null;
+  for (const [monIso, list] of [...byWeek.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const wkAvg = sgoWeightedAvgOf(list);
+    for (const m of list) {
+      const w = m.weight > 0 ? m.weight : 10;
+      cumWSum += m.numericMark * w; cumWTot += w;
+    }
+    const runAvg = cumWTot > 0 ? cumWSum / cumWTot : wkAvg;
+    const delta = prevRun !== null && runAvg !== null ? (runAvg - prevRun) : null;
+    prevRun = runAvg;
+    const dt = parseIso(monIso);
+    weeks.push({ monIso, label: `${dt.getDate()}.${dt.getMonth() + 1}`, count: list.length, wkAvg, runAvg, delta });
+  }
+
+  const exportLines = [
+    `ДИНАМИКА СРЕДНЕГО БАЛЛА · ${snap.termName || "Текущий период"}`,
+    `${snap.studentName || "Студент"}`,
+    ""
+  ];
+  weeks.forEach(w => {
+    const dTxt = w.delta === null ? "" : ` (${w.delta >= 0 ? "+" : ""}${sgoFmtRuAvg(w.delta)})`;
+    exportLines.push(`Неделя ${sgoFmtDotDate(w.monIso)}: ${w.count} оц. | за нед. ${sgoFmtRuAvg(w.wkAvg)} | накопит. ${sgoFmtRuAvg(w.runAvg)}${dTxt}`);
+  });
+
+  if (!weeks.length) {
+    return { html: `<div class="empty">Недостаточно оценок с датами для построения динамики</div>`, exportText: exportLines.join("\n") };
+  }
+
+  const W = 360, H = 176, padL = 28, padR = 14, padT = 16, padB = 26;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const yOf = v => padT + plotH * (1 - (Math.max(2, Math.min(5, v)) - 2) / 3);
+  const xOf = idx => weeks.length === 1 ? padL + plotW / 2 : padL + (plotW * idx) / (weeks.length - 1);
+  const maxCnt = Math.max(1, ...weeks.map(w => w.count));
+
+  const gridLines = [2, 3, 4, 5].map(v => {
+    const y = yOf(v).toFixed(1);
+    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="currentColor" stroke-opacity="0.14" stroke-width="1"/>
+      <text x="${padL - 6}" y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="end" font-size="9.5" fill="currentColor" fill-opacity="0.55">${v}</text>`;
+  }).join("");
+
+  const barW = Math.max(6, Math.min(20, (plotW / Math.max(1, weeks.length)) * 0.45));
+  const bars = weeks.map((w, i) => {
+    const bh = Math.max(4, (w.count / maxCnt) * (plotH * 0.34));
+    const x = (xOf(i) - barW / 2).toFixed(1);
+    const y = (padT + plotH - bh).toFixed(1);
+    return `<rect x="${x}" y="${y}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="currentColor" fill-opacity="0.14"/>`;
+  }).join("");
+
+  const runPts = weeks.map((w, i) => `${xOf(i).toFixed(1)},${yOf(w.runAvg).toFixed(1)}`).join(" ");
+  const wkPts = weeks.map((w, i) => `${xOf(i).toFixed(1)},${yOf(w.wkAvg).toFixed(1)}`).join(" ");
+  const stepLbl = Math.max(1, Math.ceil(weeks.length / 6));
+  const xLbls = weeks.map((w, i) => (i % stepLbl === 0 || i === weeks.length - 1)
+    ? `<text x="${xOf(i).toFixed(1)}" y="${H - 7}" text-anchor="middle" font-size="9" fill="currentColor" fill-opacity="0.6">${esc(w.label)}</text>` : "").join("");
+  const markers = weeks.map((w, i) => {
+    const cx = xOf(i).toFixed(1), cy = yOf(w.runAvg).toFixed(1);
+    const showVal = i === 0 || i === weeks.length - 1 || weeks.length <= 6;
+    return `<rect x="${(Number(cx) - 2.5).toFixed(1)}" y="${(Number(cy) - 2.5).toFixed(1)}" width="5" height="5" rx="1" fill="#3B82F6"/>` +
+      (showVal ? `<text x="${cx}" y="${(Number(cy) - 7).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="600" fill="currentColor">${esc(sgoFmtRuAvg(w.runAvg))}</text>` : "");
+  }).join("");
+
+  const svgHtml = `<div class="panel" style="padding:12px 12px 10px">
+    <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--muted);margin-bottom:6px">
+      <span>Накопительный балл (синяя) и недельный (пунктир)</span>
+      <span class="mono" style="color:var(--text);font-weight:600">${esc(sgoFmtRuAvg(weeks[weeks.length - 1].runAvg))}</span>
+    </div>
+    <svg class="sgo-rep-svg" viewBox="0 0 ${W} ${H}" style="color:var(--text)">
+      ${gridLines}
+      ${bars}
+      ${weeks.length > 1 ? `<polyline points="${wkPts}" fill="none" stroke="currentColor" stroke-opacity="0.38" stroke-width="1.3" stroke-dasharray="3 3"/>` : ""}
+      ${weeks.length > 1 ? `<polyline points="${runPts}" fill="none" stroke="#3B82F6" stroke-width="2.2" stroke-linejoin="round"/>` : ""}
+      ${markers}
+      ${xLbls}
+    </svg>
+  </div>`;
+
+  const tblHtml = `<div class="sgo-rep-table-wrap">
+    <table class="sgo-rep-tbl">
+      <thead><tr><th>Неделя</th><th>Оц.</th><th>За нед.</th><th>Накопит.</th><th>Δ</th></tr></thead>
+      <tbody>${weeks.slice().reverse().map(w => {
+        const dCls = w.delta > 0.005 ? "g5-txt" : w.delta < -0.005 ? "g2-txt" : "";
+        const dStr = w.delta === null ? "—" : `${w.delta >= 0 ? "+" : ""}${sgoFmtRuAvg(w.delta)}`;
+        return `<tr>
+          <td class="num-col">${esc(sgoFmtDotDate(w.monIso))}</td>
+          <td class="num-col">${w.count}</td>
+          <td class="num-col">${esc(sgoFmtRuAvg(w.wkAvg))}</td>
+          <td class="num-col" style="font-weight:600">${esc(sgoFmtRuAvg(w.runAvg))}</td>
+          <td class="num-col ${dCls}">${esc(dStr)}</td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table>
+  </div>`;
+
+  return { html: svgHtml + tblHtml, exportText: exportLines.join("\n") };
+}
+
+function buildSgoStudentPerfReport(snap, model) {
+  const cutoff = sgoPeriodCutoffIso(state.sgoReportPeriod);
+  const periodTxt = sgoPeriodLabel(state.sgoReportPeriod);
+  const subjects = sgoOrderedSubjects(snap, model);
+  const exportLines = [
+    `ОТЧЁТ ОБ УСПЕВАЕМОСТИ УЧЕНИКА (${periodTxt})`,
+    `${snap.studentName || "Студент"}${snap.className ? ` · ${snap.className}` : ""}`,
+    ""
+  ];
+  let html = "";
+  let any = false;
+  for (const s of subjects) {
+    const marks = (cutoff ? s.marks.filter(m => m.dateIso >= cutoff) : s.marks).filter(m => m.numericMark !== null);
+    if (!marks.length) continue;
+    any = true;
+    const avg = cutoff ? sgoWeightedAvgOf(marks) : s.weightedAvg;
+    const c5 = marks.filter(x => x.numericMark === 5).length;
+    const c4 = marks.filter(x => x.numericMark === 4).length;
+    const c3 = marks.filter(x => x.numericMark === 3).length;
+    const c2 = marks.filter(x => x.numericMark === 2).length;
+    exportLines.push(`${s.subject} (ср. ${sgoFmtRuAvg(avg) || "—"} · 5:${c5} 4:${c4} 3:${c3} 2:${c2}):`);
+    marks.forEach(m => exportLines.push(`  ${sgoFmtDotDate(m.dateIso)} · ${m.markText} (вес ${m.weight}) — ${m.title || m.typeName}${m.comment ? ` [${m.comment}]` : ""}`));
+
+    html += `<div class="panel" style="padding:12px 13px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+        <div style="min-width:0">
+          <div style="font-size:14px;font-weight:600">${esc(s.subject)}</div>
+          <div class="mono" style="font-size:11px;color:var(--muted);margin-top:2px">5: ${c5} · 4: ${c4} · 3: ${c3} · 2: ${c2}</div>
+        </div>
+        <span class="mono ${sgoGradeCls(avg)}-txt" style="font-size:15px;font-weight:700">${esc(sgoFmtRuAvg(avg) || "—")}</span>
+      </div>
+      <div class="sgo-rep-table-wrap" style="margin-bottom:0">
+        <table class="sgo-rep-tbl">
+          <thead><tr><th>Дата</th><th class="subj-col">Работа</th><th>Вес</th><th>Оц.</th></tr></thead>
+          <tbody>${marks.slice().reverse().map(m => `<tr>
+            <td class="num-col">${esc(sgoFmtDotDate(m.dateIso))}</td>
+            <td class="subj-col">${esc(m.title || m.typeName)}${m.comment ? `<div style="font-size:10.5px;color:var(--muted)">${esc(m.comment)}</div>` : ""}</td>
+            <td class="num-col">${m.weight || 10}</td>
+            <td>${sgoMarkHtml(m.markText, 0, false)}</td>
+          </tr>`).join("")}</tbody>
+        </table>
+      </div>
+    </div>`;
+  }
+  if (!any) html = `<div class="empty">За выбранный период оценок нет</div>`;
+  return { html, exportText: exportLines.join("\n") };
+}
+
+function buildSgoStudentPerfAttReport(snap, model) {
+  const cutoff = sgoPeriodCutoffIso(state.sgoReportPeriod);
+  const periodTxt = sgoPeriodLabel(state.sgoReportPeriod);
+  const subjects = sgoOrderedSubjects(snap, model);
+  const absList = cutoff ? model.absences.filter(a => a.dateIso >= cutoff) : model.absences;
+  const debtsList = cutoff ? model.debts.filter(d => !d.dueDateIso || d.dueDateIso >= cutoff) : model.debts;
+  const periodMarks = cutoff ? model.allMarks.filter(m => m.numericMark !== null && m.dateIso >= cutoff) : model.allMarks.filter(m => m.numericMark !== null);
+  const overallAvg = cutoff ? sgoWeightedAvgOf(periodMarks) : model.gpa;
+  const norm = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+
+  const absByCode = {};
+  for (const a of absList) {
+    const c = String(a.markText || "Н").toUpperCase();
+    absByCode[c] = (absByCode[c] || 0) + 1;
+  }
+  const absSummary = Object.entries(absByCode).map(([k, v]) => `${k}: ${v}`).join(" · ") || "нет";
+
+  const exportLines = [
+    `ОТЧЁТ ОБ УСПЕВАЕМОСТИ И ПОСЕЩАЕМОСТИ (${periodTxt})`,
+    `${snap.studentName || "Студент"} · Ср. балл: ${sgoFmtRuAvg(overallAvg) || "—"} | Оценок: ${periodMarks.length} | Пропусков: ${absList.length} (${absSummary}) | Долгов: ${debtsList.length}`,
+    ""
+  ];
+
+  const rowsHtml = subjects.map(s => {
+    const sn = norm(s.subject);
+    const marks = (cutoff ? s.marks.filter(m => m.dateIso >= cutoff) : s.marks).filter(m => m.numericMark !== null);
+    const avg = cutoff ? sgoWeightedAvgOf(marks) : s.weightedAvg;
+    const absCnt = absList.filter(a => norm(a.subject) === sn).length;
+    const debtCnt = debtsList.filter(d => norm(d.subject) === sn).length;
+    if (!marks.length && !absCnt && !debtCnt) return "";
+    exportLines.push(`${s.subject}: ср. ${sgoFmtRuAvg(avg) || "—"} | оц. ${marks.length} | проп. ${absCnt} | долгов ${debtCnt}`);
+    return `<tr>
+      <td class="subj-col">${esc(s.subject)}</td>
+      <td class="num-col">${marks.length || ""}</td>
+      <td class="num-col">${esc(sgoFmtRuAvg(avg) || "—")}</td>
+      <td class="num-col">${absCnt || ""}</td>
+      <td class="num-col ${debtCnt ? "g2-txt" : ""}">${debtCnt || ""}</td>
+    </tr>`;
+  }).filter(Boolean);
+
+  let html = `<div class="kpi-grid">
+    <div class="kpi"><div class="kl">Средний балл</div><div class="kv">${esc(sgoFmtRuAvg(overallAvg) || "—")}</div><div class="ks">Оценок: ${periodMarks.length}</div></div>
+    <div class="kpi"><div class="kl">Пропуски / Долги</div><div class="kv">${absList.length} / ${debtsList.length}</div><div class="ks">${esc(absSummary)}</div></div>
+  </div>`;
+
+  if (rowsHtml.length) {
+    html += `<div class="sgo-rep-table-wrap">
+      <table class="sgo-rep-tbl">
+        <thead><tr><th class="subj-col">Предмет</th><th>Оц.</th><th>Ср. балл</th><th>Проп.</th><th>Долги</th></tr></thead>
+        <tbody>
+          ${rowsHtml.join("")}
+          <tr class="total-row">
+            <td class="subj-col">Итого</td>
+            <td class="num-col">${periodMarks.length}</td>
+            <td class="num-col">${esc(sgoFmtRuAvg(overallAvg) || "—")}</td>
+            <td class="num-col">${absList.length || ""}</td>
+            <td class="num-col">${debtsList.length || ""}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  if (debtsList.length) {
+    html += `<div style="font-size:13px;font-weight:600;color:#FB7185;margin:10px 0 7px">Несданные работы и «точки» (${debtsList.length})</div>`;
+    html += debtsList.slice(0, 20).map(o => `<div class="panel" style="padding:10px 12px;border-color:rgba(244,63,94,.38);display:flex;align-items:center;gap:10px;cursor:pointer" data-assignid="${o.id || 0}" data-assignsubj="${esc(o.subject)}" data-assigntitle="${esc(o.title)}">
       ${sgoMarkHtml(o.typeAbbr || "•", o.weight || 10, true)}
       <div style="min-width:0;flex:1">
-        <div style="font-size:14px;font-weight:600">${esc(o.subject)}</div>
-        <div style="font-size:12.5px;color:var(--text2);margin-top:2px">${esc(o.title)}</div>
-        <div style="font-size:11.5px;color:#FB7185;margin-top:3px">${esc(o.typeName)}${o.dueDateIso ? ` · до ${esc(sgoFmtShortDate(o.dueDateIso))}` : ""}${o.weight ? ` · вес ${o.weight}` : ""}</div>
+        <div style="font-size:13.5px;font-weight:600">${esc(o.subject)}</div>
+        <div style="font-size:12px;color:var(--text2);margin-top:2px">${esc(o.title)}</div>
+        <div style="font-size:11px;color:#FB7185;margin-top:2px">${esc(o.typeName)}${o.dueDateIso ? ` · до ${esc(sgoFmtDotDate(o.dueDateIso))}` : ""}</div>
       </div>
     </div>`).join("");
   }
-  html += `<div style="font-size:13.5px;font-weight:600;color:var(--text2);margin:12px 0 8px">Посещаемость (${absences.length})</div>`;
-  if (!absences.length) {
-    html += `<div class="empty">Пропусков за загруженный период не отмечено</div>`;
+
+  html += `<div style="font-size:13px;font-weight:600;color:var(--text2);margin:10px 0 7px">Журнал пропусков (${absList.length})</div>`;
+  if (!absList.length) {
+    html += `<div class="empty">Пропусков за выбранный период нет</div>`;
   } else {
-    html += `<div class="panel" style="padding:6px 14px">${absences.slice(0, 30).map(a => `<div class="set-row">
-      <div style="min-width:0">
-        <div style="font-size:13px;font-weight:500">${esc(a.subject)}</div>
-        <div style="font-size:11.5px;color:var(--muted)">${esc(sgoFmtShortDate(a.dateIso))}</div>
-      </div>
+    html += `<div class="panel" style="padding:6px 14px">${absList.slice(0, 30).map(a => `<div class="sgo-rep-kv">
+      <span>${esc(a.subject)} · ${esc(sgoFmtDotDate(a.dateIso))}</span>
       <span class="sgo-mark gn">${esc(a.markText)}</span>
     </div>`).join("")}</div>`;
   }
-  return html + `</div>`;
+  return { html, exportText: exportLines.join("\n") };
+}
+
+function buildSgoQualitySummaryReport(snap, model) {
+  const graded = model.subjects.filter(s => s.weightedAvg !== null);
+  const n = graded.length;
+  const n5 = graded.filter(s => s.weightedAvg >= 4.5).length;
+  const n4 = graded.filter(s => s.weightedAvg >= 3.5 && s.weightedAvg < 4.5).length;
+  const n3 = graded.filter(s => s.weightedAvg >= 2.5 && s.weightedAvg < 3.5).length;
+  const n2 = graded.filter(s => s.weightedAvg < 2.5).length;
+  const successPct = n ? Math.round(((n5 + n4 + n3) / n) * 100) : 0;
+  const qualityPct = n ? Math.round(((n5 + n4) / n) * 100) : 0;
+  const souPct = n ? Math.round((n5 * 100 + n4 * 64 + n3 * 36 + n2 * 16) / n) : 0;
+  const risk = graded.filter(s => s.weightedAvg < 3.0).sort((a, b) => a.weightedAvg - b.weightedAvg);
+  const borderline = graded.filter(s => (s.weightedAvg >= 4.2 && s.weightedAvg < 4.5) || (s.weightedAvg >= 3.2 && s.weightedAvg < 3.5))
+    .sort((a, b) => b.weightedAvg - a.weightedAvg);
+
+  const exportLines = [
+    `ИТОГИ УСПЕВАЕМОСТИ И КАЧЕСТВА ЗНАНИЙ · ${snap.termName || "Текущий период"}`,
+    `${snap.studentName || "Студент"}`,
+    `Успеваемость: ${successPct}% | Качество знаний: ${qualityPct}% | СОУ: ${souPct}% | Средний балл: ${sgoFmtRuAvg(model.gpa) || "—"}`,
+    `Предметов с оценками: ${n} (на «5»: ${n5}, на «4»: ${n4}, на «3»: ${n3}, на «2»: ${n2})`
+  ];
+  if (risk.length) exportLines.push(`Группа риска (<3,0): ${risk.map(s => `${s.subject} (${sgoFmtRuAvg(s.weightedAvg)})`).join(", ")}`);
+  if (borderline.length) exportLines.push(`Близко к повышению: ${borderline.map(s => `${s.subject} (${sgoFmtRuAvg(s.weightedAvg)})`).join(", ")}`);
+
+  let html = `<div class="kpi-grid">
+    <div class="kpi"><div class="kl">Успеваемость</div><div class="kv">${successPct}%</div><div class="ks">Без «2»: ${n - n2} из ${n}</div></div>
+    <div class="kpi"><div class="kl">Качество знаний</div><div class="kv">${qualityPct}%</div><div class="ks">На «4» и «5»: ${n5 + n4} из ${n}</div></div>
+    <div class="kpi"><div class="kl">СОУ</div><div class="kv">${souPct}%</div><div class="ks">Степень обученности</div></div>
+    <div class="kpi"><div class="kl">Средний балл</div><div class="kv">${esc(sgoFmtRuAvg(model.gpa) || "—")}</div><div class="ks">Оценок: ${model.counts.reduce((a, b) => a + b, 0)}</div></div>
+  </div>
+  <div class="panel" style="padding:10px 14px">
+    <div class="sgo-rep-kv"><span>На «5» (≥ 4,50)</span><b class="g5-txt">${n5} предм.</b></div>
+    <div class="sgo-rep-kv"><span>На «4» (3,50–4,49)</span><b class="g4-txt">${n4} предм.</b></div>
+    <div class="sgo-rep-kv"><span>На «3» (2,50–3,49)</span><b class="g3-txt">${n3} предм.</b></div>
+    <div class="sgo-rep-kv"><span>Ниже 2,50</span><b class="g2-txt">${n2} предм.</b></div>
+  </div>`;
+
+  if (borderline.length) {
+    html += `<div class="panel" style="padding:12px 14px">
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px">Близко к более высокой оценке (${borderline.length})</div>
+      ${borderline.map(s => {
+        const target = s.weightedAvg >= 4.0 ? "«5» (4,50)" : "«4» (3,50)";
+        return `<div class="sgo-rep-kv" style="cursor:pointer" data-sgosubj="${esc(s.subject)}">
+          <span>${esc(s.subject)} → ${target}</span>
+          <b class="mono ${sgoGradeCls(s.weightedAvg)}-txt">${esc(sgoFmtRuAvg(s.weightedAvg))}</b>
+        </div>`;
+      }).join("")}
+    </div>`;
+  }
+  if (risk.length) {
+    html += `<div class="panel" style="padding:12px 14px;border-color:rgba(244,63,94,.4)">
+      <div style="font-size:13px;font-weight:600;color:#FB7185;margin-bottom:6px">Группа риска (&lt; 3,00)</div>
+      ${risk.map(s => `<div class="sgo-rep-kv" style="cursor:pointer" data-sgosubj="${esc(s.subject)}">
+        <span>${esc(s.subject)}</span>
+        <b class="mono g2-txt">${esc(sgoFmtRuAvg(s.weightedAvg))}</b>
+      </div>`).join("")}
+    </div>`;
+  }
+  return { html, exportText: exportLines.join("\n") };
+}
+
+function buildSgoJournalAccessReport(snap, model) {
+  const days = sgoAllSnapDays(snap);
+  const firstIso = days.length ? days[0].dateIso : "";
+  const lastIso = days.length ? days[days.length - 1].dateIso : "";
+  const dt = snap.updatedAt ? new Date(snap.updatedAt) : null;
+  const updTxt = dt ? `${String(dt.getDate()).padStart(2, "0")}.${String(dt.getMonth() + 1).padStart(2, "0")}.${dt.getFullYear()} ${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}` : "—";
+  const totalAssigns = days.reduce((acc, d) => acc + (d.lessons || []).reduce((a2, l) => a2 + (l.assignments || []).length, 0), 0);
+  const totalNums = model.counts.reduce((a, b) => a + b, 0);
+  const proxyUrl = getSgoProxyUrl();
+  const officialStatus = typeof snap.officialOverallGpa === "number"
+    ? `Загружен (${sgoFmtRuAvg(snap.officialOverallGpa)})`
+    : (snap.officialSubjects && snap.officialSubjects.length ? `Предметы (${snap.officialSubjects.length})` : "Расчёт по дневнику");
+
+  const rows = [
+    ["Обучающийся", snap.studentName || "Студент"],
+    ["Учебное заведение", snap.schoolName || "Политех.отделение МпК"],
+    ["Группа / класс", snap.className || `гр. ${state.group}`],
+    ["Учебный период", snap.termName || "Текущий период"],
+    ["Режим подключения", snap.isDemo ? "Демо-режим" : (proxyUrl ? "Мост Cloudflare Worker" : "Автономный кэш")],
+    ["Последняя синхронизация", updTxt],
+    ["Охват дневника", firstIso && lastIso ? `${sgoFmtDotDate(firstIso)} – ${sgoFmtDotDate(lastIso)} (${days.length} дн.)` : "—"],
+    ["Индексировано", `${model.subjects.length} предм. · ${totalNums} оц. · ${totalAssigns} зад.`],
+    ["Официальный отчёт СГО", officialStatus]
+  ];
+  const exportText = ["ОТЧЁТ О ДОСТУПЕ К КЛАССНОМУ ЖУРНАЛУ", ...rows.map(([k, v]) => `${k}: ${v}`)].join("\n");
+  const html = `<div class="panel" style="padding:10px 14px">
+    ${rows.map(([k, v]) => `<div class="sgo-rep-kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}
+  </div>
+  <div style="display:flex;gap:8px">
+    ${!snap.isDemo ? `<button type="button" class="btn-primary" id="sgoRepRefreshNowBtn" style="margin:0;flex:1">${IC.refresh} Обновить журнал</button>` : ""}
+    <a class="btn-ghost" href="https://poo.susu.ru/?AL=Y" target="_blank" rel="noopener" style="margin:0;flex:1">Открыть poo.susu.ru</a>
+  </div>`;
+  return { html, exportText };
+}
+
+function renderSgoReports(anim) {
+  const snap = state.sgoSnap;
+  const model = sgoComputeModel(snap);
+
+  if (!state.sgoReportId) {
+    let html = `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner(snap)}`;
+    html += `<button type="button" class="sgo-rep-feat" data-openrep="parent_letter">
+      <div class="sgo-rep-feat-top">
+        <div style="flex:1;min-width:0">
+          <div class="sgo-rep-feat-title">ИНФОРМАЦИОННОЕ<br>ПИСЬМО ДЛЯ РОДИТЕЛЕЙ</div>
+          <div class="sgo-rep-feat-sub">Сводка оценок и пропусков за последнюю неделю обучающегося</div>
+          <div class="sgo-rep-feat-grp">(Группа отчётов «Текущая успеваемость и посещаемость»)</div>
+        </div>
+        <svg class="sgo-rep-feat-art" viewBox="0 0 68 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="6" width="32" height="22" rx="2"/>
+          <circle cx="18" cy="17" r="6.5"/>
+          <path d="M18 10.5V17L22.5 21.5M20 28v11M13 39h14"/>
+          <circle cx="51" cy="14" r="4"/>
+          <path d="M40 20v6h7v18h8V26a4 4 0 0 0-4-4h-3M48 44v12M54 44v12"/>
+          <circle cx="13" cy="49" r="3.5"/>
+          <path d="M7 59a6 6 0 0 1 12 0"/>
+          <circle cx="29" cy="49" r="3.5"/>
+          <path d="M23 59a6 6 0 0 1 12 0"/>
+        </svg>
+      </div>
+    </button>`;
+
+    for (const grp of SGO_REPORT_CATALOG) {
+      html += `<div class="sgo-rep-group-title">${esc(grp.group)}</div><div class="sgo-rep-list">`;
+      for (const item of grp.items) {
+        html += `<button type="button" class="sgo-rep-item" data-openrep="${item.id}">
+          <span style="min-width:0;flex:1">
+            <span class="sgo-rep-item-t" style="display:block">${esc(item.title)}</span>
+            <span class="sgo-rep-item-s" style="display:block">${esc(item.sub)}</span>
+          </span>
+          <span class="sgo-rep-item-chev">${IC.chevR}</span>
+        </button>`;
+      }
+      html += `</div>`;
+    }
+    return html + `</div>`;
+  }
+
+  const rid = state.sgoReportId;
+  const rTitle = sgoReportTitleById(rid);
+  const needsWeek = rid === "parent_letter";
+  const needsPeriod = rid === "avg_score" || rid === "student_perf" || rid === "student_perf_att";
+  const monIso = state.sgoReportWeek || iso(mondayOf(new Date()));
+  const monDt = parseIso(monIso);
+  const sunDt = new Date(monDt); sunDt.setDate(monDt.getDate() + 6);
+  const wkRange = `${sgoFmtDotDate(monIso)} – ${sgoFmtDotDate(iso(sunDt))}`;
+
+  let built;
+  switch (rid) {
+    case "parent_letter": built = buildSgoParentLetterReport(snap, model); break;
+    case "final_marks": built = buildSgoFinalMarksReport(snap, model); break;
+    case "avg_score": built = buildSgoAvgScoreReport(snap, model); break;
+    case "avg_dynamics": built = buildSgoAvgDynamicsReport(snap, model); break;
+    case "student_perf": built = buildSgoStudentPerfReport(snap, model); break;
+    case "student_perf_att": built = buildSgoStudentPerfAttReport(snap, model); break;
+    case "quality_summary": built = buildSgoQualitySummaryReport(snap, model); break;
+    case "journal_access": built = buildSgoJournalAccessReport(snap, model); break;
+    default: built = buildSgoParentLetterReport(snap, model); break;
+  }
+  sgoLastReportExport = { title: rTitle, text: built.exportText || rTitle };
+
+  let html = `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner(snap)}
+    <button type="button" class="sgo-rep-back" id="sgoRepBackBtn">${IC.arrowL}<span>Все отчёты</span></button>
+    <div class="panel" style="padding:13px 14px">
+      <div style="font-size:15.5px;font-weight:700;line-height:1.25">${esc(rTitle)}</div>
+      <div style="font-size:11.5px;color:var(--muted);margin:3px 0 10px">${esc(snap.studentName || "Студент")}${snap.className ? ` · ${esc(snap.className)}` : ""} · ${esc(snap.termName || "Текущий период")}</div>`;
+
+  if (needsWeek) {
+    html += `<div class="sgo-week-bar" style="margin-bottom:10px">
+      <button type="button" class="sgo-week-btn" id="sgoRepWkPrev" ${state.sgoReportBusy ? "disabled" : ""} aria-label="Предыдущая неделя">${IC.chevL}</button>
+      <div style="text-align:center">
+        <div class="mono" style="font-size:13px;font-weight:600">${esc(wkRange)}</div>
+        <div style="font-size:10.5px;color:var(--muted)">${state.sgoReportBusy ? "Загружаем неделю…" : "Неделя отчёта"}</div>
+      </div>
+      <button type="button" class="sgo-week-btn" id="sgoRepWkNext" ${state.sgoReportBusy ? "disabled" : ""} aria-label="Следующая неделя">${IC.chevR}</button>
+    </div>`;
+  }
+  if (needsPeriod) {
+    const pOpts = [["all", "Весь период"], ["30", "30 дней"], ["14", "14 дней"], ["7", "7 дней"]];
+    html += `<div class="sgo-rep-periods">${pOpts.map(([v, lbl]) =>
+      `<button type="button" class="${state.sgoReportPeriod === v ? "on" : ""}" data-rep-period="${v}">${lbl}</button>`
+    ).join("")}</div>`;
+  }
+
+  html += `<div class="sgo-rep-actions">
+      <button type="button" class="btn-primary" id="sgoRepGenBtn">${state.sgoReportBusy ? "Формируем…" : "Сформировать"}</button>
+      <button type="button" class="btn-ghost" id="sgoRepCopyBtn">${IC.copy}<span>Копировать</span></button>
+      <button type="button" class="btn-ghost" id="sgoRepShareBtn">${IC.share}<span>Поделиться</span></button>
+    </div>
+  </div>
+  ${built.html}
+  </div>`;
+  return html;
+}
+
+async function ensureSgoReportWeekLoaded(monIso) {
+  if (!state.sgoSnap || state.sgoSnap.isDemo || state.sgoExtraWeeks[monIso]) return;
+  const monDt = parseIso(monIso);
+  const sunDt = new Date(monDt); sunDt.setDate(monDt.getDate() + 6);
+  const sunIso = iso(sunDt);
+  const hasInSnap = (state.sgoSnap.days || []).some(d => d.dateIso >= monIso && d.dateIso <= sunIso);
+  if (hasInSnap) return;
+  state.sgoReportBusy = true;
+  render({ animate: false });
+  try {
+    if (!sgoSession.at && savedSgoCreds?.username && savedSgoCreds?.password) {
+      await sgoPerformLogin(savedSgoCreds.username, savedSgoCreds.password, savedSgoCreds.schoolId || state.sgoSchool || 3);
+    }
+    if (sgoSession.at) {
+      const r = await sgoFetchDiaryRange(monIso, sunIso);
+      await sgoHydrateWeights(r.days, []);
+      state.sgoExtraWeeks[monIso] = r.days;
+    }
+  } catch (_) {}
+  state.sgoReportBusy = false;
+  render({ animate: false });
+}
+
+async function shiftSgoReportWeek(deltaDays) {
+  const baseIso = state.sgoReportWeek || iso(mondayOf(new Date()));
+  const dt = parseIso(baseIso); dt.setDate(dt.getDate() + deltaDays);
+  const nextIso = iso(dt);
+  state.sgoReportWeek = nextIso;
+  render({ animate: false });
+  await ensureSgoReportWeekLoaded(nextIso);
 }
 
 function renderSgoFeed(anim) {
@@ -3660,8 +4908,8 @@ function renderSgoCalcBody() {
   const { s, todayIso, sim, weight } = sgoCalcCtx;
   let wSum = 0, wTot = 0;
   for (const m of s.marks) {
-    const eff = m.numericMark !== null ? m.numericMark : (m.isDuty && (!m.dateIso || m.dateIso < todayIso) ? 2 : null);
-    if (eff !== null && m.weight > 0) { wSum += eff * m.weight; wTot += m.weight; }
+    const eff = m.numericMark;
+    if (eff !== null && eff >= 1 && eff <= 5 && m.weight > 0) { wSum += eff * m.weight; wTot += m.weight; }
   }
   // Калибровка базы калькулятора под официальный балл poo.susu.ru, как в Android
   if (s.officialAvg !== null && s.officialAvg !== undefined) {
@@ -3705,7 +4953,7 @@ function renderSgoCalcBody() {
     ${s.marks.map(m => `<div class="hit" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
       <div style="min-width:0">
         <div style="font-size:13px;font-weight:600">${esc(m.title || m.comment || m.typeName)}</div>
-        <div class="hit-meta">${esc([sgoFmtShortDate(m.dateIso), m.typeName, m.weight ? `вес ${m.weight}` : "", m.isDuty ? "долг (=2)" : ""].filter(Boolean).join(" · "))}</div>
+        <div class="hit-meta">${esc([sgoFmtShortDate(m.dateIso), m.typeName, m.weight ? `вес ${m.weight}` : "", m.isDuty ? "долг (не в ср.)" : ""].filter(Boolean).join(" · "))}</div>
       </div>
       ${sgoMarkHtml(m.markText, m.weight, m.isDuty, true)}
     </div>`).join("")}`;
@@ -3722,7 +4970,8 @@ function renderSgoCalcBody() {
 async function openSgoAssignDetail(assignId, fallbackSubj, fallbackTitle) {
   document.getElementById("sgoAssignTitle").textContent = fallbackSubj || "Задание";
   const body = document.getElementById("sgoAssignBody");
-  if (!assignId || !state.sgoSnap || state.sgoSnap.isDemo || !sgoSession.at) {
+  const canRelogin = Boolean(!sgoSession.at && savedSgoCreds && savedSgoCreds.username && savedSgoCreds.password);
+  if (!assignId || !state.sgoSnap || state.sgoSnap.isDemo || (!sgoSession.at && !canRelogin)) {
     body.innerHTML = `<div style="font-size:13.5px;color:var(--text2);line-height:1.5">${esc(fallbackTitle || "Подробности задания доступны после живого входа в Сетевой город.")}</div>`;
     openModal("sgoAssignBg");
     return;
@@ -3730,9 +4979,12 @@ async function openSgoAssignDetail(assignId, fallbackSubj, fallbackTitle) {
   body.innerHTML = `<div class="empty">Загружаем подробности…</div>`;
   openModal("sgoAssignBg");
   try {
+    if (!sgoSession.at && canRelogin) {
+      await sgoPerformLogin(savedSgoCreds.username, savedSgoCreds.password, savedSgoCreds.schoolId || state.sgoSchool || 3);
+    }
     const r = await sgoRequest(`/webapi/student/diary/assigns/${assignId}?studentId=${sgoSession.studentId}`, { timeoutMs: 12000 });
-    if (r.code !== 200 || !r.body.trim().startsWith("{")) throw new Error();
-    const j = JSON.parse(r.body);
+    const j = r.code === 200 ? sgoSafeJson(r.body) : null;
+    if (!j) throw new Error();
     const title = String(j.assignmentName || fallbackTitle || "").trim();
     const desc = sgoStripHtml(j.description);
     const teacher = String(j.teachers?.[0]?.name || j.teacherName || "").trim();
@@ -3748,6 +5000,9 @@ async function openSgoAssignDetail(assignId, fallbackSubj, fallbackTitle) {
 }
 
 async function performWebSgoLogin(un, pw, scid, remember) {
+  state.sgoDraftUser = un;
+  state.sgoDraftPass = pw;
+  state.sgoDraftRem = !!remember;
   if (!getSgoProxyUrl()) {
     state.sgoProxyOpen = true;
     state.sgoError = "Сначала укажите адрес вашего Cloudflare Worker (или откройте приложение через Telegram-бота — адрес подставится сам).";
@@ -3756,7 +5011,7 @@ async function performWebSgoLogin(un, pw, scid, remember) {
   }
   state.sgoBusy = true;
   state.sgoError = "";
-  state.sgoBusyMsg = "Подключаемся к poo.susu.ru…";
+  state.sgoBusyMsg = "Проверяем связь с мостом…";
   render({ animate: false });
   const setProg = msg => {
     state.sgoBusyMsg = msg;
@@ -3773,15 +5028,19 @@ async function performWebSgoLogin(un, pw, scid, remember) {
     state.sgoExtraWeeks = {};
     state.sgoDiaryWeek = iso(mondayOf(new Date()));
     state.sgoTab = 0;
+    state.sgoProxyMsg = "";
     localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(snap));
     toast("Оценки загружены");
   } catch (e) {
     state.sgoError = String(e && e.message || e || "Не удалось войти");
+    if (e && e.isBridgeError) {
+      state.sgoProxyOpen = true;
+    }
   } finally {
     state.sgoBusy = false;
     state.sgoBusyMsg = "";
     document.querySelectorAll("#sgoSegBar button").forEach(x => x.classList.toggle("on", Number(x.dataset.sgotab) === state.sgoTab));
-    render({ animate: true });
+    render({ animate: !!state.sgoSnap });
   }
 }
 
@@ -3791,17 +5050,31 @@ async function refreshWebSgo() {
   toast("Обновляем Сетевой город…");
   try {
     const scid = (savedSgoCreds && savedSgoCreds.schoolId) || state.sgoSchool || 3;
+    const doLoad = async () => {
+      const snap = await sgoLoadFullSnapshot(scid);
+      state.sgoSnap = snap;
+      state.sgoExtraWeeks = {};
+      localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(snap));
+      toast("Данные СГО обновлены");
+    };
     if (!sgoSession.at || sgoSession.studentId <= 0) {
       if (!savedSgoCreds || !savedSgoCreds.username || !savedSgoCreds.password) {
         throw new Error("Сессия истекла — войдите заново");
       }
       await sgoPerformLogin(savedSgoCreds.username, savedSgoCreds.password, scid);
+      await doLoad();
+    } else {
+      try {
+        await doLoad();
+      } catch (err) {
+        if (savedSgoCreds && savedSgoCreds.username && savedSgoCreds.password && !(err && err.isBridgeError)) {
+          await sgoPerformLogin(savedSgoCreds.username, savedSgoCreds.password, scid);
+          await doLoad();
+        } else {
+          throw err;
+        }
+      }
     }
-    const snap = await sgoLoadFullSnapshot(scid);
-    state.sgoSnap = snap;
-    state.sgoExtraWeeks = {};
-    localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(snap));
-    toast("Данные СГО обновлены");
   } catch (e) {
     toast(String(e && e.message || "Ошибка обновления СГО"));
   } finally {
@@ -3814,6 +5087,8 @@ function logoutWebSgo() {
   if (sgoSession.at) sgoRequest("/webapi/auth/logout", { method: "POST", body: "" }).catch(() => {});
   sgoSession.cookies = {}; sgoSession.at = ""; sgoSession.studentId = -1; sgoSession.yearId = -1;
   state.sgoSnap = null; state.sgoExtraWeeks = {}; state.sgoError = ""; state.sgoTab = 0;
+  state.sgoReportId = null; state.sgoReportWeek = null; state.sgoReportPeriod = "all";
+  state.sgoDraftPass = "";
   savedSgoCreds = null;
   localStorage.removeItem("chkpz_sgo_snap_v2");
   localStorage.removeItem("chkpz_sgo_creds");
@@ -3846,13 +5121,35 @@ async function shiftSgoDiaryWeek(deltaDays) {
   render({ animate: false });
 }
 
-// ---------- ИИ-помощник v2.6.2 (NVIDIA: Nemotron 3 Ultra (free) + Qwen 3.8 27B + полный контекст) ----------
+// ---------- ИИ-помощник v2.7.0 (Gemini Model Picker + Мультимодальность: голос, фото, видео, файлы) ----------
 const AI_MODEL_OPTIONS = [
-  { id: "nemotron550", name: "NVIDIA: Nemotron 3 Ultra (free)" },
-  { id: "qwen38", name: "Qwen 3.8 27B" },
-  { id: "llama33", name: "Llama 3.3 70B" },
-  { id: "gemma4", name: "Gemma 4 26B" }
+  { id: "nemotron550", name: "NVIDIA: Nemotron 3 Ultra (free)", sub: "Флагман 550B" },
+  { id: "qwen38", name: "Qwen 3.8 27B", sub: "Быстрая и точная" },
+  { id: "llama33", name: "Llama 3.3 70B", sub: "Универсальная 70B" },
+  { id: "gemma4", name: "Gemma 4 26B", sub: "Фото и текст" }
 ];
+const MAX_AI_ATTACHMENTS = 5;
+const MAX_AI_TEXT_CHARS = 16000;
+const MAX_AI_AUDIO_BYTES = 6 * 1024 * 1024;
+const AI_TEXT_EXTS = new Set([
+  "txt","md","markdown","csv","tsv","json","xml","html","htm","css","js","mjs","cjs","ts","tsx","jsx",
+  "py","kt","kts","java","c","cpp","cc","cxx","h","hpp","cs","go","rs","php","rb","swift","sql",
+  "sh","bash","bat","ps1","yaml","yml","toml","ini","cfg","conf","log","tex","pas","dpr","gradle",
+  "properties","svg","rtf"
+]);
+let aiNextAttId = 1;
+const aiRecState = {
+  recognition: null,
+  mediaRecorder: null,
+  mediaStream: null,
+  chunks: [],
+  timer: 0,
+  finalText: "",
+  interimText: "",
+  discard: false,
+  mime: "audio/webm"
+};
+
 function aiActiveModelLabel() {
   switch (state.aiModelPref) {
     case "qwen38": return "Qwen 3.8 27B";
@@ -3860,6 +5157,699 @@ function aiActiveModelLabel() {
     case "gemma4": return "Gemma 4 26B";
     default: return "NVIDIA: Nemotron 3 Ultra (free)";
   }
+}
+function aiFmtSec(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+function aiFmtBytes(n) {
+  const b = Number(n || 0);
+  if (b < 1024) return `${b} Б`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} КБ`;
+  return `${(b / (1024 * 1024)).toFixed(1)} МБ`;
+}
+function aiBlobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => {
+      const res = String(fr.result || "");
+      const idx = res.indexOf(",");
+      resolve(idx >= 0 ? res.slice(idx + 1) : res);
+    };
+    fr.onerror = () => reject(new Error("Ошибка чтения файла"));
+    fr.readAsDataURL(blob);
+  });
+}
+function aiLoadImgFromFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => { URL.revokeObjectURL(url); resolve(im); };
+    im.onerror = () => {
+      URL.revokeObjectURL(url);
+      const fr = new FileReader();
+      fr.onload = () => {
+        const im2 = new Image();
+        im2.onload = () => resolve(im2);
+        im2.onerror = () => reject(new Error("Не удалось декодировать изображение"));
+        im2.src = fr.result;
+      };
+      fr.onerror = () => reject(new Error("Не удалось открыть изображение"));
+      fr.readAsDataURL(file);
+    };
+    im.src = url;
+  });
+}
+async function aiProcessImageFile(file) {
+  const im = await aiLoadImgFromFile(file);
+  const maxDim = 1024;
+  const w = im.naturalWidth || im.width || 1;
+  const h = im.naturalHeight || im.height || 1;
+  const sc = Math.min(1, maxDim / Math.max(w, h));
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.round(w * sc));
+  cv.height = Math.max(1, Math.round(h * sc));
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(im, 0, 0, cv.width, cv.height);
+  const dataUrl = cv.toDataURL("image/jpeg", 0.82);
+  return {
+    id: aiNextAttId++,
+    kind: "image",
+    name: file.name || "photo.jpg",
+    mime: "image/jpeg",
+    sizeBytes: file.size || Math.round(dataUrl.length * 0.75),
+    images: [dataUrl],
+    text: ""
+  };
+}
+async function aiProcessVideoFile(file) {
+  const url = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  video.src = url;
+  const frames = [];
+  let durSec = 0;
+  try {
+    await new Promise((resolve, reject) => {
+      const tmr = setTimeout(() => reject(new Error("Таймаут загрузки видео")), 10000);
+      video.onloadedmetadata = () => { clearTimeout(tmr); resolve(); };
+      video.onerror = () => { clearTimeout(tmr); reject(new Error("Формат видео не поддерживается браузером")); };
+    });
+    durSec = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    const stamps = durSec > 1.5
+      ? [durSec * 0.15, durSec * 0.5, durSec * 0.85]
+      : durSec > 0.4
+      ? [0.05, durSec * 0.5]
+      : [0];
+    const vw = video.videoWidth || 640;
+    const vh = video.videoHeight || 360;
+    const maxDim = 768;
+    const sc = Math.min(1, maxDim / Math.max(vw, vh));
+    const cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.round(vw * sc));
+    cv.height = Math.max(1, Math.round(vh * sc));
+    const ctx = cv.getContext("2d");
+
+    for (const ts of stamps) {
+      try {
+        await new Promise((resolve) => {
+          const tmr = setTimeout(resolve, 2800);
+          const onSeek = () => { clearTimeout(tmr); video.removeEventListener("seeked", onSeek); resolve(); };
+          video.addEventListener("seeked", onSeek, { once: true });
+          try { video.currentTime = Math.min(Math.max(0, ts), Math.max(0, durSec - 0.05)); } catch (_) { clearTimeout(tmr); resolve(); }
+        });
+        ctx.drawImage(video, 0, 0, cv.width, cv.height);
+        frames.push(cv.toDataURL("image/jpeg", 0.78));
+      } catch (_) {}
+    }
+  } finally {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+  const durTxt = durSec > 0 ? aiFmtSec(durSec) : "неизв.";
+  const name = file.name || "video.mp4";
+  const text = frames.length
+    ? `Видео «${name}» (длительность ${durTxt}, извлечено ${frames.length} ключевых кадра(ов) по порядку).`
+    : `Видео «${name}» (длительность ${durTxt}, ${aiFmtBytes(file.size)}). Кадры не удалось декодировать в браузере.`;
+  return {
+    id: aiNextAttId++,
+    kind: "video",
+    name,
+    mime: file.type || "video/mp4",
+    sizeBytes: file.size || 0,
+    durationText: durTxt,
+    images: frames,
+    text
+  };
+}
+async function aiInflateStream(u8, format) {
+  if (typeof DecompressionStream !== "function") return null;
+  try {
+    const ds = new DecompressionStream(format);
+    const readP = new Response(ds.readable).arrayBuffer();
+    const writer = ds.writable.getWriter();
+    const writeP = writer.write(u8).then(() => writer.close()).catch(() => {});
+    const [buf] = await Promise.all([readP, writeP]);
+    return new Uint8Array(buf);
+  } catch (_) {
+    return null;
+  }
+}
+function aiParseZipEntries(buf) {
+  const u8 = new Uint8Array(buf);
+  const dv = new DataView(buf);
+  const dec = new TextDecoder("utf-8", { fatal: false });
+  const entries = [];
+
+  // 1) Central Directory (надёжно работает даже при data-descriptor bit 3 в .docx)
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd >= 0) {
+    const total = dv.getUint16(eocd + 10, true);
+    let pos = dv.getUint32(eocd + 16, true);
+    for (let i = 0; i < total && pos + 46 <= u8.length; i++) {
+      if (dv.getUint32(pos, true) !== 0x02014b50) break;
+      const method = dv.getUint16(pos + 10, true);
+      const compSize = dv.getUint32(pos + 20, true);
+      const nameLen = dv.getUint16(pos + 28, true);
+      const extraLen = dv.getUint16(pos + 30, true);
+      const commentLen = dv.getUint16(pos + 32, true);
+      const localOff = dv.getUint32(pos + 42, true);
+      const name = dec.decode(u8.subarray(pos + 46, pos + 46 + nameLen));
+      if (localOff + 30 <= u8.length && dv.getUint32(localOff, true) === 0x04034b50) {
+        const lNameLen = dv.getUint16(localOff + 26, true);
+        const lExtraLen = dv.getUint16(localOff + 28, true);
+        const dataOff = localOff + 30 + lNameLen + lExtraLen;
+        if (dataOff + compSize <= u8.length) {
+          entries.push({ name, method, data: u8.subarray(dataOff, dataOff + compSize) });
+        }
+      }
+      pos += 46 + nameLen + extraLen + commentLen;
+    }
+  }
+  // 2) Fallback: Local File Headers
+  if (!entries.length) {
+    let pos = 0;
+    while (pos + 30 <= u8.length && dv.getUint32(pos, true) === 0x04034b50) {
+      const method = dv.getUint16(pos + 8, true);
+      const compSize = dv.getUint32(pos + 18, true);
+      const nameLen = dv.getUint16(pos + 26, true);
+      const extraLen = dv.getUint16(pos + 28, true);
+      const name = dec.decode(u8.subarray(pos + 30, pos + 30 + nameLen));
+      const dataOff = pos + 30 + nameLen + extraLen;
+      if (compSize > 0 && dataOff + compSize <= u8.length) {
+        entries.push({ name, method, data: u8.subarray(dataOff, dataOff + compSize) });
+        pos = dataOff + compSize;
+      } else {
+        break;
+      }
+    }
+  }
+  return entries;
+}
+function aiStripXmlText(xml) {
+  return String(xml || "")
+    .replace(/<\/(?:w:p|a:p|p|tr|si|row)>/gi, "\n")
+    .replace(/<(?:w:br|w:cr|br)\b[^>]*\/?>/gi, "\n")
+    .replace(/<(?:w:tab|tab)\b[^>]*\/?>/gi, "\t")
+    .replace(/<\/(?:w:tc|tc|c)>/gi, " | ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;|&#160;/g, " ")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&amp;/g, "&")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+async function aiExtractOfficeZipText(buf, ext) {
+  const entries = aiParseZipEntries(buf);
+  if (!entries.length) return "";
+  let targets = [];
+  if (ext === "docx") {
+    targets = entries.filter(e => /^word\/(document|header\d*|footer\d*)\.xml$/i.test(e.name));
+    targets.sort((a, b) => (a.name === "word/document.xml" ? -1 : b.name === "word/document.xml" ? 1 : a.name.localeCompare(b.name)));
+  } else if (ext === "pptx") {
+    targets = entries.filter(e => /^ppt\/slides\/slide\d+\.xml$/i.test(e.name));
+    targets.sort((a, b) => {
+      const na = Number((a.name.match(/slide(\d+)/i) || [])[1] || 0);
+      const nb = Number((b.name.match(/slide(\d+)/i) || [])[1] || 0);
+      return na - nb;
+    });
+  } else if (ext === "xlsx") {
+    targets = entries.filter(e => /^xl\/(sharedStrings|worksheets\/sheet\d+)\.xml$/i.test(e.name));
+  }
+  const dec = new TextDecoder("utf-8", { fatal: false });
+  const parts = [];
+  for (const e of targets.slice(0, 24)) {
+    let raw = null;
+    if (e.method === 0) raw = e.data;
+    else if (e.method === 8) raw = await aiInflateStream(e.data, "deflate-raw");
+    if (!raw || !raw.length) continue;
+    const txt = aiStripXmlText(dec.decode(raw));
+    if (txt) parts.push(txt);
+    if (parts.join("\n").length >= MAX_AI_TEXT_CHARS) break;
+  }
+  return parts.join("\n\n").slice(0, MAX_AI_TEXT_CHARS).trim();
+}
+function aiDecodePdfString(raw) {
+  let out = "";
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === "\\" && i + 1 < raw.length) {
+      const nxt = raw[++i];
+      if (nxt === "n") out += "\n";
+      else if (nxt === "r") out += "\r";
+      else if (nxt === "t") out += "\t";
+      else if (nxt === "b") out += "\b";
+      else if (nxt === "f") out += "\f";
+      else if (nxt === "(" || nxt === ")" || nxt === "\\") out += nxt;
+      else if (nxt >= "0" && nxt <= "7") {
+        let oct = nxt;
+        if (i + 1 < raw.length && raw[i + 1] >= "0" && raw[i + 1] <= "7") oct += raw[++i];
+        if (i + 1 < raw.length && raw[i + 1] >= "0" && raw[i + 1] <= "7") oct += raw[++i];
+        out += String.fromCharCode(parseInt(oct, 8));
+      } else if (nxt === "\r" || nxt === "\n") {
+        if (nxt === "\r" && raw[i + 1] === "\n") i++;
+      } else out += nxt;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+function aiExtractPdfTextFromStream(str) {
+  const chunks = [];
+  const btBlocks = str.match(/BT[\s\S]*?ET/g) || [str];
+  for (const blk of btBlocks) {
+    let cur = "";
+    const ops = blk.match(/\((?:\\.|[^\\()])*\)\s*Tj|\[(?:\\.|[^\]])*\]\s*TJ|<[0-9A-Fa-f\s]+>\s*Tj/g) || [];
+    for (const op of ops) {
+      if (op.endsWith("TJ")) {
+        const inner = op.match(/\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>/g) || [];
+        for (const tok of inner) {
+          if (tok[0] === "(") cur += aiDecodePdfString(tok.slice(1, -1));
+          else if (tok[0] === "<") {
+            const hex = tok.slice(1, -1).replace(/\s+/g, "");
+            if (hex.toUpperCase().startsWith("FEFF")) {
+              for (let k = 4; k + 3 < hex.length; k += 4) cur += String.fromCharCode(parseInt(hex.slice(k, k + 4), 16));
+            }
+          }
+        }
+      } else if (op[0] === "(") {
+        const m = op.match(/^\(([\s\S]*)\)\s*Tj$/);
+        if (m) cur += aiDecodePdfString(m[1]);
+      } else if (op[0] === "<") {
+        const hex = op.slice(1, op.indexOf(">")).replace(/\s+/g, "");
+        if (hex.toUpperCase().startsWith("FEFF")) {
+          for (let k = 4; k + 3 < hex.length; k += 4) cur += String.fromCharCode(parseInt(hex.slice(k, k + 4), 16));
+        }
+      }
+    }
+    const clean = cur.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "").replace(/\s+/g, " ").trim();
+    if (clean.length >= 2) chunks.push(clean);
+  }
+  return chunks.join("\n");
+}
+async function aiExtractPdfText(buf, name, sizeBytes) {
+  const u8 = new Uint8Array(buf);
+  const latin = new TextDecoder("latin1").decode(u8);
+  const pageMatches = latin.match(/\/Type\s*\/Page\b(?!s)/g);
+  const pageCount = pageMatches ? pageMatches.length : 0;
+  const parts = [];
+
+  // Проходим по потокам PDF (stream ... endstream) и распаковываем FlateDecode через DecompressionStream
+  const streamRe = /stream\r?\n/g;
+  let m;
+  let scanned = 0;
+  while ((m = streamRe.exec(latin)) !== null && scanned < 80) {
+    scanned++;
+    const start = m.index + m[0].length;
+    const end = latin.indexOf("endstream", start);
+    if (end < 0 || end <= start) break;
+    streamRe.lastIndex = end + 9;
+    const dictSlice = latin.slice(Math.max(0, m.index - 240), m.index);
+    const isFlate = /\/FlateDecode\b/i.test(dictSlice);
+    let streamEnd = end;
+    while (streamEnd > start && (u8[streamEnd - 1] === 10 || u8[streamEnd - 1] === 13)) streamEnd--;
+    const rawSlice = u8.subarray(start, streamEnd);
+    let streamStr = "";
+    if (isFlate && rawSlice.length > 2 && rawSlice.length < 2 * 1024 * 1024) {
+      let inflated = await aiInflateStream(rawSlice, "deflate");
+      if (!inflated && rawSlice.length > 6) inflated = await aiInflateStream(rawSlice.subarray(2), "deflate-raw");
+      if (inflated) streamStr = new TextDecoder("latin1").decode(inflated);
+    } else if (!isFlate && rawSlice.length < 512 * 1024) {
+      streamStr = latin.slice(start, end);
+    }
+    if (streamStr && (streamStr.includes("Tj") || streamStr.includes("TJ"))) {
+      const extracted = aiExtractPdfTextFromStream(streamStr);
+      if (extracted) parts.push(extracted);
+      if (parts.join("\n").length >= MAX_AI_TEXT_CHARS) break;
+    }
+  }
+  const combined = parts.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  const readableRatio = combined.length ? (combined.match(/[А-Яа-яЁёA-Za-z0-9.,!?;:()\-\s]/g) || []).length / combined.length : 0;
+  if (combined.length >= 4 && readableRatio > 0.65) {
+    const hdr = pageCount ? `PDF «${name}» (${pageCount} стр.):\n` : `PDF «${name}»:\n`;
+    return (hdr + combined).slice(0, MAX_AI_TEXT_CHARS);
+  }
+  return `PDF-документ «${name}» (${pageCount ? `${pageCount} стр., ` : ""}${aiFmtBytes(sizeBytes)}). Текстовый слой не найден или закодирован нестандартным шрифтом — при необходимости прикрепите скриншот страницы.`;
+}
+async function aiProcessGenericFile(file, forcedKind) {
+  const name = file.name || "file";
+  const mime = String(file.type || "").toLowerCase();
+  const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
+  const kind = forcedKind === "image" ? "image"
+    : forcedKind === "video" ? "video"
+    : forcedKind === "audio" ? "audio"
+    : (mime.startsWith("image/") || ["jpg","jpeg","png","webp","bmp","gif","avif"].includes(ext)) ? "image"
+    : (mime.startsWith("video/") || ["mp4","mov","webm","mkv","3gp","avi"].includes(ext)) ? "video"
+    : (mime.startsWith("audio/") || ["m4a","mp3","wav","ogg","aac","opus"].includes(ext)) ? "audio"
+    : "file";
+
+  if (kind === "image") return aiProcessImageFile(file);
+  if (kind === "video") return aiProcessVideoFile(file);
+  if (kind === "audio") {
+    if (file.size > MAX_AI_AUDIO_BYTES) throw new Error("Аудиофайл слишком большой (макс. 6 МБ)");
+    const b64 = await aiBlobToBase64(file);
+    return {
+      id: aiNextAttId++,
+      kind: "audio",
+      name,
+      mime: mime || "audio/mp4",
+      audioMime: mime || "audio/mp4",
+      audioBase64: b64,
+      sizeBytes: file.size || 0,
+      text: `Аудиофайл «${name}» (${aiFmtBytes(file.size)})`
+    };
+  }
+
+  let extracted = "";
+  if (ext === "docx" || ext === "pptx" || ext === "xlsx" || mime.includes("officedocument")) {
+    const buf = await file.arrayBuffer();
+    const officeExt = ext || (mime.includes("wordprocessing") ? "docx" : mime.includes("presentation") ? "pptx" : "xlsx");
+    extracted = await aiExtractOfficeZipText(buf, officeExt);
+    if (!extracted) extracted = `Документ ${officeExt.toUpperCase()} «${name}» (${aiFmtBytes(file.size)}): текст не извлечён.`;
+  } else if (ext === "pdf" || mime === "application/pdf") {
+    const buf = await file.arrayBuffer();
+    extracted = await aiExtractPdfText(buf, name, file.size);
+  } else if (AI_TEXT_EXTS.has(ext) || mime.startsWith("text/") || mime.includes("json") || mime.includes("xml") || mime.includes("javascript") || mime.includes("csv")) {
+    const raw = await file.slice(0, 256 * 1024).text();
+    extracted = raw.replace(/\u0000/g, "").trim().slice(0, MAX_AI_TEXT_CHARS);
+  } else {
+    const headBuf = await file.slice(0, 64 * 1024).arrayBuffer();
+    const headBytes = new Uint8Array(headBuf);
+    let zeros = 0;
+    for (let i = 0; i < Math.min(headBytes.length, 4096); i++) if (headBytes[i] === 0) zeros++;
+    if (headBytes.length > 0 && zeros === 0) {
+      extracted = new TextDecoder("utf-8", { fatal: false }).decode(headBytes).trim().slice(0, MAX_AI_TEXT_CHARS);
+    } else {
+      extracted = `Файл «${name}» (${mime || "бинарный формат"}, ${aiFmtBytes(file.size)}).`;
+    }
+  }
+  return {
+    id: aiNextAttId++,
+    kind: "file",
+    name,
+    mime: mime || "application/octet-stream",
+    sizeBytes: file.size || 0,
+    images: [],
+    text: extracted || `Файл «${name}» (${aiFmtBytes(file.size)})`
+  };
+}
+async function aiAddFiles(fileList, forcedKind) {
+  const files = Array.from(fileList || []).filter(Boolean);
+  if (!files.length || state.aiBusy) return;
+  const slots = MAX_AI_ATTACHMENTS - state.aiAttachments.length;
+  if (slots <= 0) {
+    toast(`Максимум ${MAX_AI_ATTACHMENTS} вложений за раз`);
+    return;
+  }
+  const batch = files.slice(0, slots);
+  state.aiAttBusy += batch.length;
+  state.aiError = "";
+  render({ animate: false, keepScroll: true });
+  let added = 0;
+  for (const f of batch) {
+    try {
+      const att = await aiProcessGenericFile(f, forcedKind);
+      if (att && state.aiAttachments.length < MAX_AI_ATTACHMENTS) {
+        state.aiAttachments.push(att);
+        added++;
+      }
+    } catch (e) {
+      toast(String(e && e.message || "Не удалось прикрепить файл"));
+    } finally {
+      state.aiAttBusy = Math.max(0, state.aiAttBusy - 1);
+      render({ animate: false, keepScroll: true });
+    }
+  }
+  if (added === 1) toast("Вложение прикреплено");
+  else if (added > 1) toast(`Прикреплено файлов: ${added}`);
+}
+
+// Голосовой ввод: Web Speech API (мгновенно без VPN) + резерв MediaRecorder -> Whisper Worker
+function aiUpdateRecDom() {
+  const tEl = document.getElementById("aiRecTimer");
+  if (tEl && state.aiRecording) {
+    const sec = Math.floor((Date.now() - state.aiRecStart) / 1000);
+    tEl.textContent = `Идёт запись ${aiFmtSec(sec)}`;
+  }
+  const pEl = document.getElementById("aiRecPreview");
+  if (pEl && state.aiRecording) {
+    const preview = (aiRecState.finalText + " " + aiRecState.interimText).trim();
+    pEl.textContent = preview || (state.aiRecMode === "speech" ? "Говорите по-русски…" : "Запись голоса для распознавания…");
+  }
+}
+function aiCleanupRecResources() {
+  clearInterval(aiRecState.timer);
+  aiRecState.timer = 0;
+  if (aiRecState.mediaStream) {
+    aiRecState.mediaStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+    aiRecState.mediaStream = null;
+  }
+  aiRecState.recognition = null;
+  aiRecState.mediaRecorder = null;
+  aiRecState.chunks = [];
+}
+async function aiStartMediaRecorderFallback() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+    toast("Запись голоса не поддерживается этим браузером");
+    state.aiRecording = false;
+    state.aiRecMode = "";
+    render({ animate: false, keepScroll: true });
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mimePref = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+    const mime = mimePref.find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || "";
+    const mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    aiRecState.mediaStream = stream;
+    aiRecState.mediaRecorder = mr;
+    aiRecState.chunks = [];
+    aiRecState.mime = mr.mimeType || mime || "audio/webm";
+    aiRecState.discard = false;
+
+    mr.ondataavailable = e => { if (e.data && e.data.size > 0) aiRecState.chunks.push(e.data); };
+    mr.onstop = async () => {
+      const discard = aiRecState.discard;
+      const chunks = aiRecState.chunks.slice();
+      const recMime = aiRecState.mime;
+      const durSec = Math.max(1, Math.round((Date.now() - state.aiRecStart) / 1000));
+      aiCleanupRecResources();
+      state.aiRecording = false;
+      state.aiRecMode = "";
+      state.aiRecText = "";
+      if (discard || !chunks.length) {
+        render({ animate: false, keepScroll: true });
+        return;
+      }
+      const blob = new Blob(chunks, { type: recMime });
+      if (blob.size < 256) {
+        toast("Запись слишком короткая");
+        render({ animate: false, keepScroll: true });
+        return;
+      }
+      if (blob.size > MAX_AI_AUDIO_BYTES) {
+        toast("Голосовое сообщение слишком большое");
+        render({ animate: false, keepScroll: true });
+        return;
+      }
+      try {
+        const b64 = await aiBlobToBase64(blob);
+        const durLbl = aiFmtSec(durSec);
+        if (state.aiAttachments.length < MAX_AI_ATTACHMENTS) {
+          state.aiAttachments.push({
+            id: aiNextAttId++,
+            kind: "audio",
+            name: `Голосовое ${durLbl}`,
+            mime: recMime,
+            audioMime: recMime,
+            audioBase64: b64,
+            sizeBytes: blob.size,
+            text: `Голосовое сообщение (${durLbl})`
+          });
+          toast("Голосовое прикреплено");
+        }
+      } catch (_) {
+        toast("Не удалось сохранить запись");
+      }
+      render({ animate: false, keepScroll: true });
+    };
+
+    state.aiRecording = true;
+    state.aiRecMode = "media";
+    state.aiRecStart = Date.now();
+    state.aiRecText = "";
+    mr.start(250);
+    aiRecState.timer = setInterval(aiUpdateRecDom, 500);
+    render({ animate: false, keepScroll: true });
+  } catch (e) {
+    aiCleanupRecResources();
+    state.aiRecording = false;
+    state.aiRecMode = "";
+    toast("Разрешите доступ к микрофону в браузере");
+    render({ animate: false, keepScroll: true });
+  }
+}
+function aiStartVoiceRecording() {
+  if (state.aiBusy || state.aiRecording) return;
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRec) {
+    try {
+      const rec = new SpeechRec();
+      rec.lang = "ru-RU";
+      rec.continuous = true;
+      rec.interimResults = true;
+      aiRecState.recognition = rec;
+      aiRecState.finalText = "";
+      aiRecState.interimText = "";
+      aiRecState.discard = false;
+
+      rec.onresult = ev => {
+        let fin = "", intr = "";
+        for (let i = 0; i < ev.results.length; i++) {
+          const r = ev.results[i];
+          const t = (r[0] && r[0].transcript) || "";
+          if (r.isFinal) fin += t + " ";
+          else intr += t;
+        }
+        aiRecState.finalText = fin.trim();
+        aiRecState.interimText = intr.trim();
+        state.aiRecText = (aiRecState.finalText + " " + aiRecState.interimText).trim();
+        aiUpdateRecDom();
+      };
+      rec.onerror = ev => {
+        const err = ev && ev.error;
+        if (err === "not-allowed" || err === "service-not-allowed") {
+          aiCleanupRecResources();
+          state.aiRecording = false;
+          state.aiRecMode = "";
+          if (err === "service-not-allowed") {
+            aiStartMediaRecorderFallback();
+          } else {
+            toast("Разрешите доступ к микрофону");
+            render({ animate: false, keepScroll: true });
+          }
+        } else if (err === "network" || err === "language-not-supported" || err === "audio-capture") {
+          try { rec.abort(); } catch (_) {}
+          aiCleanupRecResources();
+          state.aiRecording = false;
+          state.aiRecMode = "";
+          aiStartMediaRecorderFallback();
+        }
+      };
+      rec.onend = () => {
+        if (!state.aiRecording || state.aiRecMode !== "speech") return;
+        const text = (aiRecState.finalText + " " + aiRecState.interimText).trim();
+        const discard = aiRecState.discard;
+        aiCleanupRecResources();
+        state.aiRecording = false;
+        state.aiRecMode = "";
+        state.aiRecText = "";
+        if (!discard && text) {
+          state.aiDraft = state.aiDraft ? `${state.aiDraft.trimEnd()} ${text}` : text;
+          toast("Речь распознана");
+        }
+        render({ animate: false, keepScroll: true });
+        const inp = document.getElementById("aiInp");
+        if (inp && !discard && text) inp.focus();
+      };
+
+      state.aiRecording = true;
+      state.aiRecMode = "speech";
+      state.aiRecStart = Date.now();
+      state.aiRecText = "";
+      rec.start();
+      aiRecState.timer = setInterval(aiUpdateRecDom, 500);
+      render({ animate: false, keepScroll: true });
+      return;
+    } catch (_) {
+      aiCleanupRecResources();
+    }
+  }
+  aiStartMediaRecorderFallback();
+}
+function aiStopVoiceRecording(apply = true) {
+  if (!state.aiRecording) return;
+  aiRecState.discard = !apply;
+  if (state.aiRecMode === "speech" && aiRecState.recognition) {
+    const rec = aiRecState.recognition;
+    const text = (aiRecState.finalText + " " + aiRecState.interimText).trim();
+    clearInterval(aiRecState.timer);
+    aiRecState.timer = 0;
+    state.aiRecording = false;
+    state.aiRecMode = "";
+    state.aiRecText = "";
+    aiRecState.recognition = null;
+    try { apply ? rec.stop() : rec.abort(); } catch (_) {}
+    if (apply && text) {
+      state.aiDraft = state.aiDraft ? `${state.aiDraft.trimEnd()} ${text}` : text;
+      toast("Речь распознана");
+    }
+    render({ animate: false, keepScroll: true });
+    const inp = document.getElementById("aiInp");
+    if (inp && apply && text) inp.focus();
+    return;
+  }
+  if (state.aiRecMode === "media" && aiRecState.mediaRecorder) {
+    try {
+      if (aiRecState.mediaRecorder.state !== "inactive") aiRecState.mediaRecorder.stop();
+      else { aiCleanupRecResources(); state.aiRecording = false; state.aiRecMode = ""; render({ animate: false, keepScroll: true }); }
+    } catch (_) {
+      aiCleanupRecResources();
+      state.aiRecording = false;
+      state.aiRecMode = "";
+      render({ animate: false, keepScroll: true });
+    }
+    return;
+  }
+  aiCleanupRecResources();
+  state.aiRecording = false;
+  state.aiRecMode = "";
+  render({ animate: false, keepScroll: true });
+}
+
+function openAiModelModal() {
+  const list = document.getElementById("aiModelList");
+  const keyInp = document.getElementById("aiModalKeyInp");
+  if (!list) return;
+  list.innerHTML = AI_MODEL_OPTIONS.map(o => {
+    const on = state.aiModelPref === o.id;
+    return `<button type="button" class="ai-model-row${on ? " on" : ""}" data-aimodel="${o.id}">
+      <span class="amr-txt">
+        <span class="amr-title" style="display:block">${esc(o.name)}</span>
+        <span class="amr-sub" style="display:block">${esc(o.sub)}</span>
+      </span>
+      <span class="amr-chk">${on ? "✓" : ""}</span>
+    </button>`;
+  }).join("");
+  list.querySelectorAll("[data-aimodel]").forEach(btn => btn.addEventListener("click", () => {
+    tgHaptic("light");
+    state.aiModelPref = btn.dataset.aimodel;
+    localStorage.setItem("chkpz_ai_model", state.aiModelPref);
+    closeModal("aiModelModalBg");
+    render({ animate: false, keepScroll: true });
+  }));
+  if (keyInp) keyInp.value = state.aiApiKey || "";
+  openModal("aiModelModalBg");
+}
+function saveAiModalKey() {
+  const keyInp = document.getElementById("aiModalKeyInp");
+  if (!keyInp) return;
+  const k = keyInp.value.trim();
+  state.aiApiKey = k;
+  localStorage.setItem("chkpz_ai_key", k);
+  toast(k ? "API-ключ сохранён" : "API-ключ очищен");
+  closeModal("aiModelModalBg");
+  render({ animate: false, keepScroll: true });
 }
 function buildAiContext() {
   const now = new Date();
@@ -3900,7 +5890,7 @@ function buildAiContext() {
   }
   const evs = loadEvents().filter(e => e.d >= todayIso).sort((a, b) => a.d.localeCompare(b.d) || a.t.localeCompare(b.t)).slice(0, 15);
   if (evs.length) {
-    ctx.notesText = evs.map(e => `${e.d} ${e.t} — ${e.title}${e.p ? ` (${e.p})` : ""}`).join("\n");
+    ctx.notesText = evs.map(e => `${e.d} ${e.t} — ${e.title}${(e.place || e.p) ? ` (${e.place || e.p})` : ""}`).join("\n");
   }
   if (state.sgoSnap) {
     const snap = state.sgoSnap;
@@ -3997,39 +5987,33 @@ function renderAiChat(anim) {
     { h: "План на неделю", s: `Пары гр. ${state.group} и дела`, q: "Проанализируй моё расписание на ближайшую неделю, личные дела и заметки: где самый нагруженный день и к чему готовиться заранее?" },
     { h: "Реши задачу / код", s: "Без лишних отказов", q: "Помоги разобрать сложную задачу или написать лабораторную по информатике/математике. Спроси, что нужно сделать." }
   ];
-  let html = `<div class="pane ai-wrap${anim ? " anim" : ""}">`;
-  html += `<div class="panel ai-model-bar">
-    <span class="ai-model-name">${esc(aiActiveModelLabel())}</span>
-    <button class="ai-cfg-btn${state.aiCfgOpen ? " on" : ""}" id="aiCfgBtn">${state.aiCfgOpen ? "Скрыть" : "Выбрать модель"}</button>
-  </div>`;
-  if (state.aiCfgOpen) {
-    html += `<div class="panel ai-cfg-panel">
-      <div style="font-size:12px;font-weight:500;color:var(--muted)">Модель ИИ</div>
-      <div class="ai-model-chips">${AI_MODEL_OPTIONS.map(o => `<button class="ai-mchip${state.aiModelPref === o.id ? " on" : ""}" data-aimodel="${o.id}">${esc(o.name)}</button>`).join("")}</div>
-      <div style="font-size:12px;font-weight:500;color:var(--muted);margin:12px 0 8px">API-ключ</div>
-      <div style="display:flex;gap:8px;align-items:center">
-        <input class="inp" id="aiKeyInp" type="text" placeholder="Вставьте API-ключ" value="${esc(state.aiApiKey)}" style="flex:1;margin:0;height:40px">
-        <button class="btn-main" id="aiKeySaveBtn" style="padding:0 16px;height:40px;flex-shrink:0">OK</button>
-      </div>
-    </div>`;
-  }
+  let html = `<div class="pane ai-wrap${anim ? " anim" : ""}" id="aiWrapPane">`;
+  html += `<button type="button" class="ai-model-pill" id="aiModelPillBtn" aria-label="Выбрать модель ИИ">
+    <span class="amp-ic">${IC.spark}</span>
+    <span class="amp-name">${esc(aiActiveModelLabel())}</span>
+    <span class="amp-chev">${IC.chev}</span>
+  </button>`;
+
   if (!state.aiMessages.length) {
     html += `<div class="panel" style="margin-bottom:2px">
       <div style="display:flex;align-items:center;gap:11px;margin-bottom:10px">
         <div class="ai-hero-ic">${IC.spark}</div>
         <div>
           <div style="font-size:16px;font-weight:700">ИИ-помощник</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">Видит твоё ДЗ, оценки, долги, пары и заметки</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">Видит ДЗ, оценки, долги, фото, видео, файлы и голос</div>
         </div>
       </div>
-      <div style="font-size:12.5px;color:var(--text2);line-height:1.45">Решает домашку, пишет конспекты и код без нравоучений, разбирает все твои оценки и долги из Сетевого города. Выбери сценарий или напиши ниже:</div>
+      <div style="font-size:12.5px;color:var(--text2);line-height:1.45">Решает домашку и задачи по фото, разбирает DOCX/PDF и код, анализирует оценки и долги Сетевого города. Выбери сценарий или прикрепи задание ниже:</div>
     </div>
     <div class="ai-prompts">${prompts.map((p, i) => `<button class="ai-chip" data-aiprompt="${i}"><b>${esc(p.h)}</b><span>${esc(p.s)}</span></button>`).join("")}</div>`;
   } else {
     html += `<div class="ai-msgs" id="aiMsgsBox">`;
     state.aiMessages.forEach((m, i) => {
       if (m.role === "user") {
-        html += `<div class="ai-msg u">${esc(m.content).replace(/\n/g, "<br>")}</div>`;
+        const badges = Array.isArray(m.attBadges) && m.attBadges.length
+          ? `<div class="ai-msg-atts">${m.attBadges.map(b => `<span class="ai-msg-att-badge">${esc(b)}</span>`).join("")}</div>`
+          : "";
+        html += `<div class="ai-msg u">${badges}${esc(m.content).replace(/\n/g, "<br>")}</div>`;
       } else {
         const badge = m.modelLabel ? `ИИ · ${esc(m.modelLabel)}` : "ИИ-помощник";
         html += `<div class="ai-msg a"><div>${formatAiMd(m.content)}</div><div class="ai-msg-foot"><span>${badge}</span><button class="ai-copy-btn" data-aicopy="${i}">Копировать</button></div></div>`;
@@ -4041,9 +6025,51 @@ function renderAiChat(anim) {
     html += `</div>`;
   }
   if (state.aiError) html += `<div class="sgo-err" style="margin:0">${esc(state.aiError)}</div>`;
+
+  if (state.aiAttachments.length || state.aiAttBusy > 0) {
+    html += `<div class="ai-att-bar">`;
+    for (const att of state.aiAttachments) {
+      const thumb = att.images && att.images.length
+        ? `<img class="ai-att-thumb" src="${att.images[0]}" alt="">`
+        : `<span class="ai-att-ic">${att.kind === "audio" ? IC.mic : att.kind === "video" ? IC.video : IC.pdf}</span>`;
+      const sub = att.kind === "image" ? "Фото"
+        : att.kind === "video" ? (att.images && att.images.length ? `Видео · ${att.images.length} к.` : "Видео")
+        : att.kind === "audio" ? "Голосовое"
+        : aiFmtBytes(att.sizeBytes);
+      html += `<div class="ai-att-chip">
+        ${thumb}
+        <div class="ai-att-info">
+          <div class="ai-att-name">${esc(att.name)}</div>
+          <div class="ai-att-sub">${esc(sub)}</div>
+        </div>
+        <button type="button" class="ai-att-rm" data-aiatt-rm="${att.id}" aria-label="Удалить вложение">&times;</button>
+      </div>`;
+    }
+    if (state.aiAttBusy > 0) {
+      html += `<div class="ai-att-chip"><div class="ai-att-info"><div class="ai-att-name">Обработка…</div><div class="ai-att-sub">Подготовка вложения</div></div></div>`;
+    }
+    html += `</div>`;
+  }
+
+  if (state.aiRecording) {
+    const sec = Math.floor((Date.now() - state.aiRecStart) / 1000);
+    const preview = state.aiRecText || (state.aiRecMode === "speech" ? "Говорите по-русски…" : "Запись голоса для распознавания…");
+    html += `<div class="ai-rec-bar">
+      <div class="ai-rec-info">
+        <div class="ai-rec-timer" id="aiRecTimer">Идёт запись ${aiFmtSec(sec)}</div>
+        <div class="ai-rec-preview" id="aiRecPreview">${esc(preview)}</div>
+      </div>
+      <button type="button" class="ai-rec-btn ai-rec-cancel" id="aiRecCancelBtn">Отмена</button>
+      <button type="button" class="ai-rec-btn ai-rec-done" id="aiRecDoneBtn">Готово</button>
+    </div>`;
+  }
+
+  const canSend = !state.aiBusy && state.aiAttBusy === 0 && !state.aiRecording;
   html += `<div class="ai-composer">
-    <textarea class="ai-inp" id="aiInp" rows="1" placeholder="Спроси про ДЗ, оценки, пары или любую задачу…" ${state.aiBusy ? "disabled" : ""}></textarea>
-    <button class="ai-send" id="aiSendBtn" ${state.aiBusy ? "disabled" : ""} aria-label="Отправить">${IC.nav}</button>
+    <button type="button" class="ai-tool-btn" id="aiAttachBtn" ${!canSend ? "disabled" : ""} aria-label="Прикрепить фото, видео или файл">${IC.plus}</button>
+    <textarea class="ai-inp" id="aiInp" rows="1" placeholder="Спроси про ДЗ, фото или оценки…" ${state.aiBusy ? "disabled" : ""}>${esc(state.aiDraft || "")}</textarea>
+    <button type="button" class="ai-tool-btn${state.aiRecording ? " rec" : ""}" id="aiMicBtn" ${state.aiBusy ? "disabled" : ""} aria-label="Голосовой ввод">${IC.mic}</button>
+    <button type="button" class="ai-send" id="aiSendBtn" ${!canSend ? "disabled" : ""} aria-label="Отправить">${IC.nav}</button>
   </div></div>`;
   return html;
 }
@@ -4128,11 +6154,48 @@ function cleanClientAiReply(raw) {
   return t.trim();
 }
 async function sendAiMessage(text) {
-  const q = String(text || "").trim();
-  if (!q || state.aiBusy) return;
+  const rawQ = String(text || "").trim();
+  const atts = state.aiAttachments.slice();
+  if ((!rawQ && !atts.length) || state.aiBusy || state.aiAttBusy > 0) return;
+  if (state.aiRecording) aiStopVoiceRecording(false);
+
   const proxy = getSgoProxyUrl();
+  const audioAtt = atts.find(a => a.audioBase64);
+  const imageUrls = [];
+  for (const a of atts) {
+    for (const u of (a.images || [])) {
+      if (imageUrls.length < 4 && typeof u === "string" && u.startsWith("data:image/")) imageUrls.push(u);
+    }
+  }
+  const hasFiles = atts.some(a => a.kind === "file" && a.text);
+  const hasVideo = atts.some(a => a.kind === "video");
+  const attBadges = atts.map(a => {
+    if (a.kind === "image") return `Фото · ${a.name}`;
+    if (a.kind === "video") return `Видео · ${a.name}${a.images && a.images.length ? ` (${a.images.length} к.)` : ""}`;
+    if (a.kind === "audio") return a.name || "Голосовое";
+    return `Файл · ${a.name}`;
+  });
+
+  const displayQ = rawQ || (
+    audioAtt ? "Голосовое сообщение"
+      : imageUrls.length ? (hasVideo ? "Проанализируй прикреплённое видео" : "Помоги по прикреплённому фото")
+      : "Проанализируй прикреплённые файлы"
+  );
+
+  let enrichedLastContent = displayQ;
+  for (const a of atts) {
+    if (a.kind !== "audio" && a.text && a.text.trim()) {
+      const lbl = a.kind === "video" ? "Видео" : "Файл";
+      enrichedLastContent += `\n\n[${lbl}: ${a.name}]\n${a.text.trim().slice(0, MAX_AI_TEXT_CHARS)}`;
+    }
+  }
+  enrichedLastContent = enrichedLastContent.slice(0, 18000);
+
   state.aiError = "";
-  state.aiMessages.push({ role: "user", content: q });
+  state.aiDraft = "";
+  state.aiAttachments = [];
+  const userMsgObj = { role: "user", content: displayQ, ...(attBadges.length ? { attBadges } : {}) };
+  state.aiMessages.push(userMsgObj);
   state.aiBusy = true;
   saveAiHistory();
   render({ animate: false });
@@ -4152,63 +6215,112 @@ async function sendAiMessage(text) {
     }
   };
 
+  const workerAttachments = atts.map(a => ({
+    kind: a.kind,
+    name: a.name,
+    mime: a.mime || "",
+    sizeBytes: a.sizeBytes || 0,
+    ...(a.text ? { text: a.text } : {}),
+    ...(a.images && a.images.length ? { images: a.images } : {}),
+    ...(a.audioBase64 ? { audioBase64: a.audioBase64, audioMime: a.audioMime || a.mime || "audio/webm" } : {})
+  }));
+
   try {
     const ctx = buildAiContext();
     const modelPref = state.aiModelPref || "nemotron550";
     const apiKey = (state.aiApiKey || "").trim();
-    const last12Msgs = state.aiMessages.slice(-12)
+    const baseHistory = state.aiMessages.slice(-12)
       .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
       .map(m => ({ role: m.role, content: m.content }));
-    const last10Msgs = last12Msgs.slice(-10)
-      .map(m => ({ role: m.role, content: m.content.trim().slice(0, 2800) }));
+    if (baseHistory.length) {
+      baseHistory[baseHistory.length - 1] = { role: "user", content: enrichedLastContent };
+    }
+    const last10Msgs = baseHistory.slice(-10)
+      .map((m, i, arr) => ({ role: m.role, content: m.content.trim().slice(0, i === arr.length - 1 ? 18000 : 2800) }));
+
     let sysPrompt = null;
     const getSysPrompt = () => (sysPrompt || (sysPrompt = buildClientAiSystemPrompt(ctx)));
+    const buildOpenAiMsgs = (imgsForLast) => {
+      const out = [{ role: "system", content: getSysPrompt() }];
+      last10Msgs.forEach((m, idx) => {
+        if (idx === last10Msgs.length - 1 && m.role === "user" && imgsForLast.length) {
+          out.push({
+            role: "user",
+            content: [
+              { type: "text", text: m.content },
+              ...imgsForLast.map(url => ({ type: "image_url", image_url: { url } }))
+            ]
+          });
+        } else {
+          out.push({ role: m.role, content: m.content });
+        }
+      });
+      return out;
+    };
+
     let replyData = null, lastE = null;
 
-    // Tier 1: Direct OpenRouter when user saved an sk-or-... key AND modelPref === "nemotron550"
-    if (!replyData && apiKey.startsWith("sk-or-") && modelPref === "nemotron550") {
-      try {
-        const { r, j } = await fetchJsonWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${apiKey}`,
-            "HTTP-Referer": "https://gester5.github.io/schedule/",
-            "X-Title": "Raspisanie CHKPZ"
-          },
-          body: JSON.stringify({
-            model: "nvidia/nemotron-3-ultra-550b-a55b:free",
-            messages: [{ role: "system", content: getSysPrompt() }, ...last10Msgs],
+    // Tier 1: Direct OpenRouter when user saved an sk-or-... key (skip when audio requires Worker Whisper)
+    if (!replyData && !audioAtt && apiKey.startsWith("sk-or-") && (modelPref === "nemotron550" || imageUrls.length > 0)) {
+      const orCandidates = imageUrls.length
+        ? [
+            { id: "nvidia/nemotron-3.5-super-vl:free", label: "NVIDIA: Nemotron 3.5 Super VL (free)", reasoning: false },
+            { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }
+          ]
+        : [{ id: "nvidia/nemotron-3-ultra-550b-a55b:free", label: "NVIDIA: Nemotron 3 Ultra (free)", reasoning: true }];
+      const payloadMsgs = buildOpenAiMsgs(imageUrls);
+      for (const cand of orCandidates) {
+        if (replyData) break;
+        try {
+          const reqBody = {
+            model: cand.id,
+            messages: payloadMsgs,
             max_tokens: 1400,
-            temperature: 0.6,
-            reasoning: { effort: "low" }
-          })
-        }, 22000);
-        if (!r.ok) throw new Error((j && j.error && j.error.message) || `OpenRouter HTTP ${r.status}`);
-        const content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-        const cleaned = cleanClientAiReply(content);
-        if (!cleaned) throw new Error("Пустой ответ OpenRouter");
-        replyData = { reply: cleaned, modelLabel: "NVIDIA: Nemotron 3 Ultra (free)" };
-      } catch (err) {
-        lastE = err;
+            temperature: 0.6
+          };
+          if (cand.reasoning) reqBody.reasoning = { effort: "low" };
+          const { r, j } = await fetchJsonWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${apiKey}`,
+              "HTTP-Referer": "https://gester5.github.io/schedule/",
+              "X-Title": "Raspisanie CHKPZ"
+            },
+            body: JSON.stringify(reqBody)
+          }, imageUrls.length ? 34000 : 22000);
+          if (!r.ok) throw new Error((j && j.error && j.error.message) || `OpenRouter HTTP ${r.status}`);
+          const content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+          const cleaned = cleanClientAiReply(content);
+          if (!cleaned) throw new Error("Пустой ответ OpenRouter");
+          replyData = { reply: cleaned, modelLabel: cand.label };
+        } catch (err) {
+          lastE = err;
+        }
       }
     }
 
-    // Tier 2: Cloudflare Worker (${proxy}/ai/chat) with fast 12s timeout
+    // Tier 2: Cloudflare Worker (${proxy}/ai/chat) — Whisper audio + Vision + Files
     if (!replyData && proxy) {
       try {
         const { r, j } = await fetchJsonWithTimeout(`${proxy}/ai/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            messages: last12Msgs,
+            messages: baseHistory,
             context: ctx,
             modelPref,
-            apiKey
+            apiKey,
+            attachments: workerAttachments
           })
-        }, 12000);
+        }, (imageUrls.length || audioAtt) ? 38000 : 14000);
         if (!r.ok || !j || !j.ok || !j.reply) {
           throw new Error((j && j.error) || `Worker HTTP ${r.status}`);
+        }
+        if (j.transcript && typeof j.transcript === "string" && j.transcript.trim()) {
+          const tr = j.transcript.trim();
+          userMsgObj.content = rawQ ? `${rawQ}\n\n«${tr}»` : tr;
+          saveAiHistory();
         }
         replyData = { reply: j.reply, modelLabel: j.modelLabel || "" };
       } catch (err) {
@@ -4216,24 +6328,34 @@ async function sendAiMessage(text) {
       }
     }
 
-    // Tier 3: Zero-VPN, Zero-Key Direct Fallback (https://text.pollinations.ai/openai)
+    // Tier 3: Zero-VPN, Zero-Key Direct Fallback (https://text.pollinations.ai/openai — supports Vision!)
     if (!replyData) {
-      try {
+      const audioOnly = Boolean(audioAtt && !rawQ && !imageUrls.length && !hasFiles);
+      if (audioOnly) {
+        throw new Error("Не удалось распознать голосовое сообщение: сервер Whisper недоступен (возможно, в РФ заблокирован workers.dev — включите VPN или используйте голосовой ввод Chrome/Safari).");
+      }
+      const tryPollinations = async (imgs) => {
         const { r, j } = await fetchJsonWithTimeout("https://text.pollinations.ai/openai", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             model: "openai-fast",
-            messages: [{ role: "system", content: getSysPrompt() }, ...last10Msgs]
+            messages: buildOpenAiMsgs(imgs)
           })
-        }, 30000);
+        }, imgs.length ? 36000 : 30000);
         if (!r.ok) throw new Error((j && j.error && j.error.message) || `Pollinations HTTP ${r.status}`);
         const content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
         const cleaned = cleanClientAiReply(content);
         if (!cleaned) throw new Error("Пустой ответ резервного ИИ");
-        replyData = { reply: cleaned, modelLabel: "" };
+        return { reply: cleaned, modelLabel: "" };
+      };
+      try {
+        replyData = await tryPollinations(imageUrls);
       } catch (err) {
         lastE = err;
+        if (imageUrls.length > 1) {
+          try { replyData = await tryPollinations([imageUrls[0]]); } catch (err2) { lastE = err2; }
+        }
       }
     }
 
@@ -4258,27 +6380,56 @@ function render(opts = {}) {
   updateHeader();
   const host = document.getElementById("host");
   if (state.section === 2) {
+    const keepAiScroll = !!opts.keepScroll;
+    const savedY = keepAiScroll ? window.scrollY : 0;
     host.innerHTML = renderAiChat(anim);
-    const cfgBtn = document.getElementById("aiCfgBtn");
-    if (cfgBtn) cfgBtn.addEventListener("click", () => { tgHaptic("light"); state.aiCfgOpen = !state.aiCfgOpen; render({ animate: false }); });
-    host.querySelectorAll("[data-aimodel]").forEach(b => b.addEventListener("click", () => {
-      tgHaptic("light");
-      state.aiModelPref = b.dataset.aimodel;
-      localStorage.setItem("chkpz_ai_model", state.aiModelPref);
-      render({ animate: false });
+    if (keepAiScroll) {
+      window.scrollTo(0, savedY);
+      requestAnimationFrame(() => window.scrollTo(0, savedY));
+    }
+    const pillBtn = document.getElementById("aiModelPillBtn");
+    if (pillBtn) pillBtn.addEventListener("click", () => { tgHaptic("light"); openAiModelModal(); });
+
+    const attBtn = document.getElementById("aiAttachBtn");
+    if (attBtn) attBtn.addEventListener("click", () => { tgHaptic("light"); openModal("aiAttachModalBg"); });
+
+    host.querySelectorAll("[data-aiatt-rm]").forEach(btn => btn.addEventListener("click", () => {
+      const id = Number(btn.dataset.aiattRm);
+      state.aiAttachments = state.aiAttachments.filter(a => a.id !== id);
+      render({ animate: false, keepScroll: true });
     }));
-    const keySaveBtn = document.getElementById("aiKeySaveBtn");
-    const keyInp = document.getElementById("aiKeyInp");
-    if (keySaveBtn && keyInp) {
-      keySaveBtn.addEventListener("click", () => {
-        const k = keyInp.value.trim();
-        state.aiApiKey = k;
-        localStorage.setItem("chkpz_ai_key", k);
-        toast(k ? "API-ключ сохранён" : "API-ключ очищен");
-        state.aiCfgOpen = false;
-        render({ animate: false });
+
+    const micBtn = document.getElementById("aiMicBtn");
+    if (micBtn) micBtn.addEventListener("click", () => {
+      tgHaptic("light");
+      if (state.aiRecording) aiStopVoiceRecording(true);
+      else aiStartVoiceRecording();
+    });
+    const recCancel = document.getElementById("aiRecCancelBtn");
+    if (recCancel) recCancel.addEventListener("click", () => { tgHaptic("light"); aiStopVoiceRecording(false); });
+    const recDone = document.getElementById("aiRecDoneBtn");
+    if (recDone) recDone.addEventListener("click", () => { tgHaptic("light"); aiStopVoiceRecording(true); });
+
+    const wrapPane = document.getElementById("aiWrapPane");
+    if (wrapPane) {
+      wrapPane.addEventListener("dragover", e => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) {
+          e.preventDefault();
+          wrapPane.classList.add("drag-over");
+        }
+      });
+      wrapPane.addEventListener("dragleave", e => {
+        if (!wrapPane.contains(e.relatedTarget)) wrapPane.classList.remove("drag-over");
+      });
+      wrapPane.addEventListener("drop", e => {
+        e.preventDefault();
+        wrapPane.classList.remove("drag-over");
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+          aiAddFiles(e.dataTransfer.files, null);
+        }
       });
     }
+
     const promptTexts = [
       "Посмотри все мои актуальные домашние задания из дневника Сетевого города и выдай готовые решения по каждому пункту.",
       "Проанализируй мои текущие оценки с весами и просроченные долги из Сетевого города. Что нужно закрыть первым, чтобы максимально поднять средний балл?",
@@ -4295,7 +6446,31 @@ function render(opts = {}) {
     }));
     const inp = document.getElementById("aiInp");
     const sendBtn = document.getElementById("aiSendBtn");
+    const autoSizeAiInp = () => {
+      if (!inp) return;
+      inp.style.height = "38px";
+      const nextH = Math.min(120, Math.max(38, inp.scrollHeight));
+      inp.style.height = nextH + "px";
+      inp.style.overflowY = inp.scrollHeight > 120 ? "auto" : "hidden";
+    };
     if (sendBtn && inp) {
+      autoSizeAiInp();
+      inp.addEventListener("input", () => { state.aiDraft = inp.value; autoSizeAiInp(); });
+      inp.addEventListener("paste", e => {
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        const pastedFiles = [];
+        for (const it of items) {
+          if (it.kind === "file") {
+            const f = it.getAsFile();
+            if (f) pastedFiles.push(f);
+          }
+        }
+        if (pastedFiles.length) {
+          e.preventDefault();
+          aiAddFiles(pastedFiles, null);
+        }
+      });
       sendBtn.addEventListener("click", () => sendAiMessage(inp.value));
       inp.addEventListener("keydown", e => {
         if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendAiMessage(inp.value); }
@@ -4305,9 +6480,28 @@ function render(opts = {}) {
   }
   if (state.section === 1) {
     if (!state.sgoSnap) host.innerHTML = renderSgoLogin(anim);
-    else host.innerHTML = state.sgoTab === 0 ? renderSgoGrades(anim) : state.sgoTab === 1 ? renderSgoDiary(anim) : state.sgoTab === 2 ? renderSgoDebts(anim) : renderSgoFeed(anim);
+    else host.innerHTML = state.sgoTab === 0 ? renderSgoGrades(anim) : state.sgoTab === 1 ? renderSgoDiary(anim) : state.sgoTab === 2 ? renderSgoReports(anim) : renderSgoFeed(anim);
 
-    host.querySelectorAll("[data-sgosc]").forEach(el => el.addEventListener("click", () => { state.sgoSchool = Number(el.dataset.sgosc); render({ animate: false }); }));
+    const syncSgoDraft = () => {
+      const uEl = document.getElementById("sgoLoginInp");
+      const pEl = document.getElementById("sgoPassInp");
+      const rEl = document.getElementById("sgoRemChk");
+      if (uEl) state.sgoDraftUser = uEl.value;
+      if (pEl) state.sgoDraftPass = pEl.value;
+      if (rEl) state.sgoDraftRem = !!rEl.checked;
+    };
+    const uInp = document.getElementById("sgoLoginInp");
+    const pwInp = document.getElementById("sgoPassInp");
+    const remChk = document.getElementById("sgoRemChk");
+    if (uInp) uInp.addEventListener("input", syncSgoDraft);
+    if (pwInp) pwInp.addEventListener("input", syncSgoDraft);
+    if (remChk) remChk.addEventListener("change", syncSgoDraft);
+
+    host.querySelectorAll("[data-sgosc]").forEach(el => el.addEventListener("click", () => {
+      syncSgoDraft();
+      state.sgoSchool = Number(el.dataset.sgosc);
+      render({ animate: false });
+    }));
     const eyeBtn = document.getElementById("sgoEyeBtn");
     if (eyeBtn) eyeBtn.addEventListener("click", () => {
       const inp = document.getElementById("sgoPassInp");
@@ -4318,39 +6512,48 @@ function render(opts = {}) {
     });
     const subBtn = document.getElementById("sgoSubmitBtn");
     if (subBtn) subBtn.addEventListener("click", () => {
+      syncSgoDraft();
       const un = document.getElementById("sgoLoginInp")?.value || "";
       const pw = document.getElementById("sgoPassInp")?.value || "";
       const rem = !!document.getElementById("sgoRemChk")?.checked;
       performWebSgoLogin(un, pw, state.sgoSchool, rem);
     });
-    const pwInp = document.getElementById("sgoPassInp");
+    if (uInp) uInp.addEventListener("keydown", e => { if (e.key === "Enter" && pwInp) pwInp.focus(); });
     if (pwInp) pwInp.addEventListener("keydown", e => { if (e.key === "Enter" && subBtn) subBtn.click(); });
     const proxyToggle = document.getElementById("sgoProxyToggle");
-    if (proxyToggle) proxyToggle.addEventListener("click", () => { state.sgoProxyOpen = !state.sgoProxyOpen; render({ animate: false }); });
+    if (proxyToggle) proxyToggle.addEventListener("click", () => { syncSgoDraft(); state.sgoProxyOpen = !state.sgoProxyOpen; render({ animate: false }); });
     const proxySave = document.getElementById("sgoProxySaveBtn");
     if (proxySave) proxySave.addEventListener("click", () => {
+      syncSgoDraft();
       const val = (document.getElementById("sgoProxyInp")?.value || "").trim().replace(/\/+$/, "");
       if (val && !/^https?:\/\//i.test(val)) { state.sgoProxyMsg = "Адрес должен начинаться с https://"; render({ animate: false }); return; }
       localStorage.setItem("chkpz_sgo_proxy", val);
-      state.sgoProxyMsg = val ? "Адрес моста сохранён" : "Адрес моста очищен";
+      state.sgoProxyMsg = val ? "Адрес моста сохранён" : "Восстановлен стандартный мост";
+      state.sgoError = "";
+      render({ animate: false });
+    });
+    const proxyReset = document.getElementById("sgoProxyResetBtn");
+    if (proxyReset) proxyReset.addEventListener("click", () => {
+      syncSgoDraft();
+      localStorage.removeItem("chkpz_sgo_proxy");
+      state.sgoProxyMsg = "Восстановлен стандартный мост";
       state.sgoError = "";
       render({ animate: false });
     });
     const proxyTest = document.getElementById("sgoProxyTestBtn");
     if (proxyTest) proxyTest.addEventListener("click", async () => {
+      syncSgoDraft();
       const val = (document.getElementById("sgoProxyInp")?.value || "").trim().replace(/\/+$/, "");
       if (!val) { state.sgoProxyMsg = "Введите URL Cloudflare Worker"; render({ animate: false }); return; }
-      state.sgoProxyMsg = "Проверяем связь…"; render({ animate: false });
+      if (!/^https?:\/\//i.test(val)) { state.sgoProxyMsg = "Адрес должен начинаться с https://"; render({ animate: false }); return; }
+      state.sgoProxyMsg = "Проверяем связь (до 6 сек)…"; render({ animate: false });
       try {
-        const r = await fetch(`${val}/health`);
-        const j = await r.json();
-        if (j && j.ok) {
-          localStorage.setItem("chkpz_sgo_proxy", val);
-          state.sgoProxyMsg = `Работает (v${j.version || "?"}${j.telegramBot ? " · TG-бот активен" : ""})`;
-          state.sgoError = "";
-        } else state.sgoProxyMsg = "Неверный ответ сервера";
-      } catch (_) {
-        state.sgoProxyMsg = "Не удалось подключиться к воркеру";
+        const j = await sgoCheckBridge(val, 6000);
+        localStorage.setItem("chkpz_sgo_proxy", val);
+        state.sgoProxyMsg = `Работает (v${j.version || "?"}${j.telegramBot ? " · TG-бот активен" : ""})`;
+        state.sgoError = "";
+      } catch (e) {
+        state.sgoProxyMsg = String(e && e.message || "Не удалось подключиться к воркеру");
       }
       render({ animate: false });
     });
@@ -4358,14 +6561,17 @@ function render(opts = {}) {
     if (demoBtn) demoBtn.addEventListener("click", () => {
       state.sgoSnap = sgoMakeDemoSnapshot();
       state.sgoDiaryWeek = iso(mondayOf(new Date()));
+      state.sgoReportId = null;
+      state.sgoReportWeek = iso(mondayOf(new Date()));
+      state.sgoReportPeriod = "all";
       state.sgoTab = 0;
       document.querySelectorAll("#sgoSegBar button").forEach(x => x.classList.toggle("on", Number(x.dataset.sgotab) === 0));
       render({ animate: true });
     });
     const exitDemo = document.getElementById("sgoExitDemoBtn");
-    if (exitDemo) exitDemo.addEventListener("click", () => { state.sgoSnap = null; render({ animate: true }); });
+    if (exitDemo) exitDemo.addEventListener("click", () => { state.sgoSnap = null; state.sgoReportId = null; render({ animate: true }); });
     const feedExit = document.getElementById("sgoFeedExitBtn");
-    if (feedExit) feedExit.addEventListener("click", () => { state.sgoSnap = null; render({ animate: true }); });
+    if (feedExit) feedExit.addEventListener("click", () => { state.sgoSnap = null; state.sgoReportId = null; render({ animate: true }); });
     const feedRef = document.getElementById("sgoFeedRefreshBtn");
     if (feedRef) feedRef.addEventListener("click", refreshWebSgo);
     const feedOut = document.getElementById("sgoFeedLogoutBtn");
@@ -4374,6 +6580,57 @@ function render(opts = {}) {
     if (wkPrev) wkPrev.addEventListener("click", () => shiftSgoDiaryWeek(-7));
     const wkNext = document.getElementById("sgoWkNext");
     if (wkNext) wkNext.addEventListener("click", () => shiftSgoDiaryWeek(7));
+    const debtsBadge = document.getElementById("sgoDebtsBadgeBtn");
+    if (debtsBadge) debtsBadge.addEventListener("click", () => {
+      tgHaptic("light");
+      state.sgoTab = 2;
+      state.sgoReportId = "student_perf_att";
+      document.querySelectorAll("#sgoSegBar button").forEach(x => x.classList.toggle("on", Number(x.dataset.sgotab) === 2));
+      render({ animate: true });
+    });
+    host.querySelectorAll("[data-openrep]").forEach(el => el.addEventListener("click", () => {
+      tgHaptic("light");
+      state.sgoReportId = el.dataset.openrep;
+      if (!state.sgoReportWeek) state.sgoReportWeek = iso(mondayOf(new Date()));
+      window.scrollTo({ top: 0, behavior: "auto" });
+      render({ animate: true });
+    }));
+    const repBack = document.getElementById("sgoRepBackBtn");
+    if (repBack) repBack.addEventListener("click", () => {
+      tgHaptic("light");
+      state.sgoReportId = null;
+      render({ animate: false });
+    });
+    const repWkPrev = document.getElementById("sgoRepWkPrev");
+    if (repWkPrev) repWkPrev.addEventListener("click", () => shiftSgoReportWeek(-7));
+    const repWkNext = document.getElementById("sgoRepWkNext");
+    if (repWkNext) repWkNext.addEventListener("click", () => shiftSgoReportWeek(7));
+    host.querySelectorAll("[data-rep-period]").forEach(btn => btn.addEventListener("click", () => {
+      tgHaptic("light");
+      state.sgoReportPeriod = btn.dataset.repPeriod;
+      render({ animate: false });
+    }));
+    const repGen = document.getElementById("sgoRepGenBtn");
+    if (repGen) repGen.addEventListener("click", async () => {
+      tgHaptic("light");
+      if (state.sgoReportId === "parent_letter") {
+        await ensureSgoReportWeekLoaded(state.sgoReportWeek || iso(mondayOf(new Date())));
+      }
+      render({ animate: false });
+      toast("Отчёт сформирован");
+    });
+    const repCopy = document.getElementById("sgoRepCopyBtn");
+    if (repCopy) repCopy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(sgoLastReportExport.text || ""); toast("Отчёт скопирован"); } catch (_) { toast("Не удалось скопировать"); }
+    });
+    const repShare = document.getElementById("sgoRepShareBtn");
+    if (repShare) repShare.addEventListener("click", async () => {
+      const txt = sgoLastReportExport.text || "";
+      if (navigator.share) { try { await navigator.share({ title: sgoLastReportExport.title, text: txt }); return; } catch (_) {} }
+      try { await navigator.clipboard.writeText(txt); toast("Отчёт скопирован"); } catch (_) {}
+    });
+    const repRefNow = document.getElementById("sgoRepRefreshNowBtn");
+    if (repRefNow) repRefNow.addEventListener("click", refreshWebSgo);
     host.querySelectorAll("[data-sgosubj]").forEach(el => el.addEventListener("click", () => openSgoCalc(el.dataset.sgosubj)));
     host.querySelectorAll("[data-assignid]").forEach(el => el.addEventListener("click", () => {
       openSgoAssignDetail(Number(el.dataset.assignid || 0), el.dataset.assignsubj, el.dataset.assigntitle);
@@ -4579,7 +6836,7 @@ function openGroupModal() {
     state.selectedDate = null;
     state.openLesson = null;
     localStorage.setItem("chkpz_group", state.group);
-    document.getElementById("modalBg").classList.remove("open");
+    closeModal("modalBg");
     updateHeader(); render();
   }));
   openModal("modalBg");
@@ -4960,12 +7217,12 @@ document.getElementById("qrShareBtn").addEventListener("click", async () => {
 document.getElementById("searchInput").addEventListener("input", e => renderSearch(e.target.value));
 document.getElementById("noteSave").addEventListener("click", () => {
   if (editNoteCtx) setNote(editNoteCtx.dateIso, editNoteCtx.n, document.getElementById("noteArea").value);
-  document.getElementById("noteBg").classList.remove("open");
+  closeModal("noteBg");
   render();
 });
 document.getElementById("noteDel").addEventListener("click", () => {
   if (editNoteCtx) setNote(editNoteCtx.dateIso, editNoteCtx.n, "");
-  document.getElementById("noteBg").classList.remove("open");
+  closeModal("noteBg");
   render();
 });
 let editEvCtx = null;
@@ -4988,13 +7245,13 @@ document.getElementById("evSaveBtn").addEventListener("click", () => {
   const list = loadEvents().filter(x => x.id !== editEvCtx.id);
   list.push({ id: editEvCtx.id || Date.now(), d: editEvCtx.dateIso, t, title, place });
   saveEvents(list);
-  document.getElementById("evBg").classList.remove("open");
+  closeModal("evBg");
   render();
 });
 document.getElementById("evDelBtn").addEventListener("click", () => {
   if (!editEvCtx || !editEvCtx.id) return;
   saveEvents(loadEvents().filter(x => x.id !== editEvCtx.id));
-  document.getElementById("evBg").classList.remove("open");
+  closeModal("evBg");
   render();
 });
 
@@ -5072,7 +7329,7 @@ document.getElementById("copyAddrBtn").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText("г. Челябинск, ул. Электростальская, 47а"); toast("Адрес скопирован"); } catch (_) {}
 });
 
-const ALL_MODALS = ["modalBg", "searchBg", "noteBg", "qrBg", "statsBg", "evBg", "routeBg", "sgoCalcBg", "sgoAssignBg"];
+const ALL_MODALS = ["modalBg", "searchBg", "noteBg", "qrBg", "statsBg", "evBg", "routeBg", "sgoCalcBg", "sgoAssignBg", "aiModelModalBg", "aiAttachModalBg"];
 function syncTgBackButton() {
   try {
     const bb = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.BackButton;
@@ -5082,18 +7339,25 @@ function syncTgBackButton() {
     else bb.hide();
   } catch (_) {}
 }
+function syncModalBodyLock() {
+  const anyOpen = ALL_MODALS.some(id => document.getElementById(id)?.classList.contains("open"));
+  document.body.style.overflow = anyOpen ? "hidden" : "";
+}
 function openModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.add("open");
+  syncModalBodyLock();
   syncTgBackButton();
 }
 function closeModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.remove("open");
+  syncModalBodyLock();
   syncTgBackButton();
 }
 function closeAllModals() {
   ALL_MODALS.forEach(id => document.getElementById(id)?.classList.remove("open"));
+  syncModalBodyLock();
   syncTgBackButton();
 }
 ALL_MODALS.forEach(id => {
@@ -5107,10 +7371,34 @@ document.querySelectorAll("[data-close]").forEach(btn => {
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") closeAllModals();
 });
+document.getElementById("aiModalKeySaveBtn").addEventListener("click", saveAiModalKey);
+document.getElementById("aiModalKeyInp").addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); saveAiModalKey(); }
+});
+document.getElementById("aiPickImgBtn").addEventListener("click", () => {
+  closeModal("aiAttachModalBg");
+  const el = document.getElementById("aiPickImg");
+  if (el) { el.value = ""; el.click(); }
+});
+document.getElementById("aiPickVidBtn").addEventListener("click", () => {
+  closeModal("aiAttachModalBg");
+  const el = document.getElementById("aiPickVid");
+  if (el) { el.value = ""; el.click(); }
+});
+document.getElementById("aiPickFileBtn").addEventListener("click", () => {
+  closeModal("aiAttachModalBg");
+  const el = document.getElementById("aiPickFile");
+  if (el) { el.value = ""; el.click(); }
+});
+document.getElementById("aiPickImg").addEventListener("change", e => { if (e.target.files?.length) aiAddFiles(e.target.files, "image"); });
+document.getElementById("aiPickVid").addEventListener("change", e => { if (e.target.files?.length) aiAddFiles(e.target.files, "video"); });
+document.getElementById("aiPickFile").addEventListener("change", e => { if (e.target.files?.length) aiAddFiles(e.target.files, null); });
+
 document.getElementById("btnSgoRefresh").addEventListener("click", () => { tgHaptic("light"); refreshWebSgo(); });
 document.getElementById("btnSgoLogout").addEventListener("click", () => { tgHaptic("medium"); logoutWebSgo(); });
 document.getElementById("btnAiClear").addEventListener("click", () => {
-  state.aiMessages = []; state.aiError = ""; saveAiHistory(); tgHaptic("light"); render({ animate: true });
+  if (state.aiRecording) aiStopVoiceRecording(false);
+  state.aiMessages = []; state.aiAttachments = []; state.aiDraft = ""; state.aiError = ""; saveAiHistory(); tgHaptic("light"); render({ animate: true });
 });
 document.querySelectorAll("#schedSegBar button").forEach(b => b.addEventListener("click", () => {
   const t = Number(b.dataset.tab);
@@ -5122,7 +7410,10 @@ document.querySelectorAll("#schedSegBar button").forEach(b => b.addEventListener
 }));
 document.querySelectorAll("#sgoSegBar button").forEach(b => b.addEventListener("click", () => {
   const t = Number(b.dataset.sgotab);
-  if (state.sgoTab === t) return;
+  if (state.sgoTab === t) {
+    if (t === 2 && state.sgoReportId) { state.sgoReportId = null; render({ animate: false }); }
+    return;
+  }
   state.sgoTab = t;
   tgHaptic("light");
   document.querySelectorAll("#sgoSegBar button").forEach(x => x.classList.toggle("on", Number(x.dataset.sgotab) === t));
@@ -5144,11 +7435,6 @@ document.querySelectorAll(".bottom-dock button").forEach(b => b.addEventListener
     render({ animate: true });
   }
 }));
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && state.section === 2 && state.aiMessages.length) {
-    scrollAiToBottom(false);
-  }
-});
 
 function initTelegramApp() {
   try {
@@ -5177,7 +7463,7 @@ function loadTelegramSdkIfNeeded() {
 loadTelegramSdkIfNeeded();
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").then(reg => {
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(reg => {
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden) reg.update().catch(() => {});
       });

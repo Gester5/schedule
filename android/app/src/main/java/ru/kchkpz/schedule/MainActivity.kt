@@ -22,6 +22,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
@@ -60,7 +61,7 @@ class MainActivity : Activity() {
 
     private var mainSection = 0 // 0 = Расписание, 1 = Сетевой город, 2 = ИИ-помощник
     private var activeTab = 0 // 0 = Пары, 1 = Звонки, 2 = Виджет, 3 = Настройки
-    private var sgoTab = 0 // 0 = Оценки, 1 = Дневник, 2 = Долги, 3 = Лента
+    private var sgoTab = 0 // 0 = Оценки, 1 = Дневник, 2 = Отчёты, 3 = Лента
     private var sgoSnapshot: SgoSnapshot? = null
     private var sgoBusy = false
     private var sgoLoginError: String? = null
@@ -69,7 +70,9 @@ class MainActivity : Activity() {
     private var sgoWeekLoading = false
     private var sgoAutoRefreshed = false
     private lateinit var sgoUi: NetSchoolUi
+    private lateinit var sgoReportsUi: NetSchoolReportsUi
     private lateinit var aiUi: AiAssistantUi
+    private var pendingAiAttachKind: String? = null
     private var selectedDate: LocalDate? = null
     private var selectedBellGroup = 0 // 0 = Обычные, 1 = Вторник, 2 = Суббота
     private var expandedLessonN: Int? = null
@@ -80,6 +83,9 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_PICK_BG = 402
+        private const val REQ_AI_ATTACH = 2041
+        private const val REQ_RECORD_AUDIO = 2042
+        private const val REQ_AI_SPEECH = 2043
         private const val PWA_BASE_URL = "https://gester5.github.io/schedule/"
         private const val APK_DOWNLOAD_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk"
         private const val COLLEGE_ADDRESS = "г. Челябинск, ул. Электростальская, 47а"
@@ -232,12 +238,44 @@ class MainActivity : Activity() {
             Triple(findViewById(R.id.tab_widget), findViewById(R.id.tab_widget_ic), findViewById(R.id.tab_widget_txt)),
             Triple(findViewById(R.id.tab_settings), findViewById(R.id.tab_settings_ic), findViewById(R.id.tab_settings_txt))
         )
+        // 4 вкладки СГО в порядке: Оценки | Дневник | Отчёты | Лента
+        // (0 = Оценки, 1 = Дневник, 2 = Отчёты, 3 = Лента)
+        val sgoTabReportsBox = findViewById<View>(R.id.sgo_tab_debts)
+        val sgoTabReportsIc = findViewById<ImageView>(R.id.sgo_tab_debts_ic).apply {
+            setImageResource(R.drawable.ic_file_text)
+        }
+        val sgoTabReportsTxt = findViewById<TextView>(R.id.sgo_tab_debts_txt).apply {
+            text = "Отчёты"
+        }
         sgoTabViews = listOf(
             Triple(findViewById(R.id.sgo_tab_grades), findViewById(R.id.sgo_tab_grades_ic), findViewById(R.id.sgo_tab_grades_txt)),
             Triple(findViewById(R.id.sgo_tab_diary), findViewById(R.id.sgo_tab_diary_ic), findViewById(R.id.sgo_tab_diary_txt)),
-            Triple(findViewById(R.id.sgo_tab_debts), findViewById(R.id.sgo_tab_debts_ic), findViewById(R.id.sgo_tab_debts_txt)),
+            Triple(sgoTabReportsBox, sgoTabReportsIc, sgoTabReportsTxt),
             Triple(findViewById(R.id.sgo_tab_feed), findViewById(R.id.sgo_tab_feed_ic), findViewById(R.id.sgo_tab_feed_txt))
         )
+        // Сбалансированные веса и отступы, чтобы все 4 вкладки аккуратно помещались на 360dp
+        val sgoTabWeights = floatArrayOf(1.0f, 1.08f, 1.02f, 0.90f)
+        val sgoTabLabels = arrayOf("Оценки", "Дневник", "Отчёты", "Лента")
+        sgoTabViews.forEachIndexed { idx, (box, ic, txt) ->
+            (box.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                lp.weight = sgoTabWeights[idx]
+                box.layoutParams = lp
+            }
+            box.setPadding(dp(2), 0, dp(2), 0)
+            (ic.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                lp.width = dp(13)
+                lp.height = dp(13)
+                ic.layoutParams = lp
+            }
+            txt.text = sgoTabLabels[idx]
+            txt.maxLines = 1
+            txt.ellipsize = TextUtils.TruncateAt.END
+            txt.textSize = 11f
+            (txt.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                lp.leftMargin = dp(3)
+                txt.layoutParams = lp
+            }
+        }
 
         sgoSnapshot = NetSchoolStore.loadSnapshot(this)
         sgoUi = NetSchoolUi(
@@ -250,6 +288,14 @@ class MainActivity : Activity() {
             onExitDemoOrLogout = { handleSgoExitOrLogout() },
             onSelectWeek = { wk -> selectSgoDiaryWeek(wk) }
         )
+        sgoReportsUi = NetSchoolReportsUi(
+            act = this,
+            getPal = { pal },
+            haptic = { v -> haptic(v) },
+            onStateChanged = {
+                if (mainSection == 1 && sgoTab == 2) renderCurrentTab(animate = false)
+            }
+        )
         aiUi = AiAssistantUi(
             act = this,
             getPal = { pal },
@@ -258,10 +304,19 @@ class MainActivity : Activity() {
             onStateChanged = {
                 updateSectionChrome()
                 updateHeader()
-                if (mainSection == 2) renderCurrentTab(animate = false)
+                // Перерисовка ИИ-вкладки (выбор модели, настройки, ключ, вложения) НЕ должна
+                // прокручивать экран вниз: сохраняем текущую позицию прокрутки.
+                // Вниз прокручиваем только явно через onScrollBottom (отправка/ответ).
+                if (mainSection == 2) renderCurrentTab(animate = false, autoScrollAi = false, keepScroll = true)
             },
             onScrollBottom = {
                 scrollAiToBottom(smooth = true)
+            },
+            onRequestPickAttachment = { kind ->
+                launchAiAttachmentPicker(kind)
+            },
+            onRequestVoiceInput = {
+                handleAiVoiceInputRequest()
             }
         )
 
@@ -290,6 +345,9 @@ class MainActivity : Activity() {
                     sgoTab = idx
                     updateTabBar()
                     renderCurrentTab(animate = true)
+                } else if (idx == 2 && ::sgoReportsUi.isInitialized && sgoReportsUi.isViewingReport) {
+                    haptic(box)
+                    sgoReportsUi.closeReport()
                 }
             }
         }
@@ -335,9 +393,9 @@ class MainActivity : Activity() {
             renderCurrentTab(animate = false)
         } else if (mainSection == 0 && activeTab == 0) {
             refreshScheduleDayInPlace()
-        } else if (mainSection == 2 && aiUi.messages.isNotEmpty()) {
-            scrollAiToBottom(smooth = false)
         }
+        // На ИИ-вкладке позицию прокрутки НЕ трогаем: onResume срабатывает и после выбора файла/фото
+        // во внешнем пикере — раньше это бросало пользователя в самый низ чата.
         liveBgView.setRunning(true)
         ScheduleWidget.draw(this)
         uiHandler.removeCallbacks(liveTick)
@@ -351,6 +409,20 @@ class MainActivity : Activity() {
         super.onPause()
         liveBgView.setRunning(false)
         uiHandler.removeCallbacks(liveTick)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        uiHandler.removeCallbacks(liveTick)
+        if (::aiUi.isInitialized) aiUi.release()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (mainSection == 1 && sgoTab == 2 && ::sgoReportsUi.isInitialized && sgoReportsUi.closeReport()) {
+            return
+        }
+        super.onBackPressed()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -375,12 +447,36 @@ class MainActivity : Activity() {
             } else {
                 Toast.makeText(this, "Разрешите уведомления в настройках телефона", Toast.LENGTH_SHORT).show()
             }
+        } else if (requestCode == REQ_RECORD_AUDIO) {
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            if (::aiUi.isInitialized) {
+                aiUi.onRecordAudioPermissionResult(granted)
+            }
+            if (!granted) {
+                launchAiSpeechRecognizer(silentOnUnavailable = true)
+            }
         }
     }
 
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_AI_ATTACH && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val kind = pendingAiAttachKind
+            pendingAiAttachKind = null
+            if (::aiUi.isInitialized) {
+                aiUi.addAttachmentFromUri(uri, kind)
+            }
+            return
+        }
+        if (requestCode == REQ_AI_SPEECH && resultCode == RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
+            if (!spoken.isNullOrBlank() && ::aiUi.isInitialized) {
+                aiUi.handleSpeechResultText(spoken)
+            }
+            return
+        }
         if (requestCode == REQ_PICK_BG && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             Thread {
@@ -398,6 +494,74 @@ class MainActivity : Activity() {
                     }
                 }
             }.start()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun launchAiAttachmentPicker(kind: String) {
+        pendingAiAttachKind = kind
+        val mime = when (kind) {
+            "image" -> "image/*"
+            "video" -> "video/*"
+            else -> "*/*"
+        }
+        val title = when (kind) {
+            "image" -> "Выберите фото"
+            "video" -> "Выберите видео"
+            else -> "Выберите файл"
+        }
+        try {
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = mime
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }
+            startActivityForResult(Intent.createChooser(intent, title), REQ_AI_ATTACH)
+        } catch (_: Exception) {
+            try {
+                val fallback = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    type = mime
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                }
+                startActivityForResult(fallback, REQ_AI_ATTACH)
+            } catch (_: Exception) {
+                Toast.makeText(this, "Не удалось открыть выбор файла", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun handleAiVoiceInputRequest() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_RECORD_AUDIO)
+            return
+        }
+        // Если разрешение уже есть (например, долгое нажатие на микрофон) — открываем голосовой ввод в текст,
+        // а если на устройстве нет распознавателя речи — запускаем встроенную запись .m4a.
+        if (!launchAiSpeechRecognizer(silentOnUnavailable = true) && ::aiUi.isInitialized) {
+            aiUi.startVoiceRecording()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun launchAiSpeechRecognizer(silentOnUnavailable: Boolean = false): Boolean {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Говорите запрос для ИИ…")
+        }
+        if (intent.resolveActivity(packageManager) == null) {
+            if (!silentOnUnavailable) {
+                Toast.makeText(this, "Голосовой ввод не поддерживается на устройстве", Toast.LENGTH_SHORT).show()
+            }
+            return false
+        }
+        return try {
+            startActivityForResult(intent, REQ_AI_SPEECH)
+            true
+        } catch (_: Exception) {
+            if (!silentOnUnavailable) {
+                Toast.makeText(this, "Не удалось запустить распознавание речи", Toast.LENGTH_SHORT).show()
+            }
+            false
         }
     }
 
@@ -790,7 +954,7 @@ class MainActivity : Activity() {
         updateSectionChrome()
         updateHeader()
         val returnToAiChat = (target == 2 && aiUi.messages.isNotEmpty())
-        renderCurrentTab(animate = !returnToAiChat, slideDir = dir)
+        renderCurrentTab(animate = !returnToAiChat, slideDir = dir, autoScrollAi = returnToAiChat)
         if (returnToAiChat) {
             scrollAiToBottom(smooth = false)
         } else {
@@ -891,6 +1055,7 @@ class MainActivity : Activity() {
                     sgoSnapshot = snap
                     sgoExtraWeeks.clear()
                     sgoTab = 0
+                    sgoReportsUi.reset()
                     sgoAutoRefreshed = true
                     updateSectionChrome()
                     updateTabBar()
@@ -915,6 +1080,7 @@ class MainActivity : Activity() {
         sgoSnapshot = NetSchoolApi.demoSnapshot()
         sgoExtraWeeks.clear()
         sgoTab = 0
+        sgoReportsUi.reset()
         updateSectionChrome()
         updateTabBar()
         updateHeader()
@@ -924,10 +1090,13 @@ class MainActivity : Activity() {
     private fun handleSgoExitOrLogout() {
         val snap = sgoSnapshot
         if (snap == null) return
+        sgoReportsUi.reset()
         if (snap.isDemo) {
             sgoSnapshot = NetSchoolStore.loadSnapshot(this)
             sgoLoginError = null
+            sgoTab = 0
             updateSectionChrome()
+            updateTabBar(animate = false)
             updateHeader()
             renderCurrentTab(animate = true)
             return
@@ -936,8 +1105,10 @@ class MainActivity : Activity() {
         sgoSnapshot = null
         sgoExtraWeeks.clear()
         sgoLoginError = null
+        sgoTab = 0
         sgoAutoRefreshed = false
         updateSectionChrome()
+        updateTabBar(animate = false)
         updateHeader()
         renderCurrentTab(animate = true)
         Toast.makeText(this, "Вы вышли из Сетевого города", Toast.LENGTH_SHORT).show()
@@ -1226,7 +1397,14 @@ class MainActivity : Activity() {
         return box
     }
 
-    private fun renderCurrentTab(animate: Boolean, slideDir: Int = 0) {
+    private fun renderCurrentTab(
+        animate: Boolean,
+        slideDir: Int = 0,
+        autoScrollAi: Boolean = false,
+        keepScroll: Boolean = false
+    ) {
+        val preserveScroll = keepScroll || (mainSection == 2 && !autoScrollAi && slideDir == 0)
+        val savedScrollY = if (preserveScroll) scrollView.scrollY else 0
         updStatusTxt = null
         updateSectionChrome()
         val view = when (mainSection) {
@@ -1239,7 +1417,7 @@ class MainActivity : Activity() {
                     when (sgoTab) {
                         0 -> sgoUi.buildGradesTab(snap)
                         1 -> sgoUi.buildDiaryTab(snap, sgoDiaryWeek, sgoExtraWeeks[sgoDiaryWeek], sgoWeekLoading)
-                        2 -> sgoUi.buildDebtsTab(snap)
+                        2 -> sgoReportsUi.buildView(snap)
                         else -> sgoUi.buildFeedTab(snap)
                     }
                 }
@@ -1253,7 +1431,27 @@ class MainActivity : Activity() {
         }
         contentHost.removeAllViews()
         contentHost.addView(view)
-        if (mainSection == 2 && aiUi.messages.isNotEmpty()) {
+        if (preserveScroll) {
+            // Сразу же возвращаем прежнюю позицию: ScrollView мог обрезать scrollY при removeAllViews,
+            // а при следующем layout — прокрутить к получившему фокус полю ввода внизу (requestChildFocus).
+            val restore = Runnable {
+                val child = scrollView.getChildAt(0)
+                val maxY = if (child != null) (child.height - scrollView.height + scrollView.paddingTop + scrollView.paddingBottom).coerceAtLeast(0) else 0
+                if (scrollView.scrollY != savedScrollY.coerceIn(0, maxY)) scrollView.scrollTo(0, savedScrollY.coerceIn(0, maxY))
+            }
+            scrollView.scrollTo(0, savedScrollY)
+            val vto = scrollView.viewTreeObserver
+            if (vto.isAlive) {
+                vto.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                    override fun onGlobalLayout() {
+                        val cur = scrollView.viewTreeObserver
+                        if (cur.isAlive) cur.removeOnGlobalLayoutListener(this)
+                        restore.run()
+                    }
+                })
+            }
+            scrollView.post(restore)
+        } else if (autoScrollAi && mainSection == 2 && aiUi.messages.isNotEmpty()) {
             scrollAiToBottom(smooth = false)
         }
         if (animate) {

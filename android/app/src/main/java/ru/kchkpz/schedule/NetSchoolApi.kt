@@ -39,12 +39,16 @@ data class SgoMarkItem(
     val comment: String,
     val isDuty: Boolean
 ) {
-    /** Эффективное значение в средневзвешенном балле СГО (просроченная «точка» < сегодня считается как 2). */
+    /**
+     * Значение, учитываемое в средневзвешенном балле. Как и в отчётах Сетевого города («Получено оценок … Ср. балл»),
+     * в средний идут ТОЛЬКО числовые отметки 5/4/3/2. «Точки» (•, долги) в средний НЕ входят —
+     * раньше они считались как «2» и занижали балл (3.86 вместо официальных 4.01).
+     */
     val effectiveValue: Int?
-        get() = effectiveValueOn(LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE))
+        get() = numericMark
 
-    fun effectiveValueOn(todayIso: String): Int? =
-        numericMark ?: if (isDuty && (dateIso.isBlank() || dateIso < todayIso)) 2 else null
+    @Suppress("UNUSED_PARAMETER")
+    fun effectiveValueOn(todayIso: String): Int? = numericMark
 }
 
 data class SgoOfficialSubject(
@@ -144,10 +148,13 @@ data class SgoSnapshot(
     val mails: List<SgoMailMsg>,
     val weightsSynced: Boolean = true,
     val officialSubjects: List<SgoOfficialSubject> = emptyList(),
-    val syncVersion: Int = CURRENT_SYNC_VERSION
+    val syncVersion: Int = CURRENT_SYNC_VERSION,
+    /** Официальный «Итого → Ср. балл» из отчёта poo.susu.ru (если удалось распарсить). */
+    val officialOverallGpa: Double? = null
 ) {
     companion object {
-        const val CURRENT_SYNC_VERSION = 2
+        // 3: точки больше не считаются как 2 + официальный «Итого» — просим тихую пересинхронизацию
+        const val CURRENT_SYNC_VERSION = 3
     }
     fun allMarks(): List<SgoMarkItem> {
         val out = ArrayList<SgoMarkItem>()
@@ -252,6 +259,8 @@ data class SgoSnapshot(
         val officialMap = HashMap<String, SgoOfficialSubject>()
         for (os in officialSubjects) {
             val k = normSubj(os.subject)
+            // Старые снимки могли содержать строку «Итого» как будто это предмет — пропускаем её
+            if (k.startsWith("итого") || k.startsWith("всего") || k.startsWith("средний балл")) continue
             if (k.isNotEmpty()) {
                 officialMap[k] = os
                 if (bySubj.keys.none { normSubj(it) == k }) {
@@ -261,7 +270,7 @@ data class SgoSnapshot(
         }
         return bySubj.entries.map { (subj, list) ->
             val sorted = list.sortedBy { it.dateIso }
-            // Точная формула Сетевого города: числовые оценки + просроченные «точки» (< сегодня, считаются как 2)
+            // Формула Сетевого города: ТОЛЬКО числовые оценки 5/4/3/2 («точки» не учитываются)
             // с реальными весами (10 / 20 / 30 / 40 / 50; вес 0 исключается из расчёта)
             var wSum = 0.0
             var wTot = 0.0
@@ -304,9 +313,40 @@ data class SgoSnapshot(
         )
     }
 
+    /**
+     * Общий средний балл как в строке «Итого» отчёта Сетевого города.
+     * 1) Если официальный «Итого» распарсен — берём его как есть.
+     * 2) Иначе — средневзвешенное по ВСЕМ числовым оценкам семестра: sum(mark·weight) / sum(weight).
+     *    Раньше здесь усреднялись средние по предметам (предмет с одними «точками» давал 2.00 и тянул
+     *    всё вниз), поэтому выходило 3.86 вместо 4.01.
+     */
     fun overallGpa(): Double? {
-        val subs = subjectSummaries().mapNotNull { it.weightedAvg }
-        return if (subs.isEmpty()) null else subs.sum() / subs.size
+        officialOverallGpa?.let { if (it in 1.0..5.0) return it }
+        var wSum = 0.0
+        var wTot = 0.0
+        var sSum = 0.0
+        var sCnt = 0
+        val seen = HashSet<Long>()
+        for (m in allMarks()) {
+            val v = m.numericMark ?: continue
+            if (v !in 1..5) continue
+            if (m.id > 0L && !seen.add(m.id)) continue
+            sSum += v
+            sCnt++
+            if (m.weight > 0) {
+                wSum += v.toDouble() * m.weight.toDouble()
+                wTot += m.weight.toDouble()
+            }
+        }
+        return when {
+            wTot > 0.0 -> wSum / wTot
+            sCnt > 0 -> sSum / sCnt
+            else -> {
+                // Нет оценок в дневнике — среднее по официальным средним предметов (если есть)
+                val offs = officialSubjects.mapNotNull { it.avg }.filter { it in 1.0..5.0 }
+                if (offs.isEmpty()) null else offs.sum() / offs.size
+            }
+        }
     }
 
     fun markCounts(): IntArray {
@@ -494,9 +534,10 @@ object NetSchoolApi {
             val text = if (stream != null) {
                 BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
             } else ""
-            if (allowSecRetry && useAuth && code == 200 && text.length < 1500 &&
-                text.contains("SecurityWarning.asp", ignoreCase = true) && accessToken.isNotBlank()
-            ) {
+            val loc = conn.getHeaderField("Location") ?: ""
+            val isSecWarn = (code == 200 && text.length < 1500 && text.contains("SecurityWarning.asp", ignoreCase = true)) ||
+                (code in 300..399 && loc.contains("SecurityWarning.asp", ignoreCase = true))
+            if (allowSecRetry && useAuth && isSecWarn && accessToken.isNotBlank()) {
                 try {
                     request(
                         "/asp/SecurityWarning.asp",
@@ -736,6 +777,17 @@ object NetSchoolApi {
         accessToken = at
         val userObj = lj.optJSONObject("accountInfo")?.optJSONObject("user")
         studentName = userObj?.optString("name", "")?.trim() ?: ""
+        if (lj.optString("entryPoint", "").contains("SecurityWarning", ignoreCase = true)) {
+            try {
+                request(
+                    "/asp/SecurityWarning.asp",
+                    "POST",
+                    body = buildForm(mapOf("at" to accessToken, "WarnType" to "2")),
+                    useAuth = true,
+                    allowSecRetry = false
+                )
+            } catch (_: Exception) {}
+        }
 
         // 5. Инициализация дневника -> studentId
         val initR = request("/webapi/student/diary/init", "GET")
@@ -818,7 +870,8 @@ object NetSchoolApi {
         val termStart: LocalDate?,
         val termEnd: LocalDate?,
         val termName: String,
-        val subjects: List<SgoOfficialSubject>
+        val subjects: List<SgoOfficialSubject>,
+        val overallGpa: Double? = null
     )
 
     private fun loadFullSnapshot(context: Context, schoolId: Int): SgoSnapshot {
@@ -904,7 +957,8 @@ object NetSchoolApi {
             mails = mails,
             weightsSynced = weightsOk,
             officialSubjects = officialReport?.subjects ?: emptyList(),
-            syncVersion = SgoSnapshot.CURRENT_SYNC_VERSION
+            syncVersion = SgoSnapshot.CURRENT_SYNC_VERSION,
+            officialOverallGpa = officialReport?.overallGpa
         )
     }
 
@@ -1132,7 +1186,7 @@ object NetSchoolApi {
                 return OfficialReportResult(pStart, pEnd, termTitle, emptyList())
             }
             val parsed = parseOfficialReportHtml(fileR.body)
-            OfficialReportResult(pStart, pEnd, termTitle, parsed)
+            OfficialReportResult(pStart, pEnd, termTitle, parsed, parseOfficialOverallGpa(fileR.body))
         } catch (_: Exception) {
             null
         }
@@ -1175,6 +1229,8 @@ object NetSchoolApi {
             if (cells.isEmpty()) continue
             val subjName = cells[0].second
             if (subjName.isBlank() || subjName.equals("Предмет", ignoreCase = true)) continue
+            // Строка «Итого» / «Средний балл» — это НЕ предмет (раньше она попадала в список предметов)
+            if (isTotalRowLabel(subjName)) continue
 
             // Ищем итоговые ячейки: в NetSchool они помечены классом cell-num-2 (или это последние summaryHeaders.size ячеек)
             var numCells = cells.drop(1).filter { it.first.contains("cell-num-2", ignoreCase = true) }.map { it.second }
@@ -1213,6 +1269,61 @@ object NetSchoolApi {
             out.add(SgoOfficialSubject(subjName, officialAvg, termMark))
         }
         return out
+    }
+
+    private fun isTotalRowLabel(s: String): Boolean {
+        val t = s.trim().lowercase()
+        return t.startsWith("итого") || t.startsWith("всего") || t.startsWith("средний балл") || t.startsWith("ср. балл")
+    }
+
+    /**
+     * Ищет в HTML отчёта poo.susu.ru строку «Итого» и достаёт из неё официальный общий «Ср. балл»
+     * (например «Итого | 64 | 41 | 12 | 17 | 4,01» → 4.01). Количества оценок — целые числа,
+     * поэтому берём последнее число с дробной частью в диапазоне 1..5.
+     */
+    internal fun parseOfficialOverallGpa(html: String): Double? {
+        if (html.isBlank()) return null
+        val rowRegex = Regex("(?is)<tr[^>]*>(.*?)</tr>")
+        val cellRegex = Regex("(?is)<t[dh]([^>]*)>(.*?)</t[dh]>")
+        var avgColIdx = -1
+        var found: Double? = null
+        for (rm in rowRegex.findAll(html)) {
+            val rawCells = cellRegex.findAll(rm.groupValues[1])
+                .map { it.groupValues[1] to cleanHtmlCell(it.groupValues[2]) }
+                .toList()
+            if (rawCells.size < 2) continue
+            // Определяем индекс столбца «Ср. балл» / «Средняя оценка», учитывая сдвиг при rowspan на «Предмет»
+            if (avgColIdx < 0) {
+                val isSubHeader = rawCells[0].second.lowercase().let { !it.contains("предмет") && (it.contains("5") || it == "«5»" || it == "\"5\"") }
+                val colShift = if (isSubHeader) 1 else 0
+                rawCells.forEachIndexed { idx, (_, txt) ->
+                    val low = txt.lowercase()
+                    if (low.contains("ср. балл") || low.contains("средн")) avgColIdx = idx + colShift
+                }
+            }
+            if (!isTotalRowLabel(rawCells[0].second)) continue
+            // 1) Приоритет: дробное число вида 4,01 или 4.01 в диапазоне 1..5
+            var best: Double? = null
+            for ((_, txt) in rawCells.drop(1)) {
+                val v = txt.trim()
+                if (!Regex("^\\d[.,]\\d{1,2}$").matches(v)) continue
+                val d = v.replace(",", ".").toDoubleOrNull() ?: continue
+                if (d in 1.0..5.0) best = d
+            }
+            // 2) Если средний балл ровно целый (например «4» или «5»), берём из ячейки cell-num-2 или столбца «Ср. балл»
+            if (best == null) {
+                val byClass = rawCells.drop(1)
+                    .firstOrNull { it.first.contains("cell-num-2", ignoreCase = true) }
+                    ?.second?.replace(",", ".")?.toDoubleOrNull()
+                    ?.takeIf { it in 1.0..5.0 }
+                val byHeader = if (avgColIdx in 1 until rawCells.size) {
+                    rawCells[avgColIdx].second.replace(",", ".").toDoubleOrNull()?.takeIf { it in 1.0..5.0 }
+                } else null
+                best = byClass ?: byHeader
+            }
+            if (best != null) found = best
+        }
+        return found
     }
 
     private fun cleanHtmlCell(raw: String): String {
@@ -1762,6 +1873,7 @@ object NetSchoolStore {
                 put("updatedAt", snap.updatedAt)
                 put("weightsSynced", snap.weightsSynced)
                 put("syncVer", snap.syncVersion)
+                snap.officialOverallGpa?.let { put("ogpa", it) }
                 put("official", JSONArray().apply {
                     for (os in snap.officialSubjects) {
                         put(JSONObject().apply {
@@ -1944,7 +2056,8 @@ object NetSchoolStore {
                 mails = mails,
                 weightsSynced = j.optBoolean("weightsSynced", false) && syncVer >= SgoSnapshot.CURRENT_SYNC_VERSION,
                 officialSubjects = official,
-                syncVersion = syncVer
+                syncVersion = syncVer,
+                officialOverallGpa = if (j.has("ogpa") && !j.isNull("ogpa")) j.optDouble("ogpa", Double.NaN).takeIf { !it.isNaN() && it in 1.0..5.0 } else null
             )
         } catch (_: Exception) {
             null

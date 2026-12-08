@@ -1,9 +1,9 @@
 /**
- * Расписание ЧКПЗ · Cloudflare Worker (v2.6.0)
+ * Расписание ЧКПЗ · Cloudflare Worker (v2.7.0)
  * 1) Прозрачный stateless HTTPS-мост к https://poo.susu.ru (/sgo/*) для iPhone PWA / Web / Telegram Mini App
- * 2) Бесплатный учебный ИИ-помощник (/ai/chat) с полным контекстом приложения (ДЗ, оценки, долги, пары, заметки):
- *    - Флагман 550B: NVIDIA Nemotron 3 Ultra 550B (OpenRouter :free / NVIDIA NIM, через Worker без VPN из РФ)
- *    - Встроенная бесплатная база без ключа (Cloudflare Workers AI): Qwen 3.8 27B → Gemma 4 26B → GLM-4.7 Flash → Llama 3.3 70B
+ * 2) Бесплатный мультимодальный ИИ-помощник (/ai/chat + /ai/transcribe) с полным контекстом приложения (ДЗ, оценки, долги, пары, заметки):
+ *    - Флагман 550B: NVIDIA Nemotron 3 Ultra 550B / Vision Nemotron 3.5 Super VL (OpenRouter :free / NVIDIA NIM, через Worker без VPN из РФ)
+ *    - Встроенная бесплатная база без ключа (Cloudflare Workers AI): Qwen 3.8 27B · Llama 3.3 70B · Gemma 4 26B (Vision) · Whisper Large v3 Turbo (голос)
  * 3) Серверлесс Telegram Mini App бот (/tg/webhook + /tg/setup + Cron уведомления)
  *
  * Переменные окружения (Cloudflare Workers → Settings → Variables and Secrets):
@@ -16,11 +16,15 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "2.6.2";
+const WORKER_VERSION = "2.7.0";
 const NEMOTRON_OR_MODELS = [
   "nvidia/nemotron-3-ultra-550b-a55b:free",
   "nvidia/nemotron-3.5-super-vl:free",
   "nvidia/nemotron-3.5-lightning:free",
+  "openrouter/free"
+];
+const NEMOTRON_OR_VISION_MODELS = [
+  "nvidia/nemotron-3.5-super-vl:free",
   "openrouter/free"
 ];
 const NEMOTRON_NV_MODELS = [
@@ -32,10 +36,13 @@ const CF_AI_MODELS = [
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   "@cf/google/gemma-4-26b-a4b-it"
 ];
+const CF_VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+const CF_WHISPER_TURBO = "@cf/openai/whisper-large-v3-turbo";
+const CF_WHISPER_BASE = "@cf/openai/whisper";
 const AI_MODEL_LABELS = {
   "nvidia/nemotron-3-ultra-550b-a55b:free": "NVIDIA: Nemotron 3 Ultra (free)",
   "nvidia/nemotron-3-ultra-550b-a55b": "NVIDIA: Nemotron 3 Ultra",
-  "nvidia/nemotron-3.5-super-vl:free": "NVIDIA: Nemotron 3.5 Super (free)",
+  "nvidia/nemotron-3.5-super-vl:free": "NVIDIA: Nemotron 3.5 Super VL (free)",
   "nvidia/nemotron-3-super-120b-a12b": "NVIDIA: Nemotron 3 Super",
   "nvidia/nemotron-3.5-lightning:free": "NVIDIA: Nemotron 3.5 Lightning (free)",
   "openrouter/free": "OpenRouter Free",
@@ -64,21 +71,24 @@ const MONTHS = ["января", "февраля", "марта", "апреля", 
 // =============================================================================
 
 function resolveCorsOrigin(request, env) {
-  const origin = request.headers.get("Origin") || "";
+  const origin = (request.headers.get("Origin") || "").trim();
   if (!origin) return "*";
+  const lowOrigin = origin.toLowerCase();
   const allowed = [
     "https://gester5.github.io",
     "http://localhost",
-    "http://127.0.0.1"
+    "https://localhost",
+    "http://127.0.0.1",
+    "https://127.0.0.1"
   ];
   if (env && env.ALLOWED_ORIGIN) {
     for (const o of String(env.ALLOWED_ORIGIN).split(",")) {
-      const clean = o.trim().replace(/\/+$/, "");
+      const clean = o.trim().replace(/\/+$/, "").toLowerCase();
       if (clean) allowed.push(clean);
     }
   }
   for (const a of allowed) {
-    if (origin === a || origin.startsWith(a + ":")) return origin;
+    if (lowOrigin === a || lowOrigin.startsWith(a + ":")) return origin;
   }
   return "";
 }
@@ -88,7 +98,7 @@ function corsHeaders(request, env) {
   const h = {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, X-Sgo-Cookie, X-Sgo-At, at, X-Requested-With, Accept",
-    "Access-Control-Expose-Headers": "X-Sgo-Set-Cookie, Content-Type",
+    "Access-Control-Expose-Headers": "X-Sgo-Set-Cookie, X-Sgo-Location, Content-Type",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
   };
@@ -131,8 +141,12 @@ function extractSetCookies(headers) {
 // =============================================================================
 
 function isAllowedSgoPath(pathname) {
-  if (!pathname || pathname.includes("..") || pathname.includes("\\")) return false;
-  return pathname.startsWith("/webapi/") || pathname === "/asp/SecurityWarning.asp";
+  if (!pathname || pathname.includes("..") || pathname.includes("\\") || /[\r\n]/.test(pathname)) return false;
+  const low = pathname.toLowerCase();
+  return low.startsWith("/webapi/") ||
+    low === "/asp/securitywarning.asp" ||
+    low.startsWith("/asp/reports/") ||
+    low.startsWith("/asp/ajax/");
 }
 
 async function handleSgoProxy(request, env, url) {
@@ -166,26 +180,35 @@ async function handleSgoProxy(request, env, url) {
   const sgoAt = request.headers.get("X-Sgo-At") || request.headers.get("at");
   if (sgoAt) fwdHeaders.set("at", sgoAt);
 
-  const ct = request.headers.get("Content-Type");
-  if (ct && request.method === "POST") fwdHeaders.set("Content-Type", ct);
-
-  let bodyStream = undefined;
+  // Буферизуем тело POST в ArrayBuffer и явно ставим Content-Length:
+  // IIS (Microsoft-HTTPAPI/2.0) на poo.susu.ru отдаёт 411 Length Required на POST
+  // с пустым body=null (например /webapi/auth/getdata, /webapi/signalr/connect, /webapi/auth/logout).
+  let forwardBody = undefined;
   if (request.method === "POST") {
-    bodyStream = request.body;
+    const rawBuf = await request.arrayBuffer();
+    const ct = request.headers.get("Content-Type") || "application/x-www-form-urlencoded; charset=UTF-8";
+    fwdHeaders.set("Content-Type", ct);
+    fwdHeaders.set("Content-Length", String(rawBuf.byteLength));
+    forwardBody = rawBuf.byteLength > 0 ? rawBuf : "";
   }
 
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 24000);
   try {
     const upstream = await fetch(upstreamUrl, {
       method: request.method,
       headers: fwdHeaders,
-      body: bodyStream,
-      redirect: "manual"
+      body: forwardBody,
+      redirect: "manual",
+      signal: ctrl.signal
     });
 
     const respHeaders = new Headers(ch);
     respHeaders.set("Cache-Control", "no-store");
     const upCt = upstream.headers.get("Content-Type");
     if (upCt) respHeaders.set("Content-Type", upCt);
+    const upLoc = upstream.headers.get("Location");
+    if (upLoc) respHeaders.set("X-Sgo-Location", upLoc);
 
     const setCookies = extractSetCookies(upstream.headers);
     if (setCookies.length) {
@@ -194,7 +217,14 @@ async function handleSgoProxy(request, env, url) {
 
     return new Response(upstream.body, { status: upstream.status, headers: respHeaders });
   } catch (err) {
-    return jsonResp({ error: "Upstream poo.susu.ru unavailable", detail: String(err && err.message || err) }, 502, ch);
+    const isAbort = err && err.name === "AbortError";
+    return jsonResp(
+      { error: isAbort ? "Upstream poo.susu.ru timeout" : "Upstream poo.susu.ru unavailable", detail: String(err && err.message || err) },
+      isAbort ? 504 : 502,
+      ch
+    );
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -324,9 +354,19 @@ function extractAiReply(res) {
   }
   // 2) OpenAI Chat Completions (@cf/qwen/qwen3.8-27b, @cf/google/gemma-4-26b-a4b-it)
   const choice = res.choices && res.choices[0];
-  if (choice && choice.message && typeof choice.message.content === "string") {
-    const cleaned = cleanAiText(choice.message.content);
-    if (cleaned) return cleaned;
+  if (choice && choice.message) {
+    if (typeof choice.message.content === "string") {
+      const cleaned = cleanAiText(choice.message.content);
+      if (cleaned) return cleaned;
+    } else if (Array.isArray(choice.message.content)) {
+      const joined = cleanAiText(
+        choice.message.content
+          .map(p => (typeof p === "string" ? p : (p && p.text) || ""))
+          .filter(Boolean)
+          .join("\n")
+      );
+      if (joined) return joined;
+    }
   }
   // 3) Legacy Workers AI format
   if (typeof res.response === "string") {
@@ -345,10 +385,98 @@ function withTimeout(promise, ms, label) {
   });
 }
 
-async function callExternalOpenAi(endpoint, apiKey, model, messages, extraHeaders = {}, timeoutMs = 26000) {
+function stripBase64Prefix(raw) {
+  return String(raw || "").trim().replace(/^data:[^;]+;base64,/i, "").replace(/\s+/g, "");
+}
+
+function decodeBase64ToBytes(b64) {
+  const clean = stripBase64Prefix(b64);
+  if (!clean) return new Uint8Array(0);
+  const bin = atob(clean);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function extractWhisperTranscript(res) {
+  if (!res) return "";
+  if (typeof res === "string") return res.trim();
+  if (typeof res.text === "string" && res.text.trim()) return res.text.trim();
+  if (typeof res.transcript === "string" && res.transcript.trim()) return res.transcript.trim();
+  if (res.vtt && typeof res.vtt === "string") {
+    return res.vtt
+      .replace(/^WEBVTT\s*/i, "")
+      .replace(/\d{2}:\d{2}:\d{2}\.\d{3}\s*-->\s*\d{2}:\d{2}:\d{2}\.\d{3}/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+  return "";
+}
+
+async function transcribeAudioWithWorkersAi(env, audioBase64, language = "ru") {
+  if (!env || !env.AI) {
+    throw new Error("Binding AI не подключён в Cloudflare Worker для распознавания речи");
+  }
+  const cleanB64 = stripBase64Prefix(audioBase64);
+  if (!cleanB64) {
+    throw new Error("Пустые аудиоданные для распознавания");
+  }
+  if (cleanB64.length > 10 * 1024 * 1024) {
+    throw new Error("Аудиофайл слишком большой (максимум ~7 МБ)");
+  }
+  const lang = String(language || "ru").trim().slice(0, 8) || "ru";
+  let lastErr = null;
+
+  try {
+    const res = await withTimeout(
+      env.AI.run(CF_WHISPER_TURBO, { audio: cleanB64, language: lang }),
+      18000,
+      CF_WHISPER_TURBO
+    );
+    const text = extractWhisperTranscript(res);
+    if (text) return text;
+  } catch (e) {
+    lastErr = e;
+  }
+
+  try {
+    const bytes = decodeBase64ToBytes(cleanB64);
+    if (bytes.length > 0) {
+      const res = await withTimeout(
+        env.AI.run(CF_WHISPER_BASE, { audio: [...bytes] }),
+        18000,
+        CF_WHISPER_BASE
+      );
+      const text = extractWhisperTranscript(res);
+      if (text) return text;
+    }
+  } catch (e) {
+    lastErr = e;
+  }
+
+  throw new Error(String(lastErr && lastErr.message || "Не удалось распознать голосовое сообщение"));
+}
+
+function isVoicePlaceholderText(text) {
+  const t = String(text || "").trim();
+  if (!t) return true;
+  return /^(?:🎤\s*)?Голосовое сообщение(?:\s*\([^)]*\))?\.?$/i.test(t) ||
+    /^Прослушай голосовое сообщение/i.test(t);
+}
+
+async function callExternalOpenAi(endpoint, apiKey, model, messages, extraHeaders = {}, timeoutMs = 26000, opts = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
+    const payload = {
+      model,
+      messages,
+      max_tokens: 1400,
+      temperature: 0.6
+    };
+    if (opts.includeReasoning !== false && model.includes("nemotron-3-ultra")) {
+      payload.reasoning = { effort: "low" };
+    }
     const r = await fetch(endpoint, {
       method: "POST",
       signal: ctrl.signal,
@@ -357,13 +485,7 @@ async function callExternalOpenAi(endpoint, apiKey, model, messages, extraHeader
         "Authorization": `Bearer ${apiKey}`,
         ...extraHeaders
       },
-      body: JSON.stringify({
-        model,
-        messages,
-        max_tokens: 1400,
-        temperature: 0.6,
-        reasoning: { effort: "low" }
-      })
+      body: JSON.stringify(payload)
     });
     const textBody = await r.text();
     if (!r.ok) {
@@ -380,15 +502,162 @@ async function callExternalOpenAi(endpoint, apiKey, model, messages, extraHeader
 }
 
 async function runWorkersAi(env, messages, ctx, opts = {}) {
-  const cleanMsgs = (Array.isArray(messages) ? messages : [])
-    .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
-    .slice(-10)
-    .map(m => ({ role: m.role, content: m.content.trim().slice(0, 2800) }));
+  const rawAttachments = Array.isArray(opts.attachments) ? opts.attachments.slice(0, 8) : [];
+  const validAttachments = rawAttachments.filter(a => a && typeof a === "object");
+
+  const inlineImages = [];
+  const rawClean = (Array.isArray(messages) ? messages : [])
+    .filter(m => m && (m.role === "user" || m.role === "assistant"))
+    .slice(-10);
+
+  const cleanMsgs = [];
+  for (let i = 0; i < rawClean.length; i++) {
+    const m = rawClean[i];
+    const isLast = i === rawClean.length - 1;
+    const cap = isLast ? 18000 : 2800;
+    if (typeof m.content === "string") {
+      const txt = m.content.trim().slice(0, cap);
+      if (txt || (isLast && m.role === "user" && validAttachments.length)) {
+        cleanMsgs.push({ role: m.role, content: txt });
+      }
+    } else if (Array.isArray(m.content)) {
+      const txtParts = [];
+      for (const p of m.content) {
+        if (!p) continue;
+        if (typeof p === "string") txtParts.push(p);
+        else if (p.type === "text" && typeof p.text === "string") txtParts.push(p.text);
+        else if (isLast && p.type === "image_url" && p.image_url && typeof p.image_url.url === "string" && p.image_url.url.startsWith("data:image/")) {
+          if (inlineImages.length < 4 && p.image_url.url.length <= 3_000_000) {
+            inlineImages.push(p.image_url.url);
+          }
+        }
+      }
+      const txt = txtParts.join("\n").trim().slice(0, cap);
+      if (txt || (isLast && (validAttachments.length || inlineImages.length))) {
+        cleanMsgs.push({ role: m.role, content: txt });
+      }
+    }
+  }
+
+  if (!cleanMsgs.length && (validAttachments.length || inlineImages.length)) {
+    cleanMsgs.push({ role: "user", content: "" });
+  }
   if (!cleanMsgs.length) {
     throw new Error("Пустой запрос к ИИ-помощнику");
   }
+  if (cleanMsgs[cleanMsgs.length - 1].role !== "user" && (validAttachments.length || inlineImages.length)) {
+    cleanMsgs.push({ role: "user", content: "" });
+  }
+
+  // Обработка мультимодальных вложений: аудио (Whisper), фото/видеокадры (Vision), файлы (текст)
+  const images = [...inlineImages];
+  const seenImg = new Set(images);
+  const addImageUrl = u => {
+    if (images.length >= 4 || typeof u !== "string") return;
+    const s = u.trim();
+    if (!s.startsWith("data:image/") || s.length > 3_000_000 || seenImg.has(s)) return;
+    seenImg.add(s);
+    images.push(s);
+  };
+
+  let transcript = "";
+  const transcripts = [];
+  let audioErr = null;
+  let hasVideo = false;
+  const fileExcerpts = [];
+
+  for (const att of validAttachments) {
+    const kind = String(att.kind || "file").toLowerCase();
+    const name = String(att.name || "").trim().slice(0, 120);
+    if (kind === "video") hasVideo = true;
+
+    if (typeof att.audioBase64 === "string" && att.audioBase64.trim()) {
+      try {
+        const rec = await transcribeAudioWithWorkersAi(env, att.audioBase64, opts.language || "ru");
+        if (rec) transcripts.push(rec);
+      } catch (e) {
+        audioErr = e;
+      }
+    }
+
+    if (Array.isArray(att.images)) {
+      for (const u of att.images) addImageUrl(u);
+    }
+    if (typeof att.image === "string") addImageUrl(att.image);
+    if (typeof att.dataUrl === "string") addImageUrl(att.dataUrl);
+
+    if (typeof att.text === "string" && att.text.trim()) {
+      const skipAudioPlaceholder = kind === "audio" && typeof att.audioBase64 === "string" && att.audioBase64.trim();
+      if (!skipAudioPlaceholder) {
+        fileExcerpts.push({
+          kind,
+          name: name || (kind === "video" ? "видео" : "файл"),
+          text: att.text.trim().slice(0, 14000)
+        });
+      }
+    }
+  }
+
+  if (transcripts.length) {
+    transcript = transcripts.join("\n").trim();
+  }
+
+  let lastUserText = cleanMsgs[cleanMsgs.length - 1].content || "";
+  if (transcript) {
+    if (isVoicePlaceholderText(lastUserText)) {
+      lastUserText = transcript;
+    } else {
+      lastUserText = `${lastUserText}\n\n[Расшифровка голосового сообщения]:\n${transcript}`;
+    }
+  }
+
+  for (const fx of fileExcerpts) {
+    const probe = fx.text.slice(0, 80).trim();
+    if (probe && lastUserText.includes(probe)) continue;
+    const prefix = fx.kind === "video" ? "Видео" : "Файл";
+    const block = `[${prefix}: ${fx.name}]\n${fx.text}`;
+    const candidate = lastUserText ? `${lastUserText}\n\n${block}` : block;
+    lastUserText = candidate.slice(0, 20000);
+  }
+
+  if (!lastUserText.trim()) {
+    if (images.length > 0) {
+      lastUserText = hasVideo
+        ? "Проанализируй ключевые кадры прикреплённого видео и ответь по ним."
+        : "Проанализируй прикреплённое изображение и помоги по нему.";
+    } else if (audioErr) {
+      throw audioErr;
+    } else {
+      throw new Error("Пустой запрос к ИИ-помощнику");
+    }
+  }
+
   const systemPrompt = buildAiSystemPrompt(ctx);
-  const fullMessages = [{ role: "system", content: systemPrompt }, ...cleanMsgs];
+  const historyBeforeLast = cleanMsgs.slice(0, -1);
+  const hasImages = images.length > 0;
+
+  const textFallbackContent = hasImages
+    ? `${lastUserText}\n\n[К сообщению прикреплено изображений: ${images.length}]`
+    : lastUserText;
+  const textOnlyMessages = [
+    { role: "system", content: systemPrompt },
+    ...historyBeforeLast,
+    { role: "user", content: textFallbackContent }
+  ];
+  const visionMessages = hasImages
+    ? [
+        { role: "system", content: systemPrompt },
+        ...historyBeforeLast,
+        {
+          role: "user",
+          content: [
+            { type: "text", text: lastUserText },
+            ...images.map(url => ({ type: "image_url", image_url: { url } }))
+          ]
+        }
+      ]
+    : textOnlyMessages;
+
   const userKey = String(opts.apiKey || "").trim();
   const modelPref = String(opts.modelPref || "nemotron550").trim().toLowerCase();
 
@@ -396,55 +665,70 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
   const orKey = (userKey.startsWith("sk-or-") ? userKey : "") || (!userKey.startsWith("nvapi-") && userKey.length > 20 ? userKey : "") || (env && env.OPENROUTER_API_KEY) || "";
   let lastErr = null;
 
-  // 1) NVIDIA: Nemotron 3 Ultra (free) — nvidia/nemotron-3-ultra-550b-a55b:free (OpenRouter / NVIDIA NIM)
+  // 1) NVIDIA: Nemotron 3 Ultra (free) / Vision Nemotron 3.5 Super VL (OpenRouter / NVIDIA NIM)
   const wantNemotron = modelPref === "auto" || modelPref === "nemotron550";
   if (wantNemotron && orKey) {
-    for (const model of NEMOTRON_OR_MODELS) {
+    const orQueue = hasImages ? NEMOTRON_OR_VISION_MODELS : NEMOTRON_OR_MODELS;
+    const orMsgs = hasImages ? visionMessages : textOnlyMessages;
+    const orTimeout = hasImages ? 32000 : 26000;
+    for (const model of orQueue) {
       try {
-        return await callExternalOpenAi(
+        const res = await callExternalOpenAi(
           "https://openrouter.ai/api/v1/chat/completions",
           orKey,
           model,
-          fullMessages,
+          orMsgs,
           { "HTTP-Referer": DEFAULT_PWA_URL, "X-Title": "Raspisanie CHKPZ" },
-          26000
+          orTimeout
         );
+        return { ...res, transcript };
       } catch (e) {
         lastErr = e;
       }
     }
   }
-  if (wantNemotron && nvKey) {
+  if (wantNemotron && nvKey && !hasImages) {
     for (const model of NEMOTRON_NV_MODELS) {
       try {
-        return await callExternalOpenAi("https://integrate.api.nvidia.com/v1/chat/completions", nvKey, model, fullMessages, {}, 26000);
+        const res = await callExternalOpenAi("https://integrate.api.nvidia.com/v1/chat/completions", nvKey, model, textOnlyMessages, {}, 26000);
+        return { ...res, transcript };
       } catch (e) {
         lastErr = e;
       }
     }
   }
 
-  // 2) Быстрый встроенный резерв без долгих "раздумий" (чтобы НИКОГДА не было Read timed out)
+  // 2) Быстрый встроенный резерв Cloudflare Workers AI (с приоритетом Gemma 4 26B Vision при наличии фото/видео)
   if (!env || !env.AI) {
     throw new Error(String(lastErr && lastErr.message || "Binding AI не подключён в Cloudflare Worker"));
   }
-  let cfQueue = [...CF_AI_MODELS];
-  if (modelPref === "llama33") cfQueue = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", ...CF_AI_MODELS.filter(m => !m.includes("llama-3.3"))];
-  else if (modelPref === "gemma4") cfQueue = ["@cf/google/gemma-4-26b-a4b-it", ...CF_AI_MODELS.filter(m => !m.includes("gemma-4"))];
+  let cfQueue;
+  if (hasImages) {
+    cfQueue = [CF_VISION_MODEL, ...CF_AI_MODELS.filter(m => m !== CF_VISION_MODEL)];
+  } else if (modelPref === "llama33") {
+    cfQueue = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", ...CF_AI_MODELS.filter(m => !m.includes("llama-3.3"))];
+  } else if (modelPref === "gemma4") {
+    cfQueue = [CF_VISION_MODEL, ...CF_AI_MODELS.filter(m => m !== CF_VISION_MODEL)];
+  } else {
+    cfQueue = [...CF_AI_MODELS];
+  }
 
   for (const model of cfQueue) {
     try {
-      // Отключаем многоминутный hidden-thinking (причина Read timed out!) и ограничиваем ожидание 22 сек на модель
+      const useVision = hasImages && model === CF_VISION_MODEL;
+      const msgsForModel = useVision ? visionMessages : textOnlyMessages;
+      // Отключаем многоминутный hidden-thinking (причина Read timed out!) и ограничиваем ожидание
       const payload = (model.includes("qwen") || model.includes("gemma"))
-        ? { messages: fullMessages, max_tokens: 1200, chat_template_kwargs: { enable_thinking: false } }
-        : { messages: fullMessages, max_tokens: 1200 };
-      const res = await withTimeout(env.AI.run(model, payload), 22000, model);
+        ? { messages: msgsForModel, max_tokens: 1200, chat_template_kwargs: { enable_thinking: false } }
+        : { messages: msgsForModel, max_tokens: 1200 };
+      const res = await withTimeout(env.AI.run(model, payload), useVision ? 26000 : 22000, model);
       const text = extractAiReply(res);
       if (text) {
         return {
           reply: text,
           model,
-          modelLabel: AI_MODEL_LABELS[model] || model
+          modelLabel: AI_MODEL_LABELS[model] || model,
+          transcript
         };
       }
     } catch (e) {
@@ -477,9 +761,45 @@ async function handleAiChat(request, env) {
       : (typeof body.prompt === "string" ? [{ role: "user", content: body.prompt }] : []);
     const out = await runWorkersAi(env, msgs, body.context || null, {
       apiKey: body.apiKey || "",
-      modelPref: body.modelPref || "auto"
+      modelPref: body.modelPref || "auto",
+      attachments: Array.isArray(body.attachments) ? body.attachments : [],
+      language: body.language || "ru"
     });
-    return jsonResp({ ok: true, reply: out.reply, model: out.model, modelLabel: out.modelLabel }, 200, ch);
+    return jsonResp({
+      ok: true,
+      reply: out.reply,
+      model: out.model,
+      modelLabel: out.modelLabel,
+      transcript: out.transcript || ""
+    }, 200, ch);
+  } catch (e) {
+    return jsonResp({ ok: false, error: String(e && e.message || e) }, 502, ch);
+  }
+}
+
+async function handleAiTranscribe(request, env) {
+  const ch = corsHeaders(request, env);
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: ch });
+  }
+  if (!ch["Access-Control-Allow-Origin"]) {
+    return jsonResp({ error: "Origin not allowed" }, 403, ch);
+  }
+  if (request.method !== "POST") {
+    return jsonResp({ error: "Method not allowed" }, 405, ch);
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch (_) {
+    return jsonResp({ error: "Invalid JSON" }, 400, ch);
+  }
+  if (!body || typeof body.audioBase64 !== "string" || !body.audioBase64.trim()) {
+    return jsonResp({ ok: false, error: "audioBase64 is required" }, 400, ch);
+  }
+  try {
+    const transcript = await transcribeAudioWithWorkersAi(env, body.audioBase64, body.language || "ru");
+    return jsonResp({ ok: true, transcript }, 200, ch);
   } catch (e) {
     return jsonResp({ ok: false, error: String(e && e.message || e) }, 502, ch);
   }
@@ -534,7 +854,7 @@ async function fetchScheduleJson() {
   for (const base of DATA_MIRRORS) {
     try {
       const r = await fetch(`${base}?t=${Math.floor(Date.now() / 30000)}`, {
-        headers: { "User-Agent": "chkpz-worker/2.6.2" }
+        headers: { "User-Agent": "chkpz-worker/2.7.0" }
       });
       if (!r.ok) continue;
       const j = await r.json();
@@ -1081,6 +1401,8 @@ export default {
         version: WORKER_VERSION,
         sgoProxy: true,
         aiEnabled: Boolean(env && env.AI),
+        aiMultimodal: true,
+        aiTranscribe: Boolean(env && env.AI),
         nemotron550Ready: Boolean(env && (env.NVIDIA_API_KEY || env.OPENROUTER_API_KEY)),
         aiModels: [
           ...(env && env.NVIDIA_API_KEY ? NEMOTRON_NV_MODELS : []),
@@ -1098,6 +1420,10 @@ export default {
 
     if (url.pathname === "/ai/chat") {
       return handleAiChat(request, env);
+    }
+
+    if (url.pathname === "/ai/transcribe") {
+      return handleAiTranscribe(request, env);
     }
 
     if (url.pathname === "/tg/setup") {
