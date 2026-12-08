@@ -1226,49 +1226,74 @@
   .ai-send:disabled { opacity: .45; cursor: default; }
   .ai-send:active { transform: scale(.94); }
 
-  /* Сетевой город · Отчёты v2.7.0 */
+  /* Сетевой город · Отчёты v2.7.1 (1-в-1 сетка СГО, фиксированные столбцы без разъезжания) */
+  :root {
+    --rep-cell-bg: #111115;
+    --rep-hd-bg: #1B1B21;
+    --rep-tot-bg: #18181E;
+    --rep-grid: rgba(255, 255, 255, 0.17);
+    --rep-grid-strong: rgba(255, 255, 255, 0.28);
+    --rep-link: #58A6FF;
+  }
+  body.myschool-style {
+    --rep-cell-bg: #0B0B0E;
+    --rep-hd-bg: #18181D;
+    --rep-tot-bg: #15151A;
+    --rep-grid: rgba(255, 255, 255, 0.22);
+    --rep-grid-strong: rgba(255, 255, 255, 0.34);
+    --rep-link: #6EB5FF;
+  }
+  html.light {
+    --rep-cell-bg: #FFFFFF;
+    --rep-hd-bg: #ECECE9;
+    --rep-tot-bg: #F1F1EE;
+    --rep-grid: #D4D4D0;
+    --rep-grid-strong: #B8B8B2;
+    --rep-link: #1D4ED8;
+  }
+
+  .sgo-rep-menu {
+    background: var(--rep-cell-bg); border: 1px solid var(--rep-grid-strong);
+    border-radius: 14px; padding: 12px 14px 10px; margin-bottom: 14px;
+    box-shadow: var(--card-shadow);
+  }
+  body.myschool-style .sgo-rep-menu { background: #0B0B0E; border-color: rgba(255, 255, 255, 0.22); border-radius: 18px; }
+  .sgo-rep-group-title {
+    font-size: 13.5px; font-weight: 700; color: var(--text);
+    margin: 12px 0 5px; line-height: 1.3;
+  }
+  .sgo-rep-group-title:first-child { margin-top: 2px; }
+  .sgo-rep-link {
+    width: 100%; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 6px 8px 16px; border: 0; border-radius: 8px;
+    background: transparent; color: var(--rep-link); cursor: pointer;
+    font: 500 13.5px/1.35 var(--font-ui);
+    transition: background .12s var(--ease);
+  }
+  .sgo-rep-link:hover { background: rgba(125, 180, 255, 0.08); }
+  .sgo-rep-link:active { background: rgba(125, 180, 255, 0.14); }
+  .sgo-rep-item-chev { color: var(--dim); display: flex; flex-shrink: 0; font-size: 14px; opacity: .7; }
+
   .sgo-rep-feat {
     position: relative; overflow: hidden; text-align: left; width: 100%;
-    background: var(--card); border: 1px solid var(--border); border-top: 3px solid #76951D;
-    border-radius: 16px; padding: 16px 16px 14px; margin-bottom: 14px;
+    background: var(--rep-cell-bg); border: 1px solid var(--rep-grid-strong); border-top: 4px solid #76951D;
+    border-radius: 14px; padding: 16px 16px 14px; margin-bottom: 14px;
     cursor: pointer; display: flex; flex-direction: column; gap: 8px;
     box-shadow: var(--card-shadow); color: var(--text);
     transition: border-color .16s var(--ease), transform .12s var(--ease);
   }
   .sgo-rep-feat:hover { border-color: var(--border-strong); border-top-color: #8EB224; }
   .sgo-rep-feat:active { transform: scale(.985); }
-  body.myschool-style .sgo-rep-feat { background: #09090B; border-color: rgba(255, 255, 255, 0.22); border-top: 3px solid #76951D; border-radius: 20px; }
+  body.myschool-style .sgo-rep-feat { background: #0B0B0E; border-color: rgba(255, 255, 255, 0.22); border-top: 4px solid #76951D; border-radius: 18px; }
   .sgo-rep-feat-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
-  .sgo-rep-feat-title { font-size: 16px; font-weight: 700; letter-spacing: .01em; line-height: 1.25; color: #7CB8FF; }
-  html.light .sgo-rep-feat-title { color: #1D4ED8; }
-  body.myschool-style .sgo-rep-feat-title { color: #93C5FD; }
-  .sgo-rep-feat-sub { font-size: 13px; color: var(--text2); line-height: 1.4; margin-top: 5px; }
-  .sgo-rep-feat-grp { font-size: 12px; font-style: italic; color: var(--muted); margin-top: 6px; }
-  .sgo-rep-feat-art { width: 68px; height: 64px; flex-shrink: 0; color: #76951D; opacity: .92; }
-
-  .sgo-rep-group-title { font-size: 13.5px; font-weight: 700; color: var(--text); margin: 12px 2px 7px; }
-  .sgo-rep-list {
-    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
-    overflow: hidden; margin-bottom: 12px; box-shadow: var(--card-shadow);
-  }
-  body.myschool-style .sgo-rep-list { background: #070709; border-color: rgba(255, 255, 255, 0.21); border-radius: 20px; }
-  .sgo-rep-item {
-    width: 100%; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 12px 14px; border: 0; border-bottom: 1px solid var(--border);
-    background: transparent; color: var(--text); cursor: pointer;
-    transition: background .14s var(--ease);
-  }
-  .sgo-rep-item:last-child { border-bottom: 0; }
-  .sgo-rep-item:hover { background: var(--raised); }
-  .sgo-rep-item-t { font-size: 13.5px; font-weight: 500; color: #7CB8FF; line-height: 1.3; }
-  html.light .sgo-rep-item-t { color: #1D4ED8; }
-  body.myschool-style .sgo-rep-item-t { color: #93C5FD; }
-  .sgo-rep-item-s { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
-  .sgo-rep-item-chev { color: var(--dim); display: flex; flex-shrink: 0; font-size: 15px; }
+  .sgo-rep-feat-title { font-size: 16px; font-weight: 700; letter-spacing: .01em; line-height: 1.25; color: var(--rep-link); }
+  .sgo-rep-feat-sub { font-size: 13px; color: var(--text2); line-height: 1.4; margin-top: 6px; }
+  .sgo-rep-feat-grp { font-size: 12px; font-style: italic; color: var(--muted); margin-top: 8px; }
+  .sgo-rep-feat-art { width: 68px; height: 64px; flex-shrink: 0; color: #76951D; opacity: .94; }
 
   .sgo-rep-back {
     display: inline-flex; align-items: center; gap: 6px;
-    padding: 7px 12px; border-radius: 10px; border: 1px solid var(--border);
+    padding: 8px 13px; border-radius: 10px; border: 1px solid var(--border);
     background: var(--card); color: var(--text); font: 600 12.5px/1 var(--font-ui);
     cursor: pointer; margin-bottom: 10px;
   }
@@ -1285,40 +1310,60 @@
   }
   .sgo-rep-periods button.on { background: var(--tab-active); border-color: var(--border); color: var(--text); font-weight: 600; }
   body.myschool-style .sgo-rep-periods button.on { background: #FFFFFF; color: #000000; border-color: transparent; }
-  .sgo-rep-actions { display: flex; gap: 7px; flex-wrap: wrap; }
-  .sgo-rep-actions button { flex: 1; min-width: 96px; margin: 0 !important; padding: 9px 10px !important; font-size: 12.5px !important; }
-
-  .sgo-rep-table-wrap {
-    overflow-x: auto; -webkit-overflow-scrolling: touch;
-    border: 1px solid var(--border-strong); border-radius: 12px;
-    background: var(--card); margin-bottom: 12px;
+  .sgo-rep-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .sgo-rep-actions button {
+    width: 100%; margin: 0 !important; padding: 9px 6px !important;
+    font-size: 12px !important; gap: 4px !important; white-space: nowrap; overflow: hidden;
   }
-  body.myschool-style .sgo-rep-table-wrap { background: #09090B; border-color: rgba(255, 255, 255, 0.26); }
+
+  .sgo-rep-sec-title { font-size: 13px; font-weight: 700; color: var(--text2); margin: 12px 2px 6px; }
+  .sgo-rep-scroll-hint {
+    font-size: 11px; color: var(--muted); text-align: right; margin: 0 2px 5px;
+    user-select: none;
+  }
+  .sgo-rep-table-wrap {
+    overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+    border: 1px solid var(--rep-grid-strong); border-radius: 10px;
+    background: var(--rep-cell-bg); margin-bottom: 12px;
+  }
   .sgo-rep-tbl {
-    width: 100%; border-collapse: collapse;
-    font: 400 12px/1.3 var(--font-ui); font-variant-numeric: tabular-nums;
-    color: var(--text);
+    table-layout: fixed; border-collapse: separate; border-spacing: 0;
+    width: max-content; min-width: 100%;
+    font: 400 12px/1.35 var(--font-ui); font-variant-numeric: tabular-nums;
+    color: var(--text); background: var(--rep-cell-bg);
   }
   .sgo-rep-tbl th, .sgo-rep-tbl td {
-    border: 1px solid var(--border); padding: 6px 6px; text-align: center; white-space: nowrap;
+    box-sizing: border-box;
+    border-right: 1px solid var(--rep-grid);
+    border-bottom: 1px solid var(--rep-grid);
+    padding: 7px 4px; text-align: center; vertical-align: middle;
+    overflow: hidden;
   }
-  body.myschool-style .sgo-rep-tbl th, body.myschool-style .sgo-rep-tbl td { border-color: rgba(255, 255, 255, 0.18); }
+  .sgo-rep-tbl tr > th:last-child, .sgo-rep-tbl tr > td:last-child { border-right: 0; }
+  .sgo-rep-tbl tbody tr:last-child > td { border-bottom: 0; }
   .sgo-rep-tbl thead th {
-    background: var(--raised); font-weight: 600; color: var(--text); font-size: 11.5px;
+    background: var(--rep-hd-bg); font-weight: 700; color: var(--text);
+    font-size: 11.5px; line-height: 1.25; white-space: normal; word-break: break-word;
   }
-  body.myschool-style .sgo-rep-tbl thead th { background: #141418; }
-  .sgo-rep-tbl td.subj-col, .sgo-rep-tbl th.subj-col {
-    text-align: left; padding: 6px 9px; white-space: normal; min-width: 132px; max-width: 195px;
+  .sgo-rep-tbl th.subj-col, .sgo-rep-tbl td.subj-col {
+    position: sticky; left: 0; z-index: 2;
+    text-align: left; padding: 7px 9px;
+    white-space: normal; word-break: break-word; overflow-wrap: anywhere;
+    background: var(--rep-cell-bg);
+    border-right: 1px solid var(--rep-grid-strong);
   }
-  .sgo-rep-tbl td.num-col { font-family: var(--font-mono); font-size: 12px; }
+  .sgo-rep-tbl thead th.subj-col { z-index: 3; text-align: center; background: var(--rep-hd-bg); }
+  .sgo-rep-tbl td.text-col {
+    text-align: left; padding: 7px 8px;
+    white-space: normal; word-break: break-word; overflow-wrap: anywhere;
+  }
+  .sgo-rep-tbl td.num-col { font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
   .sgo-rep-tbl tr.total-row td {
-    background: var(--raised); font-weight: 700; color: var(--text);
+    background: var(--rep-tot-bg); font-weight: 700; color: var(--text);
   }
-  body.myschool-style .sgo-rep-tbl tr.total-row td { background: #141418; }
-  .sgo-rep-tbl tr.total-row td.subj-col { text-align: center; }
+  .sgo-rep-tbl tr.total-row td.subj-col { text-align: center; background: var(--rep-tot-bg); }
+  .sgo-rep-tbl tr[data-sgosubj], .sgo-rep-tbl tr[data-assignid] { cursor: pointer; }
   .sgo-rep-svg { width: 100%; height: auto; display: block; }
-  .sgo-rep-bar-row { padding: 8px 0; border-bottom: 1px solid var(--border-soft); }
-  .sgo-rep-bar-row:last-child { border-bottom: 0; }
   .sgo-rep-kv { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border-soft); font-size: 12.5px; }
   .sgo-rep-kv:last-child { border-bottom: 0; }
   .sgo-rep-kv span:first-child { color: var(--muted); }
@@ -3698,7 +3743,17 @@ function sgoMakeDemoSnapshot() {
       { title: "Стипендиальная комиссия", author: "Администрация колледжа", dateIso: d(-5), content: "Студентам, закрывшим сессию без троек и долгов, повышенная академическая стипендия назначается автоматически." }
     ],
     mails: [],
-    officialSubjects: []
+    officialSubjects: [
+      { subject: "Индивидуальный проект", avg: null, termMark: "" },
+      { subject: "Математика", avg: null, termMark: "" },
+      { subject: "Информатика", avg: null, termMark: "" },
+      { subject: "Физика", avg: null, termMark: "" },
+      { subject: "Основы безопасности и защиты Родины", avg: null, termMark: "" },
+      { subject: "История", avg: null, termMark: "" },
+      { subject: "Введение в специальность", avg: null, termMark: "" },
+      { subject: "Иностранный язык", avg: null, termMark: "" },
+      { subject: "Русский язык", avg: null, termMark: "" }
+    ]
   };
 }
 
@@ -4066,24 +4121,24 @@ function renderSgoDiary(anim) {
   return html + `</div>`;
 }
 
-// ---------- Сетевой город · Отчёты (v2.7.0 — 8 отчётов, включая «Информационное письмо для родителей») ----------
+// ---------- Сетевой город · Отчёты (v2.7.1 — 1-в-1 со структурой и таблицами СГО, жёсткие колонки) ----------
 const SGO_REPORT_CATALOG = [
   {
     group: "Итоги успеваемости",
     items: [
-      { id: "final_marks", title: "Итоговые отметки", sub: "Итоговые и прогнозируемые оценки за период" },
-      { id: "avg_score", title: "Средний балл", sub: "Рейтинг предметов по средневзвешенному баллу" },
-      { id: "avg_dynamics", title: "Динамика среднего балла", sub: "График и таблица изменений по неделям" }
+      { id: "final_marks", title: "Итоговые отметки" },
+      { id: "avg_score", title: "Средний балл" },
+      { id: "avg_dynamics", title: "Динамика среднего балла" }
     ]
   },
   {
     group: "Текущая успеваемость и посещаемость",
     items: [
-      { id: "student_perf", title: "Отчёт об успеваемости ученика", sub: "Подробный список оценок, весов и комментариев" },
-      { id: "student_perf_att", title: "Отчёт об успеваемости и посещаемости ученика", sub: "Оценки, пропуски и несданные работы" },
-      { id: "quality_summary", title: "Итоги успеваемости и качества знаний", sub: "% успеваемости, % качества, СОУ и пограничные предметы" },
-      { id: "journal_access", title: "Отчёт о доступе к классному журналу", sub: "Статус синхронизации и охват данных журнала" },
-      { id: "parent_letter", title: "Информационное письмо для родителей", sub: "Сводка оценок и пропусков за последнюю неделю обучающегося" }
+      { id: "student_perf", title: "Отчет об успеваемости ученика" },
+      { id: "student_perf_att", title: "Отчет об успеваемости и посещаемости ученика" },
+      { id: "quality_summary", title: "Итоги успеваемости и качества знаний" },
+      { id: "journal_access", title: "Отчет о доступе к классному журналу" },
+      { id: "parent_letter", title: "Информационное письмо для родителей" }
     ]
   }
 ];
@@ -4124,13 +4179,24 @@ function sgoOrderedSubjects(snap, model) {
   const ordered = [];
   const added = new Set();
   const pushByName = name => {
-    const k = norm(name);
-    if (!k || added.has(k)) return;
-    const item = byNorm.get(k);
-    if (item) { ordered.push(item); added.add(k); }
+    const clean = String(name || "").trim().replace(/\s+/g, " ");
+    const k = norm(clean);
+    if (!k || added.has(k) || sgoIsTotalRowLabel(k)) return;
+    added.add(k);
+    const existing = byNorm.get(k);
+    ordered.push(existing || {
+      subject: clean,
+      marks: [],
+      weightedAvg: null,
+      officialAvg: null,
+      calcAvg: null,
+      termMark: "",
+      numericCount: 0,
+      dutyCount: 0
+    });
   };
   for (const os of (snap.officialSubjects || [])) pushByName(os.subject);
-  for (const d of (snap.days || [])) for (const l of (d.lessons || [])) pushByName(l.subject);
+  for (const d of sgoAllSnapDays(snap)) for (const l of (d.lessons || [])) pushByName(l.subject);
   for (const s of model.subjects) pushByName(s.subject);
   return ordered;
 }
@@ -4164,6 +4230,18 @@ function sgoReportTitleById(id) {
     if (f) return f.title;
   }
   return "Отчёт";
+}
+function sgoRenderFixedTable(colWidths, theadHtml, tbodyHtml, showScrollHint) {
+  const totalW = colWidths.reduce((a, b) => a + b, 0);
+  const cols = colWidths.map(w => `<col style="width:${w}px">`).join("");
+  const hint = showScrollHint ? `<div class="sgo-rep-scroll-hint">Таблица прокручивается влево-вправо →</div>` : "";
+  return `${hint}<div class="sgo-rep-table-wrap">
+    <table class="sgo-rep-tbl" style="width:${totalW}px;min-width:100%">
+      <colgroup>${cols}</colgroup>
+      <thead>${theadHtml}</thead>
+      <tbody>${tbodyHtml}</tbody>
+    </table>
+  </div>`;
 }
 
 function buildSgoParentLetterReport(snap, model) {
@@ -4208,7 +4286,6 @@ function buildSgoParentLetterReport(snap, model) {
       }
     }
   }
-  // Также учтём оценки из model.allMarks, у которых dueDateIso попал в выбранную неделю
   for (const m of model.allMarks) {
     if (m.dateIso < monIso || m.dateIso > weekDates[5].iso) continue;
     if (m.numericMark !== null && m.numericMark >= 1 && m.numericMark <= 5) {
@@ -4259,42 +4336,36 @@ function buildSgoParentLetterReport(snap, model) {
     exportLines.push(`Пропуски за неделю (${weekAbsences.length}): ${weekAbsences.map(a => `${sgoFmtDotDate(a.dateIso)} ${a.subject} (${a.code})`).join("; ")}`);
   }
 
-  let html = `<div class="sgo-rep-table-wrap">
-    <table class="sgo-rep-tbl">
-      <thead>
-        <tr>
-          <th class="subj-col" rowspan="2">Предмет</th>
-          <th colspan="5">Получено оценок<br>с начала полугодия</th>
-          <th colspan="6">В том числе за период<br>${esc(periodRangeTxt)}</th>
-        </tr>
-        <tr>
-          <th>"5"</th><th>"4"</th><th>"3"</th><th>"2"</th><th>Ср. балл</th>
-          ${weekDates.map(wd => `<th>${wd.dayNum}</th>`).join("")}
-        </tr>
-      </thead>
-      <tbody>
-        ${rowsHtml.join("")}
-        <tr class="total-row">
-          <td class="subj-col">Итого</td>
-          <td class="num-col">${tot5 || ""}</td>
-          <td class="num-col">${tot4 || ""}</td>
-          <td class="num-col">${tot3 || ""}</td>
-          <td class="num-col">${tot2 || ""}</td>
-          <td class="num-col">${esc(totalGpaStr)}</td>
-          <td colspan="6"></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>`;
+  const thead = `<tr>
+      <th class="subj-col" rowspan="2">Предмет</th>
+      <th colspan="5">Получено оценок<br>с начала полугодия</th>
+      <th colspan="6">В том числе за период<br>${esc(periodRangeTxt)}</th>
+    </tr>
+    <tr>
+      <th>"5"</th><th>"4"</th><th>"3"</th><th>"2"</th><th>Ср. балл</th>
+      ${weekDates.map(wd => `<th>${wd.dayNum}</th>`).join("")}
+    </tr>`;
+  const tbody = `${rowsHtml.join("")}
+    <tr class="total-row">
+      <td class="subj-col">Итого</td>
+      <td class="num-col">${tot5 || ""}</td>
+      <td class="num-col">${tot4 || ""}</td>
+      <td class="num-col">${tot3 || ""}</td>
+      <td class="num-col">${tot2 || ""}</td>
+      <td class="num-col">${esc(totalGpaStr)}</td>
+      <td colspan="6"></td>
+    </tr>`;
+
+  let html = sgoRenderFixedTable([158, 36, 36, 36, 36, 66, 36, 36, 36, 36, 36, 36], thead, tbody, true);
 
   if (weekAbsences.length) {
-    html += `<div class="panel" style="padding:12px 14px">
-      <div style="font-size:13px;font-weight:600;margin-bottom:7px">Пропуски за неделю (${weekAbsences.length})</div>
-      ${weekAbsences.map(a => `<div class="sgo-rep-kv">
-        <span>${esc(a.subject)} · ${esc(sgoFmtDotDate(a.dateIso))}</span>
-        <span class="sgo-mark gn">${esc(a.code)}</span>
-      </div>`).join("")}
-    </div>`;
+    const absRows = weekAbsences.map(a => `<tr>
+      <td class="num-col">${esc(sgoFmtDotDate(a.dateIso))}</td>
+      <td class="text-col">${esc(a.subject)}</td>
+      <td class="num-col">${esc(a.code)}</td>
+    </tr>`).join("");
+    html += `<div class="sgo-rep-sec-title">Пропуски за неделю (${weekAbsences.length})</div>`;
+    html += sgoRenderFixedTable([74, 198, 66], `<tr><th>Дата</th><th>Предмет</th><th>Отметка</th></tr>`, absRows, false);
   }
   return { html, exportText: exportLines.join("\n") };
 }
@@ -4312,81 +4383,89 @@ function buildSgoFinalMarksReport(snap, model) {
     const avgStr = sgoFmtRuAvg(s.weightedAvg);
     const proj = sgoProjectedMark(s.weightedAvg);
     const hasOfficial = Boolean(s.termMark);
-    const finalHtml = hasOfficial
-      ? `<span class="sgo-mark ${sgoGradeCls(s.termMark)}">${esc(s.termMark)}</span>`
-      : proj !== null
-      ? `<span class="sgo-mark ${sgoGradeCls(proj)}">${proj}</span> <span style="font-size:10px;color:var(--muted)">прогн.</span>`
-      : `<span style="color:var(--dim)">—</span>`;
+    const finalTxt = hasOfficial ? s.termMark : (proj !== null ? `${proj}*` : "");
+    const finalCls = hasOfficial ? sgoGradeCls(s.termMark) : (proj !== null ? sgoGradeCls(proj) : "");
     exportLines.push(`${s.subject}: ср. ${avgStr || "—"} | итог: ${hasOfficial ? s.termMark : (proj !== null ? `${proj} (прогноз)` : "—")} (${s.numericCount} оц.)`);
-    return `<tr>
+    return `<tr data-sgosubj="${esc(s.subject)}">
       <td class="subj-col">${esc(s.subject)}</td>
       <td class="num-col">${s.numericCount || ""}</td>
-      <td class="num-col">${esc(avgStr || "—")}</td>
-      <td>${finalHtml}</td>
+      <td class="num-col">${esc(avgStr)}</td>
+      <td class="num-col ${finalCls ? `${finalCls}-txt` : ""}" style="${hasOfficial ? "font-weight:700" : ""}">${esc(finalTxt)}</td>
     </tr>`;
   });
   const totalGpa = sgoFmtRuAvg(model.gpa);
+  const totalProj = model.gpa !== null ? `${sgoProjectedMark(model.gpa)}*` : "";
   exportLines.push("", `Итого: ${totalNum} оц., общий средний балл: ${totalGpa || "—"}`);
 
-  const html = `<div class="sgo-rep-table-wrap">
-    <table class="sgo-rep-tbl">
-      <thead><tr><th class="subj-col">Предмет</th><th>Оц.</th><th>Ср. балл</th><th>Итог</th></tr></thead>
-      <tbody>
-        ${rows.join("")}
-        <tr class="total-row">
-          <td class="subj-col">Итого</td>
-          <td class="num-col">${totalNum}</td>
-          <td class="num-col">${esc(totalGpa || "—")}</td>
-          <td class="num-col">${model.gpa !== null ? sgoProjectedMark(model.gpa) : "—"}</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>`;
+  const tbody = `${rows.join("")}
+    <tr class="total-row">
+      <td class="subj-col">Итого</td>
+      <td class="num-col">${totalNum || ""}</td>
+      <td class="num-col">${esc(totalGpa)}</td>
+      <td class="num-col">${esc(totalProj)}</td>
+    </tr>`;
+  const html = sgoRenderFixedTable(
+    [164, 46, 68, 62],
+    `<tr><th class="subj-col">Предмет</th><th>Оц.</th><th>Ср. балл</th><th>Итог</th></tr>`,
+    tbody,
+    false
+  ) + `<div style="font-size:11px;color:var(--muted);margin:-4px 2px 10px">* — предварительная оценка по текущему среднему баллу (если итоговая ещё не выставлена в журнале).</div>`;
   return { html, exportText: exportLines.join("\n") };
 }
 
 function buildSgoAvgScoreReport(snap, model) {
   const cutoff = sgoPeriodCutoffIso(state.sgoReportPeriod);
   const periodTxt = sgoPeriodLabel(state.sgoReportPeriod);
-  const rows = model.subjects.map(s => {
-    const marks = cutoff ? s.marks.filter(m => m.numericMark !== null && m.dateIso >= cutoff) : s.marks.filter(m => m.numericMark !== null);
-    const avg = cutoff ? sgoWeightedAvgOf(marks) : s.weightedAvg;
-    return { subject: s.subject, count: marks.length, avg };
-  }).filter(x => x.avg !== null).sort((a, b) => b.avg - a.avg || a.subject.localeCompare(b.subject, "ru"));
-
-  const periodMarks = cutoff ? model.allMarks.filter(m => m.numericMark !== null && m.dateIso >= cutoff) : model.allMarks.filter(m => m.numericMark !== null);
-  const overallAvg = cutoff ? sgoWeightedAvgOf(periodMarks) : model.gpa;
-  const hiCnt = rows.filter(r => r.avg >= 4.5).length;
-  const loCnt = rows.filter(r => r.avg < 3.5).length;
+  const subjects = sgoOrderedSubjects(snap, model);
+  let tot5 = 0, tot4 = 0, tot3 = 0, tot2 = 0;
 
   const exportLines = [
     `СРЕДНИЙ БАЛЛ (${periodTxt})`,
-    `${snap.studentName || "Студент"} · Общий средний балл: ${sgoFmtRuAvg(overallAvg) || "—"} (${periodMarks.length} оц.)`,
+    `${snap.studentName || "Студент"}`,
     ""
   ];
-  rows.forEach(r => exportLines.push(`${r.subject}: ${sgoFmtRuAvg(r.avg)} (${r.count} оц.)`));
 
-  let html = `<div class="kpi-grid">
-    <div class="kpi"><div class="kl">Средний балл</div><div class="kv">${esc(sgoFmtRuAvg(overallAvg) || "—")}</div><div class="ks">${esc(periodTxt)}</div></div>
-    <div class="kpi"><div class="kl">Оценок</div><div class="kv">${periodMarks.length}</div><div class="ks">На «5»: ${hiCnt} · Ниже 3,5: ${loCnt}</div></div>
-  </div>`;
+  const rowsHtml = subjects.map(s => {
+    const marks = (cutoff ? s.marks.filter(m => m.dateIso >= cutoff) : s.marks).filter(m => m.numericMark !== null);
+    const c5 = marks.filter(x => x.numericMark === 5).length;
+    const c4 = marks.filter(x => x.numericMark === 4).length;
+    const c3 = marks.filter(x => x.numericMark === 3).length;
+    const c2 = marks.filter(x => x.numericMark === 2).length;
+    tot5 += c5; tot4 += c4; tot3 += c3; tot2 += c2;
+    const avg = cutoff ? sgoWeightedAvgOf(marks) : s.weightedAvg;
+    const avgStr = sgoFmtRuAvg(avg);
+    if (marks.length || avgStr) exportLines.push(`${s.subject}: "5"-${c5}, "4"-${c4}, "3"-${c3}, "2"-${c2} | ср. ${avgStr || "—"}`);
+    return `<tr data-sgosubj="${esc(s.subject)}">
+      <td class="subj-col">${esc(s.subject)}</td>
+      <td class="num-col">${c5 || ""}</td>
+      <td class="num-col">${c4 || ""}</td>
+      <td class="num-col">${c3 || ""}</td>
+      <td class="num-col">${c2 || ""}</td>
+      <td class="num-col" style="font-weight:600">${esc(avgStr)}</td>
+    </tr>`;
+  });
 
-  if (!rows.length) {
-    html += `<div class="empty">За выбранный период числовых оценок нет</div>`;
-  } else {
-    html += `<div class="panel" style="padding:8px 14px">${rows.map(r => {
-      const pct = Math.max(8, Math.min(100, (r.avg / 5) * 100));
-      const cls = sgoGradeCls(r.avg);
-      const barCol = cls === "g5" ? "#22C55E" : cls === "g4" ? "#3B82F6" : cls === "g3" ? "#EAB308" : "#EF4444";
-      return `<div class="sgo-rep-bar-row">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px">
-          <span style="font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.subject)}</span>
-          <span class="mono ${cls}-txt" style="font-size:13px;font-weight:700;flex-shrink:0">${esc(sgoFmtRuAvg(r.avg))} <span style="font-weight:400;color:var(--muted);font-size:11px">(${r.count})</span></span>
-        </div>
-        <div class="pbar"><i style="width:${pct.toFixed(1)}%;background:${barCol}"></i></div>
-      </div>`;
-    }).join("")}</div>`;
-  }
+  const periodMarks = cutoff ? model.allMarks.filter(m => m.numericMark !== null && m.dateIso >= cutoff) : model.allMarks.filter(m => m.numericMark !== null);
+  const overallAvg = cutoff ? sgoWeightedAvgOf(periodMarks) : model.gpa;
+  const overallStr = sgoFmtRuAvg(overallAvg);
+  exportLines.push("", `Итого: "5"-${tot5}, "4"-${tot4}, "3"-${tot3}, "2"-${tot2} | Ср. балл: ${overallStr || "—"}`);
+
+  const tbody = `${rowsHtml.join("")}
+    <tr class="total-row">
+      <td class="subj-col">Итого</td>
+      <td class="num-col">${tot5 || ""}</td>
+      <td class="num-col">${tot4 || ""}</td>
+      <td class="num-col">${tot3 || ""}</td>
+      <td class="num-col">${tot2 || ""}</td>
+      <td class="num-col">${esc(overallStr)}</td>
+    </tr>`;
+
+  const html = sgoRenderFixedTable(
+    [154, 36, 36, 36, 36, 66],
+    `<tr><th class="subj-col">Предмет</th><th>"5"</th><th>"4"</th><th>"3"</th><th>"2"</th><th>Ср. балл</th></tr>`,
+    tbody,
+    true
+  );
   return { html, exportText: exportLines.join("\n") };
 }
 
@@ -4475,23 +4554,24 @@ function buildSgoAvgDynamicsReport(snap, model) {
     </svg>
   </div>`;
 
-  const tblHtml = `<div class="sgo-rep-table-wrap">
-    <table class="sgo-rep-tbl">
-      <thead><tr><th>Неделя</th><th>Оц.</th><th>За нед.</th><th>Накопит.</th><th>Δ</th></tr></thead>
-      <tbody>${weeks.slice().reverse().map(w => {
-        const dCls = w.delta > 0.005 ? "g5-txt" : w.delta < -0.005 ? "g2-txt" : "";
-        const dStr = w.delta === null ? "—" : `${w.delta >= 0 ? "+" : ""}${sgoFmtRuAvg(w.delta)}`;
-        return `<tr>
-          <td class="num-col">${esc(sgoFmtDotDate(w.monIso))}</td>
-          <td class="num-col">${w.count}</td>
-          <td class="num-col">${esc(sgoFmtRuAvg(w.wkAvg))}</td>
-          <td class="num-col" style="font-weight:600">${esc(sgoFmtRuAvg(w.runAvg))}</td>
-          <td class="num-col ${dCls}">${esc(dStr)}</td>
-        </tr>`;
-      }).join("")}</tbody>
-    </table>
-  </div>`;
+  const tbody = weeks.slice().reverse().map(w => {
+    const dCls = w.delta > 0.005 ? "g5-txt" : w.delta < -0.005 ? "g2-txt" : "";
+    const dStr = w.delta === null ? "—" : `${w.delta >= 0 ? "+" : ""}${sgoFmtRuAvg(w.delta)}`;
+    return `<tr>
+      <td class="num-col">${esc(sgoFmtDotDate(w.monIso))}</td>
+      <td class="num-col">${w.count}</td>
+      <td class="num-col">${esc(sgoFmtRuAvg(w.wkAvg))}</td>
+      <td class="num-col" style="font-weight:700">${esc(sgoFmtRuAvg(w.runAvg))}</td>
+      <td class="num-col ${dCls}">${esc(dStr)}</td>
+    </tr>`;
+  }).join("");
 
+  const tblHtml = sgoRenderFixedTable(
+    [94, 44, 66, 70, 62],
+    `<tr><th>Неделя</th><th>Оц.</th><th>За нед.</th><th>Накопит.</th><th>Δ</th></tr>`,
+    tbody,
+    false
+  );
   return { html: svgHtml + tblHtml, exportText: exportLines.join("\n") };
 }
 
@@ -4500,46 +4580,77 @@ function buildSgoStudentPerfReport(snap, model) {
   const periodTxt = sgoPeriodLabel(state.sgoReportPeriod);
   const subjects = sgoOrderedSubjects(snap, model);
   const exportLines = [
-    `ОТЧЁТ ОБ УСПЕВАЕМОСТИ УЧЕНИКА (${periodTxt})`,
+    `ОТЧЕТ ОБ УСПЕВАЕМОСТИ УЧЕНИКА (${periodTxt})`,
     `${snap.studentName || "Студент"}${snap.className ? ` · ${snap.className}` : ""}`,
     ""
   ];
-  let html = "";
-  let any = false;
-  for (const s of subjects) {
+  let tot5 = 0, tot4 = 0, tot3 = 0, tot2 = 0;
+  const allPeriodMarks = [];
+
+  const summaryRows = subjects.map(s => {
     const marks = (cutoff ? s.marks.filter(m => m.dateIso >= cutoff) : s.marks).filter(m => m.numericMark !== null);
-    if (!marks.length) continue;
-    any = true;
-    const avg = cutoff ? sgoWeightedAvgOf(marks) : s.weightedAvg;
+    marks.forEach(m => allPeriodMarks.push(m));
     const c5 = marks.filter(x => x.numericMark === 5).length;
     const c4 = marks.filter(x => x.numericMark === 4).length;
     const c3 = marks.filter(x => x.numericMark === 3).length;
     const c2 = marks.filter(x => x.numericMark === 2).length;
-    exportLines.push(`${s.subject} (ср. ${sgoFmtRuAvg(avg) || "—"} · 5:${c5} 4:${c4} 3:${c3} 2:${c2}):`);
-    marks.forEach(m => exportLines.push(`  ${sgoFmtDotDate(m.dateIso)} · ${m.markText} (вес ${m.weight}) — ${m.title || m.typeName}${m.comment ? ` [${m.comment}]` : ""}`));
+    tot5 += c5; tot4 += c4; tot3 += c3; tot2 += c2;
+    const avg = cutoff ? sgoWeightedAvgOf(marks) : s.weightedAvg;
+    const avgStr = sgoFmtRuAvg(avg);
+    if (marks.length) {
+      exportLines.push(`${s.subject} (ср. ${avgStr || "—"} · "5":${c5} "4":${c4} "3":${c3} "2":${c2})`);
+    }
+    return `<tr data-sgosubj="${esc(s.subject)}">
+      <td class="subj-col">${esc(s.subject)}</td>
+      <td class="num-col">${c5 || ""}</td>
+      <td class="num-col">${c4 || ""}</td>
+      <td class="num-col">${c3 || ""}</td>
+      <td class="num-col">${c2 || ""}</td>
+      <td class="num-col" style="font-weight:600">${esc(avgStr)}</td>
+    </tr>`;
+  });
 
-    html += `<div class="panel" style="padding:12px 13px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
-        <div style="min-width:0">
-          <div style="font-size:14px;font-weight:600">${esc(s.subject)}</div>
-          <div class="mono" style="font-size:11px;color:var(--muted);margin-top:2px">5: ${c5} · 4: ${c4} · 3: ${c3} · 2: ${c2}</div>
-        </div>
-        <span class="mono ${sgoGradeCls(avg)}-txt" style="font-size:15px;font-weight:700">${esc(sgoFmtRuAvg(avg) || "—")}</span>
-      </div>
-      <div class="sgo-rep-table-wrap" style="margin-bottom:0">
-        <table class="sgo-rep-tbl">
-          <thead><tr><th>Дата</th><th class="subj-col">Работа</th><th>Вес</th><th>Оц.</th></tr></thead>
-          <tbody>${marks.slice().reverse().map(m => `<tr>
-            <td class="num-col">${esc(sgoFmtDotDate(m.dateIso))}</td>
-            <td class="subj-col">${esc(m.title || m.typeName)}${m.comment ? `<div style="font-size:10.5px;color:var(--muted)">${esc(m.comment)}</div>` : ""}</td>
-            <td class="num-col">${m.weight || 10}</td>
-            <td>${sgoMarkHtml(m.markText, 0, false)}</td>
-          </tr>`).join("")}</tbody>
-        </table>
-      </div>
-    </div>`;
+  const overallAvg = cutoff ? sgoWeightedAvgOf(allPeriodMarks) : model.gpa;
+  const overallStr = sgoFmtRuAvg(overallAvg);
+  exportLines.push("", `Итого: "5"-${tot5}, "4"-${tot4}, "3"-${tot3}, "2"-${tot2} | Ср. балл: ${overallStr || "—"}`);
+
+  let html = sgoRenderFixedTable(
+    [154, 36, 36, 36, 36, 66],
+    `<tr><th class="subj-col">Предмет</th><th>"5"</th><th>"4"</th><th>"3"</th><th>"2"</th><th>Ср. балл</th></tr>`,
+    `${summaryRows.join("")}
+    <tr class="total-row">
+      <td class="subj-col">Итого</td>
+      <td class="num-col">${tot5 || ""}</td>
+      <td class="num-col">${tot4 || ""}</td>
+      <td class="num-col">${tot3 || ""}</td>
+      <td class="num-col">${tot2 || ""}</td>
+      <td class="num-col">${esc(overallStr)}</td>
+    </tr>`,
+    true
+  );
+
+  allPeriodMarks.sort((a, b) => String(b.dateIso || "").localeCompare(String(a.dateIso || "")) || (b.id - a.id));
+  if (allPeriodMarks.length) {
+    const detRows = allPeriodMarks.slice(0, 80).map(m => {
+      const mCls = sgoGradeCls(m.numericMark);
+      return `<tr>
+        <td class="num-col">${esc(sgoFmtDotDate(m.dateIso))}</td>
+        <td class="text-col">${esc(m.subject)}</td>
+        <td class="text-col">${esc(m.title || m.typeName)}${m.comment ? `<div style="font-size:10.5px;color:var(--muted);margin-top:2px">${esc(m.comment)}</div>` : ""}</td>
+        <td class="num-col">${m.weight || 10}</td>
+        <td class="num-col ${mCls}-txt" style="font-weight:700">${esc(m.markText)}</td>
+      </tr>`;
+    }).join("");
+    html += `<div class="sgo-rep-sec-title">Журнал выставленных оценок (${allPeriodMarks.length})</div>`;
+    html += sgoRenderFixedTable(
+      [68, 124, 154, 42, 42],
+      `<tr><th>Дата</th><th>Предмет</th><th>Работа</th><th>Вес</th><th>Оц.</th></tr>`,
+      detRows,
+      true
+    );
+  } else {
+    html += `<div class="empty">За выбранный период оценок нет</div>`;
   }
-  if (!any) html = `<div class="empty">За выбранный период оценок нет</div>`;
   return { html, exportText: exportLines.join("\n") };
 }
 
@@ -4553,85 +4664,87 @@ function buildSgoStudentPerfAttReport(snap, model) {
   const overallAvg = cutoff ? sgoWeightedAvgOf(periodMarks) : model.gpa;
   const norm = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
 
-  const absByCode = {};
-  for (const a of absList) {
-    const c = String(a.markText || "Н").toUpperCase();
-    absByCode[c] = (absByCode[c] || 0) + 1;
-  }
-  const absSummary = Object.entries(absByCode).map(([k, v]) => `${k}: ${v}`).join(" · ") || "нет";
-
+  let tot5 = 0, tot4 = 0, tot3 = 0, tot2 = 0;
   const exportLines = [
-    `ОТЧЁТ ОБ УСПЕВАЕМОСТИ И ПОСЕЩАЕМОСТИ (${periodTxt})`,
-    `${snap.studentName || "Студент"} · Ср. балл: ${sgoFmtRuAvg(overallAvg) || "—"} | Оценок: ${periodMarks.length} | Пропусков: ${absList.length} (${absSummary}) | Долгов: ${debtsList.length}`,
+    `ОТЧЕТ ОБ УСПЕВАЕМОСТИ И ПОСЕЩАЕМОСТИ (${periodTxt})`,
+    `${snap.studentName || "Студент"} · Ср. балл: ${sgoFmtRuAvg(overallAvg) || "—"} | Пропусков: ${absList.length} | Долгов: ${debtsList.length}`,
     ""
   ];
 
   const rowsHtml = subjects.map(s => {
     const sn = norm(s.subject);
     const marks = (cutoff ? s.marks.filter(m => m.dateIso >= cutoff) : s.marks).filter(m => m.numericMark !== null);
+    const c5 = marks.filter(x => x.numericMark === 5).length;
+    const c4 = marks.filter(x => x.numericMark === 4).length;
+    const c3 = marks.filter(x => x.numericMark === 3).length;
+    const c2 = marks.filter(x => x.numericMark === 2).length;
+    tot5 += c5; tot4 += c4; tot3 += c3; tot2 += c2;
     const avg = cutoff ? sgoWeightedAvgOf(marks) : s.weightedAvg;
+    const avgStr = sgoFmtRuAvg(avg);
     const absCnt = absList.filter(a => norm(a.subject) === sn).length;
     const debtCnt = debtsList.filter(d => norm(d.subject) === sn).length;
-    if (!marks.length && !absCnt && !debtCnt) return "";
-    exportLines.push(`${s.subject}: ср. ${sgoFmtRuAvg(avg) || "—"} | оц. ${marks.length} | проп. ${absCnt} | долгов ${debtCnt}`);
-    return `<tr>
+    if (marks.length || absCnt || debtCnt) {
+      exportLines.push(`${s.subject}: "5"-${c5}, "4"-${c4}, "3"-${c3}, "2"-${c2} | ср. ${avgStr || "—"} | проп. ${absCnt} | долгов ${debtCnt}`);
+    }
+    return `<tr data-sgosubj="${esc(s.subject)}">
       <td class="subj-col">${esc(s.subject)}</td>
-      <td class="num-col">${marks.length || ""}</td>
-      <td class="num-col">${esc(sgoFmtRuAvg(avg) || "—")}</td>
+      <td class="num-col">${c5 || ""}</td>
+      <td class="num-col">${c4 || ""}</td>
+      <td class="num-col">${c3 || ""}</td>
+      <td class="num-col">${c2 || ""}</td>
+      <td class="num-col">${esc(avgStr)}</td>
       <td class="num-col">${absCnt || ""}</td>
       <td class="num-col ${debtCnt ? "g2-txt" : ""}">${debtCnt || ""}</td>
     </tr>`;
-  }).filter(Boolean);
+  });
 
-  let html = `<div class="kpi-grid">
-    <div class="kpi"><div class="kl">Средний балл</div><div class="kv">${esc(sgoFmtRuAvg(overallAvg) || "—")}</div><div class="ks">Оценок: ${periodMarks.length}</div></div>
-    <div class="kpi"><div class="kl">Пропуски / Долги</div><div class="kv">${absList.length} / ${debtsList.length}</div><div class="ks">${esc(absSummary)}</div></div>
-  </div>`;
+  const overallStr = sgoFmtRuAvg(overallAvg);
+  exportLines.push("", `Итого: "5"-${tot5}, "4"-${tot4}, "3"-${tot3}, "2"-${tot2} | Ср. балл: ${overallStr || "—"} | Пропусков: ${absList.length} | Долгов: ${debtsList.length}`);
 
-  if (rowsHtml.length) {
-    html += `<div class="sgo-rep-table-wrap">
-      <table class="sgo-rep-tbl">
-        <thead><tr><th class="subj-col">Предмет</th><th>Оц.</th><th>Ср. балл</th><th>Проп.</th><th>Долги</th></tr></thead>
-        <tbody>
-          ${rowsHtml.join("")}
-          <tr class="total-row">
-            <td class="subj-col">Итого</td>
-            <td class="num-col">${periodMarks.length}</td>
-            <td class="num-col">${esc(sgoFmtRuAvg(overallAvg) || "—")}</td>
-            <td class="num-col">${absList.length || ""}</td>
-            <td class="num-col">${debtsList.length || ""}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>`;
-  }
+  let html = sgoRenderFixedTable(
+    [152, 34, 34, 34, 34, 62, 50, 50],
+    `<tr><th class="subj-col">Предмет</th><th>"5"</th><th>"4"</th><th>"3"</th><th>"2"</th><th>Ср. балл</th><th>Проп.</th><th>Долги</th></tr>`,
+    `${rowsHtml.join("")}
+    <tr class="total-row">
+      <td class="subj-col">Итого</td>
+      <td class="num-col">${tot5 || ""}</td>
+      <td class="num-col">${tot4 || ""}</td>
+      <td class="num-col">${tot3 || ""}</td>
+      <td class="num-col">${tot2 || ""}</td>
+      <td class="num-col">${esc(overallStr)}</td>
+      <td class="num-col">${absList.length || ""}</td>
+      <td class="num-col">${debtsList.length || ""}</td>
+    </tr>`,
+    true
+  );
 
   if (debtsList.length) {
-    html += `<div style="font-size:13px;font-weight:600;color:#FB7185;margin:10px 0 7px">Несданные работы и «точки» (${debtsList.length})</div>`;
-    html += debtsList.slice(0, 20).map(o => `<div class="panel" style="padding:10px 12px;border-color:rgba(244,63,94,.38);display:flex;align-items:center;gap:10px;cursor:pointer" data-assignid="${o.id || 0}" data-assignsubj="${esc(o.subject)}" data-assigntitle="${esc(o.title)}">
-      ${sgoMarkHtml(o.typeAbbr || "•", o.weight || 10, true)}
-      <div style="min-width:0;flex:1">
-        <div style="font-size:13.5px;font-weight:600">${esc(o.subject)}</div>
-        <div style="font-size:12px;color:var(--text2);margin-top:2px">${esc(o.title)}</div>
-        <div style="font-size:11px;color:#FB7185;margin-top:2px">${esc(o.typeName)}${o.dueDateIso ? ` · до ${esc(sgoFmtDotDate(o.dueDateIso))}` : ""}</div>
-      </div>
-    </div>`).join("");
+    const debtRows = debtsList.slice(0, 25).map(o => `<tr data-assignid="${o.id || 0}" data-assignsubj="${esc(o.subject)}" data-assigntitle="${esc(o.title)}">
+      <td class="num-col">${esc(sgoFmtDotDate(o.dueDateIso) || "—")}</td>
+      <td class="text-col">${esc(o.subject)}</td>
+      <td class="text-col">${esc(o.title || o.typeName)}</td>
+    </tr>`).join("");
+    html += `<div class="sgo-rep-sec-title" style="color:#FB7185">Несданные работы и «точки» (${debtsList.length})</div>`;
+    html += sgoRenderFixedTable([72, 126, 152], `<tr><th>Срок</th><th>Предмет</th><th>Задание</th></tr>`, debtRows, false);
   }
 
-  html += `<div style="font-size:13px;font-weight:600;color:var(--text2);margin:10px 0 7px">Журнал пропусков (${absList.length})</div>`;
+  html += `<div class="sgo-rep-sec-title">Журнал пропусков (${absList.length})</div>`;
   if (!absList.length) {
     html += `<div class="empty">Пропусков за выбранный период нет</div>`;
   } else {
-    html += `<div class="panel" style="padding:6px 14px">${absList.slice(0, 30).map(a => `<div class="sgo-rep-kv">
-      <span>${esc(a.subject)} · ${esc(sgoFmtDotDate(a.dateIso))}</span>
-      <span class="sgo-mark gn">${esc(a.markText)}</span>
-    </div>`).join("")}</div>`;
+    const absRows = absList.slice(0, 30).map(a => `<tr>
+      <td class="num-col">${esc(sgoFmtDotDate(a.dateIso))}</td>
+      <td class="text-col">${esc(a.subject)}</td>
+      <td class="num-col">${esc(a.markText)}</td>
+    </tr>`).join("");
+    html += sgoRenderFixedTable([74, 198, 66], `<tr><th>Дата</th><th>Предмет</th><th>Отметка</th></tr>`, absRows, false);
   }
   return { html, exportText: exportLines.join("\n") };
 }
 
 function buildSgoQualitySummaryReport(snap, model) {
-  const graded = model.subjects.filter(s => s.weightedAvg !== null);
+  const subjects = sgoOrderedSubjects(snap, model);
+  const graded = subjects.filter(s => s.weightedAvg !== null);
   const n = graded.length;
   const n5 = graded.filter(s => s.weightedAvg >= 4.5).length;
   const n4 = graded.filter(s => s.weightedAvg >= 3.5 && s.weightedAvg < 4.5).length;
@@ -4640,54 +4753,61 @@ function buildSgoQualitySummaryReport(snap, model) {
   const successPct = n ? Math.round(((n5 + n4 + n3) / n) * 100) : 0;
   const qualityPct = n ? Math.round(((n5 + n4) / n) * 100) : 0;
   const souPct = n ? Math.round((n5 * 100 + n4 * 64 + n3 * 36 + n2 * 16) / n) : 0;
-  const risk = graded.filter(s => s.weightedAvg < 3.0).sort((a, b) => a.weightedAvg - b.weightedAvg);
-  const borderline = graded.filter(s => (s.weightedAvg >= 4.2 && s.weightedAvg < 4.5) || (s.weightedAvg >= 3.2 && s.weightedAvg < 3.5))
-    .sort((a, b) => b.weightedAvg - a.weightedAvg);
+  const overallStr = sgoFmtRuAvg(model.gpa);
+
+  const metrics = [
+    ["Успеваемость (без «2»)", `${successPct}% (${n - n2} из ${n})`],
+    ["Качество знаний («4» и «5»)", `${qualityPct}% (${n5 + n4} из ${n})`],
+    ["Степень обученности (СОУ)", `${souPct}%`],
+    ["Общий средний балл", overallStr || "—"],
+    ["Предметов на «5» (≥ 4,50)", `${n5}`],
+    ["Предметов на «4» (3,50–4,49)", `${n4}`],
+    ["Предметов на «3» (2,50–3,49)", `${n3}`],
+    ["Предметов ниже 2,50", `${n2}`]
+  ];
 
   const exportLines = [
     `ИТОГИ УСПЕВАЕМОСТИ И КАЧЕСТВА ЗНАНИЙ · ${snap.termName || "Текущий период"}`,
     `${snap.studentName || "Студент"}`,
-    `Успеваемость: ${successPct}% | Качество знаний: ${qualityPct}% | СОУ: ${souPct}% | Средний балл: ${sgoFmtRuAvg(model.gpa) || "—"}`,
-    `Предметов с оценками: ${n} (на «5»: ${n5}, на «4»: ${n4}, на «3»: ${n3}, на «2»: ${n2})`
+    ...metrics.map(([k, v]) => `${k}: ${v}`)
   ];
-  if (risk.length) exportLines.push(`Группа риска (<3,0): ${risk.map(s => `${s.subject} (${sgoFmtRuAvg(s.weightedAvg)})`).join(", ")}`);
-  if (borderline.length) exportLines.push(`Близко к повышению: ${borderline.map(s => `${s.subject} (${sgoFmtRuAvg(s.weightedAvg)})`).join(", ")}`);
 
-  let html = `<div class="kpi-grid">
-    <div class="kpi"><div class="kl">Успеваемость</div><div class="kv">${successPct}%</div><div class="ks">Без «2»: ${n - n2} из ${n}</div></div>
-    <div class="kpi"><div class="kl">Качество знаний</div><div class="kv">${qualityPct}%</div><div class="ks">На «4» и «5»: ${n5 + n4} из ${n}</div></div>
-    <div class="kpi"><div class="kl">СОУ</div><div class="kv">${souPct}%</div><div class="ks">Степень обученности</div></div>
-    <div class="kpi"><div class="kl">Средний балл</div><div class="kv">${esc(sgoFmtRuAvg(model.gpa) || "—")}</div><div class="ks">Оценок: ${model.counts.reduce((a, b) => a + b, 0)}</div></div>
-  </div>
-  <div class="panel" style="padding:10px 14px">
-    <div class="sgo-rep-kv"><span>На «5» (≥ 4,50)</span><b class="g5-txt">${n5} предм.</b></div>
-    <div class="sgo-rep-kv"><span>На «4» (3,50–4,49)</span><b class="g4-txt">${n4} предм.</b></div>
-    <div class="sgo-rep-kv"><span>На «3» (2,50–3,49)</span><b class="g3-txt">${n3} предм.</b></div>
-    <div class="sgo-rep-kv"><span>Ниже 2,50</span><b class="g2-txt">${n2} предм.</b></div>
-  </div>`;
+  const metricsHtml = sgoRenderFixedTable(
+    [214, 126],
+    `<tr><th style="text-align:left;padding-left:9px">Показатель</th><th>Значение</th></tr>`,
+    metrics.map(([k, v]) => `<tr><td class="text-col">${esc(k)}</td><td class="num-col" style="font-weight:700">${esc(v)}</td></tr>`).join(""),
+    false
+  );
 
-  if (borderline.length) {
-    html += `<div class="panel" style="padding:12px 14px">
-      <div style="font-size:13px;font-weight:600;margin-bottom:6px">Близко к более высокой оценке (${borderline.length})</div>
-      ${borderline.map(s => {
-        const target = s.weightedAvg >= 4.0 ? "«5» (4,50)" : "«4» (3,50)";
-        return `<div class="sgo-rep-kv" style="cursor:pointer" data-sgosubj="${esc(s.subject)}">
-          <span>${esc(s.subject)} → ${target}</span>
-          <b class="mono ${sgoGradeCls(s.weightedAvg)}-txt">${esc(sgoFmtRuAvg(s.weightedAvg))}</b>
-        </div>`;
-      }).join("")}
-    </div>`;
-  }
-  if (risk.length) {
-    html += `<div class="panel" style="padding:12px 14px;border-color:rgba(244,63,94,.4)">
-      <div style="font-size:13px;font-weight:600;color:#FB7185;margin-bottom:6px">Группа риска (&lt; 3,00)</div>
-      ${risk.map(s => `<div class="sgo-rep-kv" style="cursor:pointer" data-sgosubj="${esc(s.subject)}">
-        <span>${esc(s.subject)}</span>
-        <b class="mono g2-txt">${esc(sgoFmtRuAvg(s.weightedAvg))}</b>
-      </div>`).join("")}
-    </div>`;
-  }
-  return { html, exportText: exportLines.join("\n") };
+  let totalNum = 0;
+  const subjRows = subjects.map(s => {
+    totalNum += s.numericCount;
+    const avg = s.weightedAvg;
+    const avgStr = sgoFmtRuAvg(avg);
+    const lvl = avg === null ? "" : avg >= 4.5 ? "Отлично" : avg >= 3.5 ? "Хорошо" : avg >= 2.5 ? "Удовл." : "Риск";
+    const cls = avg === null ? "" : `${sgoGradeCls(avg)}-txt`;
+    return `<tr data-sgosubj="${esc(s.subject)}">
+      <td class="subj-col">${esc(s.subject)}</td>
+      <td class="num-col">${s.numericCount || ""}</td>
+      <td class="num-col">${esc(avgStr)}</td>
+      <td class="${cls}" style="font-weight:600;font-size:11.5px">${esc(lvl)}</td>
+    </tr>`;
+  }).join("");
+
+  const subjTable = sgoRenderFixedTable(
+    [156, 44, 66, 74],
+    `<tr><th class="subj-col">Предмет</th><th>Оц.</th><th>Ср. балл</th><th>Уровень</th></tr>`,
+    `${subjRows}
+    <tr class="total-row">
+      <td class="subj-col">Итого</td>
+      <td class="num-col">${totalNum || ""}</td>
+      <td class="num-col">${esc(overallStr)}</td>
+      <td class="num-col">${qualityPct}%</td>
+    </tr>`,
+    false
+  );
+
+  return { html: metricsHtml + `<div class="sgo-rep-sec-title">Распределение по предметам</div>` + subjTable, exportText: exportLines.join("\n") };
 }
 
 function buildSgoJournalAccessReport(snap, model) {
@@ -4714,10 +4834,14 @@ function buildSgoJournalAccessReport(snap, model) {
     ["Индексировано", `${model.subjects.length} предм. · ${totalNums} оц. · ${totalAssigns} зад.`],
     ["Официальный отчёт СГО", officialStatus]
   ];
-  const exportText = ["ОТЧЁТ О ДОСТУПЕ К КЛАССНОМУ ЖУРНАЛУ", ...rows.map(([k, v]) => `${k}: ${v}`)].join("\n");
-  const html = `<div class="panel" style="padding:10px 14px">
-    ${rows.map(([k, v]) => `<div class="sgo-rep-kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}
-  </div>
+  const exportText = ["ОТЧЕТ О ДОСТУПЕ К КЛАССНОМУ ЖУРНАЛУ", ...rows.map(([k, v]) => `${k}: ${v}`)].join("\n");
+  const tbl = sgoRenderFixedTable(
+    [146, 194],
+    `<tr><th style="text-align:left;padding-left:9px">Параметр</th><th style="text-align:left;padding-left:8px">Значение</th></tr>`,
+    rows.map(([k, v]) => `<tr><td class="text-col" style="color:var(--muted)">${esc(k)}</td><td class="text-col" style="font-weight:600">${esc(v)}</td></tr>`).join(""),
+    false
+  );
+  const html = `${tbl}
   <div style="display:flex;gap:8px">
     ${!snap.isDemo ? `<button type="button" class="btn-primary" id="sgoRepRefreshNowBtn" style="margin:0;flex:1">${IC.refresh} Обновить журнал</button>` : ""}
     <a class="btn-ghost" href="https://poo.susu.ru/?AL=Y" target="_blank" rel="noopener" style="margin:0;flex:1">Открыть poo.susu.ru</a>
@@ -4730,42 +4854,40 @@ function renderSgoReports(anim) {
   const model = sgoComputeModel(snap);
 
   if (!state.sgoReportId) {
-    let html = `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner(snap)}`;
-    html += `<button type="button" class="sgo-rep-feat" data-openrep="parent_letter">
-      <div class="sgo-rep-feat-top">
-        <div style="flex:1;min-width:0">
-          <div class="sgo-rep-feat-title">ИНФОРМАЦИОННОЕ<br>ПИСЬМО ДЛЯ РОДИТЕЛЕЙ</div>
-          <div class="sgo-rep-feat-sub">Сводка оценок и пропусков за последнюю неделю обучающегося</div>
-          <div class="sgo-rep-feat-grp">(Группа отчётов «Текущая успеваемость и посещаемость»)</div>
-        </div>
-        <svg class="sgo-rep-feat-art" viewBox="0 0 68 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="4" y="6" width="32" height="22" rx="2"/>
-          <circle cx="18" cy="17" r="6.5"/>
-          <path d="M18 10.5V17L22.5 21.5M20 28v11M13 39h14"/>
-          <circle cx="51" cy="14" r="4"/>
-          <path d="M40 20v6h7v18h8V26a4 4 0 0 0-4-4h-3M48 44v12M54 44v12"/>
-          <circle cx="13" cy="49" r="3.5"/>
-          <path d="M7 59a6 6 0 0 1 12 0"/>
-          <circle cx="29" cy="49" r="3.5"/>
-          <path d="M23 59a6 6 0 0 1 12 0"/>
-        </svg>
-      </div>
-    </button>`;
-
+    let html = `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner(snap)}
+      <div class="sgo-rep-menu">`;
     for (const grp of SGO_REPORT_CATALOG) {
-      html += `<div class="sgo-rep-group-title">${esc(grp.group)}</div><div class="sgo-rep-list">`;
+      html += `<div class="sgo-rep-group-title">${esc(grp.group)}</div>`;
       for (const item of grp.items) {
-        html += `<button type="button" class="sgo-rep-item" data-openrep="${item.id}">
-          <span style="min-width:0;flex:1">
-            <span class="sgo-rep-item-t" style="display:block">${esc(item.title)}</span>
-            <span class="sgo-rep-item-s" style="display:block">${esc(item.sub)}</span>
-          </span>
+        html += `<button type="button" class="sgo-rep-link" data-openrep="${item.id}">
+          <span style="min-width:0;flex:1">${esc(item.title)}</span>
           <span class="sgo-rep-item-chev">${IC.chevR}</span>
         </button>`;
       }
-      html += `</div>`;
     }
-    return html + `</div>`;
+    html += `</div>
+      <button type="button" class="sgo-rep-feat" data-openrep="parent_letter">
+        <div class="sgo-rep-feat-top">
+          <div style="flex:1;min-width:0">
+            <div class="sgo-rep-feat-title">ИНФОРМАЦИОННОЕ<br>ПИСЬМО ДЛЯ РОДИТЕЛЕЙ</div>
+            <div class="sgo-rep-feat-sub">Сводка оценок и пропусков за последнюю неделю обучающегося</div>
+            <div class="sgo-rep-feat-grp">(Группа отчетов «Текущая успеваемость и посещаемость»)</div>
+          </div>
+          <svg class="sgo-rep-feat-art" viewBox="0 0 68 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="4" y="6" width="32" height="22" rx="2"/>
+            <circle cx="18" cy="17" r="6.5"/>
+            <path d="M18 10.5V17L22.5 21.5M20 28v11M13 39h14"/>
+            <circle cx="51" cy="14" r="4"/>
+            <path d="M40 20v6h7v18h8V26a4 4 0 0 0-4-4h-3M48 44v12M54 44v12"/>
+            <circle cx="13" cy="49" r="3.5"/>
+            <path d="M7 59a6 6 0 0 1 12 0"/>
+            <circle cx="29" cy="49" r="3.5"/>
+            <path d="M23 59a6 6 0 0 1 12 0"/>
+          </svg>
+        </div>
+      </button>
+    </div>`;
+    return html;
   }
 
   const rid = state.sgoReportId;
@@ -4815,14 +4937,20 @@ function renderSgoReports(anim) {
   }
 
   html += `<div class="sgo-rep-actions">
-      <button type="button" class="btn-primary" id="sgoRepGenBtn">${state.sgoReportBusy ? "Формируем…" : "Сформировать"}</button>
-      <button type="button" class="btn-ghost" id="sgoRepCopyBtn">${IC.copy}<span>Копировать</span></button>
-      <button type="button" class="btn-ghost" id="sgoRepShareBtn">${IC.share}<span>Поделиться</span></button>
+      <button type="button" class="btn-primary" id="sgoRepGenBtn">${state.sgoReportBusy ? "…" : "Сформировать"}</button>
+      <button type="button" class="btn-ghost" id="sgoRepCopyBtn">${IC.copy}<span>Копия</span></button>
+      <button type="button" class="btn-ghost" id="sgoRepShareBtn">${IC.share}<span>Отправить</span></button>
     </div>
   </div>
   ${built.html}
   </div>`;
   return html;
+}
+
+function sgoRepRenderKeepScroll() {
+  const sy = window.scrollY;
+  render({ animate: false });
+  requestAnimationFrame(() => window.scrollTo(0, sy));
 }
 
 async function ensureSgoReportWeekLoaded(monIso) {
@@ -4833,7 +4961,7 @@ async function ensureSgoReportWeekLoaded(monIso) {
   const hasInSnap = (state.sgoSnap.days || []).some(d => d.dateIso >= monIso && d.dateIso <= sunIso);
   if (hasInSnap) return;
   state.sgoReportBusy = true;
-  render({ animate: false });
+  sgoRepRenderKeepScroll();
   try {
     if (!sgoSession.at && savedSgoCreds?.username && savedSgoCreds?.password) {
       await sgoPerformLogin(savedSgoCreds.username, savedSgoCreds.password, savedSgoCreds.schoolId || state.sgoSchool || 3);
@@ -4845,7 +4973,7 @@ async function ensureSgoReportWeekLoaded(monIso) {
     }
   } catch (_) {}
   state.sgoReportBusy = false;
-  render({ animate: false });
+  sgoRepRenderKeepScroll();
 }
 
 async function shiftSgoReportWeek(deltaDays) {
@@ -4853,7 +4981,7 @@ async function shiftSgoReportWeek(deltaDays) {
   const dt = parseIso(baseIso); dt.setDate(dt.getDate() + deltaDays);
   const nextIso = iso(dt);
   state.sgoReportWeek = nextIso;
-  render({ animate: false });
+  sgoRepRenderKeepScroll();
   await ensureSgoReportWeekLoaded(nextIso);
 }
 
@@ -6599,6 +6727,7 @@ function render(opts = {}) {
     if (repBack) repBack.addEventListener("click", () => {
       tgHaptic("light");
       state.sgoReportId = null;
+      window.scrollTo({ top: 0, behavior: "auto" });
       render({ animate: false });
     });
     const repWkPrev = document.getElementById("sgoRepWkPrev");
@@ -6608,7 +6737,7 @@ function render(opts = {}) {
     host.querySelectorAll("[data-rep-period]").forEach(btn => btn.addEventListener("click", () => {
       tgHaptic("light");
       state.sgoReportPeriod = btn.dataset.repPeriod;
-      render({ animate: false });
+      sgoRepRenderKeepScroll();
     }));
     const repGen = document.getElementById("sgoRepGenBtn");
     if (repGen) repGen.addEventListener("click", async () => {
@@ -6616,7 +6745,7 @@ function render(opts = {}) {
       if (state.sgoReportId === "parent_letter") {
         await ensureSgoReportWeekLoaded(state.sgoReportWeek || iso(mondayOf(new Date())));
       }
-      render({ animate: false });
+      sgoRepRenderKeepScroll();
       toast("Отчёт сформирован");
     });
     const repCopy = document.getElementById("sgoRepCopyBtn");

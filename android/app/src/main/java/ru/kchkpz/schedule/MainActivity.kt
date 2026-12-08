@@ -292,8 +292,11 @@ class MainActivity : Activity() {
             act = this,
             getPal = { pal },
             haptic = { v -> haptic(v) },
-            onStateChanged = {
-                if (mainSection == 1 && sgoTab == 2) renderCurrentTab(animate = false)
+            onStateChanged = { keepScroll ->
+                if (mainSection == 1 && sgoTab == 2) {
+                    renderCurrentTab(animate = false, keepScroll = keepScroll)
+                    if (!keepScroll) scrollView.post { scrollView.scrollTo(0, 0) }
+                }
             }
         )
         aiUi = AiAssistantUi(
