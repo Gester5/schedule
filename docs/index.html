@@ -1660,7 +1660,24 @@ const DATA_MIRRORS = [
   "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/schedule.json",
   "./schedule.json"
 ];
-const IOS_SCRIPT_URL = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
+const IOS_SCRIPT_URL = "./schedule-chkpz.js";
+const IOS_SCRIPT_FALLBACK = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
+let iosScriptCache = "";
+async function loadIosScriptCode() {
+  if (iosScriptCache && iosScriptCache.includes("SCRIPT_VERSION")) return iosScriptCache;
+  for (const u of [IOS_SCRIPT_URL, IOS_SCRIPT_FALLBACK]) {
+    try {
+      const r = await fetch(`${u}?t=${Date.now()}`, { cache: "no-store" });
+      if (!r.ok) continue;
+      const txt = await r.text();
+      if (txt && txt.includes("SCRIPT_VERSION") && txt.includes("Script.complete()")) {
+        iosScriptCache = txt;
+        return txt;
+      }
+    } catch (_) {}
+  }
+  throw new Error("Не удалось загрузить скрипт");
+}
 const APK_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk";
 // Адрес вашего Cloudflare Worker (см. cloudflare/README.md).
 const DEFAULT_SGO_PROXY = "https://chkpz-schedule-worker.chkpz-schedule.workers.dev";
@@ -2636,14 +2653,15 @@ function renderWidgetTab(anim) {
 
     <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.calendar}</span> Виджет на экран iPhone (Scriptable)</h3>
-      <p>Бесплатный живой виджет для рабочего стола (<b>2×2, 4×2, 4×4</b>) и экрана блокировки: все группы колледжа, светлая/тёмная тема, ровная адаптивная вёрстка и <b>автообновление кода</b>.</p>
+      <p>Живой виджет для рабочего стола (<b>2×2, 4×2, 4×4, iPad 8×4</b>) и всех 3 форматов экрана блокировки: тикающий таймер до конца пары/перемены, до <b>4 пар в 4×2</b> и все <b>6 пар в 4×4</b>, кнопки переключения дней, СГО и PDF, тема «Тёмная» OLED, интерактивное расписание и <b>автообновление кода</b>.</p>
       <ol>
         <li>Установите бесплатное приложение <b>Scriptable</b> из App Store.</li>
-        <li>Нажмите кнопку ниже — скрипт виджета скопируется в буфер обмена.</li>
+        <li>Нажмите кнопку ниже — свежий скрипт виджета скопируется в буфер обмена.</li>
         <li>Откройте Scriptable → <b>+</b> → вставьте код → назовите <b>«Расписание ЧКПЗ»</b> и запустите 1 раз.</li>
-        <li>Добавьте виджет <b>Scriptable</b> на экран «Домой» → <b>Изменить виджет</b> → выберите скрипт.</li>
+        <li>Добавьте виджет <b>Scriptable</b> на экран «Домой» → <b>Изменить виджет</b> → выберите скрипт. В поле <i>Parameter</i> можно указать группу и опции (например: <code>182</code>, <code>285 завтра</code>, <code>182 светлая</code>).</li>
       </ol>
       <button class="btn-primary" id="btnCopyIos">${IC.copy}<span id="copyLbl">Скопировать скрипт для Scriptable</span></button>
+      <a class="btn-ghost" href="./schedule-chkpz.js" target="_blank" rel="noopener">${IC.dl}<span>Открыть / скачать schedule-chkpz.js</span></a>
       <a class="btn-ghost" href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Открыть Scriptable в App Store</a>
     </div>
 
@@ -6934,20 +6952,48 @@ function render(opts = {}) {
   }
 
   const copyBtn = document.getElementById("btnCopyIos");
-  if (copyBtn) copyBtn.addEventListener("click", async () => {
-    const lbl = document.getElementById("copyLbl");
-    lbl.textContent = "Загружаю скрипт…";
-    try {
-      const code = await (await fetch(IOS_SCRIPT_URL + "?t=" + Date.now())).text();
-      await navigator.clipboard.writeText(code);
-      lbl.textContent = "Скопировано! Вставьте в Scriptable";
-      toast("Скрипт скопирован");
-    } catch (_) {
-      window.open(IOS_SCRIPT_URL, "_blank");
-      lbl.textContent = "Скрипт открыт в новой вкладке";
-    }
-    setTimeout(() => { if (lbl) lbl.textContent = "Скопировать скрипт для Scriptable"; }, 3000);
-  });
+  if (copyBtn) {
+    loadIosScriptCode().catch(() => {});
+    copyBtn.addEventListener("click", async () => {
+      const lbl = document.getElementById("copyLbl");
+      if (lbl) lbl.textContent = "Копирую скрипт…";
+      try {
+        if (iosScriptCache) {
+          await navigator.clipboard.writeText(iosScriptCache);
+        } else if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+          const item = new ClipboardItem({ "text/plain": loadIosScriptCode().then(t => new Blob([t], { type: "text/plain" })) });
+          await navigator.clipboard.write([item]);
+        } else {
+          const code = await loadIosScriptCode();
+          await navigator.clipboard.writeText(code);
+        }
+        if (lbl) lbl.textContent = "Скопировано! Вставьте в Scriptable";
+        toast("Скрипт скопирован");
+      } catch (_) {
+        try {
+          const code = await loadIosScriptCode();
+          const ta = document.createElement("textarea");
+          ta.value = code;
+          ta.style.cssText = "position:fixed;opacity:0;pointer-events:none";
+          document.body.appendChild(ta);
+          ta.focus(); ta.select();
+          const ok = document.execCommand("copy");
+          ta.remove();
+          if (ok) {
+            if (lbl) lbl.textContent = "Скопировано! Вставьте в Scriptable";
+            toast("Скрипт скопирован");
+          } else {
+            window.open(IOS_SCRIPT_URL, "_blank");
+            if (lbl) lbl.textContent = "Скрипт открыт в новой вкладке";
+          }
+        } catch (_2) {
+          window.open(IOS_SCRIPT_URL, "_blank");
+          if (lbl) lbl.textContent = "Скрипт открыт в новой вкладке";
+        }
+      }
+      setTimeout(() => { if (lbl) lbl.textContent = "Скопировать скрипт для Scriptable"; }, 3000);
+    });
+  }
 }
 
 // Модальное окно выбора группы

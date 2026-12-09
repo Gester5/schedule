@@ -1,4 +1,4 @@
-const CACHE_NAME = "chkpz-schedule-v2.7.1";
+const CACHE_NAME = "chkpz-schedule-v2.7.2";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -31,8 +31,8 @@ self.addEventListener("fetch", event => {
 
   const url = new URL(req.url);
 
-  // Никогда не перехватываем скачивание .mobileconfig и внешних PDF/APK
-  if (url.pathname.endsWith(".mobileconfig") || url.pathname.endsWith(".apk") || url.pathname.endsWith(".pdf")) {
+  // Никогда не перехватываем скачивание .mobileconfig, schedule-chkpz.js и внешних PDF/APK
+  if (url.pathname.endsWith(".mobileconfig") || url.pathname.endsWith(".apk") || url.pathname.endsWith(".pdf") || url.pathname.endsWith("schedule-chkpz.js")) {
     return;
   }
 
