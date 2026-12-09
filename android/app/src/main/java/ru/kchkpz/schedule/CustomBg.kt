@@ -69,12 +69,14 @@ object CustomBg {
         LiveBgSpec("stars", "Космос", Color.parseColor("#050714"), Color.parseColor("#93C5FD"), darkOnly = true)
     )
 
+    /** Встроенный градиент для «Светлой» темы оформления (бывший стиль «Снежный»). */
+    val SNOW_LIGHT_PRESET = DesignPreset(
+        id = "snow", name = "Снежный", light = true, accentHex = "#0284C7",
+        bgTop = Color.parseColor("#EFF6FF"), bgMid = Color.parseColor("#E0F2FE"), bgBot = Color.parseColor("#EEF2FF"),
+        glow1 = Color.parseColor("#4438BDF8"), glow2 = Color.parseColor("#38818CF8")
+    )
+
     val DESIGN_PRESETS = listOf(
-        DesignPreset(
-            id = "myschool", name = "Тёмная", light = false, accentHex = "#FFFFFF",
-            bgTop = Color.BLACK, bgMid = Color.BLACK, bgBot = Color.BLACK,
-            glow1 = Color.TRANSPARENT, glow2 = Color.TRANSPARENT
-        ),
         DesignPreset(
             id = "glass", name = "Стекло", light = false, accentHex = "#7DD3FC",
             bgTop = Color.parseColor("#08111F"), bgMid = Color.parseColor("#112645"), bgBot = Color.parseColor("#0A172B"),
@@ -99,11 +101,6 @@ object CustomBg {
             id = "sakura", name = "Сакура", light = false, accentHex = "#F472B6",
             bgTop = Color.parseColor("#14091B"), bgMid = Color.parseColor("#291130"), bgBot = Color.parseColor("#180C22"),
             glow1 = Color.parseColor("#54F472B6"), glow2 = Color.parseColor("#44A855F7")
-        ),
-        DesignPreset(
-            id = "snow", name = "Снежный", light = true, accentHex = "#0284C7",
-            bgTop = Color.parseColor("#EFF6FF"), bgMid = Color.parseColor("#E0F2FE"), bgBot = Color.parseColor("#EEF2FF"),
-            glow1 = Color.parseColor("#4438BDF8"), glow2 = Color.parseColor("#38818CF8")
         )
     )
 
@@ -143,9 +140,9 @@ object CustomBg {
 
     fun presetById(id: String): DesignPreset? = DESIGN_PRESETS.firstOrNull { it.id == id }
 
-    /** Есть ли активный фон для приложения (живой фон, дизайнерский пресет или своё фото). */
+    /** Есть ли активный фон для приложения (живой фон, дизайнерский пресет, своё фото или встроенная снежная светлая тема). */
     fun hasActiveAppBackdrop(c: Context): Boolean =
-        Repo.liveBg(c).isNotBlank() || presetById(Repo.bgPreset(c)) != null || (hasPhoto(c) && Repo.bgApplyApp(c))
+        Repo.liveBg(c).isNotBlank() || presetById(Repo.bgPreset(c)) != null || (hasPhoto(c) && Repo.bgApplyApp(c)) || Repo.lightTheme(c)
 
     @Volatile private var cachedKey: String? = null
     @Volatile private var cachedSrc: Bitmap? = null
@@ -242,12 +239,18 @@ object CustomBg {
         val th = hPx.coerceIn(320, 1280)
         val preset = presetById(Repo.bgPreset(c))
         if (preset != null) {
-            if (preset.id == "myschool") return null
             return renderPresetBitmap(preset, tw, th, cornerRadiusPx = 0f)
         }
-        if (!Repo.bgApplyApp(c)) return null
-        val src = loadSource(c) ?: return null
-        return renderProcessed(src, tw, th, cornerRadiusPx = 0f, blur = Repo.bgBlur(c), dimPct = Repo.bgDim(c), light = light)
+        if (Repo.bgApplyApp(c)) {
+            val src = loadSource(c)
+            if (src != null) {
+                return renderProcessed(src, tw, th, cornerRadiusPx = 0f, blur = Repo.bgBlur(c), dimPct = Repo.bgDim(c), light = light)
+            }
+        }
+        if (light) {
+            return renderPresetBitmap(SNOW_LIGHT_PRESET, tw, th, cornerRadiusPx = 0f)
+        }
+        return null
     }
 
     /** Компактный скруглённый фон для RemoteViews (гарантированно укладывается в лимит Binder). */
@@ -264,9 +267,16 @@ object CustomBg {
         if (preset != null) {
             return renderPresetBitmap(preset, w, h, cornerRadiusPx = radius)
         }
-        if (!Repo.bgApplyWidget(c)) return null
-        val src = loadSource(c) ?: return null
-        return renderProcessed(src, w, h, cornerRadiusPx = radius, blur = Repo.bgBlur(c), dimPct = Repo.bgDim(c), light = light)
+        if (Repo.bgApplyWidget(c)) {
+            val src = loadSource(c)
+            if (src != null) {
+                return renderProcessed(src, w, h, cornerRadiusPx = radius, blur = Repo.bgBlur(c), dimPct = Repo.bgDim(c), light = light)
+            }
+        }
+        if (light) {
+            return renderPresetBitmap(SNOW_LIGHT_PRESET, w, h, cornerRadiusPx = radius)
+        }
+        return null
     }
 
     /** Процедурный градиентный фон с мягкими неоновыми сферами для дизайнерского пресета. */

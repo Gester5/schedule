@@ -556,16 +556,21 @@ object Theme {
     fun current(c: Context): Palette {
         val light = Repo.lightTheme(c)
         val live = Repo.liveBg(c).isNotBlank()
-        val presetId = if (live) "" else Repo.bgPreset(c)
+        val rawPreset = if (live) "" else Repo.bgPreset(c)
+        val presetId = if (CustomBg.presetById(rawPreset) != null) rawPreset else ""
+        val hasCustomPhoto = CustomBg.hasPhoto(c) && Repo.bgApplyApp(c)
         val isGlass = presetId == "glass"
-        val isMySchool = presetId == "myschool"
-        val effectiveLight = if (isMySchool) false else light
+        // Встроенная «Тёмная» тема оформления использует стиль #000000 (myschool),
+        // если поверх не выбран отдельный стиль, живой фон или собственное фото.
+        val isMySchool = !light && !live && presetId.isEmpty() && !hasCustomPhoto
         val idx = Repo.accentIdx(c)
         if (idx == -1) {
-            val custom = Repo.customAccent(c)
-            return Palette(effectiveLight, -1, nearestBucket(custom), fromCustomColor(custom), live, isGlass, isMySchool)
+            val rawCustom = Repo.customAccent(c)
+            val rawLum = (0.299f * Color.red(rawCustom) + 0.587f * Color.green(rawCustom) + 0.114f * Color.blue(rawCustom)) / 255f
+            val custom = if (light && rawLum > 0.88f) Color.parseColor("#0284C7") else rawCustom
+            return Palette(light, -1, nearestBucket(custom), fromCustomColor(custom), live, isGlass, isMySchool)
         }
         val safe = idx.coerceIn(0, ACCENTS.lastIndex)
-        return Palette(effectiveLight, safe, safe, ACCENTS[safe], live, isGlass, isMySchool)
+        return Palette(light, safe, safe, ACCENTS[safe], live, isGlass, isMySchool)
     }
 }

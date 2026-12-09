@@ -1731,14 +1731,13 @@ const BELLS = [
   }
 ];
 
+const SNOW_LIGHT_GRAD = "radial-gradient(460px 320px at 90% 10%, rgba(56,189,248,.24), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(129,140,248,.20), transparent 65%), linear-gradient(160deg,#EFF6FF,#E0F2FE 52%,#EEF2FF)";
 const DESIGN_PRESETS = [
-  { id: "myschool", name: "Тёмная", light: false, acc: "#FFFFFF", grad: "linear-gradient(180deg,#000000,#000000)", chip: "linear-gradient(135deg,#000000,#141418)" },
   { id: "glass", name: "Стекло", light: false, acc: "#7DD3FC", grad: "radial-gradient(520px 380px at 85% 12%, rgba(56,189,248,.34), transparent 64%), radial-gradient(460px 360px at 14% 24%, rgba(186,230,253,.22), transparent 62%), radial-gradient(520px 380px at 16% 88%, rgba(99,102,241,.28), transparent 66%), radial-gradient(440px 320px at 82% 62%, rgba(125,211,252,.20), transparent 65%), linear-gradient(160deg,#07101E,#112645 50%,#091528)", chip: "linear-gradient(135deg,#1B3458,#0F213B,#234572)" },
   { id: "cyberpunk", name: "Киберпанк", light: false, acc: "#00E5FF", grad: "radial-gradient(460px 320px at 90% 10%, rgba(0,229,255,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(217,70,239,.26), transparent 65%), linear-gradient(160deg,#060B1E,#130E35 52%,#210A38)", chip: "linear-gradient(135deg,#060B1E,#130E35,#210A38)" },
   { id: "crimson", name: "Алый неон", light: false, acc: "#F43F5E", grad: "radial-gradient(460px 320px at 90% 10%, rgba(244,63,94,.32), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(251,146,60,.22), transparent 65%), linear-gradient(160deg,#120509,#270A16 52%,#13070B)", chip: "linear-gradient(135deg,#120509,#270A16,#13070B)" },
   { id: "matrix", name: "Матрица", light: false, acc: "#10B981", grad: "radial-gradient(460px 320px at 90% 10%, rgba(16,185,129,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(34,211,238,.20), transparent 65%), linear-gradient(160deg,#030D09,#062319 52%,#04110D)", chip: "linear-gradient(135deg,#030D09,#062319,#04110D)" },
-  { id: "sakura", name: "Сакура", light: false, acc: "#F472B6", grad: "radial-gradient(460px 320px at 90% 10%, rgba(244,114,182,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(168,85,247,.24), transparent 65%), linear-gradient(160deg,#14091B,#291130 52%,#180C22)", chip: "linear-gradient(135deg,#14091B,#291130,#180C22)" },
-  { id: "snow", name: "Снежный", light: true, acc: "#0284C7", grad: "radial-gradient(460px 320px at 90% 10%, rgba(56,189,248,.24), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(129,140,248,.20), transparent 65%), linear-gradient(160deg,#EFF6FF,#E0F2FE 52%,#EEF2FF)", chip: "linear-gradient(135deg,#EFF6FF,#E0F2FE,#EEF2FF)" }
+  { id: "sakura", name: "Сакура", light: false, acc: "#F472B6", grad: "radial-gradient(460px 320px at 90% 10%, rgba(244,114,182,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(168,85,247,.24), transparent 65%), linear-gradient(160deg,#14091B,#291130 52%,#180C22)", chip: "linear-gradient(135deg,#14091B,#291130,#180C22)" }
 ];
 
 const LIVE_BGS = [
@@ -1797,13 +1796,27 @@ function resolveEffectiveLight(mode) {
   }
   return false;
 }
-// Одноразовая миграция v2.6.0 на тему «Тёмная» (#000000)
+// Одноразовая миграция: встроенные стили «Тёмная» (#000000) и «Снежный» перенесены в «Тему оформления»
 if (!localStorage.getItem("chkpz_migrated_dnevnik_v26")) {
   localStorage.setItem("chkpz_migrated_dnevnik_v26", "1");
-  localStorage.setItem("chkpz_bg_preset", "myschool");
+  localStorage.setItem("chkpz_bg_preset", "");
   localStorage.setItem("chkpz_live_bg", "");
   localStorage.setItem("chkpz_theme_mode", "dark");
+  localStorage.setItem("chkpz_light", "0");
   localStorage.setItem("chkpz_accent", "4");
+}
+const legacyPreset = localStorage.getItem("chkpz_bg_preset") || "";
+if (legacyPreset === "myschool") {
+  localStorage.setItem("chkpz_bg_preset", "");
+  localStorage.setItem("chkpz_theme_mode", "dark");
+  localStorage.setItem("chkpz_light", "0");
+  localStorage.setItem("chkpz_accent", "4");
+} else if (legacyPreset === "snow") {
+  localStorage.setItem("chkpz_bg_preset", "");
+  localStorage.setItem("chkpz_theme_mode", "light");
+  localStorage.setItem("chkpz_light", "1");
+  localStorage.setItem("chkpz_accent", "-1");
+  localStorage.setItem("chkpz_custom_color", "#0284C7");
 }
 const savedThemeMode = localStorage.getItem("chkpz_theme_mode") || (localStorage.getItem("chkpz_light") === "1" ? "light" : "dark");
 
@@ -1881,7 +1894,10 @@ let state = {
   bgImg: localStorage.getItem("chkpz_bg_img") || "",
   bgBlur: Math.max(0, Math.min(24, Number(localStorage.getItem("chkpz_bg_blur") ?? 6))),
   bgDim: Math.max(15, Math.min(85, Number(localStorage.getItem("chkpz_bg_dim") ?? 55))),
-  bgPreset: localStorage.getItem("chkpz_bg_preset") ?? "myschool",
+  bgPreset: (() => {
+    const v = localStorage.getItem("chkpz_bg_preset") || "";
+    return DESIGN_PRESETS.some(x => x.id === v) ? v : "";
+  })(),
   liveBg: (() => {
     const v = localStorage.getItem("chkpz_live_bg") || "";
     return LIVE_BGS.some(x => x.id === v) ? v : "";
@@ -1910,9 +1926,21 @@ function customAccentObj(hex) {
   };
 }
 
+function isDefaultDarkStyle() {
+  return !state.light && !state.liveBg && !state.bgPreset && !state.bgImg;
+}
+function isDefaultSnowLight() {
+  return state.light && !state.liveBg && !state.bgPreset && !state.bgImg;
+}
+
 function applyTheme() {
   state.light = resolveEffectiveLight(state.themeMode);
-  const a = state.accent === -1 ? customAccentObj(state.customColor) : (ACCENTS[state.accent] || ACCENTS[0]);
+  let customHex = state.customColor;
+  if (state.light && state.accent === -1) {
+    const [cr, cg, cb] = hexToRgb(customHex);
+    if ((0.299 * cr + 0.587 * cg + 0.114 * cb) / 255 > 0.88) customHex = "#0284C7";
+  }
+  const a = state.accent === -1 ? customAccentObj(customHex) : (ACCENTS[state.accent] || ACCENTS[0]);
   document.documentElement.classList.toggle("light", state.light);
   document.body.classList.toggle("light", state.light);
   const r = document.documentElement.style;
@@ -1923,7 +1951,7 @@ function applyTheme() {
   r.setProperty("--accent-soft", `rgba(${a.rgb}, ${state.light ? 0.14 : 0.16})`);
   r.setProperty("--accent-bdr", `rgba(${a.rgb}, ${state.light ? 0.42 : 0.34})`);
   r.setProperty("--on-accent", a.on || "#0B0B0D");
-  const themeHex = state.light ? "#F5F5F4" : "#0B0B0D";
+  const themeHex = isDefaultSnowLight() ? "#EFF6FF" : (isDefaultDarkStyle() ? "#000000" : (state.light ? "#F5F5F4" : "#0B0B0D"));
   document.getElementById("metaTheme").setAttribute("content", themeHex);
   syncTelegramTheme(themeHex);
   applyBgPhoto();
@@ -2125,7 +2153,8 @@ function applyBgPhoto() {
   stopLiveBg();
   const preset = DESIGN_PRESETS.find(p => p.id === state.bgPreset);
   const isGlass = !!(preset && preset.id === "glass");
-  const isMySchool = !!(preset && preset.id === "myschool");
+  const isMySchool = isDefaultDarkStyle();
+  const isSnowLight = isDefaultSnowLight();
   document.body.classList.toggle("glass-style", isGlass);
   document.body.classList.toggle("myschool-style", isMySchool);
   if (preset) {
@@ -2134,13 +2163,10 @@ function applyBgPhoto() {
     img.style.backgroundImage = preset.grad;
     img.style.filter = "none";
     dim.style.background = "transparent";
-    document.documentElement.style.background = isMySchool ? "#000000" : isGlass ? "#08111F" : "";
+    document.documentElement.style.background = isGlass ? "#08111F" : "";
     if (isGlass) {
       document.getElementById("metaTheme").setAttribute("content", "#08111F");
       syncTelegramTheme("#08111F");
-    } else if (isMySchool) {
-      document.getElementById("metaTheme").setAttribute("content", "#000000");
-      syncTelegramTheme("#000000");
     }
   } else if (state.bgImg) {
     document.documentElement.style.background = "";
@@ -2151,6 +2177,22 @@ function applyBgPhoto() {
     dim.style.background = state.light
       ? `rgba(241, 245, 249, ${(state.bgDim / 100).toFixed(2)})`
       : `rgba(11, 17, 32, ${(state.bgDim / 100).toFixed(2)})`;
+  } else if (isSnowLight) {
+    layer.classList.add("on");
+    document.body.classList.add("has-bg");
+    img.style.backgroundImage = SNOW_LIGHT_GRAD;
+    img.style.filter = "none";
+    dim.style.background = "transparent";
+    document.documentElement.style.background = "#EFF6FF";
+    document.getElementById("metaTheme").setAttribute("content", "#EFF6FF");
+    syncTelegramTheme("#EFF6FF");
+  } else if (isMySchool) {
+    layer.classList.remove("on");
+    document.body.classList.remove("has-bg");
+    img.style.backgroundImage = "";
+    document.documentElement.style.background = "#000000";
+    document.getElementById("metaTheme").setAttribute("content", "#000000");
+    syncTelegramTheme("#000000");
   } else {
     document.documentElement.style.background = "";
     layer.classList.remove("on");
@@ -2451,7 +2493,7 @@ function renderScheduleDayBody(shown) {
     </div>
   </div>`;
 
-  const isNothing = !state.liveBg && state.bgPreset === "myschool";
+  const isNothing = isDefaultDarkStyle();
   if (isNothing && diff === 0) {
     html += `<div class="status-split">
       <div class="time-card">
@@ -4043,7 +4085,7 @@ function renderSgoGrades(anim) {
   const barLbl = ["5", "4", "3", "2"];
   const recent = allMarks.filter(x => x.numericMark !== null || x.isDuty).slice(0, 12);
 
-  const isNothing = !state.liveBg && state.bgPreset === "myschool";
+  const isNothing = isDefaultDarkStyle();
   let html = `<div class="pane${anim ? " anim" : ""}">${renderSgoDemoBanner(snap)}
     <div class="panel">
       <div class="sgo-hero">
@@ -6813,9 +6855,21 @@ function render(opts = {}) {
   host.querySelectorAll("[data-tmode]").forEach(el => el.addEventListener("click", () => {
     state.themeMode = el.dataset.tmode;
     state.bgPreset = "";
+    state.liveBg = "";
     localStorage.setItem("chkpz_theme_mode", state.themeMode);
     localStorage.setItem("chkpz_light", state.themeMode === "light" ? "1" : "0");
     localStorage.setItem("chkpz_bg_preset", "");
+    localStorage.setItem("chkpz_live_bg", "");
+    const nextLight = resolveEffectiveLight(state.themeMode);
+    if (state.themeMode === "light" || (nextLight && state.accent === 4)) {
+      state.accent = -1;
+      state.customColor = "#0284C7";
+      localStorage.setItem("chkpz_accent", "-1");
+      localStorage.setItem("chkpz_custom_color", "#0284C7");
+    } else if (state.themeMode === "dark") {
+      state.accent = 4;
+      localStorage.setItem("chkpz_accent", "4");
+    }
     applyTheme(); render({ animate: false });
   }));
   host.querySelectorAll("[data-livebg]").forEach(el => el.addEventListener("click", () => {
@@ -6850,11 +6904,15 @@ function render(opts = {}) {
       localStorage.setItem("chkpz_accent", "-1");
       localStorage.setItem("chkpz_custom_color", p.acc);
     } else {
-      state.themeMode = "dark";
-      state.accent = 0;
-      localStorage.setItem("chkpz_theme_mode", "dark");
-      localStorage.setItem("chkpz_light", "0");
-      localStorage.setItem("chkpz_accent", "0");
+      if (resolveEffectiveLight(state.themeMode)) {
+        state.accent = -1;
+        state.customColor = "#0284C7";
+        localStorage.setItem("chkpz_accent", "-1");
+        localStorage.setItem("chkpz_custom_color", "#0284C7");
+      } else {
+        state.accent = 4;
+        localStorage.setItem("chkpz_accent", "4");
+      }
     }
     applyTheme(); render({ animate: false });
   }));

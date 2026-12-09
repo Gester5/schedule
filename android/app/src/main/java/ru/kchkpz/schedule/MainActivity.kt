@@ -814,7 +814,10 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun applyChromeTheme() {
         pal = Theme.current(this)
-        val barColor = LiveBgView.chromeBarColor(Repo.liveBg(this), pal.light) ?: pal.bg
+        val snowBar = if (pal.light && Repo.liveBg(this).isBlank() && Repo.bgPreset(this).isBlank() && !(CustomBg.hasPhoto(this) && Repo.bgApplyApp(this))) {
+            Color.parseColor("#EFF6FF")
+        } else null
+        val barColor = LiveBgView.chromeBarColor(Repo.liveBg(this), pal.light) ?: snowBar ?: pal.bg
         window.statusBarColor = barColor
         window.navigationBarColor = barColor
         val decor = window.decorView
@@ -3350,7 +3353,7 @@ class MainActivity : Activity() {
             ).apply { rightMargin = dp(8) })
         }
 
-        // «Стандарт» (полный сброс пресета, живого фона, цвета акцента и темы на стандартные)
+        // «Стандарт» (сброс доп. стиля и живого фона обратно к активной «Теме оформления»)
         addPresetChip(
             id = "", name = "Стандарт",
             bgDr = pal.box(pal.badgeBg, if (curPreset.isEmpty() && Repo.liveBg(this).isEmpty()) pal.accent else pal.border, 12f, density),
@@ -3358,8 +3361,11 @@ class MainActivity : Activity() {
         ) {
             Repo.setBgPreset(this, "")
             Repo.setLiveBg(this, "")
-            Repo.setAccentIdx(this, 0)
-            Repo.setThemeMode(this, Repo.THEME_DARK)
+            if (Repo.lightTheme(this)) {
+                Repo.setCustomAccent(this, Color.parseColor("#0284C7"))
+            } else {
+                Repo.setAccentIdx(this, 4)
+            }
             applyChromeTheme()
             renderCurrentTab(animate = false)
             ScheduleWidget.draw(this)
@@ -3498,9 +3504,16 @@ class MainActivity : Activity() {
                 attachPressScale(b)
                 b.setOnClickListener {
                     haptic(it)
-                    if (Repo.themeMode(this) != mId || Repo.bgPreset(this).isNotEmpty()) {
+                    val changed = Repo.themeMode(this) != mId || Repo.bgPreset(this).isNotEmpty() || Repo.liveBg(this).isNotEmpty()
+                    if (changed) {
                         Repo.setThemeMode(this, mId)
                         Repo.setBgPreset(this, "")
+                        Repo.setLiveBg(this, "")
+                        if (mId == Repo.THEME_LIGHT || (mId != Repo.THEME_DARK && Repo.lightTheme(this) && Repo.accentIdx(this) == 4)) {
+                            Repo.setCustomAccent(this, Color.parseColor("#0284C7"))
+                        } else if (mId == Repo.THEME_DARK) {
+                            Repo.setAccentIdx(this, 4)
+                        }
                         applyChromeTheme()
                         renderCurrentTab(animate = false)
                         ScheduleWidget.draw(this)

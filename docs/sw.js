@@ -1,4 +1,4 @@
-const CACHE_NAME = "chkpz-schedule-v2.7.2";
+const CACHE_NAME = "chkpz-schedule-v2.7.3";
 const SHELL_ASSETS = [
   "./",
   "./index.html",

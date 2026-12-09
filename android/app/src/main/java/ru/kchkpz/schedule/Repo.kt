@@ -338,24 +338,44 @@ object Repo {
         prefs(c).edit().putInt("bg_dim", pct.coerceIn(15, 85)).apply()
     }
 
-    /** Дизайнерский пресет оформления (по умолчанию «myschool» = Дневник 5.5 Nothing OS). */
-    fun bgPreset(c: Context): String = prefs(c).getString("bg_preset", "myschool") ?: "myschool"
+    /** Дизайнерский пресет оформления (пусто = встроенная «Тёмная» #000000 или «Светлая» снежная тема). */
+    fun bgPreset(c: Context): String {
+        val raw = prefs(c).getString("bg_preset", "") ?: ""
+        return if (raw == "myschool" || raw == "snow") "" else raw
+    }
     fun setBgPreset(c: Context, id: String) {
         prefs(c).edit().putString("bg_preset", id).apply()
     }
 
-    /** Одноразовое переключение на новый дизайн «Дневник 5.5» (Nothing OS) при обновлении до v2.6.0+. */
+    /** Одноразовая миграция: переносим встроенные стили «myschool» и «snow» в «Тему оформления». */
     fun applyV26DefaultStyleOnce(c: Context) {
         val p = prefs(c)
         val alreadyMigrated = try { p.getBoolean("migrated_dnevnik_v26", false) } catch (_: Exception) { false }
         if (!alreadyMigrated) {
             p.edit()
                 .putBoolean("migrated_dnevnik_v26", true)
-                .putString("bg_preset", "myschool")
+                .putString("bg_preset", "")
                 .putString("live_bg", "")
                 .putInt("theme_mode", THEME_DARK)
                 .putBoolean("light_theme", false)
                 .putInt("accent_idx", 4)
+                .apply()
+        }
+        val rawPreset = p.getString("bg_preset", "") ?: ""
+        if (rawPreset == "myschool") {
+            p.edit()
+                .putString("bg_preset", "")
+                .putInt("theme_mode", THEME_DARK)
+                .putBoolean("light_theme", false)
+                .putInt("accent_idx", 4)
+                .apply()
+        } else if (rawPreset == "snow") {
+            p.edit()
+                .putString("bg_preset", "")
+                .putInt("theme_mode", THEME_LIGHT)
+                .putBoolean("light_theme", true)
+                .putInt("accent_idx", -1)
+                .putInt("custom_accent", 0xFF0284C7.toInt())
                 .apply()
         }
         // Автолечение, если v2.6.0 ранее записала строковый "theme_mode"
