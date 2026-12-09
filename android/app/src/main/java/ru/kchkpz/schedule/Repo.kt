@@ -341,13 +341,13 @@ object Repo {
     /** Дизайнерский пресет оформления (пусто = встроенная «Тёмная» #000000 или «Светлая» снежная тема). */
     fun bgPreset(c: Context): String {
         val raw = prefs(c).getString("bg_preset", "") ?: ""
-        return if (raw == "myschool" || raw == "snow") "" else raw
+        return if (raw == "myschool" || raw == "snow" || raw == "glass") "" else raw
     }
     fun setBgPreset(c: Context, id: String) {
         prefs(c).edit().putString("bg_preset", id).apply()
     }
 
-    /** Одноразовая миграция: переносим встроенные стили «myschool» и «snow» в «Тему оформления». */
+    /** Одноразовая миграция: переносим встроенные стили «myschool» и «snow» в «Тему оформления», удаляем устаревший «glass». */
     fun applyV26DefaultStyleOnce(c: Context) {
         val p = prefs(c)
         val alreadyMigrated = try { p.getBoolean("migrated_dnevnik_v26", false) } catch (_: Exception) { false }
@@ -377,6 +377,8 @@ object Repo {
                 .putInt("accent_idx", -1)
                 .putInt("custom_accent", 0xFF0284C7.toInt())
                 .apply()
+        } else if (rawPreset == "glass") {
+            p.edit().putString("bg_preset", "").apply()
         }
         // Автолечение, если v2.6.0 ранее записала строковый "theme_mode"
         themeMode(c)

@@ -166,12 +166,16 @@
   .seg button:active { transform: scale(.94); transition-duration: .08s; }
 
   .pane {}
-  .pane.anim { animation: fadeUp .28s cubic-bezier(.22,1.15,.36,1) both; }
-  @keyframes fadeUp { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  .pane.anim { animation: fadeUp .24s cubic-bezier(.2,.85,.25,1) both; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
   @keyframes springCardIn {
-    0% { opacity: 0; transform: translateY(18px) scale(.955); }
-    100% { opacity: 1; transform: translateY(0) scale(1); }
+    0% { opacity: 0; transform: translateY(12px) scale(.98); }
+    100% { opacity: 1; transform: none; }
   }
+  .bells-body.slide-l { animation: bellsSlideL .20s cubic-bezier(.2,.85,.25,1) both; }
+  .bells-body.slide-r { animation: bellsSlideR .20s cubic-bezier(.2,.85,.25,1) both; }
+  @keyframes bellsSlideL { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+  @keyframes bellsSlideR { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
   @keyframes dockPop {
     0% { transform: scale(.89); }
     60% { transform: scale(1.03); }
@@ -538,89 +542,233 @@
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
   }
-  /* Стиль «Стекло» (iOS / Telegram Liquid Glass) */
-  body.glass-style {
-    --bg: #08111F;
-    --card: rgba(235, 246, 255, 0.09);
-    --card-solid: rgba(13, 26, 45, 0.90);
-    --raised: rgba(255, 255, 255, 0.11);
-    --badge-bg: rgba(255, 255, 255, 0.11);
-    --tab-active: rgba(255, 255, 255, 0.20);
-    --dock-bg: rgba(11, 23, 42, 0.64);
-    --border: rgba(255, 255, 255, 0.24);
+  /* Стиль «Liquid Glass» (Apple iOS 26): прозрачное стекло, спекулярный диагональный кант, изогнутый верхний блик */
+  body.liquid-glass-style {
+    --bg: #040814;
+    --bg2: #040814;
+    --card: rgba(220, 235, 255, 0.10);
+    --card-solid: rgba(10, 22, 48, 0.94);
+    --raised: rgba(255, 255, 255, 0.09);
+    --badge-bg: rgba(240, 248, 255, 0.12);
+    --tab-active: rgba(255, 255, 255, 0.22);
+    --dock-bg: rgba(7, 15, 33, 0.58);
+    --border: rgba(255, 255, 255, 0.22);
     --border-soft: rgba(255, 255, 255, 0.14);
-    --border-strong: rgba(255, 255, 255, 0.34);
-    --text: #F8FAFC;
-    --text2: #CBD5E1;
-    --muted: #94A3B8;
-    --card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), inset 0 -1px 0 rgba(255, 255, 255, 0.07), 0 12px 32px rgba(2, 8, 23, 0.34);
+    --border-strong: rgba(255, 255, 255, 0.42);
+    --primary-bg: #F2FAFF;
+    --primary-fg: #061226;
+    --text: #FFFFFF;
+    --text2: #E2EEFF;
+    --muted: #9AB6D8;
+    --dim: #86A2C4;
+    --faded: #66809F;
+    --track: rgba(224, 242, 255, 0.16);
+    --modal-bg: rgba(10, 22, 48, 0.86);
+    --rep-cell-bg: rgba(9, 20, 44, 0.60);
+    --rep-hd-bg: rgba(30, 52, 92, 0.72);
+    --rep-tot-bg: rgba(22, 42, 80, 0.66);
+    --rep-grid: rgba(255, 255, 255, 0.15);
+    --rep-grid-strong: rgba(255, 255, 255, 0.26);
+    --rep-link: #7DD3FC;
+
+    /* Liquid Glass anatomy */
+    --lg-blur: blur(28px) saturate(190%) brightness(1.06);
+    --lg-body: linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0%, rgba(190, 225, 255, 0.08) 52%, rgba(120, 175, 255, 0.13) 100%);
+    --lg-body-soft: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(190, 225, 255, 0.06) 52%, rgba(120, 175, 255, 0.10) 100%);
+    --lg-sheen: radial-gradient(130% 62% at 32% -14%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 42%, transparent 62%);
+    --lg-depth: linear-gradient(180deg, transparent 72%, rgba(0, 8, 28, 0.16) 100%);
+    --lg-tint: linear-gradient(0deg, rgba(4, 10, 26, 0.14), rgba(4, 10, 26, 0.14));
+    --lg-rim: rgba(255, 255, 255, 0.40) rgba(147, 210, 255, 0.24) rgba(147, 210, 255, 0.34) rgba(255, 255, 255, 0.30);
+    --card-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.52), inset 1px 0 0 rgba(255, 255, 255, 0.22), inset 0 -1px 1px rgba(140, 210, 255, 0.18), 0 12px 32px rgba(0, 8, 24, 0.42);
+    --lg-shadow-sm: inset 0 1px 0.5px rgba(255, 255, 255, 0.46), inset 1px 0 0 rgba(255, 255, 255, 0.18), inset 0 -1px 1px rgba(140, 210, 255, 0.16), 0 6px 18px rgba(0, 8, 24, 0.32);
   }
-  body.glass-style .panel,
-  body.glass-style .status-card,
-  body.glass-style .card,
-  body.glass-style .empty,
-  body.glass-style .sgo-ledger,
-  body.glass-style .sgo-recent-card,
-  body.glass-style .sgo-week-bar,
-  body.glass-style .bell-card,
-  body.glass-style .seg,
-  body.glass-style .day-chip,
-  body.glass-style .grp-btn,
-  body.glass-style .icon-btn,
-  body.glass-style .bottom-dock,
-  body.glass-style .modal {
-    backdrop-filter: blur(26px) saturate(185%);
-    -webkit-backdrop-filter: blur(26px) saturate(185%);
+
+  /* Матовое преломление фона для всех стеклянных поверхностей */
+  body.liquid-glass-style .panel,
+  body.liquid-glass-style .status-card,
+  body.liquid-glass-style .time-card,
+  body.liquid-glass-style .card,
+  body.liquid-glass-style .empty,
+  body.liquid-glass-style .sgo-ledger,
+  body.liquid-glass-style .sgo-recent-card,
+  body.liquid-glass-style .sgo-week-bar,
+  body.liquid-glass-style .bell-card,
+  body.liquid-glass-style .seg,
+  body.liquid-glass-style .day-chip,
+  body.liquid-glass-style .grp-btn,
+  body.liquid-glass-style .icon-btn,
+  body.liquid-glass-style .bottom-dock-wrap,
+  body.liquid-glass-style .modal,
+  body.liquid-glass-style .ai-msg.a,
+  body.liquid-glass-style .ai-composer,
+  body.liquid-glass-style .ai-model-pill,
+  body.liquid-glass-style .edu-bar-btn,
+  body.liquid-glass-style .edu-addr,
+  body.liquid-glass-style .sgo-rep-menu,
+  body.liquid-glass-style .sgo-rep-table-wrap {
+    backdrop-filter: var(--lg-blur);
+    -webkit-backdrop-filter: var(--lg-blur);
   }
-  body.glass-style .panel,
-  body.glass-style .status-card,
-  body.glass-style .card,
-  body.glass-style .empty,
-  body.glass-style .sgo-ledger,
-  body.glass-style .sgo-recent-card,
-  body.glass-style .sgo-week-bar,
-  body.glass-style .bell-card {
-    background: linear-gradient(155deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.06) 56%, rgba(186, 230, 253, 0.11) 100%);
-    border-color: rgba(255, 255, 255, 0.24);
+
+  /* Крупные стеклянные карточки */
+  body.liquid-glass-style .panel,
+  body.liquid-glass-style .status-card,
+  body.liquid-glass-style .time-card,
+  body.liquid-glass-style .card,
+  body.liquid-glass-style .empty,
+  body.liquid-glass-style .sgo-ledger,
+  body.liquid-glass-style .sgo-recent-card,
+  body.liquid-glass-style .sgo-week-bar,
+  body.liquid-glass-style .bell-card,
+  body.liquid-glass-style .ai-msg.a,
+  body.liquid-glass-style .ai-composer,
+  body.liquid-glass-style .ai-model-pill,
+  body.liquid-glass-style .sgo-rep-menu {
+    background: var(--lg-sheen), var(--lg-depth), var(--lg-body), var(--lg-tint);
+    border-color: var(--lg-rim);
     box-shadow: var(--card-shadow);
   }
-  body.glass-style .seg {
-    background: rgba(255, 255, 255, 0.10);
-    border-color: rgba(255, 255, 255, 0.22);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  body.liquid-glass-style .card:hover,
+  body.liquid-glass-style .ai-model-pill:hover {
+    border-color: rgba(255, 255, 255, 0.52) rgba(147, 210, 255, 0.32) rgba(147, 210, 255, 0.42) rgba(255, 255, 255, 0.40);
   }
-  body.glass-style .seg button.on {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(224, 242, 254, 0.14));
-    border: 1px solid rgba(255, 255, 255, 0.34);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 4px 12px rgba(2, 8, 23, 0.22);
+
+  /* Текущая пара: яркое кристаллическое стекло с призматическим кантом (ледяной циан -> белый -> индиго) */
+  body.liquid-glass-style .card.now {
+    background:
+      radial-gradient(90% 120% at 10% 0%, rgba(153, 233, 255, 0.20), rgba(129, 140, 248, 0.05) 55%, transparent 75%),
+      radial-gradient(130% 62% at 32% -14%, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 42%, transparent 62%),
+      var(--lg-depth),
+      linear-gradient(135deg, rgba(235, 250, 255, 0.26) 0%, rgba(153, 233, 255, 0.12) 52%, rgba(129, 140, 248, 0.19) 100%),
+      var(--lg-tint);
+    border-color: rgba(153, 233, 255, 0.95) rgba(255, 255, 255, 0.70) rgba(129, 140, 248, 0.85) rgba(153, 233, 255, 0.85);
+    box-shadow:
+      inset 0 1px 0.5px rgba(255, 255, 255, 0.75),
+      inset 1px 0 0 rgba(153, 233, 255, 0.40),
+      inset 0 -1px 1px rgba(129, 140, 248, 0.40),
+      0 0 0 1px rgba(103, 232, 249, 0.10),
+      0 10px 34px rgba(56, 189, 248, 0.22),
+      0 14px 36px rgba(0, 8, 24, 0.44);
   }
-  body.glass-style .day-chip {
-    background: rgba(255, 255, 255, 0.09);
-    border-color: rgba(255, 255, 255, 0.20);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  body.liquid-glass-style .card.next {
+    border-color: rgba(255, 255, 255, 0.46) rgba(103, 232, 249, 0.34) rgba(103, 232, 249, 0.46) rgba(255, 255, 255, 0.34);
   }
-  body.glass-style .day-chip.on {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(224, 242, 254, 0.86));
-    color: #08111F;
-    border-color: rgba(255, 255, 255, 0.85);
-    box-shadow: 0 6px 20px rgba(56, 189, 248, 0.26);
+  body.liquid-glass-style .card.past {
+    opacity: .62;
+    box-shadow: var(--lg-shadow-sm);
   }
-  body.glass-style .bottom-dock {
-    background: linear-gradient(180deg, rgba(15, 28, 48, 0.56), rgba(8, 17, 31, 0.78));
-    border-top-color: rgba(255, 255, 255, 0.24);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+
+  /* Сегмент-бары и активная капсула */
+  body.liquid-glass-style .seg {
+    background: var(--lg-sheen), var(--lg-body-soft), var(--lg-tint);
+    border-color: var(--lg-rim);
+    box-shadow: var(--lg-shadow-sm);
   }
-  body.glass-style .modal {
-    background: linear-gradient(160deg, rgba(18, 34, 58, 0.88), rgba(9, 19, 36, 0.92));
-    border-color: rgba(255, 255, 255, 0.26);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 24px 64px rgba(0, 0, 0, 0.55);
+  body.liquid-glass-style .seg button { color: var(--text2); }
+  body.liquid-glass-style .seg button.on {
+    background:
+      radial-gradient(130% 70% at 30% -10%, rgba(255, 255, 255, 0.30), transparent 62%),
+      linear-gradient(135deg, rgba(255, 255, 255, 0.32) 0%, rgba(210, 235, 255, 0.17) 52%, rgba(150, 200, 255, 0.23) 100%);
+    border: 1px solid;
+    border-color: rgba(255, 255, 255, 0.80) rgba(147, 210, 255, 0.40) rgba(147, 210, 255, 0.55) rgba(255, 255, 255, 0.60);
+    color: #FFFFFF;
+    box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.70), inset 0 -1px 1px rgba(140, 210, 255, 0.24), 0 4px 14px rgba(0, 8, 24, 0.30);
   }
-  body.glass-style .ai-msg.a,
-  body.glass-style .ai-composer {
-    backdrop-filter: blur(26px) saturate(185%);
-    -webkit-backdrop-filter: blur(26px) saturate(185%);
-    background: linear-gradient(155deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.06) 60%, rgba(186, 230, 253, 0.11) 100%);
-    border-color: rgba(255, 255, 255, 0.24);
+
+  /* Дни недели */
+  body.liquid-glass-style .day-chip {
+    background: var(--lg-sheen), var(--lg-body-soft), var(--lg-tint);
+    border-color: var(--lg-rim);
+    box-shadow: var(--lg-shadow-sm);
+  }
+  body.liquid-glass-style .day-chip.on {
+    background: linear-gradient(160deg, #FFFFFF 0%, #EAF6FF 55%, #CFE6FF 100%);
+    color: #061226;
+    border-color: rgba(153, 233, 255, 0.90);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), inset 0 -1px 1px rgba(129, 140, 248, 0.30), 0 6px 22px rgba(103, 232, 249, 0.30);
+  }
+  body.liquid-glass-style .day-chip.on .wd { color: #061226; opacity: .66; }
+
+  /* Мелкие стеклянные кнопки */
+  body.liquid-glass-style .grp-btn,
+  body.liquid-glass-style .icon-btn,
+  body.liquid-glass-style .toggle-pill,
+  body.liquid-glass-style .edu-bar-btn,
+  body.liquid-glass-style .edu-addr {
+    background: var(--lg-sheen), var(--lg-body-soft), var(--lg-tint);
+    border-color: var(--lg-rim);
+    box-shadow: var(--lg-shadow-sm);
+  }
+  body.liquid-glass-style .toggle-pill.on { background: var(--primary-bg); color: var(--primary-fg); border-color: rgba(153, 233, 255, 0.85); }
+
+  /* Пилюли с акцентом: стекло с ледяным оттенком */
+  body.liquid-glass-style .pill {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.16), rgba(103, 232, 249, 0.12));
+    border-color: rgba(103, 232, 249, 0.42);
+    color: #A5F3FC;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30);
+  }
+
+  /* Нижний док: плотное стекло со световой верхней кромкой */
+  body.liquid-glass-style .bottom-dock-wrap {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.02) 40%, transparent 70%),
+      linear-gradient(180deg, rgba(10, 22, 46, 0.52), rgba(5, 11, 26, 0.80));
+    border-top: 1px solid rgba(255, 255, 255, 0.34);
+    box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.30), 0 -10px 30px rgba(0, 8, 24, 0.35);
+  }
+  body.liquid-glass-style .bottom-dock button { color: var(--muted); }
+  body.liquid-glass-style .bottom-dock button.on {
+    background:
+      radial-gradient(130% 70% at 30% -10%, rgba(255, 255, 255, 0.26), transparent 62%),
+      linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(153, 233, 255, 0.10) 52%, rgba(129, 140, 248, 0.16) 100%);
+    color: #FFFFFF;
+    box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.60), inset 0 0 0 1px rgba(153, 233, 255, 0.34), 0 4px 16px rgba(56, 189, 248, 0.18);
+  }
+  body.liquid-glass-style .bottom-dock button.on svg { color: #A5F3FC; }
+
+  /* Модалки: плотнее для читаемости поверх контента */
+  body.liquid-glass-style .modal {
+    background:
+      radial-gradient(120% 40% at 30% -8%, rgba(255, 255, 255, 0.14), transparent 60%),
+      linear-gradient(140deg, rgba(255, 255, 255, 0.10) 0%, rgba(190, 225, 255, 0.04) 52%, rgba(120, 175, 255, 0.08) 100%),
+      var(--modal-bg);
+    border-color: var(--lg-rim);
+    box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.50), inset 1px 0 0 rgba(255, 255, 255, 0.18), inset 0 -1px 1px rgba(140, 210, 255, 0.16), 0 28px 72px rgba(0, 4, 16, 0.62);
+  }
+
+  /* Поля ввода: «вдавленное» стекло */
+  body.liquid-glass-style .inp,
+  body.liquid-glass-style .search-input,
+  body.liquid-glass-style .note-area {
+    background: linear-gradient(180deg, rgba(4, 10, 26, 0.46), rgba(10, 22, 46, 0.34));
+    border-color: rgba(255, 255, 255, 0.16) rgba(147, 210, 255, 0.18) rgba(147, 210, 255, 0.26) rgba(255, 255, 255, 0.14);
+    color: #FFFFFF;
+    box-shadow: inset 0 1px 2px rgba(0, 6, 20, 0.45), inset 0 -1px 0 rgba(147, 210, 255, 0.12);
+  }
+  body.liquid-glass-style .inp:focus,
+  body.liquid-glass-style .search-input:focus,
+  body.liquid-glass-style .note-area:focus {
+    border-color: rgba(103, 232, 249, 0.80);
+    box-shadow: inset 0 1px 2px rgba(0, 6, 20, 0.45), 0 0 0 3px rgba(103, 232, 249, 0.18);
+  }
+
+  /* Отчёты СГО */
+  body.liquid-glass-style .sgo-rep-menu { border-radius: 18px; }
+  body.liquid-glass-style .sgo-rep-table-wrap {
+    background: var(--rep-cell-bg);
+    border-color: var(--lg-rim);
+    box-shadow: var(--lg-shadow-sm);
+  }
+  body.liquid-glass-style .sgo-rep-table-wrap::-webkit-scrollbar-thumb { background: rgba(165, 243, 252, 0.34); }
+
+  /* Прогресс */
+  body.liquid-glass-style .pbar > i { background: linear-gradient(90deg, #67E8F9, #E0F2FE 55%, #818CF8); }
+
+  @media (prefers-reduced-transparency: reduce) {
+    body.liquid-glass-style { --card: rgba(12, 26, 54, 0.94); }
+    body.liquid-glass-style .panel, body.liquid-glass-style .card, body.liquid-glass-style .status-card,
+    body.liquid-glass-style .modal, body.liquid-glass-style .bottom-dock-wrap { background: var(--card-solid); }
   }
 
   /* Тема «Тёмная» (глубокий #000000, чистые тонкие контуры без точек, белые активные капсулы) */
@@ -869,17 +1017,18 @@
     padding: 5px 12px calc(6px + env(safe-area-inset-bottom));
   }
   .bottom-dock {
-    max-width: 448px; margin: 0 auto;
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    max-width: 460px; margin: 0 auto;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
   }
   .bottom-dock button {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-    height: 46px; border: 0; border-radius: 11px;
+    height: 46px; min-width: 0; padding: 0 3px; border: 0; border-radius: 11px;
     background: transparent; color: var(--muted);
-    font: 500 11px/1 var(--font-ui); cursor: pointer;
+    font: 500 10.5px/1 var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    cursor: pointer;
     transition: background .16s var(--ease), color .16s var(--ease), transform .12s var(--ease);
   }
-  .bottom-dock button svg { font-size: 19px !important; }
+  .bottom-dock button svg { font-size: 18px !important; flex-shrink: 0; }
   .bottom-dock button.on {
     background: var(--accent-soft);
     color: var(--accent); font-weight: 600;
@@ -1003,14 +1152,21 @@
   .sgo-status-dot {
     width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 6px;
   }
-  /* ИИ-помощник v2.7.0 (Gemini-style Model Picker + Мультимодальность: голос, фото, видео, файлы) */
+  /* ИИ-помощник v2.8.0 (Закреплённый сверху выбор модели + Быстрый ИИ + Анализ Эл. ЮУрГУ) */
+  .ai-pinned-bar {
+    position: sticky;
+    top: calc(8px + env(safe-area-inset-top));
+    z-index: 25;
+    margin-bottom: 10px;
+  }
   .ai-wrap { display: flex; flex-direction: column; gap: 10px; }
   .ai-wrap.drag-over .ai-composer { border-color: var(--accent); background: var(--accent-soft); }
   .ai-model-pill {
     width: 100%;
     display: flex; align-items: center; gap: 8px;
     padding: 10px 13px; border-radius: 22px;
-    background: var(--card); border: 1px solid var(--border);
+    background: var(--card-solid, var(--card)); border: 1px solid var(--border);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
     color: var(--text); font: 600 13px/1.2 var(--font-ui); cursor: pointer;
     box-shadow: var(--card-shadow); text-align: left;
     transition: border-color .16s var(--ease), transform .12s var(--ease), background .16s var(--ease);
@@ -1021,13 +1177,45 @@
   .ai-model-pill .amp-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ai-model-pill .amp-chev { color: var(--muted); display: flex; flex-shrink: 0; font-size: 16px; }
   body.myschool-style .ai-model-pill {
-    background: #000000; border: 1.2px solid rgba(255, 255, 255, 0.48); border-radius: 22px;
+    background: rgba(0, 0, 0, 0.92); border: 1.2px solid rgba(255, 255, 255, 0.48); border-radius: 22px;
   }
   body.myschool-style .ai-model-pill .amp-ic { color: #FFFFFF; }
-  body.glass-style .ai-model-pill {
-    backdrop-filter: blur(26px) saturate(185%); -webkit-backdrop-filter: blur(26px) saturate(185%);
-    background: linear-gradient(155deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.06) 60%, rgba(186, 230, 253, 0.11) 100%);
-    border-color: rgba(255, 255, 255, 0.24);
+
+  /* Электронный ЮУрГУ (edu.susu.ru) */
+  .edu-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .edu-toolbar { display: flex; align-items: center; gap: 6px; }
+  .edu-addr {
+    flex: 1; min-width: 0; height: 36px; padding: 0 11px;
+    display: flex; align-items: center; gap: 6px;
+    border-radius: 10px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text2);
+    font: 600 12px/1 var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    cursor: pointer; text-align: left;
+  }
+  .edu-bar-btn {
+    height: 36px; min-width: 36px; padding: 0 9px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    border-radius: 10px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text2);
+    font: 600 12px/1 var(--font-ui); cursor: pointer; flex-shrink: 0; text-decoration: none;
+    transition: transform .12s var(--ease), border-color .16s var(--ease);
+  }
+  .edu-bar-btn:active { transform: scale(.96); }
+  .edu-bar-btn.ai {
+    background: var(--primary-bg); color: var(--primary-fg); border-color: transparent;
+    padding: 0 11px;
+  }
+  .edu-frame-wrap {
+    position: relative; width: 100%; height: calc(100dvh - 204px); min-height: 420px;
+    border-radius: 16px; overflow: hidden;
+    border: 1px solid var(--border); background: #FFFFFF;
+    box-shadow: var(--card-shadow);
+  }
+  .edu-frame { width: 100%; height: 100%; border: 0; display: block; background: #FFFFFF; }
+  .edu-note-hint {
+    font-size: 11.5px; color: var(--muted); line-height: 1.4;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 0 2px;
   }
 
   /* Gemini-style bottom sheet modal */
@@ -1449,25 +1637,51 @@
     </button>
   </div>
 
+  <div id="aiPinnedBar" class="ai-pinned-bar" style="display:none"></div>
   <div id="host"></div>
+  <div id="eduHost" class="edu-wrap" style="display:none"></div>
 </div>
 
-<!-- Нижняя стеклянная панель навигации: Расписание (слева) · Сетевой город (справа) -->
+<!-- Нижняя стеклянная панель навигации: Расписание · Сетевой · Эл. ЮУрГУ · ИИ -->
 <div class="bottom-dock-wrap">
   <nav class="bottom-dock" aria-label="Разделы приложения">
     <button class="on" id="navSchedule" data-sec="0">
-      <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
       Расписание
     </button>
     <button id="navSgo" data-sec="1">
-      <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
-      Сетевой город
+      <svg class="ic" viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+      Сетевой
+    </button>
+    <button id="navEdu" data-sec="3">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+      Эл. ЮУрГУ
     </button>
     <button id="navAi" data-sec="2">
-      <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><path d="m12 3 1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"/></svg>
-      ИИ-помощник
+      <svg class="ic" viewBox="0 0 24 24"><path d="m12 3 1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3Z"/></svg>
+      ИИ
     </button>
   </nav>
+</div>
+
+<!-- Модальное окно передачи данных из Электронного ЮУрГУ в ИИ -->
+<div class="modal-bg sheet" id="eduAiModalBg">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="sheet-handle"></div>
+    <div class="modal-head">
+      <h2>Анализ Электронного ЮУрГУ в ИИ</h2>
+      <button class="modal-close" data-close="eduAiModalBg" aria-label="Закрыть">&times;</button>
+    </div>
+    <div style="font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:10px">
+      Вставьте скопированный текст курса, задания, теста или дедлайнов со страницы <b>edu.susu.ru</b> — ИИ запомнит его в контексте и сразу разберёт (в Android-приложении страница читается автоматически).
+    </div>
+    <textarea class="note-area" id="eduAiTextarea" rows="5" placeholder="Вставьте текст задания, вопроса теста или список курсов из Электронного ЮУрГУ…"></textarea>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button type="button" class="btn-ghost" id="eduAiPasteBtn" style="margin:0;flex:1">Вставить</button>
+      <button type="button" class="btn-ghost" id="eduAiClearBtn" style="margin:0;flex:0.75;color:var(--muted)">Очистить</button>
+    </div>
+    <button type="button" class="btn-primary" id="eduAiSendBtn" style="margin-top:8px">Сохранить и разобрать в ИИ</button>
+  </div>
 </div>
 
 <!-- Модальное окно Калькулятора оценок (awwe-стиль) -->
@@ -1733,7 +1947,7 @@ const BELLS = [
 
 const SNOW_LIGHT_GRAD = "radial-gradient(460px 320px at 90% 10%, rgba(56,189,248,.24), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(129,140,248,.20), transparent 65%), linear-gradient(160deg,#EFF6FF,#E0F2FE 52%,#EEF2FF)";
 const DESIGN_PRESETS = [
-  { id: "glass", name: "Стекло", light: false, acc: "#7DD3FC", grad: "radial-gradient(520px 380px at 85% 12%, rgba(56,189,248,.34), transparent 64%), radial-gradient(460px 360px at 14% 24%, rgba(186,230,253,.22), transparent 62%), radial-gradient(520px 380px at 16% 88%, rgba(99,102,241,.28), transparent 66%), radial-gradient(440px 320px at 82% 62%, rgba(125,211,252,.20), transparent 65%), linear-gradient(160deg,#07101E,#112645 50%,#091528)", chip: "linear-gradient(135deg,#1B3458,#0F213B,#234572)" },
+  { id: "liquid_glass", name: "Liquid Glass", light: false, acc: "#67E8F9", grad: "radial-gradient(150px 110px at 80% 14%, rgba(224,242,254,.26), transparent 70%), radial-gradient(120% 62% at 46% 30%, transparent 57%, rgba(186,230,253,.10) 61%, rgba(255,255,255,.05) 62.5%, transparent 67%), radial-gradient(125% 60% at 54% 74%, transparent 57%, rgba(196,181,253,.09) 61%, rgba(103,232,249,.05) 63%, transparent 68%), radial-gradient(640px 470px at 88% 6%, rgba(103,232,249,.40), rgba(34,211,238,.12) 46%, transparent 70%), radial-gradient(660px 500px at 6% 92%, rgba(99,102,241,.38), rgba(139,92,246,.12) 48%, transparent 72%), radial-gradient(470px 380px at 14% 32%, rgba(59,130,246,.26), transparent 66%), radial-gradient(430px 340px at 92% 66%, rgba(192,132,252,.17), transparent 64%), radial-gradient(540px 360px at 56% 104%, rgba(45,212,191,.16), transparent 66%), radial-gradient(110% 90% at 50% 48%, transparent 58%, rgba(2,5,16,.55) 100%), linear-gradient(160deg,#040814 0%,#0B1A33 48%,#060E1F 100%)", chip: "linear-gradient(135deg,#0B1A33 0%,#155E75 46%,#4338CA 100%)" },
   { id: "cyberpunk", name: "Киберпанк", light: false, acc: "#00E5FF", grad: "radial-gradient(460px 320px at 90% 10%, rgba(0,229,255,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(217,70,239,.26), transparent 65%), linear-gradient(160deg,#060B1E,#130E35 52%,#210A38)", chip: "linear-gradient(135deg,#060B1E,#130E35,#210A38)" },
   { id: "crimson", name: "Алый неон", light: false, acc: "#F43F5E", grad: "radial-gradient(460px 320px at 90% 10%, rgba(244,63,94,.32), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(251,146,60,.22), transparent 65%), linear-gradient(160deg,#120509,#270A16 52%,#13070B)", chip: "linear-gradient(135deg,#120509,#270A16,#13070B)" },
   { id: "matrix", name: "Матрица", light: false, acc: "#10B981", grad: "radial-gradient(460px 320px at 90% 10%, rgba(16,185,129,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(34,211,238,.20), transparent 65%), linear-gradient(160deg,#030D09,#062319 52%,#04110D)", chip: "linear-gradient(135deg,#030D09,#062319,#04110D)" },
@@ -1781,7 +1995,9 @@ const IC = {
   mic: `<svg class="ic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>`,
   video: `<svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3z"/></svg>`,
   arrowL: `<svg class="ic" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>`,
-  report: `<svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h8M8 9h2"/></svg>`
+  report: `<svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h8M8 9h2"/></svg>`,
+  book: `<svg class="ic" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+  ext: `<svg class="ic" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`
 };
 
 function resolveEffectiveLight(mode) {
@@ -1896,8 +2112,13 @@ let state = {
   bgDim: Math.max(15, Math.min(85, Number(localStorage.getItem("chkpz_bg_dim") ?? 55))),
   bgPreset: (() => {
     const v = localStorage.getItem("chkpz_bg_preset") || "";
+    if (v === "glass") {
+      localStorage.setItem("chkpz_bg_preset", "");
+      return "";
+    }
     return DESIGN_PRESETS.some(x => x.id === v) ? v : "";
   })(),
+  eduSusuText: localStorage.getItem("chkpz_edu_susu_ctx") || "",
   liveBg: (() => {
     const v = localStorage.getItem("chkpz_live_bg") || "";
     return LIVE_BGS.some(x => x.id === v) ? v : "";
@@ -2141,7 +2362,7 @@ function applyBgPhoto() {
   if (state.liveBg) {
     layer.classList.remove("on");
     img.style.backgroundImage = "";
-    document.body.classList.remove("glass-style", "myschool-style");
+    document.body.classList.remove("liquid-glass-style", "myschool-style");
     document.body.classList.add("has-bg", "has-live-bg");
     const edgeHex = liveBgEdgeColor(state.liveBg, state.light);
     document.getElementById("metaTheme").setAttribute("content", edgeHex);
@@ -2152,10 +2373,10 @@ function applyBgPhoto() {
   document.body.classList.remove("has-live-bg");
   stopLiveBg();
   const preset = DESIGN_PRESETS.find(p => p.id === state.bgPreset);
-  const isGlass = !!(preset && preset.id === "glass");
+  const isGlass = !!(preset && preset.id === "liquid_glass");
   const isMySchool = isDefaultDarkStyle();
   const isSnowLight = isDefaultSnowLight();
-  document.body.classList.toggle("glass-style", isGlass);
+  document.body.classList.toggle("liquid-glass-style", isGlass);
   document.body.classList.toggle("myschool-style", isMySchool);
   if (preset) {
     layer.classList.add("on");
@@ -2163,10 +2384,10 @@ function applyBgPhoto() {
     img.style.backgroundImage = preset.grad;
     img.style.filter = "none";
     dim.style.background = "transparent";
-    document.documentElement.style.background = isGlass ? "#08111F" : "";
+    document.documentElement.style.background = isGlass ? "#040814" : "";
     if (isGlass) {
-      document.getElementById("metaTheme").setAttribute("content", "#08111F");
-      syncTelegramTheme("#08111F");
+      document.getElementById("metaTheme").setAttribute("content", "#040814");
+      syncTelegramTheme("#040814");
     }
   } else if (state.bgImg) {
     document.documentElement.style.background = "";
@@ -2289,18 +2510,40 @@ function getGroups() { return state.data && state.data.groups ? Object.keys(stat
 function updateHeader() {
   const inSgo = state.section === 1;
   const inAi = state.section === 2;
+  const inEdu = state.section === 3;
   const hasSnap = Boolean(state.sgoSnap);
-  document.getElementById("topTitle").textContent = inAi ? "ИИ-помощник" : (inSgo ? "Сетевой город" : "Расписание");
-  document.getElementById("btnGroup").style.display = (inSgo || inAi) ? "none" : "";
-  document.getElementById("btnStats").style.display = (inSgo || inAi) ? "none" : "";
-  document.getElementById("btnSearch").style.display = (inSgo || inAi) ? "none" : "";
+  document.getElementById("topTitle").textContent = inEdu ? "Электронный ЮУрГУ" : (inAi ? "ИИ-помощник" : (inSgo ? "Сетевой город" : "Расписание"));
+  document.getElementById("btnGroup").style.display = (inSgo || inAi || inEdu) ? "none" : "";
+  document.getElementById("btnStats").style.display = (inSgo || inAi || inEdu) ? "none" : "";
+  document.getElementById("btnSearch").style.display = (inSgo || inAi || inEdu) ? "none" : "";
   document.getElementById("btnSgoRefresh").style.display = (inSgo && hasSnap && !state.sgoSnap.isDemo) ? "" : "none";
   document.getElementById("btnSgoLogout").style.display = (inSgo && hasSnap) ? "" : "none";
   document.getElementById("btnAiClear").style.display = (inAi && state.aiMessages.length) ? "" : "none";
-  document.getElementById("schedSegBar").style.display = (inSgo || inAi) ? "none" : "";
+  document.getElementById("schedSegBar").style.display = (inSgo || inAi || inEdu) ? "none" : "";
   document.getElementById("sgoSegBar").style.display = (inSgo && hasSnap) ? "" : "none";
+  const aiPin = document.getElementById("aiPinnedBar");
+  if (aiPin) {
+    aiPin.style.display = inAi ? "" : "none";
+    if (inAi) {
+      aiPin.innerHTML = `<button type="button" class="ai-model-pill" id="aiModelPillBtn" aria-label="Выбрать модель ИИ">
+        <span class="amp-ic">${IC.spark}</span>
+        <span class="amp-name">${esc(aiActiveModelLabel())}</span>
+        <span class="amp-chev">${IC.chev}</span>
+      </button>`;
+      const pb = document.getElementById("aiModelPillBtn");
+      if (pb) pb.addEventListener("click", () => { tgHaptic("light"); openAiModelModal(); });
+    }
+  }
+  const hostEl = document.getElementById("host");
+  const eduEl = document.getElementById("eduHost");
+  if (hostEl) hostEl.style.display = inEdu ? "none" : "";
+  if (eduEl) eduEl.style.display = inEdu ? "" : "none";
   document.querySelectorAll(".bottom-dock button").forEach(b => b.classList.toggle("on", Number(b.dataset.sec) === state.section));
   const sub = document.getElementById("topSub");
+  if (inEdu) {
+    sub.textContent = "ЮУрГУ · edu.susu.ru · портал обучения";
+    return;
+  }
   if (inAi) {
     sub.textContent = `${aiActiveModelLabel()} · гр. ${state.group}`;
     return;
@@ -2656,11 +2899,9 @@ function renderSchedule(anim) {
   return html;
 }
 
-function renderBells(anim) {
-  const b = BELLS[state.bellTab];
-  let html = `<div class="pane${anim ? " anim" : ""}"><div class="sub-seg">`;
-  BELLS.forEach((g, i) => { html += `<button class="${i === state.bellTab ? "on" : ""}" data-bell="${i}">${g.name}</button>`; });
-  html += `</div><div style="font-size:12.5px;color:var(--muted);margin-bottom:12px">${b.sub}</div>`;
+function renderBellsBody(bellIdx) {
+  const b = BELLS[bellIdx] || BELLS[0];
+  let html = `<div style="font-size:12.5px;color:var(--muted);margin-bottom:12px">${b.sub}</div>`;
   for (const s of b.slots) {
     html += `<div class="bell-card">
       <div class="badge" style="width:34px;height:34px;flex:0 0 34px;font-size:14px">${s.n}</div>
@@ -2670,7 +2911,13 @@ function renderBells(anim) {
     </div>`;
     if (s.brk) html += `<div class="brk${s.big ? " big" : ""}">${s.big ? IC.coffee : IC.clock}<span>${s.brk}</span></div>`;
   }
-  html += `</div>`;
+  return html;
+}
+
+function renderBells(anim) {
+  let html = `<div class="pane${anim ? " anim" : ""}"><div class="sub-seg" id="bellsSeg">`;
+  BELLS.forEach((g, i) => { html += `<button class="${i === state.bellTab ? "on" : ""}" data-bell="${i}">${g.name}</button>`; });
+  html += `</div><div id="bellsBody" class="bells-body">${renderBellsBody(state.bellTab)}</div></div>`;
   return html;
 }
 
@@ -3112,6 +3359,46 @@ async function sgoCheckBridge(proxy, timeoutMs = 5500) {
   }
 }
 
+async function sgoFetchResilient(url, init, opts = {}) {
+  const maxAttempts = opts.maxAttempts || 4;
+  const timeouts = opts.timeouts || [9000, 12000, 15000, 19000];
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (attempt > 1 && opts.onProgress) {
+      opts.onProgress(`Подключаемся к poo.susu.ru… (${attempt}/${maxAttempts})`);
+    }
+    const ctrl = new AbortController();
+    const tMs = timeouts[Math.min(attempt - 1, timeouts.length - 1)];
+    const timer = setTimeout(() => ctrl.abort(), tMs);
+    try {
+      const res = await fetch(url, { ...init, signal: ctrl.signal });
+      clearTimeout(timer);
+      if ((res.status === 502 || res.status === 504) && attempt < maxAttempts) {
+        await new Promise(r => setTimeout(r, attempt * 350));
+        continue;
+      }
+      return res;
+    } catch (e) {
+      clearTimeout(timer);
+      lastErr = e;
+      if (attempt < maxAttempts) {
+        await new Promise(r => setTimeout(r, attempt * 300));
+      }
+    }
+  }
+  throw lastErr || new Error("Network error");
+}
+
+function sgoWarmBridgeSilent() {
+  const proxy = getSgoProxyUrl();
+  if (!proxy) return;
+  try {
+    const ctrl = new AbortController();
+    setTimeout(() => ctrl.abort(), 3500);
+    fetch(`${proxy}/health`, { method: "GET", cache: "no-store", signal: ctrl.signal }).catch(() => {});
+  } catch (_) {}
+}
+
 async function sgoRequest(path, opts = {}) {
   const proxy = getSgoProxyUrl();
   if (!proxy) {
@@ -3129,23 +3416,21 @@ async function sgoRequest(path, opts = {}) {
   if (method === "POST") {
     headers["Content-Type"] = opts.contentType || "application/x-www-form-urlencoded; charset=UTF-8";
   }
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs || 20000);
   let res;
   try {
-    res = await fetch(`${proxy}/sgo${path}`, {
+    res = await sgoFetchResilient(`${proxy}/sgo${path}`, {
       method,
       headers,
-      body: method === "POST" ? (opts.body ?? "") : undefined,
-      signal: ctrl.signal
+      body: method === "POST" ? (opts.body ?? "") : undefined
+    }, {
+      maxAttempts: opts.maxAttempts || 3,
+      timeouts: opts.timeoutMs ? [opts.timeoutMs, opts.timeoutMs + 3000, opts.timeoutMs + 6000] : [10000, 14000, 18000]
     });
   } catch (e) {
-    clearTimeout(timer);
     const err = new Error(sgoBridgeUnreachableMsg(proxy, e && e.name === "AbortError"));
     err.isBridgeError = true;
     throw err;
   }
-  clearTimeout(timer);
   sgoCaptureCookies(res.headers.get("X-Sgo-Set-Cookie"));
   const loc = res.headers.get("X-Sgo-Location") || "";
   const text = await res.text();
@@ -3166,6 +3451,197 @@ async function sgoRequest(path, opts = {}) {
     return sgoRequest(path, { ...opts, allowSecRetry: false });
   }
   return { code: res.status, body: text, location: loc };
+}
+
+function sgoParseDiaryObject(j) {
+  if (!j || typeof j !== "object") return { termName: "", className: "", days: [], inlineOverdues: [] };
+  const inlineOverdues = (j.pastMandatory || []).map((o, i) => sgoParseOverdueObj(o, i)).filter(Boolean);
+  const byIso = new Map();
+  for (const dj of (j.weekDays || [])) {
+    const dIso = sgoCleanIso(dj.date);
+    if (!dIso) continue;
+    if (!byIso.has(dIso)) byIso.set(dIso, []);
+    const list = byIso.get(dIso);
+    (dj.lessons || []).forEach((lj, li) => {
+      const subj = String(lj.subjectName || lj.subject || "").trim();
+      if (!subj) return;
+      const attRaw = lj.attendance;
+      const att = !attRaw ? "" : typeof attRaw === "object"
+        ? String(attRaw.abbr || attRaw.code || attRaw.name || "").trim()
+        : (String(attRaw).trim() === "0" || String(attRaw).trim() === "null" ? "" : String(attRaw).trim());
+      const assigns = (lj.assignments || []).map(aj => sgoParseAssignObj(aj, dIso));
+      list.push({
+        number: Number(lj.number ?? li + 1),
+        subject: subj,
+        startTime: String(lj.startTime || "").slice(0, 5),
+        endTime: String(lj.endTime || "").slice(0, 5),
+        room: lj.room && lj.room !== "null" ? String(lj.room).trim() : "",
+        attendance: att,
+        assignments: assigns
+      });
+    });
+  }
+  for (const aj of (j.laAssigns || [])) {
+    const subj = String(aj.subjectName || aj.subject || "").trim();
+    const due = sgoCleanIso(aj.dueDate || aj.date);
+    if (!subj || !due) continue;
+    const parsedA = sgoParseAssignObj(aj, due);
+    if (parsedA.markText || parsedA.isDuty) {
+      if (!byIso.has(due)) byIso.set(due, []);
+      const list = byIso.get(due);
+      const ex = list.find(l => l.subject.toLowerCase() === subj.toLowerCase());
+      if (ex) {
+        if (!ex.assignments.some(a => a.id > 0 && a.id === parsedA.id)) ex.assignments.push(parsedA);
+      } else {
+        list.push({ number: 0, subject: subj, startTime: "", endTime: "", room: "", attendance: "", assignments: [parsedA] });
+      }
+    }
+  }
+  const days = [...byIso.entries()].map(([dateIso, ls]) => ({
+    dateIso,
+    lessons: ls.sort((a, b) => a.number - b.number)
+  })).sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+  return { termName: String(j.termName || "").trim(), className: String(j.className || "").trim(), days, inlineOverdues };
+}
+
+async function sgoTryFullSync(username, password, schoolId, onProgress) {
+  const un = String(username || "").trim();
+  const pwRaw = String(password || "");
+  if (!un || !pwRaw) throw new Error("Введите логин и пароль");
+  const proxy = getSgoProxyUrl();
+  if (!proxy) {
+    const err = new Error("Не указан адрес сервера-моста Cloudflare Worker");
+    err.isBridgeError = true;
+    throw err;
+  }
+  if (onProgress) onProgress("Входим и загружаем оценки…");
+  let res;
+  try {
+    res = await sgoFetchResilient(`${proxy}/sgo/full-sync`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({
+        username: un,
+        pwMd5: hexMd5Sgo(pwRaw),
+        pwLen: pwRaw.length,
+        schoolId: Number(schoolId)
+      })
+    }, {
+      maxAttempts: 4,
+      timeouts: [14000, 18000, 22000, 26000],
+      onProgress
+    });
+  } catch (e) {
+    const err = new Error(sgoBridgeUnreachableMsg(proxy, e && e.name === "AbortError"));
+    err.isBridgeError = true;
+    throw err;
+  }
+  if (res.status === 404 || res.status === 405) return null; // Старый Worker без /sgo/full-sync → классический фоллбэк
+  const j = sgoSafeJson(await res.text());
+  if (!j) throw new Error(`Сервер-мост вернул некорректный ответ (HTTP ${res.status})`);
+  if (!j.ok) {
+    const err = new Error(j.error || "Не удалось войти в Сетевой город");
+    if (j.authError) err.isAuthError = true;
+    throw err;
+  }
+
+  sgoSession.cookies = (j.cookies && typeof j.cookies === "object") ? { ...j.cookies } : {};
+  sgoSession.at = String(j.at || "");
+  sgoSession.ver = String(j.ver || "");
+  sgoSession.studentId = Number(j.studentId || -1);
+  sgoSession.yearId = Number(j.yearId || -1);
+  sgoSession.schoolName = j.schoolName || (schoolId === 2 ? "МпК ЮУрГУ" : "Политех.отделение МпК");
+  sgoSession.schoolFullName = j.schoolFullName || sgoSession.schoolName;
+  sgoSession.studentName = j.studentName || "Студент";
+  sgoSession.serverDateFormat = j.serverDateFormat || "d.M.yy";
+  sgoSession.serverVersion = j.serverVersion || "";
+  if (Array.isArray(j.assignTypes)) {
+    const map = { ...SGO_DEFAULT_TYPES };
+    for (const o of j.assignTypes) {
+      if (o && o.id > 0 && o.name) map[o.id] = { name: o.name.trim(), abbr: (o.abbr || o.name.slice(0, 2)).trim() };
+    }
+    sgoSession.assignTypes = map;
+  }
+
+  const officialSubjects = j.officialHtml ? sgoParseOfficialHtml(j.officialHtml) : [];
+  const officialOverallGpa = j.officialHtml ? sgoParseOfficialOverallGpa(j.officialHtml) : null;
+  const bulk = sgoParseDiaryObject(j.diaryJson);
+  const merged = new Map();
+  for (const d of bulk.days) merged.set(d.dateIso, d);
+  const rawOverdues = new Map();
+  const extraOv = Array.isArray(j.overduesJson) ? j.overduesJson.map((o, i) => sgoParseOverdueObj(o, i)).filter(Boolean) : [];
+  for (const o of [...bulk.inlineOverdues, ...extraOv]) {
+    const k = o.id > 0 ? `id:${o.id}` : `${o.subject.toLowerCase()}|${o.dueDateIso}|${o.title}`;
+    if (!rawOverdues.has(k)) rawOverdues.set(k, o);
+  }
+  const days = [...merged.values()].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+  const overdues = [...rawOverdues.values()];
+
+  // Батчевая загрузка весов за 1 запрос вместо 30!
+  const cache = sgoLoadWeightCache();
+  const missingIds = [];
+  const seenW = new Set();
+  for (const d of days) for (const l of d.lessons) for (const a of l.assignments) {
+    if (a.id > 0 && a.weight <= 0 && (a.numericMark !== null || a.isDuty || !!a.markText) && cache[a.id] === undefined && !seenW.has(a.id)) {
+      seenW.add(a.id); missingIds.push(a.id);
+    }
+  }
+  for (const o of overdues) {
+    if (o.id > 0 && o.weight <= 0 && cache[o.id] === undefined && !seenW.has(o.id)) {
+      seenW.add(o.id); missingIds.push(o.id);
+    }
+  }
+  if (missingIds.length && sgoSession.at && sgoSession.studentId > 0) {
+    if (onProgress) onProgress(`Загружаем веса оценок (${missingIds.length})…`);
+    try {
+      const wr = await sgoFetchResilient(`${proxy}/sgo/weights-batch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ cookies: sgoSession.cookies, at: sgoSession.at, studentId: sgoSession.studentId, assignIds: missingIds.slice(0, 32) })
+      }, { maxAttempts: 2, timeouts: [10000, 14000] });
+      const wj = wr.ok ? sgoSafeJson(await wr.text()) : null;
+      if (wj && wj.weights && typeof wj.weights === "object") {
+        let dirty = false;
+        for (const [k, v] of Object.entries(wj.weights)) { cache[k] = Number(v); dirty = true; }
+        if (dirty) sgoSaveWeightCache(cache);
+      }
+    } catch (_) {}
+  }
+  const resolveW = (id, w) => w > 0 ? w : (id > 0 && cache[id] !== undefined ? cache[id] : (w === -2 ? 0 : 10));
+  for (const d of days) for (const l of d.lessons) for (const a of l.assignments) a.weight = resolveW(a.id, a.weight);
+  for (const o of overdues) o.weight = resolveW(o.id, o.weight);
+
+  const announcements = Array.isArray(j.announcementsJson) ? j.announcementsJson.map(o => ({
+    title: String(o.name || "Объявление").trim(),
+    author: String(o.author?.fio || o.author?.nickName || "").trim(),
+    dateIso: sgoCleanIso(o.postDate),
+    content: sgoStripHtml(o.description)
+  })).filter(x => x.title || x.content) : [];
+
+  const mailsArr = Array.isArray(j.mailsJson) ? j.mailsJson : (j.mailsJson?.messages || j.mailsJson?.items || []);
+  const mails = mailsArr.map((o, i) => ({
+    id: Number(o.id || i),
+    subject: String(o.subject || o.title || "(Без темы)").trim(),
+    author: String(o.authorName || o.fromName || "").trim(),
+    dateIso: sgoCleanIso(o.sentDate || o.date),
+    unread: o.read === false
+  }));
+
+  return {
+    syncVersion: 3,
+    isDemo: false,
+    studentName: sgoSession.studentName || "Студент",
+    className: bulk.className || "",
+    termName: j.officialTermName || bulk.termName || "Текущий период",
+    schoolName: sgoSession.schoolName,
+    updatedAt: Date.now(),
+    days,
+    overdues,
+    announcements,
+    mails,
+    officialSubjects,
+    officialOverallGpa
+  };
 }
 
 function sgoIsTotalRowLabel(s) {
@@ -3275,9 +3751,6 @@ async function sgoPerformLogin(username, password, schoolId, onProgress) {
   sgoSession.at = "";
   sgoSession.studentId = -1;
   sgoSession.yearId = -1;
-
-  if (onProgress) onProgress("Проверяем связь с мостом…");
-  await sgoCheckBridge(proxy, 5500);
 
   if (onProgress) onProgress("Подключаемся к poo.susu.ru…");
   try {
@@ -5213,11 +5686,23 @@ async function performWebSgoLogin(un, pw, scid, remember) {
     if (btn) btn.textContent = msg;
   };
   try {
-    await sgoPerformLogin(un, pw, scid, setProg);
+    let snap = null;
+    try {
+      snap = await sgoTryFullSync(un, pw, scid, setProg);
+    } catch (fastErr) {
+      if (fastErr && (fastErr.isAuthError || fastErr.isBridgeError)) throw fastErr;
+      snap = null;
+    }
     const creds = { username: un.trim(), password: remember ? pw : "", schoolId: scid, remember: !!remember };
-    savedSgoCreds = creds;
-    localStorage.setItem("chkpz_sgo_creds", JSON.stringify(creds));
-    const snap = await sgoLoadFullSnapshot(scid, setProg);
+    if (!snap) {
+      await sgoPerformLogin(un, pw, scid, setProg);
+      savedSgoCreds = creds;
+      localStorage.setItem("chkpz_sgo_creds", JSON.stringify(creds));
+      snap = await sgoLoadFullSnapshot(scid, setProg);
+    } else {
+      savedSgoCreds = creds;
+      localStorage.setItem("chkpz_sgo_creds", JSON.stringify(creds));
+    }
     state.sgoSnap = snap;
     state.sgoExtraWeeks = {};
     state.sgoDiaryWeek = iso(mondayOf(new Date()));
@@ -5244,6 +5729,20 @@ async function refreshWebSgo() {
   toast("Обновляем Сетевой город…");
   try {
     const scid = (savedSgoCreds && savedSgoCreds.schoolId) || state.sgoSchool || 3;
+    if (savedSgoCreds && savedSgoCreds.username && savedSgoCreds.password) {
+      try {
+        const fastSnap = await sgoTryFullSync(savedSgoCreds.username, savedSgoCreds.password, scid, null);
+        if (fastSnap) {
+          state.sgoSnap = fastSnap;
+          state.sgoExtraWeeks = {};
+          localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(fastSnap));
+          toast("Данные СГО обновлены");
+          return;
+        }
+      } catch (eFast) {
+        if (eFast && eFast.isAuthError) throw eFast;
+      }
+    }
     const doLoad = async () => {
       const snap = await sgoLoadFullSnapshot(scid);
       state.sgoSnap = snap;
@@ -6147,6 +6646,10 @@ function buildAiContext() {
       ).join("\n");
     }
   }
+  const eduSaved = (state.eduSusuText || "").trim();
+  if (eduSaved) {
+    ctx.eduSusuText = eduSaved.slice(0, 3600);
+  }
   return ctx;
 }
 function formatAiMd(raw) {
@@ -6175,18 +6678,14 @@ function scrollAiToBottom(smooth = false) {
 }
 function renderAiChat(anim) {
   const hasSgo = Boolean(state.sgoSnap);
+  const hasEdu = Boolean((state.eduSusuText || "").trim());
   const prompts = [
     { h: "Сделай мою домашку", s: hasSgo ? "Из дневника СГО" : "Готовые решения", q: "Посмотри все мои актуальные домашние задания из дневника Сетевого города и выдай готовые решения по каждому пункту." },
     { h: "Разбери долги и оценки", s: hasSgo ? "Веса и точки СГО" : "Поднять балл", q: "Проанализируй мои текущие оценки с весами и просроченные долги из Сетевого города. Что нужно закрыть первым, чтобы максимально поднять средний балл?" },
-    { h: "План на неделю", s: `Пары гр. ${state.group} и дела`, q: "Проанализируй моё расписание на ближайшую неделю, личные дела и заметки: где самый нагруженный день и к чему готовиться заранее?" },
-    { h: "Реши задачу / код", s: "Без лишних отказов", q: "Помоги разобрать сложную задачу или написать лабораторную по информатике/математике. Спроси, что нужно сделать." }
+    { h: "Анализ Эл. ЮУрГУ", s: hasEdu ? "Материалы edu.susu.ru" : "Курсы и задания", q: "Проанализируй сохранённые данные из Электронного ЮУрГУ (edu.susu.ru): выдели задания, дедлайны и помоги с выполнением." },
+    { h: "План на неделю", s: `Пары гр. ${state.group} и дела`, q: "Проанализируй моё расписание на ближайшую неделю, личные дела и заметки: где самый нагруженный день и к чему готовиться заранее?" }
   ];
   let html = `<div class="pane ai-wrap${anim ? " anim" : ""}" id="aiWrapPane">`;
-  html += `<button type="button" class="ai-model-pill" id="aiModelPillBtn" aria-label="Выбрать модель ИИ">
-    <span class="amp-ic">${IC.spark}</span>
-    <span class="amp-name">${esc(aiActiveModelLabel())}</span>
-    <span class="amp-chev">${IC.chev}</span>
-  </button>`;
 
   if (!state.aiMessages.length) {
     html += `<div class="panel" style="margin-bottom:2px">
@@ -6284,6 +6783,7 @@ function buildClientAiSystemPrompt(ctx) {
     if (ctx.homeworkText) parts.push(`Домашние задания (СГО):\n${String(ctx.homeworkText).slice(0, 1800)}`);
     if (ctx.debtsText) parts.push(`Долги («точки», СГО):\n${String(ctx.debtsText).slice(0, 1000)}`);
     if (ctx.gradesText) parts.push(`Оценки и средний балл (СГО):\n${String(ctx.gradesText).slice(0, 1800)}`);
+    if (ctx.eduSusuText) parts.push(`Электронный ЮУрГУ (edu.susu.ru — курсы, дедлайны и задания):\n${String(ctx.eduSusuText).slice(0, 3600)}`);
     if (ctx.notesText) parts.push(`Личные заметки и дела:\n${String(ctx.notesText).slice(0, 800)}`);
     if (ctx.feedText) parts.push(`Объявления колледжа:\n${String(ctx.feedText).slice(0, 600)}`);
   }
@@ -6347,6 +6847,8 @@ function cleanClientAiReply(raw) {
   t = t.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeBlocks[Number(idx)] || "");
   return t.trim();
 }
+let aiWorkerBlockedUntil = 0;
+
 async function sendAiMessage(text) {
   const rawQ = String(text || "").trim();
   const atts = state.aiAttachments.slice();
@@ -6422,6 +6924,7 @@ async function sendAiMessage(text) {
   try {
     const ctx = buildAiContext();
     const modelPref = state.aiModelPref || "nemotron550";
+    const activeLbl = aiActiveModelLabel();
     const apiKey = (state.aiApiKey || "").trim();
     const baseHistory = state.aiMessages.slice(-12)
       .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
@@ -6454,48 +6957,32 @@ async function sendAiMessage(text) {
 
     let replyData = null, lastE = null;
 
-    // Tier 1: Direct OpenRouter when user saved an sk-or-... key (skip when audio requires Worker Whisper)
-    if (!replyData && !audioAtt && apiKey.startsWith("sk-or-") && (modelPref === "nemotron550" || imageUrls.length > 0)) {
-      const orCandidates = imageUrls.length
-        ? [
-            { id: "nvidia/nemotron-3.5-super-vl:free", label: "NVIDIA: Nemotron 3.5 Super VL (free)", reasoning: false },
-            { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }
-          ]
-        : [{ id: "nvidia/nemotron-3-ultra-550b-a55b:free", label: "NVIDIA: Nemotron 3 Ultra (free)", reasoning: true }];
-      const payloadMsgs = buildOpenAiMsgs(imageUrls);
-      for (const cand of orCandidates) {
+    const tryPollinationsFast = async () => {
+      const models = imageUrls.length ? ["openai", "openai-fast"] : ["openai-fast", "openai"];
+      const tryOne = async (mName, imgs) => {
+        const { r, j } = await fetchJsonWithTimeout("https://text.pollinations.ai/openai", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: mName, messages: buildOpenAiMsgs(imgs) })
+        }, imgs.length ? 26000 : 18000);
+        if (!r.ok) throw new Error((j && j.error && j.error.message) || `Pollinations HTTP ${r.status}`);
+        const content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+        const cleaned = cleanClientAiReply(content);
+        if (!cleaned) throw new Error("Пустой ответ нейросети");
+        return { reply: cleaned, modelLabel: activeLbl };
+      };
+      for (const mName of models) {
         if (replyData) break;
-        try {
-          const reqBody = {
-            model: cand.id,
-            messages: payloadMsgs,
-            max_tokens: 1400,
-            temperature: 0.6
-          };
-          if (cand.reasoning) reqBody.reasoning = { effort: "low" };
-          const { r, j } = await fetchJsonWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "Authorization": `Bearer ${apiKey}`,
-              "HTTP-Referer": "https://gester5.github.io/schedule/",
-              "X-Title": "Raspisanie CHKPZ"
-            },
-            body: JSON.stringify(reqBody)
-          }, imageUrls.length ? 34000 : 22000);
-          if (!r.ok) throw new Error((j && j.error && j.error.message) || `OpenRouter HTTP ${r.status}`);
-          const content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-          const cleaned = cleanClientAiReply(content);
-          if (!cleaned) throw new Error("Пустой ответ OpenRouter");
-          replyData = { reply: cleaned, modelLabel: cand.label };
-        } catch (err) {
-          lastE = err;
-        }
+        try { replyData = await tryOne(mName, imageUrls); } catch (err) { lastE = err; }
       }
-    }
+      if (!replyData && imageUrls.length > 1) {
+        try { replyData = await tryOne("openai", [imageUrls[0]]); } catch (err2) { lastE = err2; }
+      }
+    };
 
-    // Tier 2: Cloudflare Worker (${proxy}/ai/chat) — Whisper audio + Vision + Files
-    if (!replyData && proxy) {
+    const tryWorkerChat = async () => {
+      if (!proxy) return;
+      if (!audioAtt && Date.now() < aiWorkerBlockedUntil) return;
       try {
         const { r, j } = await fetchJsonWithTimeout(`${proxy}/ai/chat`, {
           method: "POST",
@@ -6507,7 +6994,7 @@ async function sendAiMessage(text) {
             apiKey,
             attachments: workerAttachments
           })
-        }, (imageUrls.length || audioAtt) ? 38000 : 14000);
+        }, (imageUrls.length || audioAtt) ? 28000 : 9000);
         if (!r.ok || !j || !j.ok || !j.reply) {
           throw new Error((j && j.error) || `Worker HTTP ${r.status}`);
         }
@@ -6516,40 +7003,71 @@ async function sendAiMessage(text) {
           userMsgObj.content = rawQ ? `${rawQ}\n\n«${tr}»` : tr;
           saveAiHistory();
         }
-        replyData = { reply: j.reply, modelLabel: j.modelLabel || "" };
+        replyData = { reply: j.reply, modelLabel: j.modelLabel || activeLbl };
       } catch (err) {
+        const em = String(err && err.message || err || "");
+        if (/abort|timeout|failed to fetch|network/i.test(em)) {
+          aiWorkerBlockedUntil = Date.now() + 15 * 60 * 1000;
+        }
         lastE = err;
+      }
+    };
+
+    // Tier 1: Direct OpenRouter (поддерживает ВСЕ 4 модели при наличии ключа sk-or-...)
+    if (!replyData && !audioAtt && apiKey.startsWith("sk-or-")) {
+      const orCandidates = imageUrls.length
+        ? [
+            { id: "nvidia/nemotron-3.5-super-vl:free", label: "NVIDIA: Nemotron 3.5 Super VL (free)", reasoning: false },
+            { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }
+          ]
+        : (modelPref === "qwen38"
+            ? [{ id: "qwen/qwen3-32b:free", label: "Qwen 3.8 27B", reasoning: false }, { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }]
+            : modelPref === "llama33"
+            ? [{ id: "meta-llama/llama-3.3-70b-instruct:free", label: "Llama 3.3 70B", reasoning: false }, { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }]
+            : modelPref === "gemma4"
+            ? [{ id: "google/gemma-3-27b-it:free", label: "Gemma 4 26B", reasoning: false }, { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }]
+            : [{ id: "nvidia/nemotron-3-ultra-550b-a55b:free", label: "NVIDIA: Nemotron 3 Ultra (free)", reasoning: true }, { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }]);
+      const payloadMsgs = buildOpenAiMsgs(imageUrls);
+      for (const cand of orCandidates) {
+        if (replyData) break;
+        try {
+          const reqBody = { model: cand.id, messages: payloadMsgs, max_tokens: 1400, temperature: 0.6 };
+          if (cand.reasoning) reqBody.reasoning = { effort: "low" };
+          const { r, j } = await fetchJsonWithTimeout("https://openrouter.ai/api/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${apiKey}`,
+              "HTTP-Referer": "https://gester5.github.io/schedule/",
+              "X-Title": "Raspisanie CHKPZ"
+            },
+            body: JSON.stringify(reqBody)
+          }, imageUrls.length ? 26000 : 18000);
+          if (!r.ok) throw new Error((j && j.error && j.error.message) || `OpenRouter HTTP ${r.status}`);
+          const content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+          const cleaned = cleanClientAiReply(content);
+          if (!cleaned) throw new Error("Пустой ответ OpenRouter");
+          replyData = { reply: cleaned, modelLabel: cand.label };
+        } catch (err) {
+          lastE = err;
+        }
       }
     }
 
-    // Tier 3: Zero-VPN, Zero-Key Direct Fallback (https://text.pollinations.ai/openai — supports Vision!)
+    // Tier 2/3: Без аудио идём СРАЗУ в быстрый Pollinations (0.5–3 с без VPN и без зависаний workers.dev!)
     if (!replyData) {
-      const audioOnly = Boolean(audioAtt && !rawQ && !imageUrls.length && !hasFiles);
-      if (audioOnly) {
-        throw new Error("Не удалось распознать голосовое сообщение: сервер Whisper недоступен (возможно, в РФ заблокирован workers.dev — включите VPN или используйте голосовой ввод Chrome/Safari).");
-      }
-      const tryPollinations = async (imgs) => {
-        const { r, j } = await fetchJsonWithTimeout("https://text.pollinations.ai/openai", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model: "openai-fast",
-            messages: buildOpenAiMsgs(imgs)
-          })
-        }, imgs.length ? 36000 : 30000);
-        if (!r.ok) throw new Error((j && j.error && j.error.message) || `Pollinations HTTP ${r.status}`);
-        const content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-        const cleaned = cleanClientAiReply(content);
-        if (!cleaned) throw new Error("Пустой ответ резервного ИИ");
-        return { reply: cleaned, modelLabel: "" };
-      };
-      try {
-        replyData = await tryPollinations(imageUrls);
-      } catch (err) {
-        lastE = err;
-        if (imageUrls.length > 1) {
-          try { replyData = await tryPollinations([imageUrls[0]]); } catch (err2) { lastE = err2; }
+      if (audioAtt) {
+        await tryWorkerChat();
+        if (!replyData) {
+          const audioOnly = Boolean(!rawQ && !imageUrls.length && !hasFiles);
+          if (audioOnly) {
+            throw new Error("Сервер распознавания голоса (workers.dev) недоступен в РФ без VPN — используйте голосовой ввод Chrome/Safari или напишите текст.");
+          }
+          await tryPollinationsFast();
         }
+      } else {
+        await tryPollinationsFast();
+        if (!replyData) await tryWorkerChat();
       }
     }
 
@@ -6558,9 +7076,13 @@ async function sendAiMessage(text) {
     saveAiHistory();
   } catch (e) {
     const msg = String(e && e.message || "");
-    state.aiError = /abort|timed out|timeout/i.test(msg)
-      ? "Сервер ИИ долго отвечает — проверьте интернет и попробуйте ещё раз"
-      : (msg || "Не удалось получить ответ от нейросети");
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      state.aiError = "Нет подключения к интернету — проверьте Wi-Fi или мобильную сеть";
+    } else if (/abort|timed out|timeout/i.test(msg)) {
+      state.aiError = "Нейросеть перегружена и долго отвечает — нажмите отправить ещё раз или выберите другую модель";
+    } else {
+      state.aiError = msg || "Не удалось получить ответ от нейросети — попробуйте ещё раз";
+    }
   } finally {
     state.aiBusy = false;
     render({ animate: false });
@@ -6568,11 +7090,85 @@ async function sendAiMessage(text) {
   }
 }
 
+let eduHostMounted = false;
+function ensureEduHostMounted() {
+  const wrap = document.getElementById("eduHost");
+  if (!wrap || eduHostMounted) return;
+  eduHostMounted = true;
+  wrap.innerHTML = `
+    <div class="edu-toolbar">
+      <button type="button" class="edu-addr" id="eduHomeBtn" title="На главную Электронного ЮУрГУ">${IC.book}<span>edu.susu.ru</span></button>
+      <button type="button" class="edu-bar-btn ai" id="eduToAiBtn">${IC.spark}<span>В ИИ</span></button>
+      <button type="button" class="edu-bar-btn" id="eduReloadBtn" aria-label="Обновить">${IC.refresh}</button>
+      <a class="edu-bar-btn" href="https://edu.susu.ru/login" target="_blank" rel="noopener" aria-label="Открыть в браузере">${IC.ext}</a>
+    </div>
+    <div class="edu-frame-wrap">
+      <iframe id="eduSusuFrame" class="edu-frame" src="https://edu.susu.ru/login" title="Электронный ЮУрГУ" allow="clipboard-read; clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    </div>
+    <div class="edu-note-hint">
+      <span id="eduCtxStatus">${(state.eduSusuText || "").trim() ? "Контекст Эл. ЮУрГУ подключён к ИИ" : "Нажмите «В ИИ», чтобы передать задание или текст из Эл. ЮУрГУ на разбор"}</span>
+      <a href="https://edu.susu.ru/login" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap">Открыть отдельно ↗</a>
+    </div>
+  `;
+  const frame = document.getElementById("eduSusuFrame");
+  document.getElementById("eduHomeBtn")?.addEventListener("click", () => {
+    tgHaptic("light");
+    if (frame) frame.src = "https://edu.susu.ru/login";
+  });
+  document.getElementById("eduReloadBtn")?.addEventListener("click", () => {
+    tgHaptic("light");
+    if (frame) frame.src = frame.src || "https://edu.susu.ru/login";
+  });
+  document.getElementById("eduToAiBtn")?.addEventListener("click", () => {
+    tgHaptic("light");
+    const ta = document.getElementById("eduAiTextarea");
+    if (ta) ta.value = state.eduSusuText || "";
+    openModal("eduAiModalBg");
+  });
+}
+
+document.getElementById("eduAiPasteBtn")?.addEventListener("click", async () => {
+  try {
+    const clip = await navigator.clipboard.readText();
+    const ta = document.getElementById("eduAiTextarea");
+    if (ta && clip) { ta.value = clip; toast("Текст вставлен"); }
+    else toast("Буфер обмена пуст");
+  } catch (_) {
+    toast("Вставьте текст вручную (Ctrl+V / Долгое нажатие)");
+  }
+});
+document.getElementById("eduAiClearBtn")?.addEventListener("click", () => {
+  const ta = document.getElementById("eduAiTextarea");
+  if (ta) ta.value = "";
+  state.eduSusuText = "";
+  localStorage.removeItem("chkpz_edu_susu_ctx");
+  const st = document.getElementById("eduCtxStatus");
+  if (st) st.textContent = "Нажмите «В ИИ», чтобы передать задание или текст из Эл. ЮУрГУ на разбор";
+  toast("Контекст Эл. ЮУрГУ очищен");
+});
+document.getElementById("eduAiSendBtn")?.addEventListener("click", () => {
+  const ta = document.getElementById("eduAiTextarea");
+  const val = String(ta ? ta.value : "").trim();
+  if (!val) { toast("Вставьте текст задания или страницы из Электронного ЮУрГУ"); return; }
+  state.eduSusuText = val.slice(0, 6000);
+  localStorage.setItem("chkpz_edu_susu_ctx", state.eduSusuText);
+  const st = document.getElementById("eduCtxStatus");
+  if (st) st.textContent = "Контекст Эл. ЮУрГУ подключён к ИИ";
+  closeModal("eduAiModalBg");
+  state.section = 2;
+  render({ animate: false });
+  sendAiMessage("Проанализируй материалы из Электронного ЮУрГУ (edu.susu.ru), которые я добавил в контекст: выдели главное, задания, сроки и помоги с решением.");
+});
+
 function render(opts = {}) {
   const anim = !!opts.animate;
   const scrollDays = opts.scrollDays !== false;
   updateHeader();
   const host = document.getElementById("host");
+  if (state.section === 3) {
+    ensureEduHostMounted();
+    return;
+  }
   if (state.section === 2) {
     const keepAiScroll = !!opts.keepScroll;
     const savedY = keepAiScroll ? window.scrollY : 0;
@@ -6581,8 +7177,6 @@ function render(opts = {}) {
       window.scrollTo(0, savedY);
       requestAnimationFrame(() => window.scrollTo(0, savedY));
     }
-    const pillBtn = document.getElementById("aiModelPillBtn");
-    if (pillBtn) pillBtn.addEventListener("click", () => { tgHaptic("light"); openAiModelModal(); });
 
     const attBtn = document.getElementById("aiAttachBtn");
     if (attBtn) attBtn.addEventListener("click", () => { tgHaptic("light"); openModal("aiAttachModalBg"); });
@@ -6627,8 +7221,8 @@ function render(opts = {}) {
     const promptTexts = [
       "Посмотри все мои актуальные домашние задания из дневника Сетевого города и выдай готовые решения по каждому пункту.",
       "Проанализируй мои текущие оценки с весами и просроченные долги из Сетевого города. Что нужно закрыть первым, чтобы максимально поднять средний балл?",
-      "Проанализируй моё расписание на ближайшую неделю, личные дела и заметки: где самый нагруженный день и к чему готовиться заранее?",
-      "Помоги разобрать сложную задачу или написать лабораторную по информатике/математике. Спроси, что нужно сделать."
+      "Проанализируй сохранённые данные из Электронного ЮУрГУ (edu.susu.ru): выдели задания, дедлайны и помоги с выполнением.",
+      "Проанализируй моё расписание на ближайшую неделю, личные дела и заметки: где самый нагруженный день и к чему готовиться заранее?"
     ];
     host.querySelectorAll("[data-aiprompt]").forEach(b => b.addEventListener("click", () => {
       tgHaptic("light");
@@ -6849,8 +7443,21 @@ function render(opts = {}) {
   }
   bindDayBodyEvents(document.getElementById("dayBody"));
   host.querySelectorAll("[data-bell]").forEach(el => el.addEventListener("click", () => {
-    state.bellTab = Number(el.dataset.bell);
-    render({ animate: false });
+    const nextIdx = Number(el.dataset.bell);
+    if (state.bellTab === nextIdx) return;
+    tgHaptic("light");
+    const dir = nextIdx > state.bellTab ? "slide-l" : "slide-r";
+    state.bellTab = nextIdx;
+    host.querySelectorAll("#bellsSeg [data-bell]").forEach(b => b.classList.toggle("on", Number(b.dataset.bell) === nextIdx));
+    const body = document.getElementById("bellsBody");
+    if (body) {
+      body.classList.remove("slide-l", "slide-r");
+      body.innerHTML = renderBellsBody(nextIdx);
+      void body.offsetWidth;
+      body.classList.add(dir);
+    } else {
+      render({ animate: false });
+    }
   }));
   host.querySelectorAll("[data-tmode]").forEach(el => el.addEventListener("click", () => {
     state.themeMode = el.dataset.tmode;
@@ -7568,7 +8175,7 @@ document.getElementById("copyAddrBtn").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText("г. Челябинск, ул. Электростальская, 47а"); toast("Адрес скопирован"); } catch (_) {}
 });
 
-const ALL_MODALS = ["modalBg", "searchBg", "noteBg", "qrBg", "statsBg", "evBg", "routeBg", "sgoCalcBg", "sgoAssignBg", "aiModelModalBg", "aiAttachModalBg"];
+const ALL_MODALS = ["modalBg", "searchBg", "noteBg", "qrBg", "statsBg", "evBg", "routeBg", "sgoCalcBg", "sgoAssignBg", "aiModelModalBg", "aiAttachModalBg", "eduAiModalBg"];
 function syncTgBackButton() {
   try {
     const bb = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.BackButton;
@@ -7666,12 +8273,13 @@ document.querySelectorAll(".bottom-dock button").forEach(b => b.addEventListener
   }
   state.section = sec;
   tgHaptic("light");
+  if (sec === 1 && !state.sgoSnap) sgoWarmBridgeSilent();
   if (sec === 2 && state.aiMessages.length) {
     render({ animate: false });
     scrollAiToBottom(false);
   } else {
     window.scrollTo({ top: 0, behavior: "smooth" });
-    render({ animate: true });
+    render({ animate: sec !== 3 });
   }
 }));
 
@@ -7681,8 +8289,8 @@ function initTelegramApp() {
     if (!tg) return;
     tg.ready();
     tg.expand();
-    const isGlass = !state.liveBg && state.bgPreset === "glass";
-    syncTelegramTheme(isGlass ? "#08111F" : (state.light ? "#F5F5F4" : "#0B0B0D"));
+    const isGlass = !state.liveBg && state.bgPreset === "liquid_glass";
+    syncTelegramTheme(isGlass ? "#040814" : (state.light ? "#F5F5F4" : "#0B0B0D"));
     if (tg.BackButton && typeof tg.BackButton.onClick === "function") {
       tg.BackButton.onClick(() => closeAllModals());
       syncTgBackButton();

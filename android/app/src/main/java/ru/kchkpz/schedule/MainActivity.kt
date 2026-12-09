@@ -38,6 +38,8 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -59,7 +61,7 @@ import java.util.Locale
 
 class MainActivity : Activity() {
 
-    private var mainSection = 0 // 0 = Расписание, 1 = Сетевой город, 2 = ИИ-помощник
+    private var mainSection = 0 // 0 = Расписание, 1 = Сетевой город, 2 = ИИ-помощник, 3 = Электронный ЮУрГУ
     private var activeTab = 0 // 0 = Пары, 1 = Звонки, 2 = Виджет, 3 = Настройки
     private var sgoTab = 0 // 0 = Оценки, 1 = Дневник, 2 = Отчёты, 3 = Лента
     private var sgoSnapshot: SgoSnapshot? = null
@@ -72,6 +74,8 @@ class MainActivity : Activity() {
     private lateinit var sgoUi: NetSchoolUi
     private lateinit var sgoReportsUi: NetSchoolReportsUi
     private lateinit var aiUi: AiAssistantUi
+    private lateinit var eduUi: EduSusuUi
+    private var eduFileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingAiAttachKind: String? = null
     private var selectedDate: LocalDate? = null
     private var selectedBellGroup = 0 // 0 = Обычные, 1 = Вторник, 2 = Суббота
@@ -86,6 +90,7 @@ class MainActivity : Activity() {
         private const val REQ_AI_ATTACH = 2041
         private const val REQ_RECORD_AUDIO = 2042
         private const val REQ_AI_SPEECH = 2043
+        private const val REQ_EDU_FILE = 2044
         private const val PWA_BASE_URL = "https://gester5.github.io/schedule/"
         private const val APK_DOWNLOAD_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk"
         private const val COLLEGE_ADDRESS = "г. Челябинск, ул. Электростальская, 47а"
@@ -131,9 +136,14 @@ class MainActivity : Activity() {
     private lateinit var navSgo: View
     private lateinit var navSgoIc: ImageView
     private lateinit var navSgoTxt: TextView
+    private lateinit var navEdu: View
+    private lateinit var navEduIc: ImageView
+    private lateinit var navEduTxt: TextView
     private lateinit var navAi: View
     private lateinit var navAiIc: ImageView
     private lateinit var navAiTxt: TextView
+    private lateinit var aiPinnedBar: FrameLayout
+    private lateinit var eduContainer: FrameLayout
     private lateinit var pullIndicator: LinearLayout
     private lateinit var pullIc: ImageView
     private lateinit var pullTxt: TextView
@@ -223,9 +233,14 @@ class MainActivity : Activity() {
         navSgo = findViewById(R.id.nav_sgo)
         navSgoIc = findViewById(R.id.nav_sgo_ic)
         navSgoTxt = findViewById(R.id.nav_sgo_txt)
+        navEdu = findViewById(R.id.nav_edu)
+        navEduIc = findViewById(R.id.nav_edu_ic)
+        navEduTxt = findViewById(R.id.nav_edu_txt)
         navAi = findViewById(R.id.nav_ai)
         navAiIc = findViewById(R.id.nav_ai_ic)
         navAiTxt = findViewById(R.id.nav_ai_txt)
+        aiPinnedBar = findViewById(R.id.ai_pinned_bar)
+        eduContainer = findViewById(R.id.edu_container)
         pullIndicator = findViewById(R.id.pull_indicator)
         pullIc = findViewById(R.id.pull_ic)
         pullTxt = findViewById(R.id.pull_txt)
@@ -322,6 +337,32 @@ class MainActivity : Activity() {
                 handleAiVoiceInputRequest()
             }
         )
+        eduUi = EduSusuUi(
+            act = this,
+            getPal = { pal },
+            haptic = { v -> haptic(v) },
+            onSendToAi = { prompt ->
+                mainSection = 2
+                updateBottomDock()
+                updateTabBar()
+                updateSectionChrome()
+                updateHeader()
+                renderCurrentTab(animate = false, autoScrollAi = true)
+                aiUi.sendPrompt(prompt)
+            },
+            onRequestFileChooser = { callback, intent ->
+                try { eduFileCallback?.onReceiveValue(null) } catch (_: Exception) {}
+                eduFileCallback = callback
+                try {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQ_EDU_FILE)
+                } catch (_: Exception) {
+                    try { eduFileCallback?.onReceiveValue(null) } catch (_: Exception) {}
+                    eduFileCallback = null
+                    Toast.makeText(this, "Не удалось открыть выбор файла", Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
 
         selectedBellGroup = when (LocalDate.now().dayOfWeek) {
             DayOfWeek.TUESDAY -> 1
@@ -359,6 +400,8 @@ class MainActivity : Activity() {
         navSchedule.setOnClickListener { switchMainSection(0) }
         attachPressScale(navSgo)
         navSgo.setOnClickListener { switchMainSection(1) }
+        attachPressScale(navEdu)
+        navEdu.setOnClickListener { switchMainSection(3) }
         attachPressScale(navAi)
         navAi.setOnClickListener { switchMainSection(2) }
 
@@ -418,10 +461,14 @@ class MainActivity : Activity() {
         super.onDestroy()
         uiHandler.removeCallbacks(liveTick)
         if (::aiUi.isInitialized) aiUi.release()
+        if (::eduUi.isInitialized) eduUi.release()
     }
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
+        if (mainSection == 3 && ::eduUi.isInitialized && eduUi.goBack()) {
+            return
+        }
         if (mainSection == 1 && sgoTab == 2 && ::sgoReportsUi.isInitialized && sgoReportsUi.closeReport()) {
             return
         }
@@ -464,6 +511,13 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_EDU_FILE) {
+            val cb = eduFileCallback
+            eduFileCallback = null
+            val res = WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+            try { cb?.onReceiveValue(res) } catch (_: Exception) {}
+            return
+        }
         if (requestCode == REQ_AI_ATTACH && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             val kind = pendingAiAttachKind
@@ -850,9 +904,26 @@ class MainActivity : Activity() {
         segBar.background = if (isNothing) pal.outlinePill(22f, density) else pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
         sgoSegBar.background = if (isNothing) pal.outlinePill(22f, density) else pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
         bottomDockDivider.setBackgroundColor(pal.divider)
-        bottomDock.setBackgroundColor(pal.dockBg)
+        bottomDock.background = pal.dockDrawable(density)
         updateBottomDock(animate = false)
         updateTabBar(animate = false)
+        if (::eduUi.isInitialized) eduUi.applyTheme()
+        refreshAiPinnedBar()
+    }
+
+    private fun refreshAiPinnedBar() {
+        if (!::aiPinnedBar.isInitialized || !::aiUi.isInitialized) return
+        if (mainSection == 2) {
+            aiPinnedBar.visibility = View.VISIBLE
+            aiPinnedBar.removeAllViews()
+            aiPinnedBar.addView(aiUi.buildPinnedModelBar(), FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        } else {
+            aiPinnedBar.visibility = View.GONE
+            if (aiPinnedBar.childCount > 0) aiPinnedBar.removeAllViews()
+        }
     }
 
     private fun springPop(v: View) {
@@ -863,37 +934,37 @@ class MainActivity : Activity() {
     }
 
     private fun animateSpringCascade(root: View, slideDir: Int = 0) {
+        val decel = DecelerateInterpolator(1.8f)
         val vg = root as? ViewGroup
         if (vg == null || vg.childCount == 0) {
+            root.animate().cancel()
             root.alpha = 0f
-            root.translationX = if (slideDir != 0) dp(26 * slideDir).toFloat() else 0f
-            root.translationY = if (slideDir == 0) dp(14).toFloat() else 0f
-            root.scaleX = 0.96f
-            root.scaleY = 0.96f
+            root.translationX = if (slideDir != 0) dp(20 * slideDir).toFloat() else 0f
+            root.translationY = if (slideDir == 0) dp(10).toFloat() else 0f
             root.animate()
-                .alpha(1f).translationX(0f).translationY(0f).scaleX(1f).scaleY(1f)
-                .setDuration(320).setInterpolator(springEase).start()
+                .alpha(1f).translationX(0f).translationY(0f)
+                .setDuration(240L).setInterpolator(decel).start()
             return
         }
-        val count = vg.childCount.coerceAtMost(10)
+        val count = vg.childCount
         for (i in 0 until count) {
             val child = vg.getChildAt(i) ?: continue
             if (child.visibility != View.VISIBLE) continue
             child.animate().cancel()
             child.alpha = 0f
-            child.translationX = if (slideDir != 0) dp(24 * slideDir).toFloat() else 0f
-            child.translationY = if (slideDir == 0) dp(18).toFloat() else dp(6).toFloat()
-            child.scaleX = 0.955f
-            child.scaleY = 0.955f
+            child.translationX = if (slideDir != 0) dp(18 * slideDir).toFloat() else 0f
+            child.translationY = if (slideDir == 0) dp(12).toFloat() else dp(4).toFloat()
+            child.scaleX = 0.985f
+            child.scaleY = 0.985f
             child.animate()
                 .alpha(1f)
                 .translationX(0f)
                 .translationY(0f)
                 .scaleX(1f)
                 .scaleY(1f)
-                .setStartDelay(i * 34L)
-                .setDuration(350L)
-                .setInterpolator(springEase)
+                .setStartDelay((i.coerceAtMost(7)) * 22L)
+                .setDuration(240L)
+                .setInterpolator(decel)
                 .start()
         }
     }
@@ -904,6 +975,7 @@ class MainActivity : Activity() {
         val onSched = mainSection == 0
         val onSgo = mainSection == 1
         val onAi = mainSection == 2
+        val onEdu = mainSection == 3
         val activeFg = if (isNothing) Color.BLACK else pal.accent
         val activeBg = { if (isNothing) pal.primaryBtnBg(20f, density) else pal.box(pillCol, 0, 12f, density) }
 
@@ -915,12 +987,16 @@ class MainActivity : Activity() {
         navSgoIc.setColorFilter(if (onSgo) activeFg else pal.muted)
         navSgoTxt.setTextColor(if (onSgo) activeFg else pal.muted)
 
+        navEdu.background = if (onEdu) activeBg() else null
+        navEduIc.setColorFilter(if (onEdu) activeFg else pal.muted)
+        navEduTxt.setTextColor(if (onEdu) activeFg else pal.muted)
+
         navAi.background = if (onAi) activeBg() else null
         navAiIc.setColorFilter(if (onAi) activeFg else pal.muted)
         navAiTxt.setTextColor(if (onAi) activeFg else pal.muted)
 
         if (animate) {
-            val activeNav = when (mainSection) { 1 -> navSgo; 2 -> navAi; else -> navSchedule }
+            val activeNav = when (mainSection) { 1 -> navSgo; 2 -> navAi; 3 -> navEdu; else -> navSchedule }
             springPop(activeNav)
         }
     }
@@ -981,10 +1057,12 @@ class MainActivity : Activity() {
         val inSched = mainSection == 0
         val inSgo = mainSection == 1
         val inAi = mainSection == 2
+        val inEdu = mainSection == 3
         val hasSgo = sgoSnapshot != null
         topTitle.text = when (mainSection) {
             1 -> "Сетевой город"
             2 -> "ИИ-помощник"
+            3 -> "Электронный ЮУрГУ"
             else -> "Расписание"
         }
         btnGroup.visibility = if (inSched) View.VISIBLE else View.GONE
@@ -994,6 +1072,10 @@ class MainActivity : Activity() {
         btnAiClear.visibility = if (inAi && aiUi.messages.isNotEmpty()) View.VISIBLE else View.GONE
         segBar.visibility = if (inSched) View.VISIBLE else View.GONE
         sgoSegBar.visibility = if (inSgo && hasSgo) View.VISIBLE else View.GONE
+        eduContainer.visibility = if (inEdu) View.VISIBLE else View.GONE
+        scrollView.visibility = if (inEdu) View.GONE else View.VISIBLE
+        pullIndicator.visibility = if (inEdu) View.GONE else View.VISIBLE
+        refreshAiPinnedBar()
     }
 
     private fun updateTabBar(animate: Boolean = true) {
@@ -1019,6 +1101,10 @@ class MainActivity : Activity() {
     }
 
     private fun updateHeader() {
+        if (mainSection == 3) {
+            topSubtitle.text = "ЮУрГУ · edu.susu.ru · портал обучения"
+            return
+        }
         if (mainSection == 2) {
             topSubtitle.text = "${aiUi.activeModelLabel()} · гр. ${Repo.group(this)}"
             return
@@ -1413,6 +1499,15 @@ class MainActivity : Activity() {
         val savedScrollY = if (preserveScroll) scrollView.scrollY else 0
         updStatusTxt = null
         updateSectionChrome()
+        if (mainSection == 3) {
+            val eduView = eduUi.getOrCreateView()
+            if (eduView.parent == null) {
+                eduContainer.removeAllViews()
+                eduContainer.addView(eduView)
+            }
+            eduUi.applyTheme()
+            return
+        }
         val view = when (mainSection) {
             2 -> aiUi.buildView()
             1 -> {
@@ -3068,16 +3163,107 @@ class MainActivity : Activity() {
         val names = listOf("Обычные", "Вторник", "Суббота")
         val subs = listOf("Пн, Ср, Чт, Пт · по 45 мин", "Сокращённые · 60 мин", "Сокращённые · по 30 мин")
         val chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val chipViews = ArrayList<TextView>(names.size)
+        val bellsBody = FrameLayout(this)
+
+        fun styleChips() {
+            chipViews.forEachIndexed { idx, tv ->
+                val on = idx == selectedBellGroup
+                tv.setTextColor(if (on) pal.onAccent else pal.text2)
+                tv.background = if (on) pal.grad(14f, density, diag = true)
+                else pal.ripple(pal.box(pal.surfaceSoft, pal.borderSoft, 14f, density))
+            }
+        }
+
+        fun buildBellsContent(groupIdx: Int): View {
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            col.addView(TextView(this).apply {
+                text = subs[groupIdx]
+                textSize = 12.5f
+                setTextColor(pal.muted)
+            }, lpMatchWrap(bottom = dp(12)))
+
+            val slots = when (groupIdx) {
+                1 -> Repo.BELLS_TUESDAY
+                2 -> Repo.BELLS_SHORT
+                else -> Repo.BELLS_REGULAR
+            }
+
+            for (s in slots) {
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = pal.box(pal.surfaceSoft, pal.border, 16f, density)
+                    setPadding(dp(12), dp(11), dp(14), dp(11))
+                }
+                card.addView(TextView(this).apply {
+                    text = s.n.toString()
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    setTextColor(pal.accent)
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    background = pal.box(pal.badgeBg, pal.border, 10f, density)
+                }, LinearLayout.LayoutParams(dp(34), dp(34)))
+
+                val timesRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                s.times.forEachIndexed { idx, slotTime ->
+                    timesRow.addView(TextView(this).apply {
+                        text = slotTime
+                        textSize = 13.5f
+                        setTextColor(pal.text)
+                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        background = pal.box(pal.badgeBg, pal.border, 10f, density)
+                        setPadding(dp(9), dp(5), dp(9), dp(5))
+                    }, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { if (idx > 0) leftMargin = dp(8) })
+                }
+                card.addView(timesRow, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    leftMargin = dp(12)
+                })
+                col.addView(card, lpMatchWrap(bottom = dp(6)))
+
+                if (s.breakAfter != null) {
+                    val brk = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                        background = if (s.isBigBreak) pal.pillBg(density)
+                        else pal.box(pal.surfaceSoft, pal.borderSoft, 14f, density)
+                        setPadding(dp(12), dp(if (s.isBigBreak) 7 else 5), dp(12), dp(if (s.isBigBreak) 7 else 5))
+                    }
+                    brk.addView(iconView(
+                        if (s.isBigBreak) R.drawable.ic_coffee else R.drawable.ic_clock,
+                        if (s.isBigBreak) 13 else 11,
+                        if (s.isBigBreak) pal.accent else pal.muted
+                    ))
+                    brk.addView(TextView(this).apply {
+                        text = s.breakAfter
+                        textSize = if (s.isBigBreak) 12f else 11.5f
+                        setTextColor(if (s.isBigBreak) pal.accent else pal.muted)
+                        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                        setPadding(dp(6), 0, 0, 0)
+                    })
+                    col.addView(brk, lpMatchWrap(bottom = dp(8)))
+                }
+            }
+            return col
+        }
+
         names.forEachIndexed { i, title ->
-            val on = i == selectedBellGroup
             val chip = TextView(this).apply {
                 text = title
                 textSize = 13f
                 gravity = Gravity.CENTER
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(if (on) pal.onAccent else pal.text2)
-                background = if (on) pal.grad(14f, density, diag = true)
-                else pal.ripple(pal.box(pal.surfaceSoft, pal.borderSoft, 14f, density))
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 isClickable = true
                 isFocusable = true
@@ -3085,88 +3271,33 @@ class MainActivity : Activity() {
             attachPressScale(chip)
             chip.setOnClickListener {
                 if (selectedBellGroup != i) {
+                    haptic(chip)
+                    val dir = if (i > selectedBellGroup) 1 else -1
                     selectedBellGroup = i
-                    renderCurrentTab(animate = true)
+                    styleChips()
+                    val nextBody = buildBellsContent(selectedBellGroup)
+                    bellsBody.removeAllViews()
+                    bellsBody.addView(nextBody)
+                    nextBody.alpha = 0f
+                    nextBody.translationX = dp(18 * dir).toFloat()
+                    nextBody.animate()
+                        .alpha(1f)
+                        .translationX(0f)
+                        .setDuration(200L)
+                        .setInterpolator(DecelerateInterpolator(1.8f))
+                        .start()
                 }
             }
+            chipViews.add(chip)
             chipsRow.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 if (i < names.lastIndex) rightMargin = dp(8)
             })
         }
+        styleChips()
         root.addView(chipsRow, lpMatchWrap(bottom = dp(10)))
 
-        root.addView(TextView(this).apply {
-            text = subs[selectedBellGroup]
-            textSize = 12.5f
-            setTextColor(pal.muted)
-        }, lpMatchWrap(bottom = dp(12)))
-
-        val slots = when (selectedBellGroup) {
-            1 -> Repo.BELLS_TUESDAY
-            2 -> Repo.BELLS_SHORT
-            else -> Repo.BELLS_REGULAR
-        }
-
-        for (s in slots) {
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = pal.box(pal.surfaceSoft, pal.border, 16f, density)
-                setPadding(dp(12), dp(11), dp(14), dp(11))
-            }
-            card.addView(TextView(this).apply {
-                text = s.n.toString()
-                textSize = 14f
-                gravity = Gravity.CENTER
-                setTextColor(pal.accent)
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                background = pal.box(pal.badgeBg, pal.border, 10f, density)
-            }, LinearLayout.LayoutParams(dp(34), dp(34)))
-
-            val timesRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            s.times.forEachIndexed { idx, slotTime ->
-                timesRow.addView(TextView(this).apply {
-                    text = slotTime
-                    textSize = 13.5f
-                    setTextColor(pal.text)
-                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                    background = pal.box(pal.badgeBg, pal.border, 10f, density)
-                    setPadding(dp(9), dp(5), dp(9), dp(5))
-                }, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { if (idx > 0) leftMargin = dp(8) })
-            }
-            card.addView(timesRow, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                leftMargin = dp(12)
-            })
-            root.addView(card, lpMatchWrap(bottom = dp(6)))
-
-            if (s.breakAfter != null) {
-                val brk = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER
-                    background = if (s.isBigBreak) pal.pillBg(density)
-                    else pal.box(pal.surfaceSoft, pal.borderSoft, 14f, density)
-                    setPadding(dp(12), dp(if (s.isBigBreak) 7 else 5), dp(12), dp(if (s.isBigBreak) 7 else 5))
-                }
-                brk.addView(iconView(
-                    if (s.isBigBreak) R.drawable.ic_coffee else R.drawable.ic_clock,
-                    if (s.isBigBreak) 13 else 11,
-                    if (s.isBigBreak) pal.accent else pal.muted
-                ))
-                brk.addView(TextView(this).apply {
-                    text = s.breakAfter
-                    textSize = if (s.isBigBreak) 12f else 11.5f
-                    setTextColor(if (s.isBigBreak) pal.accent else pal.muted)
-                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                    setPadding(dp(6), 0, 0, 0)
-                })
-                root.addView(brk, lpMatchWrap(bottom = dp(8)))
-            }
-        }
+        bellsBody.addView(buildBellsContent(selectedBellGroup))
+        root.addView(bellsBody, lpMatchWrap())
         return root
     }
 

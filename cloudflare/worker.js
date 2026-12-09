@@ -1,5 +1,5 @@
 /**
- * Расписание ЧКПЗ · Cloudflare Worker (v2.7.0)
+ * Расписание ЧКПЗ · Cloudflare Worker (v2.8.0)
  * 1) Прозрачный stateless HTTPS-мост к https://poo.susu.ru (/sgo/*) для iPhone PWA / Web / Telegram Mini App
  * 2) Бесплатный мультимодальный ИИ-помощник (/ai/chat + /ai/transcribe) с полным контекстом приложения (ДЗ, оценки, долги, пары, заметки):
  *    - Флагман 550B: NVIDIA Nemotron 3 Ultra 550B / Vision Nemotron 3.5 Super VL (OpenRouter :free / NVIDIA NIM, через Worker без VPN из РФ)
@@ -16,7 +16,7 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "2.7.0";
+const WORKER_VERSION = "2.8.0";
 const NEMOTRON_OR_MODELS = [
   "nvidia/nemotron-3-ultra-550b-a55b:free",
   "nvidia/nemotron-3.5-super-vl:free",
@@ -229,6 +229,475 @@ async function handleSgoProxy(request, env, url) {
 }
 
 // =============================================================================
+// 1A. SINGLE-REQUEST STATELESS SGO FULL-SYNC (/sgo/full-sync) & WEIGHTS BATCH (/sgo/weights-batch)
+// =============================================================================
+
+function sgoCp1251Bytes(str) {
+  const s = String(str || "");
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    let b = 0;
+    if (c <= 255) b = c;
+    else if (c >= 1040 && c <= 1103) b = c - 848;
+    else if (c === 1025) b = 168;
+    else if (c === 1105) b = 184;
+    else if (c === 8470) b = 185;
+    out[i] = b & 0xff;
+  }
+  return out;
+}
+
+function sgoMd5Hex(str) {
+  const bytes = sgoCp1251Bytes(str);
+  const n = bytes.length;
+  const totalLen = (((n + 8) >>> 6) + 1) << 6;
+  const buf = new Uint8Array(totalLen);
+  buf.set(bytes);
+  buf[n] = 0x80;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(totalLen - 8, (n << 3) >>> 0, true);
+  dv.setUint32(totalLen - 4, (n >>> 29) >>> 0, true);
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  const S = [
+    7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,
+    5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,
+    4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,
+    6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21
+  ];
+  const K = new Uint32Array(64);
+  for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
+  const M = new Uint32Array(16);
+  for (let off = 0; off < totalLen; off += 64) {
+    for (let j = 0; j < 16; j++) M[j] = dv.getUint32(off + j * 4, true);
+    let A = a0, B = b0, C = c0, D = d0;
+    for (let i = 0; i < 64; i++) {
+      let F, g;
+      if (i < 16) { F = (B & C) | (~B & D); g = i; }
+      else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) & 15; }
+      else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) & 15; }
+      else { F = C ^ (B | ~D); g = (7 * i) & 15; }
+      const tmp = D;
+      D = C; C = B;
+      const x = (A + F + K[i] + M[g]) >>> 0;
+      B = (B + ((x << S[i]) | (x >>> (32 - S[i])))) >>> 0;
+      A = tmp;
+    }
+    a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
+  }
+  const out = new Uint8Array(16);
+  const odv = new DataView(out.buffer);
+  odv.setUint32(0, a0, true); odv.setUint32(4, b0, true); odv.setUint32(8, c0, true); odv.setUint32(12, d0, true);
+  return Array.from(out).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function sgoFormBody(obj) {
+  return Object.entries(obj).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v ?? ""))}`).join("&");
+}
+
+function sgoSafeParse(txt) {
+  try { return JSON.parse(txt); } catch (_) { return null; }
+}
+
+function sgoCleanIsoDate(raw) {
+  const s = String(raw || "").trim();
+  return (s.length >= 10 && s[4] === "-" && s[7] === "-") ? s.slice(0, 10) : "";
+}
+
+function createSgoJar(initialCookies) {
+  const jar = Object.assign({}, initialCookies && typeof initialCookies === "object" ? initialCookies : {});
+  return {
+    jar,
+    header() {
+      return Object.entries(jar).map(([k, v]) => `${k}=${v}`).join("; ");
+    },
+    capture(headers) {
+      for (const sc of extractSetCookies(headers)) {
+        const pair = String(sc).split(";")[0];
+        const eq = pair.indexOf("=");
+        if (eq > 0) {
+          const k = pair.slice(0, eq).trim();
+          const v = pair.slice(eq + 1).trim();
+          if (k) jar[k] = v;
+        }
+      }
+    }
+  };
+}
+
+async function sgoInternalFetch(jarObj, atToken, path, opts = {}) {
+  const method = opts.method || "GET";
+  const headers = new Headers();
+  headers.set("User-Agent", SGO_UA);
+  headers.set("Referer", SGO_PORTAL_URL);
+  headers.set("Origin", SGO_ORIGIN);
+  headers.set("X-Requested-With", "XMLHttpRequest");
+  headers.set("Accept", "application/json, text/plain, */*");
+  const ck = jarObj.header();
+  if (ck) headers.set("Cookie", ck);
+  if (atToken && opts.useAuth !== false) headers.set("at", atToken);
+  let body = undefined;
+  if (method === "POST") {
+    const rawStr = opts.body ?? "";
+    const bytes = new TextEncoder().encode(rawStr);
+    headers.set("Content-Type", opts.contentType || "application/x-www-form-urlencoded; charset=UTF-8");
+    headers.set("Content-Length", String(bytes.byteLength));
+    body = bytes.byteLength > 0 ? bytes : "";
+  }
+  const ctrl = new AbortController();
+  const tmr = setTimeout(() => ctrl.abort(), opts.timeoutMs || 10000);
+  try {
+    const res = await fetch(SGO_ORIGIN + path, { method, headers, body, redirect: "manual", signal: ctrl.signal });
+    jarObj.capture(res.headers);
+    const loc = res.headers.get("Location") || "";
+    const text = await res.text();
+    const isSecWarn = (res.status === 200 && text.length < 1500 && /SecurityWarning\.asp/i.test(text)) ||
+      (res.status >= 300 && res.status < 400 && /SecurityWarning\.asp/i.test(loc));
+    if (opts.allowSecRetry !== false && atToken && opts.useAuth !== false && isSecWarn) {
+      try {
+        await sgoInternalFetch(jarObj, atToken, "/asp/SecurityWarning.asp", {
+          method: "POST",
+          body: sgoFormBody({ at: atToken, WarnType: "2" }),
+          allowSecRetry: false,
+          timeoutMs: 6000
+        });
+      } catch (_) {}
+      return sgoInternalFetch(jarObj, atToken, path, { ...opts, allowSecRetry: false });
+    }
+    return { code: res.status, body: text, location: loc };
+  } finally {
+    clearTimeout(tmr);
+  }
+}
+
+async function handleSgoFullSync(request, env) {
+  const ch = corsHeaders(request, env);
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: ch });
+  if (!ch["Access-Control-Allow-Origin"]) return jsonResp({ ok: false, error: "Origin not allowed" }, 403, ch);
+  if (request.method !== "POST") return jsonResp({ ok: false, error: "Method not allowed" }, 405, ch);
+
+  let req;
+  try { req = await request.json(); } catch (_) { return jsonResp({ ok: false, error: "Invalid JSON" }, 400, ch); }
+
+  const un = String(req.username || "").trim();
+  const rawPw = typeof req.password === "string" ? req.password : "";
+  const pwMd5In = String(req.pwMd5 || "").trim().toLowerCase();
+  const pwMd5 = /^[0-9a-f]{32}$/.test(pwMd5In) ? pwMd5In : (rawPw ? sgoMd5Hex(rawPw) : "");
+  const pwLen = Number.isFinite(Number(req.pwLen)) && Number(req.pwLen) > 0 ? Math.min(64, Number(req.pwLen)) : rawPw.length;
+  const schoolId = Number(req.schoolId || 1);
+  if (!un || !pwMd5) return jsonResp({ ok: false, error: "Введите логин и пароль" }, 400, ch);
+
+  const jarObj = createSgoJar();
+  const sess = {
+    cid: 2, sid: 74, pid: -1, cn: 1, sft: 2,
+    schoolName: schoolId === 2 ? "МпК ЮУрГУ" : "Политех.отделение МпК",
+    schoolFullName: "",
+    at: "", ver: "", studentId: -1, yearId: -1,
+    studentName: "", serverDateFormat: "d.M.yy", serverVersion: "",
+    assignTypes: null
+  };
+
+  try {
+    // 1. Prepare login form + logindata + auth/getdata (3 быстрых серверных запроса по датацентру)
+    const pr = await sgoInternalFetch(jarObj, "", "/webapi/prepareloginform", { useAuth: false, timeoutMs: 9000 });
+    const pj = pr.code === 200 ? sgoSafeParse(pr.body) : null;
+    if (pj) {
+      if (pj.cid != null) sess.cid = pj.cid;
+      if (pj.sid != null) sess.sid = pj.sid;
+      if (pj.pid != null) sess.pid = pj.pid;
+      if (pj.cn != null) sess.cn = pj.cn;
+      if (pj.sft != null) sess.sft = pj.sft;
+      const found = (pj.schools || []).find(x => Number(x.id) === schoolId);
+      if (found && found.name) sess.schoolName = found.name;
+    }
+
+    await sgoInternalFetch(jarObj, "", "/webapi/logindata", { useAuth: false, timeoutMs: 8000 });
+    const gd = await sgoInternalFetch(jarObj, "", "/webapi/auth/getdata", { method: "POST", body: "", useAuth: false, timeoutMs: 9000 });
+    if (gd.code !== 200 || !gd.body) {
+      return jsonResp({ ok: false, error: `Сервер poo.susu.ru вернул HTTP ${gd.code} на этапе авторизации` }, 502, ch);
+    }
+    const aj = sgoSafeParse(gd.body);
+    if (!aj || !aj.salt) {
+      return jsonResp({ ok: false, error: "Не удалось получить параметры входа с poo.susu.ru" }, 502, ch);
+    }
+    const lt = String(aj.lt || ""), ver = String(aj.ver || ""), salt = String(aj.salt || "");
+    sess.ver = ver;
+
+    const pw2 = sgoMd5Hex(salt + pwMd5);
+    const pw = pw2.slice(0, Math.min(pwLen || pw2.length, pw2.length));
+    const form = sgoFormBody({
+      LoginType: "1", cid: sess.cid, sid: sess.sid, pid: sess.pid,
+      cn: sess.cn, sft: sess.sft, scid: schoolId,
+      UN: un, PW: pw, lt, pw2, ver
+    });
+    const lr = await sgoInternalFetch(jarObj, "", "/webapi/login", { method: "POST", body: form, useAuth: false, timeoutMs: 11000 });
+    if (lr.code === 409 || lr.code === 400 || lr.code === 401) {
+      const ej = sgoSafeParse(lr.body);
+      return jsonResp({ ok: false, authError: true, error: (ej && ej.message) || "Неверный логин или пароль" }, 200, ch);
+    }
+    if (lr.code < 200 || lr.code >= 300 || !lr.body) {
+      return jsonResp({ ok: false, error: `Ошибка входа poo.susu.ru (HTTP ${lr.code})` }, 502, ch);
+    }
+    const lj = sgoSafeParse(lr.body);
+    if (!lj || !lj.at) {
+      return jsonResp({ ok: false, authError: true, error: (lj && (lj.errorMessage || lj.message)) || "Неверный логин или пароль" }, 200, ch);
+    }
+    sess.at = String(lj.at);
+    sess.studentName = String(lj.accountInfo?.user?.name || "").trim();
+
+    if (lj.entryPoint && /SecurityWarning/i.test(String(lj.entryPoint))) {
+      await sgoInternalFetch(jarObj, sess.at, "/asp/SecurityWarning.asp", {
+        method: "POST", body: sgoFormBody({ at: sess.at, WarnType: "2" }), allowSecRetry: false, timeoutMs: 6000
+      }).catch(() => {});
+    }
+
+    // 2. Init + metadata в параллель (5 subrequests)
+    const [initR, yrR, cxR, scR, trR] = await Promise.all([
+      sgoInternalFetch(jarObj, sess.at, "/webapi/student/diary/init", { timeoutMs: 9000 }).catch(() => ({ code: 0, body: "" })),
+      sgoInternalFetch(jarObj, sess.at, "/webapi/years/current", { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" })),
+      sgoInternalFetch(jarObj, sess.at, "/webapi/context", { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" })),
+      sgoInternalFetch(jarObj, sess.at, `/webapi/schools/${schoolId}/card`, { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" })),
+      sgoInternalFetch(jarObj, sess.at, "/webapi/grade/assignment/types?all=false", { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" }))
+    ]);
+
+    if (initR.code === 401) return jsonResp({ ok: false, authError: true, error: "Сессия отклонена сервером" }, 200, ch);
+    const ij = initR.code === 200 ? sgoSafeParse(initR.body) : null;
+    if (ij) {
+      const curKey = Number(ij.currentStudentId || 0);
+      const studs = ij.students || [];
+      const picked = studs.find(s => Number(s.studentId) === curKey) || studs[curKey] || studs[0];
+      if (picked) {
+        sess.studentId = Number(picked.studentId || -1);
+        const nk = String(picked.nickName || picked.name || "").trim();
+        if (nk) sess.studentName = nk;
+      }
+    }
+    const yj = yrR.code === 200 ? sgoSafeParse(yrR.body) : null;
+    if (yj && yj.id) sess.yearId = Number(yj.id);
+    const cj = cxR.code === 200 ? sgoSafeParse(cxR.body) : null;
+    if (cj) {
+      if (sess.yearId <= 0) sess.yearId = Number(cj.schoolYearId || cj.yearId || -1);
+      if (sess.studentId <= 0) sess.studentId = Number(cj.userId || -1);
+      if (cj.dateFormat) sess.serverDateFormat = String(cj.dateFormat).trim();
+      if (cj.version) sess.serverVersion = String(cj.version).trim();
+    }
+    if (sess.yearId <= 0) {
+      const yl = await sgoInternalFetch(jarObj, sess.at, "/webapi/mysettings/yearlist", { timeoutMs: 6000 }).catch(() => ({ code: 0, body: "" }));
+      const ylj = yl.code === 200 ? sgoSafeParse(yl.body) : null;
+      if (Array.isArray(ylj) && ylj[0]?.id) sess.yearId = Number(ylj[0].id);
+    }
+    const scj = scR.code === 200 ? sgoSafeParse(scR.body) : null;
+    if (scj?.commonInfo?.fullSchoolName) sess.schoolFullName = String(scj.commonInfo.fullSchoolName).trim();
+    const trj = trR.code === 200 ? sgoSafeParse(trR.body) : null;
+    if (Array.isArray(trj)) sess.assignTypes = trj;
+
+    // 3. Официальный отчёт успеваемости (SignalR внутри датацентра) + параллельно дневник/долги/объявления/почта
+    let officialHtml = "", termStart = "", termEnd = "", officialTermName = "";
+    const fetchOfficial = async () => {
+      if (sess.studentId <= 0 || sess.yearId <= 0) return;
+      let meta = null;
+      for (const ep of ["/webapi/reports/studenttotal", "/webapi/v2/reports/studenttotal"]) {
+        const r = await sgoInternalFetch(jarObj, sess.at, ep, { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" }));
+        const j = r.code === 200 ? sgoSafeParse(r.body) : null;
+        if (j && Array.isArray(j.filterSources)) { meta = j; break; }
+      }
+      if (!meta) return;
+      const fs = meta.filterSources;
+      const findF = (...ids) => fs.find(f => ids.some(id => String(f.filterId || "").toLowerCase() === id.toLowerCase()));
+      const pickV = f => {
+        if (!f) return "";
+        if (f.defaultValue && String(f.defaultValue) !== "null") return String(f.defaultValue).trim();
+        return String(f.items?.[0]?.value || "").trim();
+      };
+      const sidVal = pickV(findF("SID")) || String(sess.studentId);
+      const pclidVal = pickV(findF("PCLID", "PCLID_IUP")).split("_")[0].trim();
+      const termF = findF("TERMID");
+      const termVal = pickV(termF);
+      officialTermName = String((termF?.items || []).find(x => String(x.value || "").trim() === termVal)?.title || "").trim();
+      const extrPeriod = pf => {
+        const ro = pf?.defaultRange || pf?.range;
+        const s = sgoCleanIsoDate(ro?.start), e = sgoCleanIsoDate(ro?.end);
+        return (s && e) ? [s, e] : null;
+      };
+      let pair = extrPeriod(findF("period"));
+      if (!pair && termVal) {
+        const ib = JSON.stringify({ params: null, selectedData: [{ filterId: "TERMID", filterValue: termVal }] });
+        const ir = await sgoInternalFetch(jarObj, sess.at, "/webapi/reports/studenttotal/initfilters", {
+          method: "POST", body: ib, contentType: "application/json; charset=UTF-8", timeoutMs: 6000
+        }).catch(() => ({ code: 0, body: "" }));
+        const ij2 = ir.code === 200 ? sgoSafeParse(ir.body) : null;
+        if (Array.isArray(ij2)) pair = extrPeriod(ij2.find(x => String(x.filterId || "").toLowerCase() === "period"));
+      }
+      if (pair) { termStart = pair[0]; termEnd = pair[1]; }
+      if (!pclidVal || !termStart || !termEnd) return;
+
+      const reqBody = JSON.stringify({
+        params: [
+          { name: "DATEFORMAT", value: sess.serverDateFormat || "d.M.yy" },
+          { name: "SCHOOLYEARID", value: String(sess.yearId) },
+          { name: "SERVERTIMEZONE", value: 5 },
+          { name: "FULLSCHOOLNAME", value: sess.schoolFullName || sess.schoolName }
+        ],
+        selectedData: [
+          { filterId: "SID", filterValue: sidVal },
+          { filterId: "PCLID", filterValue: pclidVal },
+          ...(termVal ? [{ filterId: "TERMID", filterValue: termVal }] : []),
+          { filterId: "period", filterValue: `${termStart}T00:00 - ${termEnd}T00:00` }
+        ]
+      });
+      const connData = '[{"name":"queuehub"}]';
+      const verQs = sess.ver ? `&_=${encodeURIComponent(sess.ver)}` : "";
+      const negR = await sgoInternalFetch(jarObj, sess.at, `/webapi/signalr/negotiate?clientProtocol=1.5&connectionData=${encodeURIComponent(connData)}&at=${encodeURIComponent(sess.at)}${verQs}`, { timeoutMs: 6000 }).catch(() => ({ code: 0, body: "" }));
+      const negJ = negR.code === 200 ? sgoSafeParse(negR.body) : null;
+      const connToken = String(negJ?.ConnectionToken || "").trim();
+      const connId = String(negJ?.ConnectionId || "").trim();
+      if (!connToken) return;
+
+      const vp = sess.serverVersion.split(".").map(Number);
+      const isV24 = (vp[0] || 0) > 5 || ((vp[0] || 0) === 5 && (vp[1] || 0) >= 24);
+      const qEps = isV24 ? ["/webapi/v2/reports/studenttotal/queue", "/webapi/reports/studenttotal/queue"] : ["/webapi/reports/studenttotal/queue", "/webapi/v2/reports/studenttotal/queue"];
+      let taskId = -1;
+      for (const ep of qEps) {
+        const qr = await sgoInternalFetch(jarObj, sess.at, ep, { method: "POST", body: reqBody, contentType: "application/json; charset=UTF-8", timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" }));
+        const qj = qr.code === 200 ? sgoSafeParse(qr.body) : null;
+        if (qj && Number(qj.taskId) > 0) { taskId = Number(qj.taskId); break; }
+      }
+      if (taskId <= 0) return;
+
+      const srQs = `transport=longPolling&clientProtocol=1.5&connectionData=${encodeURIComponent(connData)}&connectionToken=${encodeURIComponent(connToken)}&tid=${encodeURIComponent(connId.slice(0, 1) || "1")}&at=${encodeURIComponent(sess.at)}${verQs}`;
+      const connR = await sgoInternalFetch(jarObj, sess.at, `/webapi/signalr/connect?${srQs}`, { method: "POST", body: "", timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" }));
+      const connJ = connR.code === 200 ? sgoSafeParse(connR.body) : null;
+      if (!connJ) return;
+      let msgId = connJ.C || "";
+      const startR = await sgoInternalFetch(jarObj, sess.at, `/webapi/signalr/start?${srQs}`, { timeoutMs: 6000 }).catch(() => ({ code: 0, body: "" }));
+      if (startR.code !== 200) return;
+
+      const sendPayload = JSON.stringify({ I: 0, H: "queuehub", M: "StartTask", A: isV24 ? [taskId, "report-v2"] : [taskId] });
+      await sgoInternalFetch(jarObj, sess.at, `/webapi/signalr/send?${srQs}`, { method: "POST", body: `data=${encodeURIComponent(sendPayload)}`, timeoutMs: 6000 }).catch(() => {});
+
+      let fileCode = "";
+      const deadline = Date.now() + 9000;
+      try {
+        for (let i = 0; i < 6 && Date.now() < deadline; i++) {
+          const pollR = await sgoInternalFetch(jarObj, sess.at, `/webapi/signalr/poll?${srQs}`, {
+            method: "POST", body: sgoFormBody({ messageId: msgId }), timeoutMs: 6500
+          }).catch(() => ({ code: 0, body: "" }));
+          const pj2 = pollR.code === 200 ? sgoSafeParse(pollR.body) : null;
+          if (!pj2) break;
+          if (pj2.C) msgId = pj2.C;
+          let failed = false;
+          for (const mo of (pj2.M || [])) {
+            const mn = String(mo.M || "").toLowerCase();
+            if (mn === "complete") { fileCode = String(mo.A?.[0]?.Data || mo.A?.[0]?.data || "").trim(); break; }
+            if (mn === "error") { failed = true; break; }
+          }
+          if (fileCode || failed) break;
+        }
+      } finally {
+        sgoInternalFetch(jarObj, sess.at, `/webapi/signalr/abort?${srQs}`, { method: "POST", body: "", timeoutMs: 2500 }).catch(() => {});
+      }
+      if (fileCode) {
+        const fr = await sgoInternalFetch(jarObj, sess.at, `/webapi/files/${fileCode}`, { timeoutMs: 8000 }).catch(() => ({ code: 0, body: "" }));
+        if (fr.code === 200 && fr.body) officialHtml = fr.body;
+      }
+    };
+
+    const locNow = nowLocal();
+    const fallbackStartIso = String(req.termStartIso || "").trim() || (
+      locNow.getUTCMonth() >= 8 ? `${locNow.getUTCFullYear()}-09-01`
+        : (locNow.getUTCMonth() === 0 && locNow.getUTCDate() <= 10 ? `${locNow.getUTCFullYear() - 1}-09-01` : `${locNow.getUTCFullYear()}-01-01`)
+    );
+    const mon = new Date(locNow.getTime());
+    const dow = mon.getUTCDay();
+    mon.setUTCDate(mon.getUTCDate() - (dow === 0 ? 6 : dow - 1));
+    const endDt = new Date(mon.getTime() + 13 * 86400000);
+    const fallbackEndIso = String(req.termEndIso || "").trim() || isoFromLocal(endDt);
+
+    // Запускаем официальный отчёт + объявления + почту параллельно
+    const [, annR, mailR] = await Promise.all([
+      fetchOfficial().catch(() => {}),
+      sgoInternalFetch(jarObj, sess.at, "/webapi/announcements?take=20", { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" })),
+      sgoInternalFetch(jarObj, sess.at, "/webapi/mail/messages?folder=1&page=1&pageSize=12", { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" }))
+    ]);
+
+    const finalStart = termStart || fallbackStartIso;
+    const finalEnd = fallbackEndIso;
+    const diaryQs = `studentId=${sess.studentId}&yearId=${sess.yearId}&weekStart=${finalStart}&weekEnd=${finalEnd}&withLaAssigns=true&withPastMandatory=true`;
+    const [diaryR, overdueR] = await Promise.all([
+      sgoInternalFetch(jarObj, sess.at, `/webapi/student/diary?${diaryQs}`, { timeoutMs: 11000 }).catch(() => ({ code: 0, body: "" })),
+      sgoInternalFetch(jarObj, sess.at, `/webapi/student/diary/pastMandatory?studentId=${sess.studentId}&yearId=${sess.yearId}&weekStart=${finalStart}&weekEnd=${finalEnd}`, { timeoutMs: 8000 }).catch(() => ({ code: 0, body: "" }))
+    ]);
+
+    return jsonResp({
+      ok: true,
+      cookies: jarObj.jar,
+      at: sess.at,
+      ver: sess.ver,
+      studentId: sess.studentId,
+      yearId: sess.yearId,
+      schoolName: sess.schoolName,
+      schoolFullName: sess.schoolFullName,
+      studentName: sess.studentName,
+      serverDateFormat: sess.serverDateFormat,
+      serverVersion: sess.serverVersion,
+      assignTypes: sess.assignTypes,
+      termStart: finalStart,
+      termEnd: finalEnd,
+      officialTermName,
+      officialHtml,
+      diaryJson: diaryR.code === 200 ? sgoSafeParse(diaryR.body) : null,
+      overduesJson: overdueR.code === 200 ? sgoSafeParse(overdueR.body) : null,
+      announcementsJson: annR.code === 200 ? sgoSafeParse(annR.body) : null,
+      mailsJson: mailR.code === 200 ? sgoSafeParse(mailR.body) : null
+    }, 200, ch);
+  } catch (err) {
+    const isAbort = err && err.name === "AbortError";
+    return jsonResp(
+      { ok: false, error: isAbort ? "Сервер poo.susu.ru слишком долго отвечает (timeout)" : `Ошибка подключения к poo.susu.ru: ${String(err && err.message || err)}` },
+      isAbort ? 504 : 502,
+      ch
+    );
+  }
+}
+
+async function handleSgoWeightsBatch(request, env) {
+  const ch = corsHeaders(request, env);
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: ch });
+  if (!ch["Access-Control-Allow-Origin"]) return jsonResp({ ok: false, error: "Origin not allowed" }, 403, ch);
+  if (request.method !== "POST") return jsonResp({ ok: false, error: "Method not allowed" }, 405, ch);
+
+  let req;
+  try { req = await request.json(); } catch (_) { return jsonResp({ ok: false, error: "Invalid JSON" }, 400, ch); }
+  const at = String(req.at || "").trim();
+  const studentId = Number(req.studentId || 0);
+  const rawIds = Array.isArray(req.assignIds) ? req.assignIds.map(Number).filter(n => Number.isFinite(n) && n > 0).slice(0, 32) : [];
+  if (!at || studentId <= 0 || !rawIds.length) {
+    return jsonResp({ ok: true, weights: {} }, 200, ch);
+  }
+
+  const jarObj = createSgoJar(req.cookies);
+  const weights = {};
+  let idx = 0;
+  const worker = async () => {
+    while (idx < rawIds.length) {
+      const aid = rawIds[idx++];
+      try {
+        const r = await sgoInternalFetch(jarObj, at, `/webapi/student/diary/assigns/${aid}?studentId=${studentId}`, { timeoutMs: 6500 });
+        if (r.code === 200 && r.body.trim().startsWith("{")) {
+          const j = sgoSafeParse(r.body);
+          if (j && j.weight !== undefined && j.weight !== null) {
+            const n = Number(j.weight);
+            if (Number.isFinite(n) && n >= 0) weights[aid] = Math.max(0, Math.min(1000, Math.round(n)));
+          }
+        }
+      } catch (_) {}
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker(), worker()]);
+  return jsonResp({ ok: true, weights }, 200, ch);
+}
+
+// =============================================================================
 // 1B. FREE CLOUDFLARE WORKERS AI STUDY ASSISTANT (/ai/chat)
 // =============================================================================
 
@@ -250,6 +719,7 @@ function buildAiSystemPrompt(ctx) {
     if (ctx.homeworkText) parts.push(`Домашние задания из дневника Сетевого города:\n${String(ctx.homeworkText).slice(0, 2000)}`);
     if (ctx.debtsText) parts.push(`Просроченные задания / долги («точки») из Сетевого города:\n${String(ctx.debtsText).slice(0, 1200)}`);
     if (ctx.gradesText) parts.push(`Оценки, средний балл и последние отметки из Сетевого города:\n${String(ctx.gradesText).slice(0, 2000)}`);
+    if (ctx.eduSusuText) parts.push(`Электронный ЮУрГУ (edu.susu.ru — курсы, дедлайны и открытая страница):\n${String(ctx.eduSusuText).slice(0, 3600)}`);
     if (ctx.notesText) parts.push(`Личные заметки и дела студента:\n${String(ctx.notesText).slice(0, 900)}`);
     if (ctx.feedText) parts.push(`Объявления колледжа:\n${String(ctx.feedText).slice(0, 700)}`);
   }
@@ -854,7 +1324,7 @@ async function fetchScheduleJson() {
   for (const base of DATA_MIRRORS) {
     try {
       const r = await fetch(`${base}?t=${Math.floor(Date.now() / 30000)}`, {
-        headers: { "User-Agent": "chkpz-worker/2.7.0" }
+        headers: { "User-Agent": "chkpz-worker/2.8.0" }
       });
       if (!r.ok) continue;
       const j = await r.json();
@@ -1400,6 +1870,8 @@ export default {
         service: "chkpz-schedule-worker",
         version: WORKER_VERSION,
         sgoProxy: true,
+        sgoFullSync: true,
+        sgoWeightsBatch: true,
         aiEnabled: Boolean(env && env.AI),
         aiMultimodal: true,
         aiTranscribe: Boolean(env && env.AI),
@@ -1412,6 +1884,14 @@ export default {
         telegramBot: Boolean(env && env.TG_BOT_TOKEN),
         kvBound: Boolean(env && env.BOT_KV)
       }, 200, ch);
+    }
+
+    if (url.pathname === "/sgo/full-sync") {
+      return handleSgoFullSync(request, env);
+    }
+
+    if (url.pathname === "/sgo/weights-batch") {
+      return handleSgoWeightsBatch(request, env);
     }
 
     if (url.pathname.startsWith("/sgo/")) {

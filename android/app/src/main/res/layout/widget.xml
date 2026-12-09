@@ -28,10 +28,10 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:paddingLeft="14dp"
-        android:paddingTop="12dp"
-        android:paddingRight="12dp"
-        android:paddingBottom="12dp">
+        android:paddingLeft="12dp"
+        android:paddingTop="9dp"
+        android:paddingRight="10dp"
+        android:paddingBottom="8dp">
 
         <!-- Шапка: день недели, дата и кнопки навигации -->
         <LinearLayout
@@ -63,7 +63,7 @@
                         android:singleLine="true"
                         android:text="Расписание"
                         android:textColor="@color/text"
-                        android:textSize="18sp" />
+                        android:textSize="16sp" />
 
                     <TextView
                         android:id="@+id/head_group"
@@ -86,7 +86,7 @@
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="2dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -98,7 +98,7 @@
                         android:includeFontPadding="false"
                         android:singleLine="true"
                         android:textColor="@color/muted"
-                        android:textSize="12sp" />
+                        android:textSize="11sp" />
 
                     <TextView
                         android:id="@+id/head_rel"
@@ -121,31 +121,31 @@
 
             <ImageView
                 android:id="@+id/btn_prev"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
                 android:background="@drawable/btn_icon"
                 android:contentDescription="Предыдущий день"
-                android:padding="7dp"
+                android:padding="6dp"
                 android:src="@drawable/ic_chevron_left" />
 
             <ImageView
                 android:id="@+id/btn_next"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:layout_marginLeft="5dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginLeft="4dp"
                 android:background="@drawable/btn_icon"
                 android:contentDescription="Следующий день"
-                android:padding="7dp"
+                android:padding="6dp"
                 android:src="@drawable/ic_chevron_right" />
 
             <ImageView
                 android:id="@+id/btn_refresh"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:layout_marginLeft="5dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginLeft="4dp"
                 android:background="@drawable/btn_icon"
                 android:contentDescription="Обновить"
-                android:padding="8dp"
+                android:padding="7dp"
                 android:src="@drawable/ic_refresh" />
         </LinearLayout>
 
@@ -154,13 +154,13 @@
             android:id="@+id/status_box"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="6dp"
             android:background="@drawable/status_bg"
             android:orientation="vertical"
-            android:paddingLeft="10dp"
-            android:paddingTop="7dp"
-            android:paddingRight="10dp"
-            android:paddingBottom="7dp">
+            android:paddingLeft="9dp"
+            android:paddingTop="5dp"
+            android:paddingRight="9dp"
+            android:paddingBottom="5dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -170,8 +170,8 @@
 
                 <ImageView
                     android:id="@+id/status_icon"
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
+                    android:layout_width="13dp"
+                    android:layout_height="13dp"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_clock" />
 
@@ -179,13 +179,13 @@
                     android:id="@+id/status_text"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="7dp"
+                    android:layout_marginLeft="6dp"
                     android:layout_weight="1"
                     android:ellipsize="end"
                     android:includeFontPadding="false"
                     android:singleLine="true"
                     android:textColor="@color/text_2"
-                    android:textSize="12sp" />
+                    android:textSize="11.5sp" />
 
                 <TextView
                     android:id="@+id/status_right"
@@ -196,14 +196,14 @@
                     android:includeFontPadding="false"
                     android:singleLine="true"
                     android:textColor="@color/accent"
-                    android:textSize="12sp" />
+                    android:textSize="11.5sp" />
             </LinearLayout>
 
             <ImageView
                 android:id="@+id/status_progress"
                 android:layout_width="match_parent"
-                android:layout_height="5dp"
-                android:layout_marginTop="6dp"
+                android:layout_height="4dp"
+                android:layout_marginTop="4dp"
                 android:importantForAccessibility="no"
                 android:scaleType="fitXY"
                 android:visibility="gone" />
@@ -212,7 +212,7 @@
                 android:id="@+id/status_time_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="2dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:visibility="gone">
@@ -226,7 +226,7 @@
                     android:includeFontPadding="false"
                     android:singleLine="true"
                     android:textColor="@color/muted"
-                    android:textSize="10.5sp" />
+                    android:textSize="10sp" />
 
                 <TextView
                     android:id="@+id/status_remaining"
@@ -237,15 +237,15 @@
                     android:includeFontPadding="false"
                     android:singleLine="true"
                     android:textColor="@color/accent"
-                    android:textSize="10.5sp" />
+                    android:textSize="10sp" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Список пар (прокручивается, если не влезает) -->
+        <!-- Список пар (в 4×3 влезает 3 пары без скролла, при 4–6 плавно прокручивается) -->
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="6dp"
             android:layout_weight="1">
 
             <ListView
@@ -253,7 +253,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:divider="@android:color/transparent"
-                android:dividerHeight="6dp"
+                android:dividerHeight="4dp"
                 android:listSelector="@android:color/transparent"
                 android:scrollbars="none" />
 

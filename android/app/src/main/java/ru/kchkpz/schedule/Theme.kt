@@ -7,12 +7,16 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.ClipDrawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -88,6 +92,238 @@ class DottedFrameDrawable(
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
+/**
+ * Apple iOS 26 «Liquid Glass»: прозрачное кристаллическое тело с диагональным градиентом,
+ * преломляющий спекулярный кант (светлый верх-лево -> холодный голубой низ-право),
+ * изогнутый верхний блик, мягкая нижняя глубина и (для активной пары) призматическое свечение.
+ * Всё рисуется через drawRoundRect с шейдерами — без clipPath, поэтому края сглажены и на HW-канвасе.
+ */
+class LiquidGlassDrawable(
+    private val radiusDp: Float,
+    density: Float,
+    private val kind: Kind = Kind.CARD,
+    private val tint: Int = 0,
+    private val rimStrength: Float = 1f
+) : Drawable() {
+    enum class Kind { CARD, RAISED, PILL, TAB, NOW, NEXT, PAST, MODAL, DOCK }
+
+    private val d = density.coerceAtLeast(1f)
+    val cornerRadiusPx: Float get() = radiusDp * d
+
+    private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; isDither = true }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; isDither = true }
+    private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; isDither = true }
+    private val depthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; isDither = true }
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val innerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val rect = RectF()
+    private val sheenMatrix = Matrix()
+    private var alphaMul = 255
+    private var baseColor = 0
+    private var hasGlow = false
+
+    private val rimW = (if (kind == Kind.NOW) 1.4f else if (kind == Kind.TAB) 1.2f else 1.15f) * d
+    private val innerW = 0.8f * d
+
+    private fun a(f: Float, r: Int, g: Int, b: Int): Int =
+        Color.argb((f.coerceIn(0f, 1f) * 255f).toInt(), r, g, b)
+
+    private fun a(f: Float, rgb: Int): Int = a(f, Color.red(rgb), Color.green(rgb), Color.blue(rgb))
+
+    /** Подмешивает оттенок акцента к холодному голубому стеклу (для NEXT / пилюль / акцентных кантов). */
+    private fun mixRgb(c1: Int, c2: Int, t: Float): Int {
+        val k = t.coerceIn(0f, 1f)
+        return Color.rgb(
+            (Color.red(c1) + (Color.red(c2) - Color.red(c1)) * k).toInt(),
+            (Color.green(c1) + (Color.green(c2) - Color.green(c1)) * k).toInt(),
+            (Color.blue(c1) + (Color.blue(c2) - Color.blue(c1)) * k).toInt()
+        )
+    }
+
+    override fun onBoundsChange(bounds: Rect) {
+        super.onBoundsChange(bounds)
+        rebuild(bounds)
+    }
+
+    private fun rebuild(b: Rect) {
+        if (b.width() <= 0 || b.height() <= 0) return
+        val l = b.left.toFloat(); val t = b.top.toFloat()
+        val r = b.right.toFloat(); val btm = b.bottom.toFloat()
+        val w = r - l; val h = btm - t
+        val ice = Color.rgb(147, 210, 255)
+        val tintRgb = if (tint != 0) Color.rgb(Color.red(tint), Color.green(tint), Color.blue(tint)) else ice
+        val bodyK = when (kind) {
+            Kind.PAST -> 0.55f
+            Kind.MODAL -> 0.70f
+            Kind.DOCK -> 0.75f
+            Kind.RAISED, Kind.PILL -> 0.88f
+            else -> 1f
+        }
+
+        // 0. Подложка: лёгкое затемнение для читаемости (Android не умеет backdrop-blur), у модалок/дока — плотная.
+        baseColor = when (kind) {
+            Kind.MODAL -> a(0.92f, 9, 18, 38)
+            Kind.DOCK -> a(0.84f, 7, 15, 33)
+            Kind.PAST -> a(0.08f, 4, 10, 26)
+            Kind.TAB -> 0
+            else -> a(0.15f, 4, 10, 26)
+        }
+
+        // 1. Многоступенчатое диагональное прозрачное тело.
+        val bodyCols = when (kind) {
+            Kind.NOW -> intArrayOf(a(0.26f, 235, 250, 255), a(0.12f, 153, 233, 255), a(0.19f, 129, 140, 248))
+            Kind.TAB -> intArrayOf(a(0.32f, 255, 255, 255), a(0.17f, 210, 235, 255), a(0.23f, 150, 200, 255))
+            Kind.NEXT, Kind.PILL -> if (tint != 0) intArrayOf(
+                a(0.17f * bodyK, 255, 255, 255),
+                a(0.08f * bodyK, mixRgb(Color.rgb(190, 225, 255), tintRgb, 0.35f)),
+                a(0.15f * bodyK, mixRgb(Color.rgb(120, 175, 255), tintRgb, 0.65f))
+            ) else intArrayOf(a(0.18f * bodyK, 255, 255, 255), a(0.08f * bodyK, 190, 225, 255), a(0.13f * bodyK, 120, 175, 255))
+            else -> intArrayOf(a(0.18f * bodyK, 255, 255, 255), a(0.08f * bodyK, 190, 225, 255), a(0.13f * bodyK, 120, 175, 255))
+        }
+        bodyPaint.shader = LinearGradient(l, t, r, btm, bodyCols, floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
+
+        // 1b. Призматическое внутреннее свечение активной пары.
+        hasGlow = kind == Kind.NOW || kind == Kind.TAB
+        if (hasGlow) {
+            val gr = (maxOf(w, h) * 0.62f).coerceAtLeast(1f)
+            glowPaint.shader = RadialGradient(
+                l + w * 0.14f, t + h * 0.18f, gr,
+                intArrayOf(a(if (kind == Kind.NOW) 0.22f else 0.12f, 153, 233, 255), a(0.06f, 129, 140, 248), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+            )
+        } else glowPaint.shader = null
+
+        // 3. Изогнутая верхняя спекулярная полоса (эллипс от верхней кромки, ~28% высоты).
+        val sheenH = (h * 0.28f).coerceIn(minOf(h * 0.45f, 9f * d), 72f * d).coerceAtLeast(1f)
+        val sheenA = when (kind) {
+            Kind.NOW, Kind.TAB -> 0.24f
+            Kind.PAST -> 0.09f
+            Kind.MODAL, Kind.DOCK -> 0.12f
+            else -> 0.16f
+        }
+        val sheen = RadialGradient(
+            0f, 0f, 100f,
+            intArrayOf(a(sheenA, 255, 255, 255), a(sheenA * 0.45f, 255, 255, 255), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+        )
+        sheenMatrix.reset()
+        sheenMatrix.setScale((w * 0.78f) / 100f, (sheenH * 1.3f) / 100f)
+        sheenMatrix.postTranslate(l + w * 0.42f, t - sheenH * 0.3f)
+        sheen.setLocalMatrix(sheenMatrix)
+        sheenPaint.shader = sheen
+
+        // 3b. Мягкая нижняя глубина.
+        val depthH = (h * 0.24f).coerceIn(1f, 48f * d)
+        depthPaint.shader = LinearGradient(
+            0f, btm - depthH, 0f, btm,
+            intArrayOf(Color.TRANSPARENT, a(if (kind == Kind.PAST) 0.08f else 0.16f, 0, 8, 28)),
+            null, Shader.TileMode.CLAMP
+        )
+
+        // 2. Фирменный преломляющий кант: белый верх-лево -> почти прозрачная середина -> ледяной низ-право.
+        val rk = rimStrength.coerceIn(0f, 1.4f) * (if (kind == Kind.PAST) 0.55f else 1f)
+        val rimCols = when (kind) {
+            Kind.NOW -> intArrayOf(a(0.95f, 0x99, 0xE9, 0xFF), a(0.80f, 255, 255, 255), a(0.85f, 0x81, 0x8C, 0xF8))
+            Kind.TAB -> intArrayOf(a(0.80f, 255, 255, 255), a(0.22f, 255, 255, 255), a(0.55f, 147, 210, 255))
+            else -> intArrayOf(a(0.68f * rk, 255, 255, 255), a(0.14f * rk, 255, 255, 255), a((if (tint != 0) 0.62f else 0.42f) * rk, tintRgb))
+        }
+        rimPaint.strokeWidth = rimW
+        rimPaint.shader = LinearGradient(l, t, r, btm, rimCols, floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP)
+
+        // 2b. Внутренний тонкий отблеск (двойная кромка толщины стекла).
+        innerRimPaint.strokeWidth = innerW
+        innerRimPaint.shader = LinearGradient(
+            l, t, r, btm,
+            intArrayOf(a(0.12f * rk.coerceAtMost(1f), 255, 255, 255), Color.TRANSPARENT, a(0.16f * rk.coerceAtMost(1f), 180, 225, 255)),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+        )
+        applyAlpha()
+    }
+
+    private fun applyAlpha() {
+        val m = alphaMul
+        basePaint.color = Color.argb((Color.alpha(baseColor) * m) / 255, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+        bodyPaint.alpha = m
+        glowPaint.alpha = m
+        sheenPaint.alpha = m
+        depthPaint.alpha = m
+        rimPaint.alpha = m
+        innerRimPaint.alpha = m
+    }
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.width() <= 2 || b.height() <= 2) return
+        if (bodyPaint.shader == null) rebuild(b)
+        val maxR = min(b.width(), b.height()) / 2f
+        val rad = cornerRadiusPx.coerceIn(0f, maxR)
+        rect.set(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
+
+        if (Color.alpha(baseColor) > 0) canvas.drawRoundRect(rect, rad, rad, basePaint)
+        canvas.drawRoundRect(rect, rad, rad, bodyPaint)
+        if (hasGlow) canvas.drawRoundRect(rect, rad, rad, glowPaint)
+        canvas.drawRoundRect(rect, rad, rad, depthPaint)
+        canvas.drawRoundRect(rect, rad, rad, sheenPaint)
+
+        if (kind == Kind.DOCK && rad < 1f) {
+            // Полноширинный док: только верхняя световая кромка.
+            val y = b.top + rimW * 0.5f
+            canvas.drawLine(rect.left, y, rect.right, y, rimPaint)
+            return
+        }
+        val o = rimW * 0.5f
+        if (b.width() > o * 4f && b.height() > o * 4f) {
+            rect.set(b.left + o, b.top + o, b.right - o, b.bottom - o)
+            val ro = (rad - o).coerceAtLeast(0f)
+            canvas.drawRoundRect(rect, ro, ro, rimPaint)
+            val io = rimW + innerW * 0.5f + 0.4f * d
+            if (b.width() > io * 4f && b.height() > io * 4f) {
+                rect.set(b.left + io, b.top + io, b.right - io, b.bottom - io)
+                val ri = (rad - io).coerceAtLeast(0f)
+                canvas.drawRoundRect(rect, ri, ri, innerRimPaint)
+            }
+        }
+    }
+
+    override fun getOutline(outline: Outline) {
+        val b = bounds
+        if (b.width() <= 0 || b.height() <= 0) {
+            outline.setRect(0, 0, 0, 0)
+            outline.alpha = 0f
+            return
+        }
+        val r = cornerRadiusPx.coerceIn(0f, min(b.width(), b.height()) / 2f)
+        outline.setRoundRect(b, r)
+        outline.alpha = when (kind) {
+            Kind.MODAL, Kind.DOCK -> 0.9f
+            else -> 0.18f
+        }
+    }
+
+    override fun setAlpha(alpha: Int) {
+        alphaMul = alpha.coerceIn(0, 255)
+        applyAlpha()
+        invalidateSelf()
+    }
+
+    override fun getAlpha(): Int = alphaMul
+
+    override fun setColorFilter(cf: ColorFilter?) {
+        basePaint.colorFilter = cf
+        bodyPaint.colorFilter = cf
+        glowPaint.colorFilter = cf
+        sheenPaint.colorFilter = cf
+        depthPaint.colorFilter = cf
+        rimPaint.colorFilter = cf
+        innerRimPaint.colorFilter = cf
+        invalidateSelf()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
 data class AccentSpec(
     val name: String,
     val primary: Int,
@@ -111,36 +347,36 @@ data class Palette(
 ) {
     val bg: Int = when {
         isMySchool -> Color.BLACK
-        isGlass -> Color.parseColor("#08111F")
+        isGlass -> Color.parseColor("#040814")
         light -> Color.parseColor("#F5F5F4")
         else -> Color.parseColor("#0B0B0D")
     }
     val surface: Int = when {
         isMySchool -> Color.BLACK
-        isGlass -> Color.parseColor("#1EEAF4FF")
+        isGlass -> Color.parseColor("#24DCEBFF")
         light -> Color.parseColor("#FFFFFF")
         else -> Color.parseColor("#141417")
     }
     val modalSurface: Int = when {
         isMySchool -> Color.BLACK
-        isGlass -> Color.parseColor("#EB0D1A2D")
+        isGlass -> Color.parseColor("#F20A1630")
         else -> surface
     }
     val surfaceRaised: Int = when {
         isMySchool -> Color.parseColor("#0A0A0A")
-        isGlass -> Color.parseColor("#1AFFFFFF")
+        isGlass -> Color.parseColor("#1EFFFFFF")
         light -> Color.parseColor("#ECECE9")
         else -> Color.parseColor("#1D1D22")
     }
     val tabActiveBg: Int = when {
         isMySchool -> Color.WHITE
-        isGlass -> Color.parseColor("#34FFFFFF")
+        isGlass -> Color.parseColor("#3DFFFFFF")
         light -> Color.parseColor("#FFFFFF")
         else -> Color.parseColor("#26262C")
     }
     val dockBg: Int = when {
         isMySchool -> Color.BLACK
-        isGlass -> Color.parseColor("#CF0B172A")
+        isGlass -> Color.parseColor("#E6081226")
         hasLiveBg && light -> Color.parseColor("#E8FFFFFF")
         hasLiveBg -> Color.parseColor("#DF111114")
         light -> Color.parseColor("#F7FFFFFF")
@@ -148,7 +384,7 @@ data class Palette(
     }
     val surfaceSoft: Int = when {
         isMySchool -> Color.BLACK
-        isGlass -> Color.parseColor("#24F0F8FF")
+        isGlass -> Color.parseColor("#20E0EEFF")
         hasLiveBg && light -> Color.parseColor("#CCFFFFFF")
         hasLiveBg -> Color.parseColor("#B8141417")
         light -> Color.parseColor("#FFFFFF")
@@ -156,7 +392,7 @@ data class Palette(
     }
     val surfacePast: Int = when {
         isMySchool -> Color.parseColor("#8C000000")
-        isGlass -> Color.parseColor("#12E2F0FF")
+        isGlass -> Color.parseColor("#10DCEBFF")
         hasLiveBg && light -> Color.parseColor("#88FFFFFF")
         hasLiveBg -> Color.parseColor("#70141417")
         light -> Color.parseColor("#99FFFFFF")
@@ -164,13 +400,13 @@ data class Palette(
     }
     val badgeBg: Int = when {
         isMySchool -> Color.parseColor("#101010")
-        isGlass -> Color.parseColor("#1EFFFFFF")
+        isGlass -> Color.parseColor("#22F0F8FF")
         light -> Color.parseColor("#F0F0ED")
         else -> Color.parseColor("#1D1D22")
     }
     val border: Int = when {
         isMySchool -> Color.parseColor("#78FFFFFF")
-        isGlass -> Color.parseColor("#42FFFFFF")
+        isGlass -> Color.parseColor("#52FFFFFF")
         hasLiveBg && light -> Color.parseColor("#2018181B")
         hasLiveBg -> Color.parseColor("#22FFFFFF")
         light -> Color.parseColor("#1418181B")
@@ -178,13 +414,13 @@ data class Palette(
     }
     val borderSoft: Int = when {
         isMySchool -> Color.parseColor("#52FFFFFF")
-        isGlass -> Color.parseColor("#28FFFFFF")
+        isGlass -> Color.parseColor("#2EFFFFFF")
         light -> Color.parseColor("#0D18181B")
         else -> Color.parseColor("#0FFFFFFF")
     }
     val divider: Int = when {
         isMySchool -> Color.parseColor("#38FFFFFF")
-        isGlass -> Color.parseColor("#2BFFFFFF")
+        isGlass -> Color.parseColor("#26E2EEFF")
         light -> Color.parseColor("#1218181B")
         else -> Color.parseColor("#14FFFFFF")
     }
@@ -205,43 +441,44 @@ data class Palette(
 
     val primaryFill: Int = when {
         isMySchool -> Color.WHITE
+        isGlass -> Color.parseColor("#F2FAFF")
         light -> Color.parseColor("#18181B")
         else -> Color.parseColor("#F4F4F5")
     }
-    val primaryFg: Int = if (isMySchool) Color.BLACK else if (light) Color.WHITE else Color.parseColor("#0B0B0D")
+    val primaryFg: Int = if (isMySchool) Color.BLACK else if (light) Color.WHITE else if (isGlass) Color.parseColor("#061226") else Color.parseColor("#0B0B0D")
 
     val text: Int = when {
         isMySchool -> Color.WHITE
         light -> Color.parseColor("#18181B")
-        isGlass -> Color.parseColor("#F8FAFC")
+        isGlass -> Color.parseColor("#FFFFFF")
         else -> Color.parseColor("#F4F4F5")
     }
     val text2: Int = when {
         isMySchool -> Color.argb(195, 255, 255, 255)
         light -> Color.parseColor("#52525B")
-        isGlass -> Color.parseColor("#CBD5E1")
+        isGlass -> Color.parseColor("#E2EEFF")
         else -> Color.parseColor("#A1A1AA")
     }
     val muted: Int = when {
         isMySchool -> Color.argb(145, 255, 255, 255)
         light -> Color.parseColor("#71717A")
-        isGlass -> Color.parseColor("#94A3B8")
+        isGlass -> Color.parseColor("#9AB6D8")
         else -> Color.parseColor("#7E7E88")
     }
     val dim: Int = when {
         isMySchool -> Color.argb(105, 255, 255, 255)
         light -> Color.parseColor("#A1A1AA")
-        isGlass -> Color.parseColor("#8FA8C4")
+        isGlass -> Color.parseColor("#86A2C4")
         else -> Color.parseColor("#52525B")
     }
     val faded: Int = when {
         isMySchool -> Color.argb(72, 255, 255, 255)
         light -> Color.parseColor("#D4D4D8")
-        isGlass -> Color.parseColor("#6E88A6")
+        isGlass -> Color.parseColor("#66809F")
         else -> Color.parseColor("#3F3F46")
     }
-    val track: Int = if (isMySchool) Color.argb(46, 255, 255, 255) else if (light) Color.parseColor("#1418181B") else Color.parseColor("#1AFFFFFF")
-    val switchOffTrack: Int = if (isMySchool) Color.argb(60, 255, 255, 255) else if (light) Color.parseColor("#D4D4D8") else Color.parseColor("#2E2E35")
+    val track: Int = if (isMySchool) Color.argb(46, 255, 255, 255) else if (isGlass) Color.parseColor("#26E0F2FF") else if (light) Color.parseColor("#1418181B") else Color.parseColor("#1AFFFFFF")
+    val switchOffTrack: Int = if (isMySchool) Color.argb(60, 255, 255, 255) else if (isGlass) Color.parseColor("#33DCEBFF") else if (light) Color.parseColor("#D4D4D8") else Color.parseColor("#2E2E35")
 
     fun accentAlpha(alphaByte: Int): Int =
         Color.argb(alphaByte.coerceIn(0, 255), Color.red(accent), Color.green(accent), Color.blue(accent))
@@ -333,7 +570,8 @@ data class Palette(
         else box(surfaceSoft, border, radiusDp, d)
 
     fun outlinePill(radiusDp: Float, d: Float): Drawable =
-        GradientDrawable().apply {
+        if (isGlass) LiquidGlassDrawable(radiusDp, d, LiquidGlassDrawable.Kind.PILL)
+        else GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(if (isMySchool) Color.parseColor("#09090C") else surfaceSoft)
             cornerRadius = radiusDp * d
@@ -373,20 +611,24 @@ data class Palette(
                 setStroke((1.05f * d).toInt().coerceAtLeast(1), Color.argb(72, 255, 255, 255))
             }
         }
-        if (isGlass && (fill == surface || fill == surfaceSoft || fill == surfaceRaised || fill == badgeBg)) {
-            val base = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(
-                    Color.parseColor("#32FFFFFF"),
-                    fill,
-                    Color.parseColor("#1CE0F2FE")
-                )
-            ).apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = radiusDp * d
-                if (stroke != 0) setStroke((1f * d).toInt().coerceAtLeast(1), stroke)
+        if (isGlass) {
+            // Liquid Glass: все «стеклянные» поверхности рисуются кристаллическим стеклом со спекулярным кантом.
+            val kind = when (fill) {
+                modalSurface -> LiquidGlassDrawable.Kind.MODAL
+                surface, surfaceSoft -> LiquidGlassDrawable.Kind.CARD
+                surfaceRaised, badgeBg -> LiquidGlassDrawable.Kind.RAISED
+                surfacePast -> LiquidGlassDrawable.Kind.PAST
+                else -> null
             }
-            return base
+            if (kind != null) {
+                val tint = if (stroke != 0 && stroke != border && stroke != borderSoft && stroke != divider) stroke else 0
+                val rim = when (stroke) {
+                    0 -> 0.55f
+                    borderSoft -> 0.82f
+                    else -> 1f
+                }
+                return LiquidGlassDrawable(radiusDp, d, kind, tint, rim)
+            }
         }
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -406,14 +648,22 @@ data class Palette(
 
     /** Основная высококонтрастная кнопка (белый графит на тёмном / уголь на светлом). */
     fun primaryBtnBg(radiusDp: Float, d: Float): GradientDrawable =
-        GradientDrawable().apply {
+        if (isGlass) GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#EAF6FF"), Color.parseColor("#CFE6FF"))
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusDp * d
+            setStroke((1.1f * d).toInt().coerceAtLeast(1), Color.parseColor("#B399E9FF"))
+        }
+        else GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(primaryFill)
             cornerRadius = (if (isMySchool) max(radiusDp, 20f) else radiusDp) * d
         }
 
     /** Активный элемент в компактной сегментированной полосе (белая капсула в Дневник 5.5 / нейтральная / стеклянная). */
-    fun tabActiveDrawable(radiusDp: Float, d: Float): GradientDrawable =
+    fun tabActiveDrawable(radiusDp: Float, d: Float): Drawable =
         if (isMySchool) {
             GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -421,14 +671,7 @@ data class Palette(
                 cornerRadius = max(radiusDp, 18f) * d
             }
         } else if (isGlass) {
-            GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#4CFFFFFF"), Color.parseColor("#28E0F2FE"))
-            ).apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = radiusDp * d
-                setStroke((1f * d).toInt().coerceAtLeast(1), Color.parseColor("#58FFFFFF"))
-            }
+            LiquidGlassDrawable(radiusDp, d, LiquidGlassDrawable.Kind.TAB)
         } else {
             GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -439,15 +682,26 @@ data class Palette(
         }
 
     fun ripple(content: Drawable): RippleDrawable {
-        val mask = if (content is DottedFrameDrawable) {
-            GradientDrawable().apply {
+        val mask = when (content) {
+            is DottedFrameDrawable -> GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 setColor(Color.WHITE)
                 cornerRadius = content.cornerRadiusPx
             }
-        } else null
+            // У полупрозрачного стекла маска нужна явная, иначе риппл будет едва заметен.
+            is LiquidGlassDrawable -> GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(Color.WHITE)
+                cornerRadius = content.cornerRadiusPx
+            }
+            else -> null
+        }
         return RippleDrawable(
-            ColorStateList.valueOf(if (light) Color.parseColor("#1818181B") else Color.parseColor("#28FFFFFF")),
+            ColorStateList.valueOf(
+                if (light) Color.parseColor("#1818181B")
+                else if (isGlass) Color.parseColor("#38E0F2FF")
+                else Color.parseColor("#28FFFFFF")
+            ),
             content,
             mask
         )
@@ -463,23 +717,34 @@ data class Palette(
                 strokeWidthDp = 1.45f
             )
         }
-        val base = box(if (hasLiveBg || isGlass) surfaceSoft else surface, 0, 14f, d)
+        if (isGlass) return LiquidGlassDrawable(14f, d, LiquidGlassDrawable.Kind.NOW)
+        val base = box(if (hasLiveBg) surfaceSoft else surface, 0, 14f, d)
         val tint = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            setColor(accentAlpha(if (light) 0x10 else if (isGlass) 0x22 else 0x18))
+            setColor(accentAlpha(if (light) 0x10 else 0x18))
             cornerRadius = 14f * d
-            setStroke((1.3f * d).toInt().coerceAtLeast(1), accentAlpha(if (light) 0x85 else if (isGlass) 0xA8 else 0x7A))
+            setStroke((1.3f * d).toInt().coerceAtLeast(1), accentAlpha(if (light) 0x85 else 0x7A))
         }
         return LayerDrawable(arrayOf(base, tint))
     }
 
     fun nextCardBg(d: Float): Drawable =
         if (isMySchool) DottedFrameDrawable(Color.parseColor("#09090D"), Color.argb(128, 255, 255, 255), 22f, d, 1.2f)
+        else if (isGlass) LiquidGlassDrawable(14f, d, LiquidGlassDrawable.Kind.NEXT, tint = accentRaw)
         else box(surfaceSoft, accentAlpha(if (light) 0x48 else 0x44), 14f, d)
 
     fun pillBg(d: Float): Drawable =
         if (isMySchool) outlinePill(16f, d)
+        else if (isGlass) LiquidGlassDrawable(9f, d, LiquidGlassDrawable.Kind.PILL, tint = accentRaw)
         else box(accentAlpha(if (light) 0x16 else 0x1F), accentAlpha(0x38), 8f, d)
+
+    /**
+     * Фон нижнего дока. В Liquid Glass — плотное стекло со световой верхней кромкой
+     * (radiusDp = 0 — полноширинная панель, > 0 — плавающая капсула), в остальных темах — сплошной dockBg.
+     */
+    fun dockDrawable(d: Float, radiusDp: Float = 0f): Drawable =
+        if (isGlass) LiquidGlassDrawable(radiusDp, d, LiquidGlassDrawable.Kind.DOCK)
+        else ColorDrawable(dockBg)
 
     fun progressDrawable(d: Float): LayerDrawable {
         val bg = box(track, 0, 4f, d)
@@ -559,7 +824,8 @@ object Theme {
         val rawPreset = if (live) "" else Repo.bgPreset(c)
         val presetId = if (CustomBg.presetById(rawPreset) != null) rawPreset else ""
         val hasCustomPhoto = CustomBg.hasPhoto(c) && Repo.bgApplyApp(c)
-        val isGlass = presetId == "glass"
+        // Liquid Glass (заменил старый пресет «Стекло» / "glass"; легаси-id сюда не доходит — presetById("glass") == null).
+        val isGlass = presetId == "liquid_glass"
         // Встроенная «Тёмная» тема оформления использует стиль #000000 (myschool),
         // если поверх не выбран отдельный стиль, живой фон или собственное фото.
         val isMySchool = !light && !live && presetId.isEmpty() && !hasCustomPhoto

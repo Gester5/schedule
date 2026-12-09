@@ -8,25 +8,25 @@
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingLeft="8dp"
-    android:paddingTop="7dp"
-    android:paddingRight="10dp"
-    android:paddingBottom="7dp">
+    android:paddingTop="5dp"
+    android:paddingRight="9dp"
+    android:paddingBottom="5dp">
 
     <TextView
         android:id="@+id/item_n"
-        android:layout_width="28dp"
-        android:layout_height="28dp"
+        android:layout_width="25dp"
+        android:layout_height="25dp"
         android:background="@drawable/badge_bg"
         android:fontFamily="sans-serif-medium"
         android:gravity="center"
         android:includeFontPadding="false"
         android:textColor="@color/accent"
-        android:textSize="13sp" />
+        android:textSize="12.5sp" />
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginLeft="10dp"
+        android:layout_marginLeft="8dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -46,7 +46,7 @@
                 android:includeFontPadding="false"
                 android:singleLine="true"
                 android:textColor="@color/text"
-                android:textSize="13sp" />
+                android:textSize="12.5sp" />
 
             <ImageView
                 android:id="@+id/item_pin"
@@ -67,13 +67,13 @@
                 android:maxWidth="90dp"
                 android:singleLine="true"
                 android:textColor="@color/text_2"
-                android:textSize="11sp" />
+                android:textSize="10.5sp" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -92,7 +92,7 @@
                 android:includeFontPadding="false"
                 android:singleLine="true"
                 android:textColor="@color/muted"
-                android:textSize="11sp" />
+                android:textSize="10.5sp" />
 
             <TextView
                 android:id="@+id/item_teacher"
@@ -105,20 +105,20 @@
                 android:includeFontPadding="false"
                 android:singleLine="true"
                 android:textColor="@color/dim"
-                android:textSize="11sp" />
+                android:textSize="10.5sp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/item_joint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:fontFamily="sans-serif-medium"
             android:includeFontPadding="false"
             android:singleLine="true"
             android:textColor="@color/accent"
-            android:textSize="10.5sp"
+            android:textSize="10sp"
             android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

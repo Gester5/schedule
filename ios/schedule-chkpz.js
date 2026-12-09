@@ -24,8 +24,8 @@ const SCRIPT_URLS = [
 ];
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "2.7.3";
-const SCRIPT_CODE = 44;
+const SCRIPT_VERSION = "2.8.0";
+const SCRIPT_CODE = 45;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000;
 
 const ACCENTS = [

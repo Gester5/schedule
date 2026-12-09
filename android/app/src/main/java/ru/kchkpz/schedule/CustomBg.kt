@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -78,9 +79,9 @@ object CustomBg {
 
     val DESIGN_PRESETS = listOf(
         DesignPreset(
-            id = "glass", name = "Стекло", light = false, accentHex = "#7DD3FC",
-            bgTop = Color.parseColor("#08111F"), bgMid = Color.parseColor("#112645"), bgBot = Color.parseColor("#0A172B"),
-            glow1 = Color.parseColor("#6638BDF8"), glow2 = Color.parseColor("#546366F1")
+            id = "liquid_glass", name = "Liquid Glass", light = false, accentHex = "#67E8F9",
+            bgTop = Color.parseColor("#040814"), bgMid = Color.parseColor("#0B1A33"), bgBot = Color.parseColor("#060E1F"),
+            glow1 = Color.parseColor("#5C67E8F9"), glow2 = Color.parseColor("#4C6366F1")
         ),
         DesignPreset(
             id = "cyberpunk", name = "Киберпанк", light = false, accentHex = "#00E5FF",
@@ -138,7 +139,9 @@ object CustomBg {
         }
     }
 
-    fun presetById(id: String): DesignPreset? = DESIGN_PRESETS.firstOrNull { it.id == id }
+    /** Легаси-id «Стекло» ("glass") удалён и возвращает null (миграция "glass" -> "" делается в Repo). */
+    fun presetById(id: String): DesignPreset? =
+        if (id.isBlank() || id == "glass") null else DESIGN_PRESETS.firstOrNull { it.id == id }
 
     /** Есть ли активный фон для приложения (живой фон, дизайнерский пресет, своё фото или встроенная снежная светлая тема). */
     fun hasActiveAppBackdrop(c: Context): Boolean =
@@ -281,6 +284,7 @@ object CustomBg {
 
     /** Процедурный градиентный фон с мягкими неоновыми сферами для дизайнерского пресета. */
     fun renderPresetBitmap(p: DesignPreset, targetW: Int, targetH: Int, cornerRadiusPx: Float): Bitmap {
+        if (p.id == "liquid_glass") return renderLiquidGlassBitmap(targetW, targetH, cornerRadiusPx)
         val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val wf = targetW.toFloat()
@@ -321,41 +325,127 @@ object CustomBg {
             canvas.drawRect(rect, g1)
             canvas.drawRect(rect, g2)
         }
-        // Дополнительные световые преломления и стеклянные блики для стиля «Стекло» (iOS / Telegram Liquid Glass)
-        if (p.id == "glass") {
-            val clip = if (cornerRadiusPx > 0f) Path().apply { addRoundRect(rect, cornerRadiusPx, cornerRadiusPx, Path.Direction.CW) } else null
-            canvas.save()
-            if (clip != null) canvas.clipPath(clip)
-            val gIce = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = RadialGradient(
-                    wf * 0.22f, hf * 0.22f, maxOf(wf, hf) * 0.54f,
-                    intArrayOf(Color.parseColor("#44BAE6FD"), Color.parseColor("#1838BDF8"), Color.TRANSPARENT),
-                    floatArrayOf(0f, 0.45f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-            val gMid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = RadialGradient(
-                    wf * 0.78f, hf * 0.54f, maxOf(wf, hf) * 0.56f,
-                    intArrayOf(Color.parseColor("#3E7DD3FC"), Color.parseColor("#18818CF8"), Color.TRANSPARENT),
-                    floatArrayOf(0f, 0.52f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-            canvas.drawRect(rect, gIce)
-            canvas.drawRect(rect, gMid)
-            // Диагональный мягкий кристаллический блик
-            val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(
-                    0f, hf * 0.08f, wf, hf * 0.62f,
-                    intArrayOf(Color.TRANSPARENT, Color.parseColor("#24E0F2FE"), Color.parseColor("#0CFFFFFF"), Color.TRANSPARENT),
-                    floatArrayOf(0f, 0.42f, 0.58f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-            canvas.drawRect(rect, sheen)
-            canvas.restore()
+        return out
+    }
+
+    /**
+     * Обои «Liquid Glass»: глубокий полуночный сапфир, жидкие световые каустики (ледяной циан,
+     * преломлённый фиолетово-индиговый), перламутровые дуги сияния и мягкие спекулярные блики —
+     * чтобы полупрозрачное стекло карточек над ними действительно «преломляло» свет.
+     * Рисуется в программный Bitmap-канвас, поэтому BlurMaskFilter работает на всех API.
+     */
+    private fun renderLiquidGlassBitmap(targetW: Int, targetH: Int, cornerRadiusPx: Float): Bitmap {
+        val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val wf = targetW.toFloat()
+        val hf = targetH.toFloat()
+        val mn = minOf(wf, hf)
+        val mx = maxOf(wf, hf)
+        val rect = RectF(0f, 0f, wf, hf)
+        canvas.save()
+        if (cornerRadiusPx > 0f) {
+            canvas.clipPath(Path().apply { addRoundRect(rect, cornerRadiusPx, cornerRadiusPx, Path.Direction.CW) })
         }
+
+        fun c(hex: String) = Color.parseColor(hex)
+        fun blob(cx: Float, cy: Float, r: Float, inner: Int, mid: Int, midStop: Float = 0.46f) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                isDither = true
+                shader = RadialGradient(cx, cy, r.coerceAtLeast(1f), intArrayOf(inner, mid, Color.TRANSPARENT), floatArrayOf(0f, midStop, 1f), Shader.TileMode.CLAMP)
+            }
+            canvas.drawRect(rect, p)
+        }
+
+        // 1. База: обсидиан -> полуночный сапфир -> глубокий синий.
+        canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            isDither = true
+            shader = LinearGradient(0f, 0f, wf * 0.7f, hf, intArrayOf(c("#040814"), c("#0B1A33"), c("#060E1F")), floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP)
+        })
+
+        // 2. Крупные световые объёмы (mesh-градиент).
+        blob(wf * 0.88f, hf * 0.08f, mx * 0.60f, c("#6E67E8F9"), c("#2622D3EE"))          // ледяной циан
+        blob(wf * 0.06f, hf * 0.90f, mx * 0.64f, c("#6A6366F1"), c("#268B5CF6"))          // фиолетово-индиговый
+        blob(wf * 0.14f, hf * 0.34f, mx * 0.46f, c("#483B82F6"), c("#161D4ED8"))          // сапфир
+        blob(wf * 0.90f, hf * 0.66f, mx * 0.42f, c("#30C084FC"), c("#10A78BFA"))          // перламутровый розово-сиреневый
+        blob(wf * 0.56f, hf * 1.02f, mx * 0.50f, c("#2C2DD4BF"), c("#0E14B8A6"))          // бирюзовая глубина
+        blob(wf * 0.50f, hf * 0.46f, mx * 0.40f, c("#1A0B1A33"), c("#0A1E3A8A"))          // спокойный центр под контентом
+
+        // 3. Жидкие ленты света (мягкие дуги сияния с размытием).
+        fun ribbon(path: Path, width: Float, blur: Float, cols: IntArray) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                strokeWidth = width.coerceAtLeast(1f)
+                isDither = true
+                if (blur >= 0.5f) maskFilter = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
+                shader = LinearGradient(0f, 0f, wf, 0f, cols, null, Shader.TileMode.CLAMP)
+            }
+            canvas.drawPath(path, p)
+        }
+        val arcTop = Path().apply {
+            moveTo(-wf * 0.12f, hf * 0.30f)
+            cubicTo(wf * 0.30f, hf * 0.14f, wf * 0.62f, hf * 0.42f, wf * 1.12f, hf * 0.22f)
+        }
+        val arcBot = Path().apply {
+            moveTo(-wf * 0.12f, hf * 0.70f)
+            cubicTo(wf * 0.28f, hf * 0.58f, wf * 0.72f, hf * 0.84f, wf * 1.12f, hf * 0.62f)
+        }
+        // широкое свечение дуг
+        ribbon(arcTop, mn * 0.20f, mn * 0.09f, intArrayOf(Color.TRANSPARENT, c("#3067E8F9"), c("#3ABAE6FD"), c("#2A818CF8"), Color.TRANSPARENT))
+        ribbon(arcBot, mn * 0.22f, mn * 0.10f, intArrayOf(Color.TRANSPARENT, c("#2C818CF8"), c("#26C4B5FD"), c("#2467E8F9"), Color.TRANSPARENT))
+        // тонкая спекулярная сердцевина дуг (как преломлённый кант стекла)
+        ribbon(arcTop, mn * 0.012f, mn * 0.006f, intArrayOf(Color.TRANSPARENT, c("#40E0F2FE"), c("#66FFFFFF"), c("#3399E9FF"), Color.TRANSPARENT))
+        ribbon(arcBot, mn * 0.010f, mn * 0.006f, intArrayOf(Color.TRANSPARENT, c("#30C7D2FE"), c("#4CEDE9FE"), c("#2867E8F9"), Color.TRANSPARENT))
+
+        // 4. Сетка водных каустик (тонкие волнистые линии с лёгким размытием).
+        val causticPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeWidth = (mn * 0.0035f).coerceAtLeast(1f)
+            maskFilter = BlurMaskFilter((mn * 0.004f).coerceAtLeast(0.8f), BlurMaskFilter.Blur.NORMAL)
+        }
+        val rng = Random(26_0814)
+        for (i in 0 until 7) {
+            val baseY = hf * (0.10f + i * 0.13f) + (rng.nextFloat() - 0.5f) * hf * 0.04f
+            val amp = hf * (0.012f + rng.nextFloat() * 0.02f)
+            val freq = (1.4f + rng.nextFloat() * 1.6f) * (2f * PI.toFloat()) / wf
+            val phase = rng.nextFloat() * 6.28f
+            val path = Path()
+            var x = -wf * 0.05f
+            path.moveTo(x, baseY + sin(x * freq + phase) * amp)
+            val step = wf / 36f
+            while (x <= wf * 1.05f) {
+                x += step
+                path.lineTo(x, baseY + sin(x * freq + phase) * amp + cos(x * freq * 0.5f + phase) * amp * 0.4f)
+            }
+            val col = if (i % 2 == 0) Color.argb(26, 186, 230, 253) else Color.argb(20, 199, 210, 254)
+            causticPaint.shader = LinearGradient(0f, 0f, wf, 0f, intArrayOf(Color.TRANSPARENT, col, col, Color.TRANSPARENT), floatArrayOf(0f, 0.25f, 0.75f, 1f), Shader.TileMode.CLAMP)
+            canvas.drawPath(path, causticPaint)
+        }
+
+        // 5. Спекулярные блики-блумы.
+        blob(wf * 0.80f, hf * 0.15f, mn * 0.16f, c("#40E0F2FE"), c("#1467E8F9"), 0.35f)
+        blob(wf * 0.22f, hf * 0.64f, mn * 0.12f, c("#2EC7D2FE"), c("#0E818CF8"), 0.35f)
+        blob(wf * 0.64f, hf * 0.86f, mn * 0.10f, c("#24A5F3FC"), c("#0A67E8F9"), 0.35f)
+
+        // 6. Диагональный перламутровый проблеск.
+        canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            isDither = true
+            shader = LinearGradient(
+                0f, hf * 0.05f, wf, hf * 0.55f,
+                intArrayOf(Color.TRANSPARENT, c("#14E0F2FE"), c("#0CF5D0FE"), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.40f, 0.56f, 1f), Shader.TileMode.CLAMP
+            )
+        })
+
+        // 7. Виньетка по краям для глубины и контраста текста.
+        canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            isDither = true
+            shader = RadialGradient(wf * 0.5f, hf * 0.48f, mx * 0.78f, intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, c("#8C020510")), floatArrayOf(0f, 0.58f, 1f), Shader.TileMode.CLAMP)
+        })
+
+        canvas.restore()
         return out
     }
 

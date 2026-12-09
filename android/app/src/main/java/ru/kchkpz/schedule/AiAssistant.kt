@@ -231,10 +231,16 @@ class AiAssistantUi(
         private const val POLLINATIONS_ENDPOINT = "https://text.pollinations.ai/openai"
         private const val NEMOTRON_OR_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
         private const val NEMOTRON_OR_VISION_MODEL = "nvidia/nemotron-3.5-super-vl:free"
+        private const val QWEN_OR_MODEL = "qwen/qwen3-32b:free"
+        private const val LLAMA_OR_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
+        private const val GEMMA_OR_MODEL = "google/gemma-3-27b-it:free"
         private const val OPENROUTER_FREE_MODEL = "openrouter/free"
         private const val NEMOTRON_NV_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
-        private const val POLLINATIONS_MODEL = "openai-fast"
-        private const val APP_USER_AGENT = "chkpz-schedule-android/2.7.0"
+        private const val POLLINATIONS_FAST_MODEL = "openai-fast"
+        private const val POLLINATIONS_STD_MODEL = "openai"
+        private const val APP_USER_AGENT = "chkpz-schedule-android/2.8.0"
+        private const val WORKER_COOLDOWN_MS = 15L * 60L * 1000L
+        @Volatile private var workerBlockedUntilMs: Long = 0L
         private const val PREFS = "chkpz_ai_prefs"
         private const val KEY_HISTORY = "history_v1"
         private const val KEY_API_KEY = "user_api_key"
@@ -1213,6 +1219,13 @@ class AiAssistantUi(
             } catch (_: Exception) {}
         }
 
+        try {
+            val eduCtx = EduSusuStore.buildAiContextText(act)
+            if (eduCtx.isNotBlank()) {
+                ctx.put("eduSusuText", eduCtx)
+            }
+        } catch (_: Exception) {}
+
         return ctx
     }
 
@@ -1271,6 +1284,7 @@ class AiAssistantUi(
         addField("homeworkText", "Домашние задания из дневника СГО", 2000)
         addField("debtsText", "Просроченные задания / долги из СГО", 1200)
         addField("gradesText", "Оценки, средний балл и последние отметки из СГО", 2000)
+        addField("eduSusuText", "Электронный ЮУрГУ (edu.susu.ru — курсы, дедлайны и открытая страница)", 3600)
         addField("notesText", "Личные заметки и дела студента", 900)
         addField("feedText", "Объявления колледжа", 700)
         return parts.joinToString("\n\n")
@@ -1496,7 +1510,7 @@ class AiAssistantUi(
                 NEMOTRON_OR_VISION_MODEL -> "NVIDIA: Nemotron 3.5 Super VL (free)"
                 NEMOTRON_NV_MODEL -> "NVIDIA: Nemotron 3 Ultra"
                 OPENROUTER_FREE_MODEL -> "OpenRouter Free"
-                POLLINATIONS_MODEL -> activeModelLabel()
+                POLLINATIONS_FAST_MODEL, POLLINATIONS_STD_MODEL -> activeModelLabel()
                 else -> model
             }
             return Pair(cleaned, label)
@@ -1649,73 +1663,68 @@ class AiAssistantUi(
                 return arr
             }
 
-            // Tier 1: Direct OpenRouter / NVIDIA NIM (если нет аудио-клипа, который требует Whisper в Worker)
-            if (audioAtt == null && key.isNotBlank() && (pref == "nemotron550" || allImageUrls.isNotEmpty())) {
-                if (key.startsWith("sk-or-")) {
-                    val modelsToTry = if (allImageUrls.isNotEmpty()) {
-                        listOf(
-                            NEMOTRON_OR_VISION_MODEL to "NVIDIA: Nemotron 3.5 Super VL (free)",
-                            OPENROUTER_FREE_MODEL to "OpenRouter Free"
-                        )
-                    } else {
-                        listOf(NEMOTRON_OR_MODEL to "NVIDIA: Nemotron 3 Ultra (free)")
-                    }
-                    val payloadMsgs = buildOpenAiMessages(allImageUrls)
-                    for ((mId, mLabel) in modelsToTry) {
-                        if (!replyText.isNullOrBlank()) break
-                        try {
-                            val res = callOpenAiCompatible(
-                                endpoint = OPENROUTER_ENDPOINT,
-                                apiKey = key,
-                                model = mId,
-                                fullMessages = payloadMsgs,
-                                extraHeaders = mapOf(
-                                    "HTTP-Referer" to "https://gester5.github.io/schedule/",
-                                    "X-Title" to "Raspisanie CHKPZ"
-                                ),
-                                connectMs = 6_000,
-                                readMs = if (allImageUrls.isNotEmpty()) 36_000 else 28_000,
-                                reasoningEffort = "low",
-                                modelLabelOverride = mLabel
-                            )
-                            if (res != null && res.first.isNotBlank()) {
-                                replyText = res.first
-                                replyModel = res.second
-                            }
-                        } catch (e: Exception) {
-                            lastErr = e
-                        }
-                    }
-                } else if (key.startsWith("nvapi-")) {
+            fun tryPollinationsFast(): Boolean {
+                val models = if (allImageUrls.isNotEmpty()) {
+                    listOf(POLLINATIONS_STD_MODEL, POLLINATIONS_FAST_MODEL)
+                } else {
+                    listOf(POLLINATIONS_FAST_MODEL, POLLINATIONS_STD_MODEL)
+                }
+                val payloadMsgs = buildOpenAiMessages(allImageUrls)
+                for (mName in models) {
                     try {
                         val res = callOpenAiCompatible(
-                            endpoint = NVIDIA_ENDPOINT,
-                            apiKey = key,
-                            model = NEMOTRON_NV_MODEL,
-                            fullMessages = buildOpenAiMessages(allImageUrls),
+                            endpoint = POLLINATIONS_ENDPOINT,
+                            apiKey = null,
+                            model = mName,
+                            fullMessages = payloadMsgs,
                             extraHeaders = emptyMap(),
-                            connectMs = 6_000,
-                            readMs = 30_000,
+                            connectMs = 5_000,
+                            readMs = if (allImageUrls.isNotEmpty()) 26_000 else 18_000,
                             reasoningEffort = null,
-                            modelLabelOverride = "NVIDIA: Nemotron 3 Ultra"
+                            modelLabelOverride = fallbackLabel
                         )
                         if (res != null && res.first.isNotBlank()) {
                             replyText = res.first
                             replyModel = res.second
+                            return true
                         }
                     } catch (e: Exception) {
                         lastErr = e
                     }
                 }
+                if (allImageUrls.size > 1) {
+                    try {
+                        val retry = callOpenAiCompatible(
+                            endpoint = POLLINATIONS_ENDPOINT,
+                            apiKey = null,
+                            model = POLLINATIONS_STD_MODEL,
+                            fullMessages = buildOpenAiMessages(listOf(allImageUrls.first())),
+                            extraHeaders = emptyMap(),
+                            connectMs = 5_000,
+                            readMs = 24_000,
+                            reasoningEffort = null,
+                            modelLabelOverride = fallbackLabel
+                        )
+                        if (retry != null && retry.first.isNotBlank()) {
+                            replyText = retry.first
+                            replyModel = retry.second
+                            return true
+                        }
+                    } catch (e2: Exception) {
+                        lastErr = e2
+                    }
+                }
+                return false
             }
 
-            // Tier 2: Cloudflare Worker (/ai/chat — поддержка Whisper для аудио, Vision для фото/видео и файлов)
-            if (replyText.isNullOrBlank()) {
+            fun tryWorkerAi(): Boolean {
+                val nowMs = System.currentTimeMillis()
+                if (audioAtt == null && nowMs < workerBlockedUntilMs) return false
                 try {
                     val conn = (URL(AI_ENDPOINT).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
-                        connectTimeout = 6_000
-                        readTimeout = if (allImageUrls.isNotEmpty() || audioAtt != null) 42_000 else 30_000
+                        connectTimeout = 3_500
+                        readTimeout = if (allImageUrls.isNotEmpty() || audioAtt != null) 28_000 else 16_000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                         setRequestProperty("User-Agent", APP_USER_AGENT)
@@ -1739,6 +1748,7 @@ class AiAssistantUi(
                                 if (cleaned.isNotBlank()) {
                                     replyText = cleaned
                                     replyModel = if (j.isNull("modelLabel")) "" else j.optString("modelLabel", "").trim()
+                                    return true
                                 } else {
                                     lastErr = RuntimeException("Пустой ответ от сервера ИИ")
                                 }
@@ -1753,29 +1763,69 @@ class AiAssistantUi(
                         conn.disconnect()
                     }
                 } catch (e: Exception) {
+                    val em = (e.message ?: "").lowercase(Locale.ROOT)
+                    if (em.contains("timed out") || em.contains("timeout") || em.contains("reset") || em.contains("connect")) {
+                        workerBlockedUntilMs = System.currentTimeMillis() + WORKER_COOLDOWN_MS
+                    }
                     lastErr = e
                 }
+                return false
             }
 
-            // Tier 3: Прямой фоллбэк без VPN и без API-ключа (text.pollinations.ai/openai — поддерживает OpenAI Vision!)
-            if (replyText.isNullOrBlank()) {
-                val audioOnlyNoContent = audioAtt != null && !hadCustomText && allImageUrls.isEmpty() && !hasFiles
-                if (audioOnlyNoContent) {
-                    lastErr = RuntimeException(
-                        "Не удалось распознать голосовое сообщение: сервер распознавания недоступен (возможно, нужен VPN). Удерживайте кнопку микрофона для системного голосового ввода или напишите текст."
-                    )
-                } else {
+            // Tier 1: Свой API-ключ OpenRouter / NVIDIA NIM (учитывает ВСЕ 4 выбранные модели!)
+            if (audioAtt == null && key.isNotBlank()) {
+                if (key.startsWith("sk-or-")) {
+                    val modelsToTry = if (allImageUrls.isNotEmpty()) {
+                        listOf(
+                            NEMOTRON_OR_VISION_MODEL to "NVIDIA: Nemotron 3.5 Super VL (free)",
+                            OPENROUTER_FREE_MODEL to "OpenRouter Free"
+                        )
+                    } else {
+                        when (pref) {
+                            "qwen38" -> listOf(QWEN_OR_MODEL to "Qwen 3.8 27B", OPENROUTER_FREE_MODEL to "OpenRouter Free")
+                            "llama33" -> listOf(LLAMA_OR_MODEL to "Llama 3.3 70B", OPENROUTER_FREE_MODEL to "OpenRouter Free")
+                            "gemma4" -> listOf(GEMMA_OR_MODEL to "Gemma 4 26B", OPENROUTER_FREE_MODEL to "OpenRouter Free")
+                            else -> listOf(NEMOTRON_OR_MODEL to "NVIDIA: Nemotron 3 Ultra (free)", OPENROUTER_FREE_MODEL to "OpenRouter Free")
+                        }
+                    }
+                    val payloadMsgs = buildOpenAiMessages(allImageUrls)
+                    for ((mId, mLabel) in modelsToTry) {
+                        if (!replyText.isNullOrBlank()) break
+                        try {
+                            val res = callOpenAiCompatible(
+                                endpoint = OPENROUTER_ENDPOINT,
+                                apiKey = key,
+                                model = mId,
+                                fullMessages = payloadMsgs,
+                                extraHeaders = mapOf(
+                                    "HTTP-Referer" to "https://gester5.github.io/schedule/",
+                                    "X-Title" to "Raspisanie CHKPZ"
+                                ),
+                                connectMs = 5_000,
+                                readMs = if (allImageUrls.isNotEmpty()) 26_000 else 19_000,
+                                reasoningEffort = if (mId.contains("nemotron")) "low" else null,
+                                modelLabelOverride = mLabel
+                            )
+                            if (res != null && res.first.isNotBlank()) {
+                                replyText = res.first
+                                replyModel = res.second
+                            }
+                        } catch (e: Exception) {
+                            lastErr = e
+                        }
+                    }
+                } else if (key.startsWith("nvapi-")) {
                     try {
                         val res = callOpenAiCompatible(
-                            endpoint = POLLINATIONS_ENDPOINT,
-                            apiKey = null,
-                            model = POLLINATIONS_MODEL,
+                            endpoint = NVIDIA_ENDPOINT,
+                            apiKey = key,
+                            model = NEMOTRON_NV_MODEL,
                             fullMessages = buildOpenAiMessages(allImageUrls),
                             extraHeaders = emptyMap(),
-                            connectMs = 8_000,
-                            readMs = if (allImageUrls.isNotEmpty()) 38_000 else 30_000,
+                            connectMs = 5_000,
+                            readMs = 20_000,
                             reasoningEffort = null,
-                            modelLabelOverride = fallbackLabel
+                            modelLabelOverride = "NVIDIA: Nemotron 3 Ultra"
                         )
                         if (res != null && res.first.isNotBlank()) {
                             replyText = res.first
@@ -1783,28 +1833,27 @@ class AiAssistantUi(
                         }
                     } catch (e: Exception) {
                         lastErr = e
-                        // Если прикреплялось несколько кадров и запрос был слишком тяжёлым — пробуем с 1 кадром
-                        if (allImageUrls.size > 1) {
-                            try {
-                                val retry = callOpenAiCompatible(
-                                    endpoint = POLLINATIONS_ENDPOINT,
-                                    apiKey = null,
-                                    model = POLLINATIONS_MODEL,
-                                    fullMessages = buildOpenAiMessages(listOf(allImageUrls.first())),
-                                    extraHeaders = emptyMap(),
-                                    connectMs = 8_000,
-                                    readMs = 34_000,
-                                    reasoningEffort = null,
-                                    modelLabelOverride = fallbackLabel
-                                )
-                                if (retry != null && retry.first.isNotBlank()) {
-                                    replyText = retry.first
-                                    replyModel = retry.second
-                                }
-                            } catch (e2: Exception) {
-                                lastErr = e2
-                            }
+                    }
+                }
+            }
+
+            // Tier 2/3: Без аудио сначала идём напрямую в быстрый Pollinations (0.5–3 с без VPN и без зависаний workers.dev!),
+            // а Worker используем для Whisper-аудио или как резерв.
+            if (replyText.isNullOrBlank()) {
+                if (audioAtt != null) {
+                    if (!tryWorkerAi()) {
+                        val audioOnlyNoContent = !hadCustomText && allImageUrls.isEmpty() && !hasFiles
+                        if (audioOnlyNoContent) {
+                            lastErr = RuntimeException(
+                                "Сервер распознавания голоса (workers.dev) недоступен в РФ без VPN. Удерживайте микрофон для системного голосового ввода или напишите текст."
+                            )
+                        } else {
+                            tryPollinationsFast()
                         }
+                    }
+                } else {
+                    if (!tryPollinationsFast()) {
+                        tryWorkerAi()
                     }
                 }
             }
@@ -1816,13 +1865,13 @@ class AiAssistantUi(
                 val msg = lastErr?.message ?: ""
                 when {
                     msg.contains("timed out", ignoreCase = true) || msg.contains("timeout", ignoreCase = true) ->
-                        "Сервер ИИ долго отвечает — проверьте интернет и попробуйте ещё раз"
+                        "Нейросеть перегружена и долго отвечает — нажмите отправить ещё раз или выберите другую модель"
                     msg.contains("Unable to resolve host", ignoreCase = true) ||
                         msg.contains("UnknownHost", ignoreCase = true) ||
                         msg.contains("Network is unreachable", ignoreCase = true) ||
                         msg.contains("No route to host", ignoreCase = true) ->
-                        "Нет подключения к интернету"
-                    else -> msg.ifBlank { "Не удалось получить ответ от нейросети" }
+                        "Нет подключения к интернету — проверьте Wi-Fi или мобильную сеть"
+                    else -> msg.ifBlank { "Не удалось получить ответ от нейросети — попробуйте ещё раз" }
                 }
             } else null
 
@@ -2344,26 +2393,15 @@ class AiAssistantUi(
         return bar
     }
 
-    fun buildView(): View {
+    /** Закреплённая сверху экрана панель выбора модели (всегда видна поверх ScrollView). */
+    fun buildPinnedModelBar(): View {
         val pal = getPal()
         val isNothing = pal.isMySchool
-        recTimerView = null
-
-        val root = LinearLayout(act).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-
-        // Gemini-style компактная капсула выбора модели в верхней строке (без раскрываемой inline-карточки)
-        val topBar = LinearLayout(act).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
         val modelPill = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = pal.ripple(if (isNothing) pal.outlinePill(22f, density) else pal.cardBg(22f, density))
-            setPadding(dp(13), dp(8), dp(11), dp(8))
+            setPadding(dp(13), dp(9), dp(11), dp(9))
             isClickable = true
             isFocusable = true
             contentDescription = "Выбрать модель ИИ"
@@ -2390,10 +2428,18 @@ class AiAssistantUi(
             haptic(modelPill)
             showModelPickerSheet()
         }
-        topBar.addView(modelPill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(topBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(10)
-        })
+        return modelPill
+    }
+
+    fun buildView(): View {
+        val pal = getPal()
+        val isNothing = pal.isMySchool
+        recTimerView = null
+
+        val root = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
 
         if (messages.isEmpty()) {
             // Приветственная карточка
@@ -2440,16 +2486,17 @@ class AiAssistantUi(
             root.addView(hero, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
             val hasSgo = getSgoSnap() != null
+            val hasEdu = EduSusuStore.load(act).hasData()
             val grp = Repo.group(act)
             val prompts = listOf(
                 Triple("Сделай мою домашку", if (hasSgo) "Из дневника СГО" else "Реши задания",
                     "Посмотри все мои актуальные домашние задания из дневника Сетевого города и выдай готовые решения по каждому пункту."),
                 Triple("Разбери долги и оценки", if (hasSgo) "Веса и точки СГО" else "Поднять средний балл",
                     "Проанализируй мои текущие оценки с весами и просроченные долги из Сетевого города. Что нужно закрыть первым, чтобы максимально поднять средний балл?"),
+                Triple("Анализ Эл. ЮУрГУ", if (hasEdu) "Курсы и задания" else "Открой edu.susu.ru",
+                    "Проанализируй мои курсы, задания и дедлайны из Электронного ЮУрГУ (edu.susu.ru). Что нужно сделать в первую очередь и как выполнить текущее задание?"),
                 Triple("План на неделю", "Пары гр. $grp и дела",
-                    "Проанализируй моё расписание на ближайшую неделю, личные дела и заметки: где самый нагруженный день и к чему готовиться заранее?"),
-                Triple("Реши задачу / код", "Без лишних отказов",
-                    "Помоги разобрать сложную задачу или написать лабораторную по информатике/математике. Спроси, что нужно сделать.")
+                    "Проанализируй моё расписание на ближайшую неделю, личные дела и заметки: где самый нагруженный день и к чему готовиться заранее?")
             )
             for (rowIdx in 0 until 2) {
                 val r = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
