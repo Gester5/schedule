@@ -1678,8 +1678,8 @@ class AiAssistantUi(
                             model = mName,
                             fullMessages = payloadMsgs,
                             extraHeaders = emptyMap(),
-                            connectMs = 5_000,
-                            readMs = if (allImageUrls.isNotEmpty()) 26_000 else 18_000,
+                            connectMs = 4_500,
+                            readMs = if (allImageUrls.isNotEmpty()) 24_000 else 15_000,
                             reasoningEffort = null,
                             modelLabelOverride = fallbackLabel
                         )
@@ -1687,6 +1687,39 @@ class AiAssistantUi(
                             replyText = res.first
                             replyModel = res.second
                             return true
+                        }
+                    } catch (e: Exception) {
+                        lastErr = e
+                        if ((e.message ?: "").contains("402")) break
+                    }
+                }
+                if (allImageUrls.isEmpty()) {
+                    try {
+                        val qEnc = java.net.URLEncoder.encode(enrichedUserText.take(1200), "UTF-8")
+                        val sysEnc = java.net.URLEncoder.encode(buildSystemPromptFromContext(ctx).take(1600), "UTF-8")
+                        val u = "https://text.pollinations.ai/$qEnc?model=openai-fast&private=true&seed=${System.currentTimeMillis() % 9999}&system=$sysEnc"
+                        val conn = (URL(u).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 4_500
+                            readTimeout = 14_000
+                            setRequestProperty("User-Agent", APP_USER_AGENT)
+                        }
+                        try {
+                            val code = conn.responseCode
+                            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                            val body = if (stream != null) BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() } else ""
+                            if (code in 200..299) {
+                                val cleaned = cleanClientReply(body)
+                                if (cleaned.isNotBlank()) {
+                                    replyText = cleaned
+                                    replyModel = fallbackLabel
+                                    return true
+                                }
+                            } else {
+                                lastErr = RuntimeException("HTTP $code")
+                            }
+                        } finally {
+                            conn.disconnect()
                         }
                     } catch (e: Exception) {
                         lastErr = e
@@ -1723,8 +1756,8 @@ class AiAssistantUi(
                 try {
                     val conn = (URL(AI_ENDPOINT).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
-                        connectTimeout = 3_500
-                        readTimeout = if (allImageUrls.isNotEmpty() || audioAtt != null) 28_000 else 16_000
+                        connectTimeout = 2_500
+                        readTimeout = if (allImageUrls.isNotEmpty() || audioAtt != null) 26_000 else 14_000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                         setRequestProperty("User-Agent", APP_USER_AGENT)
@@ -1837,8 +1870,8 @@ class AiAssistantUi(
                 }
             }
 
-            // Tier 2/3: Без аудио сначала идём напрямую в быстрый Pollinations (0.5–3 с без VPN и без зависаний workers.dev!),
-            // а Worker используем для Whisper-аудио или как резерв.
+            // Tier 2/3: Пробуем Worker AI (с быстрым 2.5s connectTimeout + 15-мин circuit-breaker — без 402 и с реальной моделью!),
+            // а если workers.dev заблокирован ТСПУ — мгновенно идём в Pollinations (POST -> GET, без VPN и ключа).
             if (replyText.isNullOrBlank()) {
                 if (audioAtt != null) {
                     if (!tryWorkerAi()) {
@@ -1852,8 +1885,8 @@ class AiAssistantUi(
                         }
                     }
                 } else {
-                    if (!tryPollinationsFast()) {
-                        tryWorkerAi()
+                    if (!tryWorkerAi()) {
+                        tryPollinationsFast()
                     }
                 }
             }
@@ -1864,6 +1897,8 @@ class AiAssistantUi(
             val finalErr = if (finalReply.isNullOrBlank()) {
                 val msg = lastErr?.message ?: ""
                 when {
+                    msg.contains("402") ->
+                        "Бесплатный резервный ИИ временно ограничил частоту запросов — подождите 10 сек или добавьте бесплатный API-ключ OpenRouter в «Модель ИИ»"
                     msg.contains("timed out", ignoreCase = true) || msg.contains("timeout", ignoreCase = true) ->
                         "Нейросеть перегружена и долго отвечает — нажмите отправить ещё раз или выберите другую модель"
                     msg.contains("Unable to resolve host", ignoreCase = true) ||

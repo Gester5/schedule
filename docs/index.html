@@ -139,16 +139,16 @@
 
   /* Компактный нейтральный переключатель разделов сверху (без межцветовых градиентов) */
   .seg {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px;
+    display: grid; grid-template-columns: 0.88fr 1.02fr 0.96fr 1.18fr; gap: 2px;
     background: var(--raised); border: 1px solid var(--border-soft);
     border-radius: 12px; padding: 3px; margin-bottom: 12px;
   }
   .seg button {
-    display: flex; align-items: center; justify-content: center; gap: 5px;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
     min-width: 0; padding: 0 4px; overflow: hidden;
     height: 36px; border: 1px solid transparent; border-radius: 9px;
     background: transparent; color: var(--muted);
-    font: 500 12px/1 var(--font-ui); cursor: pointer; white-space: nowrap;
+    font: 500 11.5px/1 var(--font-ui); cursor: pointer; white-space: nowrap;
     transition: background .22s var(--spring-soft, cubic-bezier(.16,1,.3,1)), color .18s ease, border-color .18s ease, transform .26s cubic-bezier(.34,1.56,.64,1);
   }
   @media (max-width: 375px) {
@@ -700,6 +700,12 @@
     box-shadow: var(--lg-shadow-sm);
   }
   body.liquid-glass-style .toggle-pill.on { background: var(--primary-bg); color: var(--primary-fg); border-color: rgba(153, 233, 255, 0.85); }
+  body.liquid-glass-style .edu-bar-btn.ai {
+    background: linear-gradient(160deg, #FFFFFF 0%, #EAF6FF 55%, #CFE6FF 100%);
+    color: #061226;
+    border-color: rgba(153, 233, 255, 0.90);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 4px 16px rgba(103, 232, 249, 0.24);
+  }
 
   /* Пилюли с акцентом: стекло с ледяным оттенком */
   body.liquid-glass-style .pill {
@@ -1206,7 +1212,7 @@
     padding: 0 11px;
   }
   .edu-frame-wrap {
-    position: relative; width: 100%; height: calc(100dvh - 204px); min-height: 420px;
+    position: relative; width: 100%; height: calc(100dvh - 246px); min-height: 360px;
     border-radius: 16px; overflow: hidden;
     border: 1px solid var(--border); background: #FFFFFF;
     box-shadow: var(--card-shadow);
@@ -6957,34 +6963,82 @@ async function sendAiMessage(text) {
 
     let replyData = null, lastE = null;
 
-    const tryPollinationsFast = async () => {
+    const tryPollinationsFast = async (extSignal) => {
       const models = imageUrls.length ? ["openai", "openai-fast"] : ["openai-fast", "openai"];
       const tryOne = async (mName, imgs) => {
-        const { r, j } = await fetchJsonWithTimeout("https://text.pollinations.ai/openai", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ model: mName, messages: buildOpenAiMsgs(imgs) })
-        }, imgs.length ? 26000 : 18000);
-        if (!r.ok) throw new Error((j && j.error && j.error.message) || `Pollinations HTTP ${r.status}`);
-        const content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-        const cleaned = cleanClientAiReply(content);
-        if (!cleaned) throw new Error("Пустой ответ нейросети");
-        return { reply: cleaned, modelLabel: activeLbl };
+        const ctrl = new AbortController();
+        const tmr = setTimeout(() => ctrl.abort(), imgs.length ? 24000 : 14000);
+        const onExtAbort = () => ctrl.abort();
+        if (extSignal) {
+          if (extSignal.aborted) { clearTimeout(tmr); throw new Error("Aborted"); }
+          extSignal.addEventListener("abort", onExtAbort, { once: true });
+        }
+        try {
+          const r = await fetch("https://text.pollinations.ai/openai", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ model: mName, messages: buildOpenAiMsgs(imgs) }),
+            signal: ctrl.signal
+          });
+          const raw = await r.text();
+          let j = null; try { j = JSON.parse(raw); } catch (_) {}
+          if (!r.ok) throw new Error((j && j.error && j.error.message) || `Pollinations HTTP ${r.status}`);
+          const content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+          const cleaned = cleanClientAiReply(content);
+          if (!cleaned) throw new Error("Пустой ответ нейросети");
+          return { reply: cleaned, modelLabel: activeLbl };
+        } finally {
+          clearTimeout(tmr);
+          if (extSignal) extSignal.removeEventListener("abort", onExtAbort);
+        }
       };
       for (const mName of models) {
-        if (replyData) break;
-        try { replyData = await tryOne(mName, imageUrls); } catch (err) { lastE = err; }
+        try { return await tryOne(mName, imageUrls); } catch (err) {
+          lastE = err;
+          if (extSignal && extSignal.aborted) throw err;
+          if (/402/.test(String(err && err.message || ""))) break;
+        }
       }
-      if (!replyData && imageUrls.length > 1) {
-        try { replyData = await tryOne("openai", [imageUrls[0]]); } catch (err2) { lastE = err2; }
+      if (imageUrls.length > 1) {
+        try { return await tryOne("openai", [imageUrls[0]]); } catch (err2) { lastE = err2; }
       }
+      if (!imageUrls.length && !(extSignal && extSignal.aborted)) {
+        const ctrl = new AbortController();
+        const tmr = setTimeout(() => ctrl.abort(), 14000);
+        const onExtAbort = () => ctrl.abort();
+        if (extSignal) extSignal.addEventListener("abort", onExtAbort, { once: true });
+        try {
+          const qShort = enrichedLastContent.slice(0, 1200);
+          const sysShort = getSysPrompt().slice(0, 1600);
+          const u = `https://text.pollinations.ai/${encodeURIComponent(qShort)}?model=openai-fast&private=true&seed=${Date.now() % 9999}&system=${encodeURIComponent(sysShort)}`;
+          const r = await fetch(u, { signal: ctrl.signal });
+          const raw = await r.text();
+          if (!r.ok) throw new Error(`Pollinations GET HTTP ${r.status}`);
+          const cleaned = cleanClientAiReply(raw);
+          if (!cleaned) throw new Error("Пустой ответ нейросети");
+          return { reply: cleaned, modelLabel: activeLbl };
+        } catch (err3) {
+          lastE = err3;
+        } finally {
+          clearTimeout(tmr);
+          if (extSignal) extSignal.removeEventListener("abort", onExtAbort);
+        }
+      }
+      throw lastE || new Error("Pollinations unavailable");
     };
 
-    const tryWorkerChat = async () => {
-      if (!proxy) return;
-      if (!audioAtt && Date.now() < aiWorkerBlockedUntil) return;
+    const tryWorkerChat = async (extSignal) => {
+      if (!proxy) throw new Error("No worker proxy");
+      if (!audioAtt && Date.now() < aiWorkerBlockedUntil) throw new Error("Worker cooldown");
+      const ctrl = new AbortController();
+      const tmr = setTimeout(() => ctrl.abort(), (imageUrls.length || audioAtt) ? 28000 : 12000);
+      const onExtAbort = () => ctrl.abort();
+      if (extSignal) {
+        if (extSignal.aborted) { clearTimeout(tmr); throw new Error("Aborted"); }
+        extSignal.addEventListener("abort", onExtAbort, { once: true });
+      }
       try {
-        const { r, j } = await fetchJsonWithTimeout(`${proxy}/ai/chat`, {
+        const r = await fetch(`${proxy}/ai/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -6993,8 +7047,11 @@ async function sendAiMessage(text) {
             modelPref,
             apiKey,
             attachments: workerAttachments
-          })
-        }, (imageUrls.length || audioAtt) ? 28000 : 9000);
+          }),
+          signal: ctrl.signal
+        });
+        const raw = await r.text();
+        let j = null; try { j = JSON.parse(raw); } catch (_) {}
         if (!r.ok || !j || !j.ok || !j.reply) {
           throw new Error((j && j.error) || `Worker HTTP ${r.status}`);
         }
@@ -7003,13 +7060,17 @@ async function sendAiMessage(text) {
           userMsgObj.content = rawQ ? `${rawQ}\n\n«${tr}»` : tr;
           saveAiHistory();
         }
-        replyData = { reply: j.reply, modelLabel: j.modelLabel || activeLbl };
+        return { reply: j.reply, modelLabel: j.modelLabel || activeLbl };
       } catch (err) {
         const em = String(err && err.message || err || "");
-        if (/abort|timeout|failed to fetch|network/i.test(em)) {
+        if (!(extSignal && extSignal.aborted) && /abort|timeout|failed to fetch|network/i.test(em)) {
           aiWorkerBlockedUntil = Date.now() + 15 * 60 * 1000;
         }
         lastE = err;
+        throw err;
+      } finally {
+        clearTimeout(tmr);
+        if (extSignal) extSignal.removeEventListener("abort", onExtAbort);
       }
     };
 
@@ -7054,20 +7115,38 @@ async function sendAiMessage(text) {
       }
     }
 
-    // Tier 2/3: Без аудио идём СРАЗУ в быстрый Pollinations (0.5–3 с без VPN и без зависаний workers.dev!)
+    // Tier 2/3: Гонка Worker AI (без 402 и с выбранной моделью) и быстрого Pollinations (без VPN) — кто ответит первым, тот побеждает!
     if (!replyData) {
       if (audioAtt) {
-        await tryWorkerChat();
+        try { replyData = await tryWorkerChat(); } catch (_) {}
         if (!replyData) {
           const audioOnly = Boolean(!rawQ && !imageUrls.length && !hasFiles);
           if (audioOnly) {
             throw new Error("Сервер распознавания голоса (workers.dev) недоступен в РФ без VPN — используйте голосовой ввод Chrome/Safari или напишите текст.");
           }
-          await tryPollinationsFast();
+          try { replyData = await tryPollinationsFast(); } catch (_) {}
         }
+      } else if (proxy && Date.now() >= aiWorkerBlockedUntil) {
+        const wCtrl = new AbortController();
+        const pCtrl = new AbortController();
+        const raceWin = new Promise((resolve, reject) => {
+          let settled = false, failed = 0, firstErr = null;
+          const onOk = (val, otherCtrl) => {
+            if (settled) return;
+            settled = true;
+            try { otherCtrl.abort(); } catch (_) {}
+            resolve(val);
+          };
+          const onFail = err => {
+            if (!firstErr) firstErr = err;
+            if (++failed === 2 && !settled) reject(firstErr);
+          };
+          tryWorkerChat(wCtrl.signal).then(v => onOk(v, pCtrl), onFail);
+          tryPollinationsFast(pCtrl.signal).then(v => onOk(v, wCtrl), onFail);
+        });
+        try { replyData = await raceWin; } catch (err) { lastE = err; }
       } else {
-        await tryPollinationsFast();
-        if (!replyData) await tryWorkerChat();
+        try { replyData = await tryPollinationsFast(); } catch (err) { lastE = err; }
       }
     }
 
@@ -7078,6 +7157,8 @@ async function sendAiMessage(text) {
     const msg = String(e && e.message || "");
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       state.aiError = "Нет подключения к интернету — проверьте Wi-Fi или мобильную сеть";
+    } else if (/402/.test(msg)) {
+      state.aiError = "Бесплатный резервный ИИ временно ограничил частоту запросов — подождите 10 сек или добавьте бесплатный API-ключ OpenRouter в «Модель ИИ»";
     } else if (/abort|timed out|timeout/i.test(msg)) {
       state.aiError = "Нейросеть перегружена и долго отвечает — нажмите отправить ещё раз или выберите другую модель";
     } else {
