@@ -611,12 +611,13 @@ class MainActivity : Activity() {
                 renderCurrentTab(animate = false, autoScrollAi = false, keepScroll = true)
             }
             if (::aiUi.isInitialized) {
-                for (u in uris.take(5)) {
+                val batch = uris.take(10)
+                for (u in batch) {
                     try {
                         contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     } catch (_: Exception) {}
-                    aiUi.addAttachmentFromUri(u, kind)
                 }
+                aiUi.addAttachmentsFromUris(batch, kind)
             }
             return
         }
@@ -649,6 +650,11 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun launchAiAttachmentPicker(kind: String) {
+        val slots = if (::aiUi.isInitialized) aiUi.remainingAttachmentSlots() else 10
+        if (slots <= 0) {
+            Toast.makeText(this, "Максимум 10 вложений за раз", Toast.LENGTH_SHORT).show()
+            return
+        }
         pendingAiAttachKind = kind
         val mime = when (kind) {
             "image" -> "image/*"
@@ -659,27 +665,33 @@ class MainActivity : Activity() {
         if ((kind == "image" || kind == "video") && Build.VERSION.SDK_INT >= 33) {
             candidates.add(Intent(MediaStore.ACTION_PICK_IMAGES).apply {
                 type = mime
+                if (slots >= 2) {
+                    val sysMax = try { MediaStore.getPickImagesMaxLimit() } catch (_: Throwable) { 10 }
+                    putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, minOf(slots, sysMax).coerceAtLeast(2))
+                }
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             })
         }
         candidates.add(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = mime
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, kind != "video")
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         })
         candidates.add(Intent(Intent.ACTION_GET_CONTENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = mime
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, kind != "video")
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         })
         if (kind == "image") {
             candidates.add(Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply {
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             })
         } else if (kind == "video") {
             candidates.add(Intent(Intent.ACTION_PICK, MediaStore.Video.Media.EXTERNAL_CONTENT_URI).apply {
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             })
         }

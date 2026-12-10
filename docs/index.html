@@ -2107,7 +2107,7 @@
 </div>
 
 <input type="file" id="aiPickImg" accept="image/*" multiple style="display:none">
-<input type="file" id="aiPickVid" accept="video/*" style="display:none">
+<input type="file" id="aiPickVid" accept="video/*" multiple style="display:none">
 <input type="file" id="aiPickFile" accept="*/*" multiple style="display:none">
 
 <div class="toast" id="toast"></div>
@@ -3677,8 +3677,8 @@ async function sgoCheckBridge(proxy, timeoutMs = 5500) {
 }
 
 async function sgoFetchResilient(url, init, opts = {}) {
-  const maxAttempts = opts.maxAttempts || 4;
-  const timeouts = opts.timeouts || [9000, 12000, 15000, 19000];
+  const maxAttempts = opts.maxAttempts || 3;
+  const timeouts = opts.timeouts || [8000, 11000, 14000];
   let lastErr = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     if (attempt > 1 && opts.onProgress) {
@@ -3689,12 +3689,14 @@ async function sgoFetchResilient(url, init, opts = {}) {
     const timer = setTimeout(() => ctrl.abort(), tMs);
     try {
       const res = await fetch(url, { ...init, signal: ctrl.signal });
+      // Читаем тело ПОД активным таймером, чтобы зависший стрим в Telegram WebView не вешал вход навечно!
+      const bodyText = await res.text();
       clearTimeout(timer);
       if ((res.status === 502 || res.status === 504) && attempt < maxAttempts) {
         await new Promise(r => setTimeout(r, attempt * 350));
         continue;
       }
-      return res;
+      return { status: res.status, ok: res.ok, headers: res.headers, text: async () => bodyText };
     } catch (e) {
       clearTimeout(timer);
       lastErr = e;
@@ -3844,8 +3846,8 @@ async function sgoTryFullSync(username, password, schoolId, onProgress) {
         schoolId: Number(schoolId)
       })
     }, {
-      maxAttempts: 4,
-      timeouts: [14000, 18000, 22000, 26000],
+      maxAttempts: 2,
+      timeouts: [13000, 17000],
       onProgress
     });
   } catch (e) {
@@ -4071,7 +4073,7 @@ async function sgoPerformLogin(username, password, schoolId, onProgress) {
 
   if (onProgress) onProgress("Подключаемся к poo.susu.ru…");
   try {
-    const pr = await sgoRequest("/webapi/prepareloginform", { useAuth: false, timeoutMs: 12000 });
+    const pr = await sgoRequest("/webapi/prepareloginform", { useAuth: false, maxAttempts: 1, timeoutMs: 3500 });
     const j = pr.code === 200 ? sgoSafeJson(pr.body) : null;
     if (j) {
       if (j.cid != null) sgoSession.cid = j.cid;
@@ -4283,7 +4285,7 @@ async function sgoFetchOfficialReport() {
   try {
     let meta = null;
     for (const ep of ["/webapi/reports/studenttotal", "/webapi/v2/reports/studenttotal", "/webapi/reports/studentGrades"]) {
-      const r = await sgoRequest(ep, { timeoutMs: 10000 });
+      const r = await sgoRequest(ep, { maxAttempts: 1, timeoutMs: 4000 });
       if (r.code === 200 && r.body.trim().startsWith("{")) {
         const j = JSON.parse(r.body);
         if (Array.isArray(j.filterSources)) { meta = j; break; }
@@ -4369,10 +4371,10 @@ async function sgoFetchOfficialReport() {
     await sgoRequest(`/webapi/signalr/send?${srQs}`, { method: "POST", body: `data=${encodeURIComponent(sendPayload)}`, timeoutMs: 10000 });
 
     let fileCode = "";
-    const deadline = Date.now() + 12000;
+    const deadline = Date.now() + 7000;
     try {
-      for (let i = 0; i < 12 && Date.now() < deadline; i++) {
-        const pollR = await sgoRequest(`/webapi/signalr/poll?${srQs}`, { method: "POST", body: sgoBuildForm({ messageId: msgId }), timeoutMs: 10000 });
+      for (let i = 0; i < 6 && Date.now() < deadline; i++) {
+        const pollR = await sgoRequest(`/webapi/signalr/poll?${srQs}`, { method: "POST", body: sgoBuildForm({ messageId: msgId }), maxAttempts: 1, timeoutMs: 4500 });
         if (pollR.code !== 200 || !pollR.body.trim().startsWith("{")) break;
         const pj = JSON.parse(pollR.body);
         if (pj.C) msgId = pj.C;
@@ -4430,23 +4432,47 @@ async function sgoHydrateWeights(days, overdues, onProgress) {
   }
   if (toFetch.length && sgoSession.studentId > 0 && sgoSession.at) {
     if (onProgress) onProgress(`Загружаем веса оценок (${toFetch.length})…`);
-    let idx = 0;
-    const fetchOne = async aid => {
+    const proxy = getSgoProxyUrl();
+    let batchDone = false;
+    if (proxy) {
       try {
-        const r = await sgoRequest(`/webapi/student/diary/assigns/${aid}?studentId=${sgoSession.studentId}`, { timeoutMs: 10000 });
-        if (r.code === 200 && r.body.trim().startsWith("{")) return sgoParseWeight(JSON.parse(r.body));
+        const wr = await sgoFetchResilient(`${proxy}/sgo/weights-batch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({
+            cookies: sgoSession.cookies,
+            at: sgoSession.at,
+            studentId: sgoSession.studentId,
+            assignIds: toFetch.slice(0, 32)
+          })
+        }, { maxAttempts: 1, timeouts: [9000] });
+        const wj = wr.ok ? sgoSafeJson(await wr.text()) : null;
+        if (wj && wj.weights && typeof wj.weights === "object") {
+          for (const [k, v] of Object.entries(wj.weights)) { cache[k] = Number(v); dirty = true; }
+          batchDone = true;
+        }
       } catch (_) {}
-      return null;
-    };
-    const worker = async () => {
-      while (idx < toFetch.length) {
-        const aid = toFetch[idx++];
-        let w = await fetchOne(aid);
-        if (w === null) w = await fetchOne(aid);
-        if (w !== null) { cache[aid] = w; dirty = true; }
-      }
-    };
-    await Promise.all([worker(), worker(), worker()]);
+    }
+    if (!batchDone) {
+      const capped = toFetch.slice(0, 20);
+      const wDeadline = Date.now() + 7000;
+      let idx = 0;
+      const fetchOne = async aid => {
+        try {
+          const r = await sgoRequest(`/webapi/student/diary/assigns/${aid}?studentId=${sgoSession.studentId}`, { maxAttempts: 1, timeoutMs: 4500 });
+          if (r.code === 200 && r.body.trim().startsWith("{")) return sgoParseWeight(JSON.parse(r.body));
+        } catch (_) {}
+        return null;
+      };
+      const worker = async () => {
+        while (idx < capped.length && Date.now() < wDeadline) {
+          const aid = capped[idx++];
+          const w = await fetchOne(aid);
+          if (w !== null) { cache[aid] = w; dirty = true; }
+        }
+      };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+    }
   }
   if (dirty) sgoSaveWeightCache(cache);
   const resolveW = (id, w) => w > 0 ? w : (id > 0 && cache[id] !== undefined ? cache[id] : (w === -2 ? 0 : 10));
@@ -6003,6 +6029,7 @@ async function performWebSgoLogin(un, pw, scid, remember) {
     if (btn) btn.textContent = msg;
   };
   try {
+    await sgoCheckBridge(getSgoProxyUrl(), 4500);
     let snap = null;
     try {
       snap = await sgoTryFullSync(un, pw, scid, setProg);
@@ -6142,7 +6169,7 @@ const AI_MODEL_OPTIONS = [
   { id: "llama33", name: "Llama 3.3 70B", sub: "Универсальная 70B" },
   { id: "gemma4", name: "Gemma 4 26B", sub: "Фото и текст" }
 ];
-const MAX_AI_ATTACHMENTS = 5;
+const MAX_AI_ATTACHMENTS = 10;
 const MAX_AI_TEXT_CHARS = 16000;
 const MAX_AI_AUDIO_BYTES = 6 * 1024 * 1024;
 const AI_TEXT_EXTS = new Set([
@@ -6586,6 +6613,7 @@ async function aiAddFiles(fileList, forcedKind) {
     return;
   }
   const batch = files.slice(0, slots);
+  const skipped = files.length - batch.length;
   state.aiAttBusy += batch.length;
   state.aiError = "";
   render({ animate: false, keepScroll: true });
@@ -6604,8 +6632,9 @@ async function aiAddFiles(fileList, forcedKind) {
       render({ animate: false, keepScroll: true });
     }
   }
-  if (added === 1) toast("Вложение прикреплено");
-  else if (added > 1) toast(`Прикреплено файлов: ${added}`);
+  if (added === 1 && skipped === 0) toast("Вложение прикреплено");
+  else if (added >= 1 && skipped > 0) toast(`Прикреплено: ${added} (лимит ${MAX_AI_ATTACHMENTS})`);
+  else if (added > 1) toast(`Прикреплено вложений: ${added}`);
 }
 
 // Голосовой ввод: Web Speech API (мгновенно без VPN) + резерв MediaRecorder -> Whisper Worker
@@ -7306,7 +7335,7 @@ async function sendAiMessage(text) {
   const imageUrls = [];
   for (const a of atts) {
     for (const u of (a.images || [])) {
-      if (imageUrls.length < 4 && typeof u === "string" && u.startsWith("data:image/")) imageUrls.push(u);
+      if (imageUrls.length < 10 && typeof u === "string" && u.startsWith("data:image/")) imageUrls.push(u);
     }
   }
   const hasFiles = atts.some(a => a.kind === "file" && a.text);
@@ -7331,7 +7360,7 @@ async function sendAiMessage(text) {
       enrichedLastContent += `\n\n[${lbl}: ${a.name}]\n${a.text.trim().slice(0, MAX_AI_TEXT_CHARS)}`;
     }
   }
-  enrichedLastContent = enrichedLastContent.slice(0, 18000);
+  enrichedLastContent = enrichedLastContent.slice(0, 24000);
 
   state.aiError = "";
   state.aiDraft = "";

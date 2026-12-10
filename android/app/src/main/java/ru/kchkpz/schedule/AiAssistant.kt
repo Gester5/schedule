@@ -291,7 +291,7 @@ class AiAssistantUi(
         private const val KEY_API_KEY = "user_api_key"
         private const val KEY_MODEL_PREF = "model_pref"
 
-        private const val MAX_ATTACHMENTS = 5
+        private const val MAX_ATTACHMENTS = 10
         private const val MAX_IMAGE_DIM = 1024
         private const val MAX_VIDEO_FRAME_DIM = 768
         private const val MAX_TEXT_CHARS = 16_000
@@ -685,80 +685,111 @@ class AiAssistantUi(
         }
     }
 
+    fun remainingAttachmentSlots(): Int =
+        (MAX_ATTACHMENTS - pendingAttachments.size - processingAttachmentCount).coerceAtLeast(0)
+
     fun addAttachmentFromUri(uri: Uri, forcedKind: String? = null) {
+        addAttachmentsFromUris(listOf(uri), forcedKind)
+    }
+
+    fun addAttachmentsFromUris(uris: List<Uri>, forcedKind: String? = null) {
+        if (uris.isEmpty()) return
         if (busy) {
             Toast.makeText(act, "Дождитесь ответа ИИ", Toast.LENGTH_SHORT).show()
             return
         }
-        if (pendingAttachments.size >= MAX_ATTACHMENTS) {
+        val slots = remainingAttachmentSlots()
+        if (slots <= 0) {
             Toast.makeText(act, "Максимум $MAX_ATTACHMENTS вложений за раз", Toast.LENGTH_SHORT).show()
             return
         }
-        processingAttachmentCount++
+        val batch = uris.take(slots)
+        val skipped = uris.size - batch.size
+        processingAttachmentCount += batch.size
         errorMsg = null
         onStateChanged()
 
         Thread {
-            var result: AiAttachment? = null
-            var failMsg: String? = null
-            var tempFile: File? = null
-            try {
-                val meta = queryUriMeta(uri)
-                val mime = meta.mime.lowercase(Locale.ROOT)
-                val ext = meta.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                val kind = when {
-                    forcedKind == "image" -> "image"
-                    forcedKind == "video" -> "video"
-                    forcedKind == "audio" -> "audio"
-                    mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "bmp", "heic", "heif", "avif", "gif") -> "image"
-                    mime.startsWith("video/") || ext in setOf("mp4", "mkv", "mov", "webm", "3gp", "avi", "m4v") -> "video"
-                    mime.startsWith("audio/") || ext in setOf("m4a", "mp3", "wav", "ogg", "aac", "opus", "flac") -> "audio"
-                    else -> "file"
+            var addedCount = 0
+            var singleAddedName = ""
+            var firstFailMsg: String? = null
+
+            for (uri in batch) {
+                var result: AiAttachment? = null
+                var failMsg: String? = null
+                var tempFile: File? = null
+                try {
+                    val meta = queryUriMeta(uri)
+                    val mime = meta.mime.lowercase(Locale.ROOT)
+                    val ext = meta.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                    val kind = when {
+                        forcedKind == "image" -> "image"
+                        forcedKind == "video" -> "video"
+                        forcedKind == "audio" -> "audio"
+                        mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "bmp", "heic", "heif", "avif", "gif") -> "image"
+                        mime.startsWith("video/") || ext in setOf("mp4", "mkv", "mov", "webm", "3gp", "avi", "m4v") -> "video"
+                        mime.startsWith("audio/") || ext in setOf("m4a", "mp3", "wav", "ogg", "aac", "opus", "flac") -> "audio"
+                        else -> "file"
+                    }
+
+                    // Однопроходное копирование content:// URI в локальный кэш-файл:
+                    // решает ошибки повторного openInputStream на MIUI/HyperOS/Samsung/Google Photos,
+                    // истечение временных прав URI и чтение HEIC/видео через MediaMetadataRetriever.
+                    val maxCopyBytes = when (kind) {
+                        "video" -> 40L * 1024L * 1024L
+                        "image" -> 22L * 1024L * 1024L
+                        else -> 12L * 1024L * 1024L
+                    }
+                    tempFile = copyUriToTempFile(uri, maxCopyBytes)
+                    val localFile = tempFile
+                    if (localFile == null || !localFile.exists() || localFile.length() <= 0L) {
+                        throw RuntimeException("Нет доступа к файлу или он пуст")
+                    }
+                    val actualSize = if (meta.size > 0L) meta.size else localFile.length()
+
+                    result = when (kind) {
+                        "image" -> processImageFile(localFile, uri, meta.name, actualSize)
+                        "video" -> processVideoFile(localFile, uri, meta.name, mime, actualSize)
+                        "audio" -> processAudioFile(localFile, meta.name, mime, actualSize)
+                        else -> processFileFromLocal(localFile, meta.name, mime, ext, actualSize)
+                    }
+                } catch (e: Exception) {
+                    failMsg = e.message?.take(110) ?: "Не удалось обработать вложение"
+                } finally {
+                    try { tempFile?.delete() } catch (_: Exception) {}
                 }
 
-                // Однопроходное копирование content:// URI в локальный кэш-файл:
-                // решает ошибки повторного openInputStream на MIUI/HyperOS/Samsung/Google Photos,
-                // истечение временных прав URI и чтение HEIC/видео через MediaMetadataRetriever.
-                val maxCopyBytes = when (kind) {
-                    "video" -> 40L * 1024L * 1024L
-                    "image" -> 22L * 1024L * 1024L
-                    else -> 12L * 1024L * 1024L
+                val itemResult = result
+                val itemFail = failMsg
+                if (itemResult != null) {
+                    addedCount++
+                    if (addedCount == 1) singleAddedName = itemResult.name
+                } else if (firstFailMsg == null && !itemFail.isNullOrBlank()) {
+                    firstFailMsg = itemFail
                 }
-                tempFile = copyUriToTempFile(uri, maxCopyBytes)
-                val localFile = tempFile
-                if (localFile == null || !localFile.exists() || localFile.length() <= 0L) {
-                    throw RuntimeException("Нет доступа к файлу или он пуст")
-                }
-                val actualSize = if (meta.size > 0L) meta.size else localFile.length()
 
-                result = when (kind) {
-                    "image" -> processImageFile(localFile, uri, meta.name, actualSize)
-                    "video" -> processVideoFile(localFile, uri, meta.name, mime, actualSize)
-                    "audio" -> processAudioFile(localFile, meta.name, mime, actualSize)
-                    else -> processFileFromLocal(localFile, meta.name, mime, ext, actualSize)
+                act.runOnUiThread {
+                    processingAttachmentCount = (processingAttachmentCount - 1).coerceAtLeast(0)
+                    if (act.isFinishing || act.isDestroyed) return@runOnUiThread
+                    if (itemResult != null && pendingAttachments.size < MAX_ATTACHMENTS) {
+                        pendingAttachments.add(itemResult)
+                    }
+                    onStateChanged()
                 }
-            } catch (e: Exception) {
-                failMsg = e.message?.take(110) ?: "Не удалось обработать вложение"
-            } finally {
-                try { tempFile?.delete() } catch (_: Exception) {}
             }
 
-            val finalResult = result
-            val finalFail = failMsg
+            val finalAdded = addedCount
+            val finalSingleName = singleAddedName
+            val finalFail = firstFailMsg
             act.runOnUiThread {
-                processingAttachmentCount = (processingAttachmentCount - 1).coerceAtLeast(0)
                 if (act.isFinishing || act.isDestroyed) return@runOnUiThread
-                if (finalResult != null) {
-                    if (pendingAttachments.size < MAX_ATTACHMENTS) {
-                        pendingAttachments.add(finalResult)
-                        Toast.makeText(act, "Прикреплено: ${finalResult.name}", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(act, "Максимум $MAX_ATTACHMENTS вложений за раз", Toast.LENGTH_SHORT).show()
-                    }
-                } else {
-                    Toast.makeText(act, finalFail ?: "Не удалось прикрепить файл", Toast.LENGTH_SHORT).show()
+                val msg = when {
+                    finalAdded == 1 && skipped == 0 -> "Прикреплено: $finalSingleName"
+                    finalAdded > 1 && skipped == 0 -> "Прикреплено вложений: $finalAdded"
+                    finalAdded >= 1 && skipped > 0 -> "Прикреплено: $finalAdded (лимит $MAX_ATTACHMENTS)"
+                    else -> finalFail ?: "Не удалось прикрепить файлы"
                 }
-                onStateChanged()
+                Toast.makeText(act, msg, Toast.LENGTH_SHORT).show()
             }
         }.start()
     }
@@ -1899,12 +1930,12 @@ class AiAssistantUi(
             }
         }
         val enrichedUserText = if (fileAndVideoBlocks.isNotEmpty()) {
-            "$userPromptText\n\n${fileAndVideoBlocks.joinToString("\n\n")}".take(18_000)
+            "$userPromptText\n\n${fileAndVideoBlocks.joinToString("\n\n")}".take(24_000)
         } else {
             userPromptText
         }
 
-        val allImageUrls = attachmentsSnapshot.flatMap { it.imageDataUrls }.take(6)
+        val allImageUrls = attachmentsSnapshot.flatMap { it.imageDataUrls }.take(10)
         val audioAtt = attachmentsSnapshot.firstOrNull { it.kind == "audio" && it.audioBase64.isNotBlank() }
 
         // Снимок истории сообщений (без мутации с фонового потока)
@@ -3106,10 +3137,10 @@ class AiAssistantUi(
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
 
-        // Индикатор обработки вложения (видео/фото/файл)
+        // Индикатор обработки вложений (видео/фото/файлы)
         if (processingAttachmentCount > 0) {
             wrap.addView(TextView(act).apply {
-                text = "Обработка вложения…"
+                text = if (processingAttachmentCount > 1) "Обработка вложений ($processingAttachmentCount)…" else "Обработка вложения…"
                 textSize = 12f
                 setTextColor(pal.muted)
                 background = pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)

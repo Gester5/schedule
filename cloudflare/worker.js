@@ -398,8 +398,10 @@ async function handleSgoFullSync(request, env) {
   };
 
   try {
-    // 1. Prepare login form + logindata + auth/getdata (3 быстрых серверных запроса по датацентру)
-    const pr = await sgoInternalFetch(jarObj, "", "/webapi/prepareloginform", { useAuth: false, timeoutMs: 9000 });
+    // 1. Prepare login form (опциональный с коротким таймаутом 2.8с — на poo.susu.ru он часто подвисает,
+    // а cid/sid/pid/cn/sft уже имеют точные значения по умолчанию для ЮУрГУ) + logindata + auth/getdata
+    const pr = await sgoInternalFetch(jarObj, "", "/webapi/prepareloginform", { useAuth: false, timeoutMs: 2800 })
+      .catch(() => ({ code: 0, body: "" }));
     const pj = pr.code === 200 ? sgoSafeParse(pr.body) : null;
     if (pj) {
       if (pj.cid != null) sess.cid = pj.cid;
@@ -411,8 +413,8 @@ async function handleSgoFullSync(request, env) {
       if (found && found.name) sess.schoolName = found.name;
     }
 
-    await sgoInternalFetch(jarObj, "", "/webapi/logindata", { useAuth: false, timeoutMs: 8000 });
-    const gd = await sgoInternalFetch(jarObj, "", "/webapi/auth/getdata", { method: "POST", body: "", useAuth: false, timeoutMs: 9000 });
+    await sgoInternalFetch(jarObj, "", "/webapi/logindata", { useAuth: false, timeoutMs: 5000 }).catch(() => ({ code: 0, body: "" }));
+    const gd = await sgoInternalFetch(jarObj, "", "/webapi/auth/getdata", { method: "POST", body: "", useAuth: false, timeoutMs: 8000 });
     if (gd.code !== 200 || !gd.body) {
       return jsonResp({ ok: false, error: `Сервер poo.susu.ru вернул HTTP ${gd.code} на этапе авторизации` }, 502, ch);
     }
@@ -497,7 +499,7 @@ async function handleSgoFullSync(request, env) {
       if (sess.studentId <= 0 || sess.yearId <= 0) return;
       let meta = null;
       for (const ep of ["/webapi/reports/studenttotal", "/webapi/v2/reports/studenttotal"]) {
-        const r = await sgoInternalFetch(jarObj, sess.at, ep, { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" }));
+        const r = await sgoInternalFetch(jarObj, sess.at, ep, { timeoutMs: 3200 }).catch(() => ({ code: 0, body: "" }));
         const j = r.code === 200 ? sgoSafeParse(r.body) : null;
         if (j && Array.isArray(j.filterSources)) { meta = j; break; }
       }
@@ -613,19 +615,21 @@ async function handleSgoFullSync(request, env) {
     const endDt = new Date(mon.getTime() + 13 * 86400000);
     const fallbackEndIso = String(req.termEndIso || "").trim() || isoFromLocal(endDt);
 
-    // Запускаем официальный отчёт + объявления + почту параллельно
-    const [, annR, mailR] = await Promise.all([
-      fetchOfficial().catch(() => {}),
-      sgoInternalFetch(jarObj, sess.at, "/webapi/announcements?take=20", { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" })),
-      sgoInternalFetch(jarObj, sess.at, "/webapi/mail/messages?folder=1&page=1&pageSize=12", { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" }))
-    ]);
-
-    const finalStart = termStart || fallbackStartIso;
+    // Запускаем дневник, долги, объявления, почту и (с жёстким лимитом 4.5с) официальный отчёт СРАЗУ параллельно,
+    // чтобы медленный SignalR / reports/studenttotal на poo.susu.ru никогда не вешал вход в Mini App!
+    const finalStart = fallbackStartIso;
     const finalEnd = fallbackEndIso;
     const diaryQs = `studentId=${sess.studentId}&yearId=${sess.yearId}&weekStart=${finalStart}&weekEnd=${finalEnd}&withLaAssigns=true&withPastMandatory=true`;
-    const [diaryR, overdueR] = await Promise.all([
-      sgoInternalFetch(jarObj, sess.at, `/webapi/student/diary?${diaryQs}`, { timeoutMs: 11000 }).catch(() => ({ code: 0, body: "" })),
-      sgoInternalFetch(jarObj, sess.at, `/webapi/student/diary/pastMandatory?studentId=${sess.studentId}&yearId=${sess.yearId}&weekStart=${finalStart}&weekEnd=${finalEnd}`, { timeoutMs: 8000 }).catch(() => ({ code: 0, body: "" }))
+    const officialRace = Promise.race([
+      fetchOfficial().catch(() => {}),
+      new Promise(r => setTimeout(r, 4500))
+    ]);
+    const [, diaryR, overdueR, annR, mailR] = await Promise.all([
+      officialRace,
+      sgoInternalFetch(jarObj, sess.at, `/webapi/student/diary?${diaryQs}`, { timeoutMs: 9000 }).catch(() => ({ code: 0, body: "" })),
+      sgoInternalFetch(jarObj, sess.at, `/webapi/student/diary/pastMandatory?studentId=${sess.studentId}&yearId=${sess.yearId}&weekStart=${finalStart}&weekEnd=${finalEnd}`, { timeoutMs: 6500 }).catch(() => ({ code: 0, body: "" })),
+      sgoInternalFetch(jarObj, sess.at, "/webapi/announcements?take=20", { timeoutMs: 5500 }).catch(() => ({ code: 0, body: "" })),
+      sgoInternalFetch(jarObj, sess.at, "/webapi/mail/messages?folder=1&page=1&pageSize=12", { timeoutMs: 5500 }).catch(() => ({ code: 0, body: "" }))
     ]);
 
     return jsonResp({
@@ -641,7 +645,7 @@ async function handleSgoFullSync(request, env) {
       serverDateFormat: sess.serverDateFormat,
       serverVersion: sess.serverVersion,
       assignTypes: sess.assignTypes,
-      termStart: finalStart,
+      termStart: termStart || finalStart,
       termEnd: finalEnd,
       officialTermName,
       officialHtml,
@@ -972,7 +976,7 @@ async function callExternalOpenAi(endpoint, apiKey, model, messages, extraHeader
 }
 
 async function runWorkersAi(env, messages, ctx, opts = {}) {
-  const rawAttachments = Array.isArray(opts.attachments) ? opts.attachments.slice(0, 8) : [];
+  const rawAttachments = Array.isArray(opts.attachments) ? opts.attachments.slice(0, 12) : [];
   const validAttachments = rawAttachments.filter(a => a && typeof a === "object");
 
   const inlineImages = [];
@@ -984,7 +988,7 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
   for (let i = 0; i < rawClean.length; i++) {
     const m = rawClean[i];
     const isLast = i === rawClean.length - 1;
-    const cap = isLast ? 18000 : 2800;
+    const cap = isLast ? 24000 : 2800;
     if (typeof m.content === "string") {
       const txt = m.content.trim().slice(0, cap);
       if (txt || (isLast && m.role === "user" && validAttachments.length)) {
@@ -997,7 +1001,7 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
         if (typeof p === "string") txtParts.push(p);
         else if (p.type === "text" && typeof p.text === "string") txtParts.push(p.text);
         else if (isLast && p.type === "image_url" && p.image_url && typeof p.image_url.url === "string" && p.image_url.url.startsWith("data:image/")) {
-          if (inlineImages.length < 4 && p.image_url.url.length <= 3_000_000) {
+          if (inlineImages.length < 10 && p.image_url.url.length <= 3_000_000) {
             inlineImages.push(p.image_url.url);
           }
         }
@@ -1023,7 +1027,7 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
   const images = [...inlineImages];
   const seenImg = new Set(images);
   const addImageUrl = u => {
-    if (images.length >= 4 || typeof u !== "string") return;
+    if (images.length >= 10 || typeof u !== "string") return;
     const s = u.trim();
     if (!s.startsWith("data:image/") || s.length > 3_000_000 || seenImg.has(s)) return;
     seenImg.add(s);
