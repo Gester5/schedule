@@ -6908,11 +6908,11 @@ function renderAiPinnedModelBar() {
 function aiAddTextAttachment(rawText) {
   const clean = String(rawText || "").trim();
   if (!clean) return;
-  if (state.aiAttachments.length >= AI_MAX_ATTACHMENTS) {
-    toast(`Максимум ${AI_MAX_ATTACHMENTS} вложений за раз`);
+  if (state.aiAttachments.length >= MAX_AI_ATTACHMENTS) {
+    toast(`Максимум ${MAX_AI_ATTACHMENTS} вложений за раз`);
     return;
   }
-  const clipped = clean.slice(0, AI_MAX_TEXT_CHARS);
+  const clipped = clean.slice(0, MAX_AI_TEXT_CHARS);
   state.aiAttachments.push({
     id: aiNextAttId++,
     kind: "file",
@@ -8670,7 +8670,7 @@ function render(opts = {}) {
         try {
           if (navigator.clipboard && navigator.clipboard.readText) {
             const clip = (await navigator.clipboard.readText()).trim();
-            if (clip && clip.length <= AI_MAX_TEXT_CHARS) ta.value = clip;
+            if (clip && clip.length <= MAX_AI_TEXT_CHARS) ta.value = clip;
           }
         } catch (_) {}
       }
