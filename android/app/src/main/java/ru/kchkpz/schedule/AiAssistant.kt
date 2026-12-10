@@ -285,7 +285,7 @@ class AiAssistantUi(
         private const val POLLINATIONS_FAST_MODEL = "openai-fast"
         private const val POLLINATIONS_STD_MODEL = "openai"
         private const val APP_USER_AGENT = "chkpz-schedule-android/3.0.0"
-        private const val WORKER_COOLDOWN_MS = 45_000L
+        private const val WORKER_COOLDOWN_MS = 180_000L
         @Volatile private var workerBlockedUntilMs: Long = 0L
         private const val PREFS = "chkpz_ai_prefs"
         private const val KEY_HISTORY = "history_v1"
@@ -2123,7 +2123,7 @@ class AiAssistantUi(
                 try {
                     val conn = (URL(AI_ENDPOINT).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
-                        connectTimeout = 4_000
+                        connectTimeout = 3_000
                         readTimeout = if (allImageUrls.isNotEmpty() || audioAtt != null) 36_000 else 28_000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=UTF-8")
@@ -2166,7 +2166,7 @@ class AiAssistantUi(
                 } catch (e: Exception) {
                     val elapsed = System.currentTimeMillis() - t0
                     val em = (e.message ?: "").lowercase(Locale.ROOT)
-                    if (elapsed < 6_000L && (em.contains("reset") || em.contains("connect") || em.contains("refused") || em.contains("unreachable") || em.contains("resolve"))) {
+                    if (elapsed < 6_000L && (em.contains("timed out") || em.contains("timeout") || em.contains("reset") || em.contains("connect") || em.contains("refused") || em.contains("unreachable") || em.contains("resolve"))) {
                         workerBlockedUntilMs = System.currentTimeMillis() + WORKER_COOLDOWN_MS
                     }
                     lastErr = e

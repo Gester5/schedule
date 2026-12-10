@@ -7286,6 +7286,7 @@ function cleanClientAiReply(raw) {
   return t.trim();
 }
 let aiWorkerBlockedUntil = 0;
+let aiWorkerOkUntil = 0;
 
 function aiDiagnoseLocalAccess(qText) {
   const q = String(qText || "").toLowerCase();
@@ -7464,7 +7465,10 @@ async function sendAiMessage(text) {
           });
           const raw = await r.text();
           let j = null; try { j = JSON.parse(raw); } catch (_) {}
-          if (!r.ok) throw new Error((j && j.error && j.error.message) || `Pollinations HTTP ${r.status}`);
+          if (!r.ok) {
+            const detail = (j && j.error && j.error.message) || raw.slice(0, 180);
+            throw new Error(`Pollinations HTTP ${r.status}${detail ? `: ${detail}` : ""}`);
+          }
           const content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
           const cleaned = cleanClientAiReply(content);
           if (!cleaned) throw new Error("Пустой ответ нейросети");
@@ -7478,7 +7482,7 @@ async function sendAiMessage(text) {
         try { return await tryOne(mName, imageUrls); } catch (err) {
           lastE = err;
           if (extSignal && extSignal.aborted) throw err;
-          if (/402/.test(String(err && err.message || ""))) break;
+          if (/402|free limit|rate limit/i.test(String(err && err.message || ""))) throw err;
         }
       }
       if (imageUrls.length > 1) {
@@ -7512,6 +7516,26 @@ async function sendAiMessage(text) {
     const tryWorkerChat = async (extSignal) => {
       if (!proxy) throw new Error("No worker proxy");
       if (!audioAtt && Date.now() < aiWorkerBlockedUntil) throw new Error("Worker cooldown");
+      // Быстрая 2.6с проверка доступности Cloudflare Worker: в РФ без VPN (ТСПУ) не зависаем на 28с!
+      if (Date.now() >= aiWorkerOkUntil) {
+        const pCtrl = new AbortController();
+        const pTmr = setTimeout(() => pCtrl.abort(), 2600);
+        try {
+          const hr = await fetch(`${proxy}/health`, { method: "GET", cache: "no-store", signal: pCtrl.signal });
+          if (hr.ok) {
+            aiWorkerOkUntil = Date.now() + 180_000;
+            aiWorkerBlockedUntil = 0;
+          } else {
+            throw new Error(`Worker health HTTP ${hr.status}`);
+          }
+        } catch (probeErr) {
+          aiWorkerBlockedUntil = Date.now() + 180_000;
+          lastE = probeErr;
+          throw probeErr;
+        } finally {
+          clearTimeout(pTmr);
+        }
+      }
       const t0 = Date.now();
       const ctrl = new AbortController();
       const tmr = setTimeout(() => ctrl.abort(), (imageUrls.length || audioAtt) ? 36000 : 28000);
@@ -7539,6 +7563,7 @@ async function sendAiMessage(text) {
           throw new Error((j && j.error) || `Worker HTTP ${r.status}`);
         }
         aiWorkerBlockedUntil = 0;
+        aiWorkerOkUntil = Date.now() + 180_000;
         if (j.transcript && typeof j.transcript === "string" && j.transcript.trim()) {
           const tr = j.transcript.trim();
           userMsgObj.content = rawQ ? `${rawQ}\n\n«${tr}»` : tr;
@@ -7548,9 +7573,9 @@ async function sendAiMessage(text) {
       } catch (err) {
         const em = String(err && err.message || err || "");
         const elapsed = Date.now() - t0;
-        // Блокируем мост только на 45с при быстром сетевом обрыве (ТСПУ/блокировка домена), никогда не на таймауте ответа LLM
         if (!(extSignal && extSignal.aborted) && elapsed < 6000 && /failed to fetch|network|load failed/i.test(em)) {
-          aiWorkerBlockedUntil = Date.now() + 45_000;
+          aiWorkerBlockedUntil = Date.now() + 60_000;
+          aiWorkerOkUntil = 0;
         }
         lastE = err;
         throw err;
@@ -7632,8 +7657,11 @@ async function sendAiMessage(text) {
     const msg = String(e && e.message || "");
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       state.aiError = "Нет подключения к интернету — проверьте Wi-Fi или мобильную сеть";
-    } else if (/402/.test(msg)) {
-      state.aiError = "Бесплатный резервный ИИ временно ограничил частоту запросов — подождите 10 сек или добавьте бесплатный API-ключ OpenRouter в «Модель ИИ»";
+    } else if (/402|free limit|rate limit/i.test(msg)) {
+      const waitSec = (msg.match(/retry after\s+(\d+)/i) || [])[1];
+      state.aiError = waitSec
+        ? `На этой сети сервер ИИ (workers.dev) недоступен без VPN, а бесплатный резерв ограничивает частоту — повторите через ${waitSec} сек (с VPN безлимитно работает GPT-OSS 120B).`
+        : "Бесплатный резервный ИИ ограничивает частоту (1 запрос в 45 сек) — подождите немного или включите VPN для безлимитного GPT-OSS 120B.";
     } else if (/abort|timed out|timeout/i.test(msg)) {
       state.aiError = "Нейросеть перегружена и долго отвечает — нажмите отправить ещё раз или выберите другую модель";
     } else {
