@@ -104,8 +104,7 @@ data class AiAttachment(
 
 data class AiModelSpec(
     val id: String,
-    val title: String,
-    val subtitle: String
+    val title: String
 )
 
 private class MicIconDrawable(
@@ -272,16 +271,11 @@ class AiAssistantUi(
 
         private const val AI_ENDPOINT = "https://chkpz-schedule-worker.chkpz-schedule.workers.dev/ai/chat"
         private const val OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
-        private const val NVIDIA_ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions"
         private const val POLLINATIONS_ENDPOINT = "https://text.pollinations.ai/openai"
-        private const val GPT120_OR_MODEL = "openai/gpt-oss-120b:free"
-        private const val NEMOTRON_OR_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
-        private const val NEMOTRON_OR_VISION_MODEL = "nvidia/nemotron-3.5-super-vl:free"
         private const val QWEN_OR_MODEL = "qwen/qwen3-32b:free"
         private const val LLAMA_OR_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
         private const val GEMMA_OR_MODEL = "google/gemma-3-27b-it:free"
         private const val OPENROUTER_FREE_MODEL = "openrouter/free"
-        private const val NEMOTRON_NV_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
         private const val POLLINATIONS_FAST_MODEL = "openai-fast"
         private const val POLLINATIONS_STD_MODEL = "openai"
         private const val APP_USER_AGENT = "chkpz-schedule-android/3.0.0"
@@ -291,7 +285,6 @@ class AiAssistantUi(
         private const val KEY_HISTORY = "history_v1"
         private const val KEY_API_KEY = "user_api_key"
         private const val KEY_MODEL_PREF = "model_pref"
-        private const val KEY_MODEL_MIGRATED_302 = "model_migrated_302"
 
         private const val MAX_ATTACHMENTS = 10
         private const val MAX_IMAGE_DIM = 1024
@@ -311,11 +304,9 @@ class AiAssistantUi(
         )
 
         val MODEL_SPECS = listOf(
-            AiModelSpec("gpt120", "GPT-OSS 120B", "Умный флагман · по умолчанию"),
-            AiModelSpec("llama33", "Llama 3.3 70B", "Мощная универсальная 70B"),
-            AiModelSpec("qwen38", "Qwen 3.8 27B", "Быстрая и точная"),
-            AiModelSpec("gemma4", "Gemma 4 26B", "Фото и текст"),
-            AiModelSpec("nemotron550", "NVIDIA: Nemotron 3 Ultra (free)", "550B · лучше со своим API-ключом")
+            AiModelSpec("qwen38", "Qwen 3.8 27B"),
+            AiModelSpec("llama33", "Llama 3.3 70B"),
+            AiModelSpec("gemma4", "Gemma 4 26B")
         )
 
         val MODEL_OPTIONS = MODEL_SPECS.map { it.id to it.title }
@@ -379,35 +370,26 @@ class AiAssistantUi(
     fun modelPref(): String {
         val sp = act.getSharedPreferences(PREFS, 0)
         val raw = sp.getString(KEY_MODEL_PREF, "") ?: ""
-        val hasKey = (sp.getString(KEY_API_KEY, "")?.trim() ?: "").isNotEmpty()
-        if (raw.isEmpty() || (raw == "nemotron550" && !hasKey && !sp.getBoolean(KEY_MODEL_MIGRATED_302, false))) {
-            sp.edit().putString(KEY_MODEL_PREF, "gpt120").putBoolean(KEY_MODEL_MIGRATED_302, true).apply()
-            return "gpt120"
-        }
         return when (raw) {
-            "auto", "gpt120" -> "gpt120"
-            "nemotron550" -> "nemotron550"
-            "qwen38" -> "qwen38"
-            "llama33" -> "llama33"
-            "gemma4" -> "gemma4"
-            else -> "gpt120"
+            "qwen38", "llama33", "gemma4" -> raw
+            else -> {
+                sp.edit().putString(KEY_MODEL_PREF, "qwen38").apply()
+                "qwen38"
+            }
         }
     }
 
     fun setModelPref(pref: String) {
+        val clean = if (pref in setOf("qwen38", "llama33", "gemma4")) pref else "qwen38"
         act.getSharedPreferences(PREFS, 0).edit()
-            .putString(KEY_MODEL_PREF, pref)
-            .putBoolean(KEY_MODEL_MIGRATED_302, true)
+            .putString(KEY_MODEL_PREF, clean)
             .apply()
     }
 
     fun activeModelLabel(): String = when (modelPref()) {
-        "gpt120" -> "GPT-OSS 120B"
-        "qwen38" -> "Qwen 3.8 27B"
         "llama33" -> "Llama 3.3 70B"
         "gemma4" -> "Gemma 4 26B"
-        "nemotron550" -> "NVIDIA: Nemotron 3 Ultra (free)"
-        else -> "GPT-OSS 120B"
+        else -> "Qwen 3.8 27B"
     }
 
     fun release() {
@@ -1808,11 +1790,11 @@ class AiAssistantUi(
                 throw RuntimeException("Пустой ответ от нейросети")
             }
             val label = modelLabelOverride?.takeIf { it.isNotBlank() } ?: when (model) {
-                NEMOTRON_OR_MODEL -> "NVIDIA: Nemotron 3 Ultra (free)"
-                NEMOTRON_OR_VISION_MODEL -> "NVIDIA: Nemotron 3.5 Super VL (free)"
-                NEMOTRON_NV_MODEL -> "NVIDIA: Nemotron 3 Ultra"
+                QWEN_OR_MODEL -> "Qwen 3.8 27B"
+                LLAMA_OR_MODEL -> "Llama 3.3 70B"
+                GEMMA_OR_MODEL -> "Gemma 4 26B"
                 OPENROUTER_FREE_MODEL -> "OpenRouter Free"
-                POLLINATIONS_FAST_MODEL, POLLINATIONS_STD_MODEL -> activeModelLabel()
+                POLLINATIONS_FAST_MODEL, POLLINATIONS_STD_MODEL -> "Резерв ИИ"
                 else -> model
             }
             return Pair(cleaned, label)
@@ -2174,61 +2156,37 @@ class AiAssistantUi(
                 return false
             }
 
-            // Tier 1: Свой API-ключ OpenRouter / NVIDIA NIM
-            if (audioAtt == null && key.isNotBlank()) {
-                if (key.startsWith("sk-or-")) {
-                    val modelsToTry = if (allImageUrls.isNotEmpty()) {
-                        listOf(
-                            NEMOTRON_OR_VISION_MODEL to "NVIDIA: Nemotron 3.5 Super VL (free)",
-                            OPENROUTER_FREE_MODEL to "OpenRouter Free"
-                        )
-                    } else {
-                        when (pref) {
-                            "gpt120" -> listOf(GPT120_OR_MODEL to "GPT-OSS 120B", OPENROUTER_FREE_MODEL to "OpenRouter Free")
-                            "qwen38" -> listOf(QWEN_OR_MODEL to "Qwen 3.8 27B", OPENROUTER_FREE_MODEL to "OpenRouter Free")
-                            "llama33" -> listOf(LLAMA_OR_MODEL to "Llama 3.3 70B", OPENROUTER_FREE_MODEL to "OpenRouter Free")
-                            "gemma4" -> listOf(GEMMA_OR_MODEL to "Gemma 4 26B", OPENROUTER_FREE_MODEL to "OpenRouter Free")
-                            else -> listOf(NEMOTRON_OR_MODEL to "NVIDIA: Nemotron 3 Ultra (free)", OPENROUTER_FREE_MODEL to "OpenRouter Free")
-                        }
+            // Tier 1: Свой API-ключ OpenRouter
+            if (audioAtt == null && key.isNotBlank() && key.startsWith("sk-or-")) {
+                val modelsToTry = if (allImageUrls.isNotEmpty()) {
+                    listOf(
+                        GEMMA_OR_MODEL to "Gemma 4 26B",
+                        OPENROUTER_FREE_MODEL to "OpenRouter Free"
+                    )
+                } else {
+                    when (pref) {
+                        "llama33" -> listOf(LLAMA_OR_MODEL to "Llama 3.3 70B", OPENROUTER_FREE_MODEL to "OpenRouter Free")
+                        "gemma4" -> listOf(GEMMA_OR_MODEL to "Gemma 4 26B", OPENROUTER_FREE_MODEL to "OpenRouter Free")
+                        else -> listOf(QWEN_OR_MODEL to "Qwen 3.8 27B", OPENROUTER_FREE_MODEL to "OpenRouter Free")
                     }
-                    val payloadMsgs = buildOpenAiMessages(allImageUrls)
-                    for ((mId, mLabel) in modelsToTry) {
-                        if (!replyText.isNullOrBlank()) break
-                        try {
-                            val res = callOpenAiCompatible(
-                                endpoint = OPENROUTER_ENDPOINT,
-                                apiKey = key,
-                                model = mId,
-                                fullMessages = payloadMsgs,
-                                extraHeaders = mapOf(
-                                    "HTTP-Referer" to "https://gester5.github.io/schedule/",
-                                    "X-Title" to "Raspisanie CHKPZ"
-                                ),
-                                connectMs = 5_000,
-                                readMs = if (allImageUrls.isNotEmpty()) 26_000 else 19_000,
-                                reasoningEffort = if (mId.contains("nemotron")) "low" else null,
-                                modelLabelOverride = mLabel
-                            )
-                            if (res != null && res.first.isNotBlank()) {
-                                replyText = res.first
-                                replyModel = res.second
-                            }
-                        } catch (e: Exception) {
-                            lastErr = e
-                        }
-                    }
-                } else if (key.startsWith("nvapi-")) {
+                }
+                val payloadMsgs = buildOpenAiMessages(allImageUrls)
+                for ((mId, mLabel) in modelsToTry) {
+                    if (!replyText.isNullOrBlank()) break
                     try {
                         val res = callOpenAiCompatible(
-                            endpoint = NVIDIA_ENDPOINT,
+                            endpoint = OPENROUTER_ENDPOINT,
                             apiKey = key,
-                            model = NEMOTRON_NV_MODEL,
-                            fullMessages = buildOpenAiMessages(allImageUrls),
-                            extraHeaders = emptyMap(),
+                            model = mId,
+                            fullMessages = payloadMsgs,
+                            extraHeaders = mapOf(
+                                "HTTP-Referer" to "https://gester5.github.io/schedule/",
+                                "X-Title" to "Raspisanie CHKPZ"
+                            ),
                             connectMs = 5_000,
-                            readMs = 20_000,
+                            readMs = if (allImageUrls.isNotEmpty()) 26_000 else 19_000,
                             reasoningEffort = null,
-                            modelLabelOverride = "NVIDIA: Nemotron 3 Ultra"
+                            modelLabelOverride = mLabel
                         )
                         if (res != null && res.first.isNotBlank()) {
                             replyText = res.first
@@ -2267,8 +2225,10 @@ class AiAssistantUi(
             val finalErr = if (finalReply.isNullOrBlank()) {
                 val msg = lastErr?.message ?: ""
                 when {
-                    msg.contains("402") ->
-                        "Бесплатный резервный ИИ временно ограничил частоту запросов — подождите 10 сек или добавьте бесплатный API-ключ OpenRouter в «Модель ИИ»"
+                    msg.contains("402") || msg.contains("free limit", ignoreCase = true) ->
+                        "Бесплатный резервный ИИ ограничивает частоту (1 запрос в 45 сек без VPN) — подождите немного или включите VPN."
+                    msg.contains("413") || msg.contains("too long", ignoreCase = true) ->
+                        "Фото или текст превышают лимит бесплатного резерва (16 000 символов без VPN). Включите VPN для полной обработки фото через Gemma 4."
                     msg.contains("timed out", ignoreCase = true) || msg.contains("timeout", ignoreCase = true) ->
                         "Нейросеть перегружена и долго отвечает — нажмите отправить ещё раз или выберите другую модель"
                     msg.contains("Unable to resolve host", ignoreCase = true) ||
@@ -2798,21 +2758,12 @@ class AiAssistantUi(
                 isClickable = true
                 isFocusable = true
             }
-            val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(TextView(act).apply {
+            row.addView(TextView(act).apply {
                 text = spec.title
-                textSize = 13.5f
+                textSize = 14f
                 typeface = Typeface.create("sans-serif-medium", if (active) Typeface.BOLD else Typeface.NORMAL)
                 setTextColor(pal.text)
-            })
-            col.addView(TextView(act).apply {
-                text = spec.subtitle
-                textSize = 11.5f
-                setTextColor(pal.muted)
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(1)
-            })
-            row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 rightMargin = dp(8)
             })
             if (active) {

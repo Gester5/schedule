@@ -2375,13 +2375,11 @@ let state = {
   aiRecText: "",
   aiModelPref: (() => {
     const raw = localStorage.getItem("chkpz_ai_model") || "";
-    const hasKey = Boolean((localStorage.getItem("chkpz_ai_key") || "").trim());
-    if (!raw || (raw === "nemotron550" && !hasKey && !localStorage.getItem("chkpz_ai_model_v302"))) {
-      localStorage.setItem("chkpz_ai_model", "gpt120");
-      localStorage.setItem("chkpz_ai_model_v302", "1");
-      return "gpt120";
+    if (!["qwen38", "llama33", "gemma4"].includes(raw)) {
+      localStorage.setItem("chkpz_ai_model", "qwen38");
+      return "qwen38";
     }
-    return ["gpt120", "nemotron550", "qwen38", "llama33", "gemma4"].includes(raw) ? raw : "gpt120";
+    return raw;
   })(),
   aiApiKey: localStorage.getItem("chkpz_ai_key") || "",
   aiModelOpen: false,
@@ -6170,13 +6168,11 @@ async function shiftSgoDiaryWeek(deltaDays) {
   render({ animate: false });
 }
 
-// ---------- ИИ-помощник v3.0.2 (GPT-OSS 120B + Мультимодальность: голос, фото, видео, файлы) ----------
+// ---------- ИИ-помощник v3.0.3 (Qwen 3.8 27B / Llama 3.3 70B / Gemma 4 26B + Мультимодальность) ----------
 const AI_MODEL_OPTIONS = [
-  { id: "gpt120", name: "GPT-OSS 120B", sub: "Умный флагман · по умолчанию" },
-  { id: "llama33", name: "Llama 3.3 70B", sub: "Мощная универсальная 70B" },
-  { id: "qwen38", name: "Qwen 3.8 27B", sub: "Быстрая и точная" },
-  { id: "gemma4", name: "Gemma 4 26B", sub: "Фото и текст" },
-  { id: "nemotron550", name: "NVIDIA: Nemotron 3 Ultra (free)", sub: "550B · лучше со своим API-ключом" }
+  { id: "qwen38", name: "Qwen 3.8 27B" },
+  { id: "llama33", name: "Llama 3.3 70B" },
+  { id: "gemma4", name: "Gemma 4 26B" }
 ];
 const MAX_AI_ATTACHMENTS = 10;
 const MAX_AI_TEXT_CHARS = 16000;
@@ -6202,12 +6198,9 @@ const aiRecState = {
 
 function aiActiveModelLabel() {
   switch (state.aiModelPref) {
-    case "gpt120": return "GPT-OSS 120B";
-    case "qwen38": return "Qwen 3.8 27B";
     case "llama33": return "Llama 3.3 70B";
     case "gemma4": return "Gemma 4 26B";
-    case "nemotron550": return "NVIDIA: Nemotron 3 Ultra (free)";
-    default: return "GPT-OSS 120B";
+    default: return "Qwen 3.8 27B";
   }
 }
 function aiFmtSec(sec) {
@@ -6893,7 +6886,6 @@ function renderAiPinnedModelBar() {
     return `<button type="button" class="ai-model-row${on ? " on" : ""}" data-aimodel="${o.id}">
       <span class="amr-txt">
         <span class="amr-title" style="display:block">${esc(o.name)}</span>
-        <span class="amr-sub" style="display:block">${esc(o.sub)}</span>
       </span>
       <span class="amr-chk">${on ? "✓" : ""}</span>
     </button>`;
@@ -7412,7 +7404,7 @@ async function sendAiMessage(text) {
 
   try {
     const ctx = buildAiContext();
-    const modelPref = state.aiModelPref || "gpt120";
+    const modelPref = state.aiModelPref || "qwen38";
     const activeLbl = aiActiveModelLabel();
     const apiKey = (state.aiApiKey || "").trim();
     const baseHistory = state.aiMessages.slice(-12)
@@ -7446,8 +7438,61 @@ async function sendAiMessage(text) {
 
     let replyData = null, lastE = null;
 
+    const shrinkImageForPollinations = async (dataUrl, maxChars = 9500) => {
+      if (!dataUrl || dataUrl.length <= maxChars) return dataUrl;
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const im = new Image();
+          im.onload = () => resolve(im);
+          im.onerror = reject;
+          im.src = dataUrl;
+        });
+        for (const [maxDim, q] of [[480, 0.56], [360, 0.48], [280, 0.42]]) {
+          const sc = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const cv = document.createElement("canvas");
+          cv.width = Math.max(1, Math.round((img.width || 1) * sc));
+          cv.height = Math.max(1, Math.round((img.height || 1) * sc));
+          cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+          const outUrl = cv.toDataURL("image/jpeg", q);
+          if (outUrl.length <= maxChars) return outUrl;
+        }
+      } catch (_) {}
+      return "";
+    };
+
+    const buildPollinationsMsgs = (compactImgs) => {
+      // Бесплатный Pollinations Classic API имеет жёсткий лимит 16 000 символов на весь запрос
+      const budgetForText = compactImgs.length ? 3200 : 11000;
+      const sysStr = getSysPrompt().slice(0, compactImgs.length ? 1100 : 2600);
+      const out = [{ role: "system", content: sysStr }];
+      const recent = last10Msgs.slice(compactImgs.length ? -3 : -6);
+      const perPrev = compactImgs.length ? 350 : 900;
+      recent.forEach((m, idx) => {
+        const isLast = idx === recent.length - 1;
+        const txt = String(m.content || "").slice(0, isLast ? budgetForText : perPrev);
+        if (isLast && m.role === "user" && compactImgs.length) {
+          out.push({
+            role: "user",
+            content: [
+              { type: "text", text: txt },
+              ...compactImgs.map(url => ({ type: "image_url", image_url: { url } }))
+            ]
+          });
+        } else {
+          out.push({ role: m.role, content: txt });
+        }
+      });
+      return out;
+    };
+
     const tryPollinationsFast = async (extSignal) => {
-      const models = imageUrls.length ? ["openai", "openai-fast"] : ["openai-fast", "openai"];
+      const compactImgs = [];
+      if (imageUrls.length) {
+        const one = await shrinkImageForPollinations(imageUrls[0], 9500);
+        if (one) compactImgs.push(one);
+        else throw new Error("Pollinations HTTP 413: Фото слишком большое для бесплатного резерва (лимит 16 000 символов без VPN)");
+      }
+      const models = compactImgs.length ? ["openai", "openai-fast"] : ["openai-fast", "openai"];
       const tryOne = async (mName, imgs) => {
         const ctrl = new AbortController();
         const tmr = setTimeout(() => ctrl.abort(), imgs.length ? 24000 : 14000);
@@ -7460,7 +7505,7 @@ async function sendAiMessage(text) {
           const r = await fetch("https://text.pollinations.ai/openai", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ model: mName, messages: buildOpenAiMsgs(imgs) }),
+            body: JSON.stringify({ model: mName, messages: buildPollinationsMsgs(imgs) }),
             signal: ctrl.signal
           });
           const raw = await r.text();
@@ -7479,16 +7524,13 @@ async function sendAiMessage(text) {
         }
       };
       for (const mName of models) {
-        try { return await tryOne(mName, imageUrls); } catch (err) {
+        try { return await tryOne(mName, compactImgs); } catch (err) {
           lastE = err;
           if (extSignal && extSignal.aborted) throw err;
-          if (/402|free limit|rate limit/i.test(String(err && err.message || ""))) throw err;
+          if (/402|413|free limit|rate limit|too long/i.test(String(err && err.message || ""))) throw err;
         }
       }
-      if (imageUrls.length > 1) {
-        try { return await tryOne("openai", [imageUrls[0]]); } catch (err2) { lastE = err2; }
-      }
-      if (!imageUrls.length && !(extSignal && extSignal.aborted)) {
+      if (!compactImgs.length && !(extSignal && extSignal.aborted)) {
         const ctrl = new AbortController();
         const tmr = setTimeout(() => ctrl.abort(), 14000);
         const onExtAbort = () => ctrl.abort();
@@ -7585,22 +7627,18 @@ async function sendAiMessage(text) {
       }
     };
 
-    // Tier 1: Direct OpenRouter (поддерживает все выбранные модели при наличии ключа sk-or-...)
+    // Tier 1: Direct OpenRouter (при наличии личного API-ключа sk-or-...)
     if (!replyData && !audioAtt && apiKey.startsWith("sk-or-")) {
       const orCandidates = imageUrls.length
         ? [
-            { id: "nvidia/nemotron-3.5-super-vl:free", label: "NVIDIA: Nemotron 3.5 Super VL (free)", reasoning: false },
+            { id: "google/gemma-3-27b-it:free", label: "Gemma 4 26B", reasoning: false },
             { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }
           ]
-        : (modelPref === "gpt120"
-            ? [{ id: "openai/gpt-oss-120b:free", label: "GPT-OSS 120B", reasoning: false }, { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }]
-            : modelPref === "qwen38"
-            ? [{ id: "qwen/qwen3-32b:free", label: "Qwen 3.8 27B", reasoning: false }, { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }]
-            : modelPref === "llama33"
+        : (modelPref === "llama33"
             ? [{ id: "meta-llama/llama-3.3-70b-instruct:free", label: "Llama 3.3 70B", reasoning: false }, { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }]
             : modelPref === "gemma4"
             ? [{ id: "google/gemma-3-27b-it:free", label: "Gemma 4 26B", reasoning: false }, { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }]
-            : [{ id: "nvidia/nemotron-3-ultra-550b-a55b:free", label: "NVIDIA: Nemotron 3 Ultra (free)", reasoning: true }, { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }]);
+            : [{ id: "qwen/qwen3-32b:free", label: "Qwen 3.8 27B", reasoning: false }, { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }]);
       const payloadMsgs = buildOpenAiMsgs(imageUrls);
       for (const cand of orCandidates) {
         if (replyData) break;
@@ -7628,7 +7666,7 @@ async function sendAiMessage(text) {
       }
     }
 
-    // Tier 2 -> Tier 3: Сначала полноценный Cloudflare Worker AI (GPT-OSS 120B / Llama 70B / Qwen / Gemma 4 Vision),
+    // Tier 2 -> Tier 3: Сначала полноценный Cloudflare Worker AI (Qwen 3.8 27B / Llama 3.3 70B / Gemma 4 Vision),
     // и только если Worker недоступен — резервный Pollinations (без подмены модели!).
     if (!replyData) {
       if (audioAtt) {
@@ -7660,8 +7698,10 @@ async function sendAiMessage(text) {
     } else if (/402|free limit|rate limit/i.test(msg)) {
       const waitSec = (msg.match(/retry after\s+(\d+)/i) || [])[1];
       state.aiError = waitSec
-        ? `На этой сети сервер ИИ (workers.dev) недоступен без VPN, а бесплатный резерв ограничивает частоту — повторите через ${waitSec} сек (с VPN безлимитно работает GPT-OSS 120B).`
-        : "Бесплатный резервный ИИ ограничивает частоту (1 запрос в 45 сек) — подождите немного или включите VPN для безлимитного GPT-OSS 120B.";
+        ? `На этой сети сервер ИИ (workers.dev) недоступен без VPN, а бесплатный резерв ограничивает частоту — повторите через ${waitSec} сек (с VPN безлимитно работают Qwen 3.8 / Llama 3.3 / Gemma 4).`
+        : "Бесплатный резервный ИИ ограничивает частоту (1 запрос в 45 сек) — подождите немного или включите VPN.";
+    } else if (/413|too long/i.test(msg)) {
+      state.aiError = "Фото или текст превышают лимит бесплатного резерва (16 000 символов без VPN). Включите VPN для полной обработки фото через Gemma 4 Vision или уменьшите размер запроса.";
     } else if (/abort|timed out|timeout/i.test(msg)) {
       state.aiError = "Нейросеть перегружена и долго отвечает — нажмите отправить ещё раз или выберите другую модель";
     } else {

@@ -16,44 +16,35 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "3.0.2";
+const WORKER_VERSION = "3.0.3";
 const BOT_AVATAR_VERSION = "v1";
 const BOT_AVATAR_URLS = [
+  "https://raw.githubusercontent.com/Gester5/schedule/cafe583/docs/bot-avatar.jpg",
   "https://raw.githubusercontent.com/Gester5/schedule/main/docs/bot-avatar.jpg",
   "https://gester5.github.io/schedule/bot-avatar.jpg"
 ];
-const NEMOTRON_OR_MODELS = [
-  "nvidia/nemotron-3-ultra-550b-a55b:free",
-  "nvidia/nemotron-3.5-super-vl:free",
-  "nvidia/nemotron-3.5-lightning:free",
+const OPENROUTER_MODELS = [
+  "qwen/qwen3-32b:free",
+  "meta-llama/llama-3.3-70b-instruct:free",
   "openrouter/free"
 ];
-const NEMOTRON_OR_VISION_MODELS = [
-  "nvidia/nemotron-3.5-super-vl:free",
+const OPENROUTER_VISION_MODELS = [
+  "google/gemma-3-27b-it:free",
   "openrouter/free"
 ];
-const NEMOTRON_NV_MODELS = [
-  "nvidia/nemotron-3-ultra-550b-a55b",
-  "nvidia/nemotron-3-super-120b-a12b"
-];
-const CF_FLAGSHIP_MODEL = "@cf/openai/gpt-oss-120b";
 const CF_AI_MODELS = [
-  "@cf/openai/gpt-oss-120b",
-  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   "@cf/qwen/qwen3.8-27b",
+  "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   "@cf/google/gemma-4-26b-a4b-it"
 ];
 const CF_VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const CF_WHISPER_TURBO = "@cf/openai/whisper-large-v3-turbo";
 const CF_WHISPER_BASE = "@cf/openai/whisper";
 const AI_MODEL_LABELS = {
-  "nvidia/nemotron-3-ultra-550b-a55b:free": "NVIDIA: Nemotron 3 Ultra (free)",
-  "nvidia/nemotron-3-ultra-550b-a55b": "NVIDIA: Nemotron 3 Ultra",
-  "nvidia/nemotron-3.5-super-vl:free": "NVIDIA: Nemotron 3.5 Super VL (free)",
-  "nvidia/nemotron-3-super-120b-a12b": "NVIDIA: Nemotron 3 Super",
-  "nvidia/nemotron-3.5-lightning:free": "NVIDIA: Nemotron 3.5 Lightning (free)",
+  "qwen/qwen3-32b:free": "Qwen 3.8 27B",
+  "meta-llama/llama-3.3-70b-instruct:free": "Llama 3.3 70B",
+  "google/gemma-3-27b-it:free": "Gemma 4 26B",
   "openrouter/free": "OpenRouter Free",
-  "@cf/openai/gpt-oss-120b": "GPT-OSS 120B",
   "@cf/qwen/qwen3.8-27b": "Qwen 3.8 27B",
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast": "Llama 3.3 70B",
   "@cf/google/gemma-4-26b-a4b-it": "Gemma 4 26B"
@@ -1142,7 +1133,7 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
     : textOnlyMessages;
 
   const userKey = String(opts.apiKey || "").trim();
-  const modelPref = String(opts.modelPref || "gpt120").trim().toLowerCase();
+  const modelPref = String(opts.modelPref || "qwen38").trim().toLowerCase();
   const maxBudgetMs = Number(opts.maxBudgetMs) > 0 ? Number(opts.maxBudgetMs) : 0;
   const deadlineMs = maxBudgetMs ? (Date.now() + maxBudgetMs) : 0;
   const budgetTimeout = (defaultMs) => {
@@ -1151,14 +1142,18 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
     return rem >= 2500 ? Math.min(defaultMs, rem) : 0;
   };
 
-  const nvKey = (userKey.startsWith("nvapi-") ? userKey : "") || (env && env.NVIDIA_API_KEY) || "";
-  const orKey = (userKey.startsWith("sk-or-") ? userKey : "") || (!userKey.startsWith("nvapi-") && userKey.length > 20 ? userKey : "") || (env && env.OPENROUTER_API_KEY) || "";
+  const orKey = (userKey.startsWith("sk-or-") ? userKey : "") || (userKey.length > 20 ? userKey : "") || (env && env.OPENROUTER_API_KEY) || "";
   let lastErr = null;
 
-  // 1) NVIDIA: Nemotron 3 Ultra (free) / Vision Nemotron 3.5 Super VL (OpenRouter / NVIDIA NIM — только если задан ключ и выбрана Nemotron)
-  const wantNemotron = modelPref === "nemotron550";
-  if (wantNemotron && orKey) {
-    const orQueue = hasImages ? NEMOTRON_OR_VISION_MODELS : NEMOTRON_OR_MODELS;
+  // 1) Личный API-ключ OpenRouter (если задан пользователем)
+  if (orKey) {
+    const orQueue = hasImages
+      ? OPENROUTER_VISION_MODELS
+      : (modelPref === "llama33"
+          ? ["meta-llama/llama-3.3-70b-instruct:free", "openrouter/free"]
+          : modelPref === "gemma4"
+          ? ["google/gemma-3-27b-it:free", "openrouter/free"]
+          : OPENROUTER_MODELS);
     const orMsgs = hasImages ? visionMessages : textOnlyMessages;
     const orTimeout = hasImages ? 32000 : 26000;
     for (const model of orQueue) {
@@ -1179,20 +1174,8 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
       }
     }
   }
-  if (wantNemotron && nvKey && !hasImages) {
-    for (const model of NEMOTRON_NV_MODELS) {
-      const tMs = budgetTimeout(26000);
-      if (!tMs) break;
-      try {
-        const res = await callExternalOpenAi("https://integrate.api.nvidia.com/v1/chat/completions", nvKey, model, textOnlyMessages, {}, tMs);
-        return { ...res, transcript };
-      } catch (e) {
-        lastErr = e;
-      }
-    }
-  }
 
-  // 2) Встроенный быстрый Cloudflare Workers AI (флагман GPT-OSS 120B по умолчанию, Gemma 4 26B Vision для фото/видео)
+  // 2) Встроенный быстрый Cloudflare Workers AI (Qwen 3.8 27B / Llama 3.3 70B / Gemma 4 26B Vision)
   if (!env || !env.AI) {
     throw new Error(String(lastErr && lastErr.message || "Binding AI не подключён в Cloudflare Worker"));
   }
@@ -1201,8 +1184,6 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
     cfQueue = [CF_VISION_MODEL, ...CF_AI_MODELS.filter(m => m !== CF_VISION_MODEL)];
   } else if (modelPref === "llama33") {
     cfQueue = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", ...CF_AI_MODELS.filter(m => !m.includes("llama-3.3"))];
-  } else if (modelPref === "qwen38") {
-    cfQueue = ["@cf/qwen/qwen3.8-27b", ...CF_AI_MODELS.filter(m => !m.includes("qwen"))];
   } else if (modelPref === "gemma4") {
     cfQueue = [CF_VISION_MODEL, ...CF_AI_MODELS.filter(m => m !== CF_VISION_MODEL)];
   } else {
@@ -1215,23 +1196,9 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
     if (!tMs) break;
     try {
       const msgsForModel = useVision ? visionMessages : textOnlyMessages;
-      let payload;
-      if (model.includes("gpt-oss")) {
-        const inputMsgs = msgsForModel
-          .filter(m => m.role !== "system")
-          .map(m => ({ role: m.role, content: typeof m.content === "string" ? m.content : textFallbackContent }));
-        payload = {
-          instructions: systemPrompt,
-          input: inputMsgs,
-          reasoning: { effort: "low" },
-          max_output_tokens: 1400
-        };
-      } else if (model.includes("qwen") || model.includes("gemma")) {
-        // Отключаем многоминутный hidden-thinking (причина Read timed out!) и ограничиваем ожидание
-        payload = { messages: msgsForModel, max_tokens: 1400, chat_template_kwargs: { enable_thinking: false } };
-      } else {
-        payload = { messages: msgsForModel, max_tokens: 1400 };
-      }
+      const payload = (model.includes("qwen") || model.includes("gemma"))
+        ? { messages: msgsForModel, max_tokens: 1400, chat_template_kwargs: { enable_thinking: false } }
+        : { messages: msgsForModel, max_tokens: 1400 };
       const res = await withTimeout(env.AI.run(model, payload), tMs, model);
       const text = extractAiReply(res);
       if (text) {
@@ -3007,8 +2974,7 @@ export default {
         aiTranscribe: Boolean(env && env.AI),
         nemotron550Ready: Boolean(env && (env.NVIDIA_API_KEY || env.OPENROUTER_API_KEY)),
         aiModels: [
-          ...(env && env.NVIDIA_API_KEY ? NEMOTRON_NV_MODELS : []),
-          ...(env && env.OPENROUTER_API_KEY ? NEMOTRON_OR_MODELS : []),
+          ...(env && env.OPENROUTER_API_KEY ? OPENROUTER_MODELS : []),
           ...CF_AI_MODELS
         ],
         telegramBot: Boolean(env && env.TG_BOT_TOKEN),
