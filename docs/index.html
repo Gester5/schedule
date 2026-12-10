@@ -1262,8 +1262,8 @@
     width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 6px;
   }
   /* ИИ-помощник v3.0.0 (Раскрывающийся вниз выбор модели + нижний закреплённый композер + поповер [+]) */
-  body.in-ai-sec .wrap {
-    padding-bottom: calc(168px + env(safe-area-inset-bottom));
+  body.in-ai-sec .app {
+    padding-bottom: calc(192px + env(safe-area-inset-bottom) + var(--kb-offset, 0px));
   }
   .ai-pinned-bar {
     position: sticky;
@@ -1325,6 +1325,8 @@
   }
   .ai-model-box.open .ai-model-drawer-inner {
     padding: 0 10px 11px;
+    max-height: calc(100dvh - 180px);
+    overflow-y: auto;
   }
   .ai-model-sep {
     height: 1px; background: var(--border-soft); margin: 0 4px 7px;
@@ -2372,8 +2374,14 @@ let state = {
   aiRecStart: 0,
   aiRecText: "",
   aiModelPref: (() => {
-    const raw = localStorage.getItem("chkpz_ai_model") || "nemotron550";
-    return ["nemotron550", "qwen38", "llama33", "gemma4"].includes(raw) ? raw : "nemotron550";
+    const raw = localStorage.getItem("chkpz_ai_model") || "";
+    const hasKey = Boolean((localStorage.getItem("chkpz_ai_key") || "").trim());
+    if (!raw || (raw === "nemotron550" && !hasKey && !localStorage.getItem("chkpz_ai_model_v302"))) {
+      localStorage.setItem("chkpz_ai_model", "gpt120");
+      localStorage.setItem("chkpz_ai_model_v302", "1");
+      return "gpt120";
+    }
+    return ["gpt120", "nemotron550", "qwen38", "llama33", "gemma4"].includes(raw) ? raw : "gpt120";
   })(),
   aiApiKey: localStorage.getItem("chkpz_ai_key") || "",
   aiModelOpen: false,
@@ -6162,12 +6170,13 @@ async function shiftSgoDiaryWeek(deltaDays) {
   render({ animate: false });
 }
 
-// ---------- ИИ-помощник v2.7.0 (Gemini Model Picker + Мультимодальность: голос, фото, видео, файлы) ----------
+// ---------- ИИ-помощник v3.0.2 (GPT-OSS 120B + Мультимодальность: голос, фото, видео, файлы) ----------
 const AI_MODEL_OPTIONS = [
-  { id: "nemotron550", name: "NVIDIA: Nemotron 3 Ultra (free)", sub: "Флагман 550B" },
+  { id: "gpt120", name: "GPT-OSS 120B", sub: "Умный флагман · по умолчанию" },
+  { id: "llama33", name: "Llama 3.3 70B", sub: "Мощная универсальная 70B" },
   { id: "qwen38", name: "Qwen 3.8 27B", sub: "Быстрая и точная" },
-  { id: "llama33", name: "Llama 3.3 70B", sub: "Универсальная 70B" },
-  { id: "gemma4", name: "Gemma 4 26B", sub: "Фото и текст" }
+  { id: "gemma4", name: "Gemma 4 26B", sub: "Фото и текст" },
+  { id: "nemotron550", name: "NVIDIA: Nemotron 3 Ultra (free)", sub: "550B · лучше со своим API-ключом" }
 ];
 const MAX_AI_ATTACHMENTS = 10;
 const MAX_AI_TEXT_CHARS = 16000;
@@ -6193,10 +6202,12 @@ const aiRecState = {
 
 function aiActiveModelLabel() {
   switch (state.aiModelPref) {
+    case "gpt120": return "GPT-OSS 120B";
     case "qwen38": return "Qwen 3.8 27B";
     case "llama33": return "Llama 3.3 70B";
     case "gemma4": return "Gemma 4 26B";
-    default: return "NVIDIA: Nemotron 3 Ultra (free)";
+    case "nemotron550": return "NVIDIA: Nemotron 3 Ultra (free)";
+    default: return "GPT-OSS 120B";
   }
 }
 function aiFmtSec(sec) {
@@ -7077,14 +7088,15 @@ function scrollAiToBottom(smooth = false) {
   if (state.section !== 2 || !state.aiMessages.length) return;
   const jump = () => {
     if (state.section !== 2) return;
-    const maxY = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+    const se = document.scrollingElement || document.documentElement;
+    const maxY = Math.max(se.scrollHeight, document.documentElement.scrollHeight, document.body.scrollHeight);
     window.scrollTo({ top: maxY, behavior: smooth ? "smooth" : "auto" });
   };
   requestAnimationFrame(() => {
     jump();
     requestAnimationFrame(jump);
   });
-  setTimeout(jump, 90);
+  setTimeout(jump, 110);
 }
 function renderAiChat(anim) {
   const hasSgo = Boolean(state.sgoSnap);
@@ -7236,9 +7248,10 @@ function cleanClientAiReply(raw) {
       });
     }
     o = o.replace(/\\sqrt\s*\{([^{}]+)\}/g, "√($1)");
-    for (let i = 0; i < 2; i++) {
-      o = o.replace(/\\(?:boxed|text|mathrm|mathbf|mathit|operatorname)\s*\{([^{}]*)\}/g, "$1");
+    for (let i = 0; i < 3; i++) {
+      o = o.replace(/\\(?:boxed|text|mathrm|mathbf|mathit|mathcal|mathbb|mathfrak|mathsf|mathtt|boldsymbol|operatorname)\s*\{([^{}]*)\}/g, "$1");
     }
+    o = o.replace(/_\{([^{}]{1,24})\}/g, "_$1");
     const syms = [
       [/\\cdot\b/g, "·"], [/\\times\b/g, "×"], [/\\div\b/g, "÷"],
       [/\\pm\b/g, "±"], [/\\leq?\b/g, "≤"], [/\\geq?\b/g, "≥"], [/\\neq?\b/g, "≠"],
@@ -7259,7 +7272,7 @@ function cleanClientAiReply(raw) {
   t = t.replace(/\$\$([\s\S]*?)\$\$/g, (_, inner) => `\n${cleanTex(inner)}\n`);
   t = t.replace(/\\\(([\s\S]*?)\\\)/g, (_, inner) => cleanTex(inner));
   t = t.replace(/\$([^$\n]{1,120})\$/g, (m, inner) => /[\\^_{}=+\-*/]/.test(inner) ? cleanTex(inner) : m);
-  const stray = /\\(?:d?frac|cdot|times|sqrt|leq?|geq?|neq?|approx|to|rightarrow|Rightarrow|pi|Delta)\b|\^(?:\{[^{}]{1,24}\}|[0-9n](?![0-9A-Za-z_]))/;
+  const stray = /\\(?:d?frac|cdot|times|sqrt|mathcal|text|mathrm|leq?|geq?|neq?|approx|to|rightarrow|Rightarrow|pi|Delta)\b|\^(?:\{[^{}]{1,24}\}|[0-9n](?![0-9A-Za-z_]))|_\{[^{}]{1,24}\}/;
   if (stray.test(t)) {
     t = t.split("\n").map(line => stray.test(line) ? cleanTex(line) : line).join("\n");
   }
@@ -7398,7 +7411,7 @@ async function sendAiMessage(text) {
 
   try {
     const ctx = buildAiContext();
-    const modelPref = state.aiModelPref || "nemotron550";
+    const modelPref = state.aiModelPref || "gpt120";
     const activeLbl = aiActiveModelLabel();
     const apiKey = (state.aiApiKey || "").trim();
     const baseHistory = state.aiMessages.slice(-12)
@@ -7455,7 +7468,7 @@ async function sendAiMessage(text) {
           const content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
           const cleaned = cleanClientAiReply(content);
           if (!cleaned) throw new Error("Пустой ответ нейросети");
-          return { reply: cleaned, modelLabel: activeLbl };
+          return { reply: cleaned, modelLabel: "Резерв ИИ" };
         } finally {
           clearTimeout(tmr);
           if (extSignal) extSignal.removeEventListener("abort", onExtAbort);
@@ -7485,7 +7498,7 @@ async function sendAiMessage(text) {
           if (!r.ok) throw new Error(`Pollinations GET HTTP ${r.status}`);
           const cleaned = cleanClientAiReply(raw);
           if (!cleaned) throw new Error("Пустой ответ нейросети");
-          return { reply: cleaned, modelLabel: activeLbl };
+          return { reply: cleaned, modelLabel: "Резерв ИИ" };
         } catch (err3) {
           lastE = err3;
         } finally {
@@ -7499,8 +7512,9 @@ async function sendAiMessage(text) {
     const tryWorkerChat = async (extSignal) => {
       if (!proxy) throw new Error("No worker proxy");
       if (!audioAtt && Date.now() < aiWorkerBlockedUntil) throw new Error("Worker cooldown");
+      const t0 = Date.now();
       const ctrl = new AbortController();
-      const tmr = setTimeout(() => ctrl.abort(), (imageUrls.length || audioAtt) ? 28000 : 12000);
+      const tmr = setTimeout(() => ctrl.abort(), (imageUrls.length || audioAtt) ? 36000 : 28000);
       const onExtAbort = () => ctrl.abort();
       if (extSignal) {
         if (extSignal.aborted) { clearTimeout(tmr); throw new Error("Aborted"); }
@@ -7524,6 +7538,7 @@ async function sendAiMessage(text) {
         if (!r.ok || !j || !j.ok || !j.reply) {
           throw new Error((j && j.error) || `Worker HTTP ${r.status}`);
         }
+        aiWorkerBlockedUntil = 0;
         if (j.transcript && typeof j.transcript === "string" && j.transcript.trim()) {
           const tr = j.transcript.trim();
           userMsgObj.content = rawQ ? `${rawQ}\n\n«${tr}»` : tr;
@@ -7532,8 +7547,10 @@ async function sendAiMessage(text) {
         return { reply: j.reply, modelLabel: j.modelLabel || activeLbl };
       } catch (err) {
         const em = String(err && err.message || err || "");
-        if (!(extSignal && extSignal.aborted) && /abort|timeout|failed to fetch|network/i.test(em)) {
-          aiWorkerBlockedUntil = Date.now() + 15 * 60 * 1000;
+        const elapsed = Date.now() - t0;
+        // Блокируем мост только на 45с при быстром сетевом обрыве (ТСПУ/блокировка домена), никогда не на таймауте ответа LLM
+        if (!(extSignal && extSignal.aborted) && elapsed < 6000 && /failed to fetch|network|load failed/i.test(em)) {
+          aiWorkerBlockedUntil = Date.now() + 45_000;
         }
         lastE = err;
         throw err;
@@ -7543,14 +7560,16 @@ async function sendAiMessage(text) {
       }
     };
 
-    // Tier 1: Direct OpenRouter (поддерживает ВСЕ 4 модели при наличии ключа sk-or-...)
+    // Tier 1: Direct OpenRouter (поддерживает все выбранные модели при наличии ключа sk-or-...)
     if (!replyData && !audioAtt && apiKey.startsWith("sk-or-")) {
       const orCandidates = imageUrls.length
         ? [
             { id: "nvidia/nemotron-3.5-super-vl:free", label: "NVIDIA: Nemotron 3.5 Super VL (free)", reasoning: false },
             { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }
           ]
-        : (modelPref === "qwen38"
+        : (modelPref === "gpt120"
+            ? [{ id: "openai/gpt-oss-120b:free", label: "GPT-OSS 120B", reasoning: false }, { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }]
+            : modelPref === "qwen38"
             ? [{ id: "qwen/qwen3-32b:free", label: "Qwen 3.8 27B", reasoning: false }, { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }]
             : modelPref === "llama33"
             ? [{ id: "meta-llama/llama-3.3-70b-instruct:free", label: "Llama 3.3 70B", reasoning: false }, { id: "openrouter/free", label: "OpenRouter Free", reasoning: false }]
@@ -7572,7 +7591,7 @@ async function sendAiMessage(text) {
               "X-Title": "Raspisanie CHKPZ"
             },
             body: JSON.stringify(reqBody)
-          }, imageUrls.length ? 26000 : 18000);
+          }, imageUrls.length ? 28000 : 24000);
           if (!r.ok) throw new Error((j && j.error && j.error.message) || `OpenRouter HTTP ${r.status}`);
           const content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
           const cleaned = cleanClientAiReply(content);
@@ -7584,7 +7603,8 @@ async function sendAiMessage(text) {
       }
     }
 
-    // Tier 2/3: Гонка Worker AI (без 402 и с выбранной моделью) и быстрого Pollinations (без VPN) — кто ответит первым, тот побеждает!
+    // Tier 2 -> Tier 3: Сначала полноценный Cloudflare Worker AI (GPT-OSS 120B / Llama 70B / Qwen / Gemma 4 Vision),
+    // и только если Worker недоступен — резервный Pollinations (без подмены модели!).
     if (!replyData) {
       if (audioAtt) {
         try { replyData = await tryWorkerChat(); } catch (_) {}
@@ -7595,27 +7615,13 @@ async function sendAiMessage(text) {
           }
           try { replyData = await tryPollinationsFast(); } catch (_) {}
         }
-      } else if (proxy && Date.now() >= aiWorkerBlockedUntil) {
-        const wCtrl = new AbortController();
-        const pCtrl = new AbortController();
-        const raceWin = new Promise((resolve, reject) => {
-          let settled = false, failed = 0, firstErr = null;
-          const onOk = (val, otherCtrl) => {
-            if (settled) return;
-            settled = true;
-            try { otherCtrl.abort(); } catch (_) {}
-            resolve(val);
-          };
-          const onFail = err => {
-            if (!firstErr) firstErr = err;
-            if (++failed === 2 && !settled) reject(firstErr);
-          };
-          tryWorkerChat(wCtrl.signal).then(v => onOk(v, pCtrl), onFail);
-          tryPollinationsFast(pCtrl.signal).then(v => onOk(v, wCtrl), onFail);
-        });
-        try { replyData = await raceWin; } catch (err) { lastE = err; }
       } else {
-        try { replyData = await tryPollinationsFast(); } catch (err) { lastE = err; }
+        if (proxy && Date.now() >= aiWorkerBlockedUntil) {
+          try { replyData = await tryWorkerChat(); } catch (err) { lastE = err; }
+        }
+        if (!replyData) {
+          try { replyData = await tryPollinationsFast(); } catch (err) { lastE = err; }
+        }
       }
     }
 

@@ -274,6 +274,7 @@ class AiAssistantUi(
         private const val OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
         private const val NVIDIA_ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions"
         private const val POLLINATIONS_ENDPOINT = "https://text.pollinations.ai/openai"
+        private const val GPT120_OR_MODEL = "openai/gpt-oss-120b:free"
         private const val NEMOTRON_OR_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
         private const val NEMOTRON_OR_VISION_MODEL = "nvidia/nemotron-3.5-super-vl:free"
         private const val QWEN_OR_MODEL = "qwen/qwen3-32b:free"
@@ -284,12 +285,13 @@ class AiAssistantUi(
         private const val POLLINATIONS_FAST_MODEL = "openai-fast"
         private const val POLLINATIONS_STD_MODEL = "openai"
         private const val APP_USER_AGENT = "chkpz-schedule-android/3.0.0"
-        private const val WORKER_COOLDOWN_MS = 15L * 60L * 1000L
+        private const val WORKER_COOLDOWN_MS = 45_000L
         @Volatile private var workerBlockedUntilMs: Long = 0L
         private const val PREFS = "chkpz_ai_prefs"
         private const val KEY_HISTORY = "history_v1"
         private const val KEY_API_KEY = "user_api_key"
         private const val KEY_MODEL_PREF = "model_pref"
+        private const val KEY_MODEL_MIGRATED_302 = "model_migrated_302"
 
         private const val MAX_ATTACHMENTS = 10
         private const val MAX_IMAGE_DIM = 1024
@@ -309,10 +311,11 @@ class AiAssistantUi(
         )
 
         val MODEL_SPECS = listOf(
-            AiModelSpec("nemotron550", "NVIDIA: Nemotron 3 Ultra (free)", "Флагман 550B"),
+            AiModelSpec("gpt120", "GPT-OSS 120B", "Умный флагман · по умолчанию"),
+            AiModelSpec("llama33", "Llama 3.3 70B", "Мощная универсальная 70B"),
             AiModelSpec("qwen38", "Qwen 3.8 27B", "Быстрая и точная"),
-            AiModelSpec("llama33", "Llama 3.3 70B", "Универсальная 70B"),
-            AiModelSpec("gemma4", "Gemma 4 26B", "Фото и текст")
+            AiModelSpec("gemma4", "Gemma 4 26B", "Фото и текст"),
+            AiModelSpec("nemotron550", "NVIDIA: Nemotron 3 Ultra (free)", "550B · лучше со своим API-ключом")
         )
 
         val MODEL_OPTIONS = MODEL_SPECS.map { it.id to it.title }
@@ -374,25 +377,37 @@ class AiAssistantUi(
     }
 
     fun modelPref(): String {
-        val raw = act.getSharedPreferences(PREFS, 0).getString(KEY_MODEL_PREF, "nemotron550") ?: "nemotron550"
+        val sp = act.getSharedPreferences(PREFS, 0)
+        val raw = sp.getString(KEY_MODEL_PREF, "") ?: ""
+        val hasKey = (sp.getString(KEY_API_KEY, "")?.trim() ?: "").isNotEmpty()
+        if (raw.isEmpty() || (raw == "nemotron550" && !hasKey && !sp.getBoolean(KEY_MODEL_MIGRATED_302, false))) {
+            sp.edit().putString(KEY_MODEL_PREF, "gpt120").putBoolean(KEY_MODEL_MIGRATED_302, true).apply()
+            return "gpt120"
+        }
         return when (raw) {
-            "auto", "nemotron550" -> "nemotron550"
+            "auto", "gpt120" -> "gpt120"
+            "nemotron550" -> "nemotron550"
             "qwen38" -> "qwen38"
             "llama33" -> "llama33"
             "gemma4" -> "gemma4"
-            else -> "nemotron550"
+            else -> "gpt120"
         }
     }
 
     fun setModelPref(pref: String) {
-        act.getSharedPreferences(PREFS, 0).edit().putString(KEY_MODEL_PREF, pref).apply()
+        act.getSharedPreferences(PREFS, 0).edit()
+            .putString(KEY_MODEL_PREF, pref)
+            .putBoolean(KEY_MODEL_MIGRATED_302, true)
+            .apply()
     }
 
     fun activeModelLabel(): String = when (modelPref()) {
+        "gpt120" -> "GPT-OSS 120B"
         "qwen38" -> "Qwen 3.8 27B"
         "llama33" -> "Llama 3.3 70B"
         "gemma4" -> "Gemma 4 26B"
-        else -> "NVIDIA: Nemotron 3 Ultra (free)"
+        "nemotron550" -> "NVIDIA: Nemotron 3 Ultra (free)"
+        else -> "GPT-OSS 120B"
     }
 
     fun release() {
@@ -1917,7 +1932,6 @@ class AiAssistantUi(
         val ctx = buildContextJson()
         val pref = modelPref()
         val key = savedApiKey()
-        val fallbackLabel = activeModelLabel()
 
         // Собираем текстовое обогащение из прикреплённых файлов и метаданных видео
         val fileAndVideoBlocks = ArrayList<String>()
@@ -2033,7 +2047,7 @@ class AiAssistantUi(
                             connectMs = 4_500,
                             readMs = if (allImageUrls.isNotEmpty()) 24_000 else 15_000,
                             reasoningEffort = null,
-                            modelLabelOverride = fallbackLabel
+                            modelLabelOverride = "Резерв ИИ"
                         )
                         if (res != null && res.first.isNotBlank()) {
                             replyText = res.first
@@ -2064,7 +2078,7 @@ class AiAssistantUi(
                                 val cleaned = cleanClientReply(body)
                                 if (cleaned.isNotBlank()) {
                                     replyText = cleaned
-                                    replyModel = fallbackLabel
+                                    replyModel = "Резерв ИИ"
                                     return true
                                 }
                             } else {
@@ -2088,7 +2102,7 @@ class AiAssistantUi(
                             connectMs = 5_000,
                             readMs = 24_000,
                             reasoningEffort = null,
-                            modelLabelOverride = fallbackLabel
+                            modelLabelOverride = "Резерв ИИ"
                         )
                         if (retry != null && retry.first.isNotBlank()) {
                             replyText = retry.first
@@ -2105,11 +2119,12 @@ class AiAssistantUi(
             fun tryWorkerAi(): Boolean {
                 val nowMs = System.currentTimeMillis()
                 if (audioAtt == null && nowMs < workerBlockedUntilMs) return false
+                val t0 = nowMs
                 try {
                     val conn = (URL(AI_ENDPOINT).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
-                        connectTimeout = 2_500
-                        readTimeout = if (allImageUrls.isNotEmpty() || audioAtt != null) 26_000 else 14_000
+                        connectTimeout = 4_000
+                        readTimeout = if (allImageUrls.isNotEmpty() || audioAtt != null) 36_000 else 28_000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                         setRequestProperty("User-Agent", APP_USER_AGENT)
@@ -2131,6 +2146,7 @@ class AiAssistantUi(
                                     workerTranscript = j.optString("transcript", "").trim()
                                 }
                                 if (cleaned.isNotBlank()) {
+                                    workerBlockedUntilMs = 0L
                                     replyText = cleaned
                                     replyModel = if (j.isNull("modelLabel")) "" else j.optString("modelLabel", "").trim()
                                     return true
@@ -2148,8 +2164,9 @@ class AiAssistantUi(
                         conn.disconnect()
                     }
                 } catch (e: Exception) {
+                    val elapsed = System.currentTimeMillis() - t0
                     val em = (e.message ?: "").lowercase(Locale.ROOT)
-                    if (em.contains("timed out") || em.contains("timeout") || em.contains("reset") || em.contains("connect")) {
+                    if (elapsed < 6_000L && (em.contains("reset") || em.contains("connect") || em.contains("refused") || em.contains("unreachable") || em.contains("resolve"))) {
                         workerBlockedUntilMs = System.currentTimeMillis() + WORKER_COOLDOWN_MS
                     }
                     lastErr = e
@@ -2157,7 +2174,7 @@ class AiAssistantUi(
                 return false
             }
 
-            // Tier 1: Свой API-ключ OpenRouter / NVIDIA NIM (учитывает ВСЕ 4 выбранные модели!)
+            // Tier 1: Свой API-ключ OpenRouter / NVIDIA NIM
             if (audioAtt == null && key.isNotBlank()) {
                 if (key.startsWith("sk-or-")) {
                     val modelsToTry = if (allImageUrls.isNotEmpty()) {
@@ -2167,6 +2184,7 @@ class AiAssistantUi(
                         )
                     } else {
                         when (pref) {
+                            "gpt120" -> listOf(GPT120_OR_MODEL to "GPT-OSS 120B", OPENROUTER_FREE_MODEL to "OpenRouter Free")
                             "qwen38" -> listOf(QWEN_OR_MODEL to "Qwen 3.8 27B", OPENROUTER_FREE_MODEL to "OpenRouter Free")
                             "llama33" -> listOf(LLAMA_OR_MODEL to "Llama 3.3 70B", OPENROUTER_FREE_MODEL to "OpenRouter Free")
                             "gemma4" -> listOf(GEMMA_OR_MODEL to "Gemma 4 26B", OPENROUTER_FREE_MODEL to "OpenRouter Free")

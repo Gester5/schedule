@@ -16,7 +16,12 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "3.0.0";
+const WORKER_VERSION = "3.0.2";
+const BOT_AVATAR_VERSION = "v1";
+const BOT_AVATAR_URLS = [
+  "https://raw.githubusercontent.com/Gester5/schedule/main/docs/bot-avatar.jpg",
+  "https://gester5.github.io/schedule/bot-avatar.jpg"
+];
 const NEMOTRON_OR_MODELS = [
   "nvidia/nemotron-3-ultra-550b-a55b:free",
   "nvidia/nemotron-3.5-super-vl:free",
@@ -31,9 +36,11 @@ const NEMOTRON_NV_MODELS = [
   "nvidia/nemotron-3-ultra-550b-a55b",
   "nvidia/nemotron-3-super-120b-a12b"
 ];
+const CF_FLAGSHIP_MODEL = "@cf/openai/gpt-oss-120b";
 const CF_AI_MODELS = [
-  "@cf/qwen/qwen3.8-27b",
+  "@cf/openai/gpt-oss-120b",
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  "@cf/qwen/qwen3.8-27b",
   "@cf/google/gemma-4-26b-a4b-it"
 ];
 const CF_VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
@@ -46,6 +53,7 @@ const AI_MODEL_LABELS = {
   "nvidia/nemotron-3-super-120b-a12b": "NVIDIA: Nemotron 3 Super",
   "nvidia/nemotron-3.5-lightning:free": "NVIDIA: Nemotron 3.5 Lightning (free)",
   "openrouter/free": "OpenRouter Free",
+  "@cf/openai/gpt-oss-120b": "GPT-OSS 120B",
   "@cf/qwen/qwen3.8-27b": "Qwen 3.8 27B",
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast": "Llama 3.3 70B",
   "@cf/google/gemma-4-26b-a4b-it": "Gemma 4 26B"
@@ -744,9 +752,10 @@ function cleanLatexFragment(s) {
     });
   }
   out = out.replace(/\\sqrt\s*\{([^{}]+)\}/g, "√($1)");
-  for (let i = 0; i < 2; i++) {
-    out = out.replace(/\\(?:boxed|text|mathrm|mathbf|mathit|operatorname)\s*\{([^{}]*)\}/g, "$1");
+  for (let i = 0; i < 3; i++) {
+    out = out.replace(/\\(?:boxed|text|mathrm|mathbf|mathit|mathcal|mathbb|mathfrak|mathsf|mathtt|boldsymbol|operatorname)\s*\{([^{}]*)\}/g, "$1");
   }
+  out = out.replace(/_\{([^{}]{1,24})\}/g, "_$1");
   const symMap = [
     [/\\cdot\b/g, "·"], [/\\times\b/g, "×"], [/\\div\b/g, "÷"],
     [/\\pm\b/g, "±"], [/\\mp\b/g, "∓"],
@@ -791,7 +800,7 @@ function cleanAiText(raw) {
     return m;
   });
   // Если остались одиночные LaTeX-команды или e^{...} вне скобок
-  const strayLatex = /\\(?:frac|d?frac|cdot|times|sqrt|int|sum|boxed|displaystyle|cos|sin|leq|geq|neq|approx|to|rightarrow|Rightarrow|Longrightarrow|implies|alpha|beta|pi|Delta)\b|\^\{[^{}]{1,24}\}/;
+  const strayLatex = /\\(?:frac|d?frac|cdot|times|sqrt|int|sum|boxed|displaystyle|mathcal|text|mathrm|cos|sin|leq|geq|neq|approx|to|rightarrow|Rightarrow|Longrightarrow|implies|alpha|beta|pi|Delta)\b|\^\{[^{}]{1,24}\}|_\{[^{}]{1,24}\}/;
   if (strayLatex.test(t)) {
     t = t.split("\n").map(line => strayLatex.test(line) ? cleanLatexFragment(line) : line).join("\n");
   }
@@ -1133,7 +1142,7 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
     : textOnlyMessages;
 
   const userKey = String(opts.apiKey || "").trim();
-  const modelPref = String(opts.modelPref || "nemotron550").trim().toLowerCase();
+  const modelPref = String(opts.modelPref || "gpt120").trim().toLowerCase();
   const maxBudgetMs = Number(opts.maxBudgetMs) > 0 ? Number(opts.maxBudgetMs) : 0;
   const deadlineMs = maxBudgetMs ? (Date.now() + maxBudgetMs) : 0;
   const budgetTimeout = (defaultMs) => {
@@ -1146,8 +1155,8 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
   const orKey = (userKey.startsWith("sk-or-") ? userKey : "") || (!userKey.startsWith("nvapi-") && userKey.length > 20 ? userKey : "") || (env && env.OPENROUTER_API_KEY) || "";
   let lastErr = null;
 
-  // 1) NVIDIA: Nemotron 3 Ultra (free) / Vision Nemotron 3.5 Super VL (OpenRouter / NVIDIA NIM)
-  const wantNemotron = modelPref === "auto" || modelPref === "nemotron550";
+  // 1) NVIDIA: Nemotron 3 Ultra (free) / Vision Nemotron 3.5 Super VL (OpenRouter / NVIDIA NIM — только если задан ключ и выбрана Nemotron)
+  const wantNemotron = modelPref === "nemotron550";
   if (wantNemotron && orKey) {
     const orQueue = hasImages ? NEMOTRON_OR_VISION_MODELS : NEMOTRON_OR_MODELS;
     const orMsgs = hasImages ? visionMessages : textOnlyMessages;
@@ -1183,7 +1192,7 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
     }
   }
 
-  // 2) Быстрый встроенный резерв Cloudflare Workers AI (с приоритетом Gemma 4 26B Vision при наличии фото/видео)
+  // 2) Встроенный быстрый Cloudflare Workers AI (флагман GPT-OSS 120B по умолчанию, Gemma 4 26B Vision для фото/видео)
   if (!env || !env.AI) {
     throw new Error(String(lastErr && lastErr.message || "Binding AI не подключён в Cloudflare Worker"));
   }
@@ -1192,6 +1201,8 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
     cfQueue = [CF_VISION_MODEL, ...CF_AI_MODELS.filter(m => m !== CF_VISION_MODEL)];
   } else if (modelPref === "llama33") {
     cfQueue = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", ...CF_AI_MODELS.filter(m => !m.includes("llama-3.3"))];
+  } else if (modelPref === "qwen38") {
+    cfQueue = ["@cf/qwen/qwen3.8-27b", ...CF_AI_MODELS.filter(m => !m.includes("qwen"))];
   } else if (modelPref === "gemma4") {
     cfQueue = [CF_VISION_MODEL, ...CF_AI_MODELS.filter(m => m !== CF_VISION_MODEL)];
   } else {
@@ -1200,14 +1211,27 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
 
   for (const model of cfQueue) {
     const useVision = hasImages && model === CF_VISION_MODEL;
-    const tMs = budgetTimeout(useVision ? 26000 : 22000);
+    const tMs = budgetTimeout(useVision ? 26000 : 20000);
     if (!tMs) break;
     try {
       const msgsForModel = useVision ? visionMessages : textOnlyMessages;
-      // Отключаем многоминутный hidden-thinking (причина Read timed out!) и ограничиваем ожидание
-      const payload = (model.includes("qwen") || model.includes("gemma"))
-        ? { messages: msgsForModel, max_tokens: 1200, chat_template_kwargs: { enable_thinking: false } }
-        : { messages: msgsForModel, max_tokens: 1200 };
+      let payload;
+      if (model.includes("gpt-oss")) {
+        const inputMsgs = msgsForModel
+          .filter(m => m.role !== "system")
+          .map(m => ({ role: m.role, content: typeof m.content === "string" ? m.content : textFallbackContent }));
+        payload = {
+          instructions: systemPrompt,
+          input: inputMsgs,
+          reasoning: { effort: "low" },
+          max_output_tokens: 1400
+        };
+      } else if (model.includes("qwen") || model.includes("gemma")) {
+        // Отключаем многоминутный hidden-thinking (причина Read timed out!) и ограничиваем ожидание
+        payload = { messages: msgsForModel, max_tokens: 1400, chat_template_kwargs: { enable_thinking: false } };
+      } else {
+        payload = { messages: msgsForModel, max_tokens: 1400 };
+      }
       const res = await withTimeout(env.AI.run(model, payload), tMs, model);
       const text = extractAiReply(res);
       if (text) {
@@ -1671,8 +1695,8 @@ async function handleTgSyncProfile(request, env) {
   }
   if (grp) {
     const existing = await getUserPrefs(env, u.id);
-    if (existing.group !== grp) {
-      await saveUserPrefs(env, u.id, { ...existing, group: grp });
+    if (existing.group !== grp || !existing.groupPicked || existing.awaitingGroup) {
+      await saveUserPrefs(env, u.id, { ...existing, group: grp, groupPicked: true, awaitingGroup: false });
     }
   }
   const botInfo = await getBotInfo(env);
@@ -1737,15 +1761,20 @@ async function handleTgUnlink(request, env) {
 }
 
 async function getUserPrefs(env, chatId) {
-  if (!env || !env.BOT_KV) return { group: DEFAULT_GROUP, notify: false };
+  if (!env || !env.BOT_KV) return { group: DEFAULT_GROUP, notify: false, groupPicked: false, awaitingGroup: false };
   try {
     const raw = await env.BOT_KV.get(`user:${chatId}`);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return { group: parsed.group || DEFAULT_GROUP, notify: !!parsed.notify };
+      return {
+        group: parsed.group || DEFAULT_GROUP,
+        notify: !!parsed.notify,
+        groupPicked: Boolean(parsed.groupPicked),
+        awaitingGroup: Boolean(parsed.awaitingGroup)
+      };
     }
   } catch (_) {}
-  return { group: DEFAULT_GROUP, notify: false };
+  return { group: DEFAULT_GROUP, notify: false, groupPicked: false, awaitingGroup: false };
 }
 
 async function saveUserPrefs(env, chatId, prefs) {
@@ -1793,21 +1822,106 @@ function mainInlineKeyboard(env, workerOrigin, prefs, isGroup = false, botInfo =
     ]
   ];
   if (!isGroup && env && env.BOT_KV) {
-    rows.push([{
-      text: prefs.notify ? "🔔 Уведомления: Вкл" : "🔕 Уведомления: Выкл",
-      callback_data: "toggle_notify"
-    }]);
+    rows.push([
+      { text: "📋 Команды бота", callback_data: "help" },
+      { text: prefs.notify ? "🔔 Уведомления: Вкл" : "🔕 Уведомления: Выкл", callback_data: "toggle_notify" }
+    ]);
+  } else {
+    rows.push([{ text: "📋 Команды бота", callback_data: "help" }]);
   }
   return { inline_keyboard: rows };
 }
 
-async function buildGroupsKeyboard(data) {
+function buildBotHelpText(botTag, fromName = "") {
+  const first = fromName ? `, ${escHtml(fromName)}` : "";
+  return [
+    fromName ? `Привет${first}! 👋` : "📋 <b>Команды бота «Расписание ЧКПЗ · ЮУрГУ»</b>",
+    "",
+    "<b>Работа в личке, в групповых чатах и как Telegram Mini App:</b>",
+    `• Напиши <code>${escHtml(botTag)} ваш вопрос</code> (можно с фото задачи!) — отвечу прямо в чат.`,
+    "• Ответь (Reply) на моё сообщение, чтобы продолжить диалог.",
+    `• Спроси <code>${escHtml(botTag)} какие у меня долги и оценки?</code> или <code>${escHtml(botTag)} что сдать в Эл. ЮУрГУ?</code> — проверю именно <b>твой</b> профиль из Mini App.`,
+    "",
+    "<b>Команды:</b>",
+    "• <code>/today</code> · <code>/tomorrow</code> · <code>/week</code> — расписание",
+    "• <code>/bells</code> — звонки ЧКПЗ",
+    "• <code>/group 182</code> — выбрать или сменить группу",
+    "• <code>/ai вопрос</code> — вопрос ИИ-помощнику",
+    "• <code>/grades</code> · <code>/hw</code> · <code>/edu</code> — твои оценки, ДЗ и Эл. ЮУрГУ",
+    "• <code>/me</code> — статус подключения СГО и Эл. ЮУрГУ",
+    "• <code>/app</code> — открыть Mini App · <code>/notify</code> — уведомления · <code>/unlink</code> — отвязать данные"
+  ].join("\n");
+}
+
+async function buildGroupsKeyboard(data, extraRows = []) {
   const groups = data && data.groups ? Object.keys(data.groups).sort() : [DEFAULT_GROUP];
   const rows = [];
   for (let i = 0; i < groups.length; i += 4) {
     rows.push(groups.slice(i, i + 4).map(g => ({ text: g, callback_data: `setgrp:${g}` })));
   }
+  for (const r of extraRows) rows.push(r);
   return { inline_keyboard: rows };
+}
+
+function resolveGroupFromSchedule(sched, rawInput) {
+  const clean = String(rawInput || "").trim();
+  if (!clean) return { group: "", known: false };
+  const groups = sched && sched.groups ? Object.keys(sched.groups) : [];
+  const low = clean.toLowerCase();
+  const exact = groups.find(g => g.toLowerCase() === low);
+  if (exact) return { group: exact, known: true };
+  return { group: clean, known: false };
+}
+
+async function ensureBotAvatar(env, force = false) {
+  if (!env || !env.TG_BOT_TOKEN) return { ok: false, skipped: "no_token" };
+  if (!force && env.BOT_KV) {
+    try {
+      const done = await env.BOT_KV.get("tg:avatar_ver");
+      if (done === BOT_AVATAR_VERSION) return { ok: true, cached: true };
+    } catch (_) {}
+  }
+  let imgBuf = null;
+  let imgUrl = "";
+  for (const url of BOT_AVATAR_URLS) {
+    try {
+      const r = await fetch(`${url}?v=${BOT_AVATAR_VERSION}`);
+      if (!r.ok) continue;
+      const buf = await r.arrayBuffer();
+      if (buf && buf.byteLength > 2000) {
+        imgBuf = buf;
+        imgUrl = url;
+        break;
+      }
+    } catch (_) {}
+  }
+  if (!imgBuf) {
+    const out = { ok: false, error: "avatar_download_failed", ts: Date.now() };
+    if (env.BOT_KV) await env.BOT_KV.put("tg:avatar_last", JSON.stringify(out), { expirationTtl: 86400 * 7 }).catch(() => {});
+    return out;
+  }
+  try {
+    const fd = new FormData();
+    fd.append("photo", JSON.stringify({ type: "static", photo: "attach://bot_avatar" }));
+    fd.append("bot_avatar", new Blob([imgBuf], { type: "image/jpeg" }), "bot-avatar.jpg");
+    const r = await fetch(`https://api.telegram.org/bot${env.TG_BOT_TOKEN}/setMyProfilePhoto`, {
+      method: "POST",
+      body: fd
+    });
+    const tgRes = await r.json().catch(() => ({ ok: false, status: r.status }));
+    const out = { ...tgRes, source: imgUrl, bytes: imgBuf.byteLength, ts: Date.now() };
+    if (env.BOT_KV) {
+      await env.BOT_KV.put("tg:avatar_last", JSON.stringify(out), { expirationTtl: 86400 * 14 }).catch(() => {});
+      if (tgRes && tgRes.ok) {
+        await env.BOT_KV.put("tg:avatar_ver", BOT_AVATAR_VERSION, { expirationTtl: 86400 * 365 }).catch(() => {});
+      }
+    }
+    return out;
+  } catch (e) {
+    const out = { ok: false, error: String(e && e.message || e), ts: Date.now() };
+    if (env.BOT_KV) await env.BOT_KV.put("tg:avatar_last", JSON.stringify(out), { expirationTtl: 86400 * 7 }).catch(() => {});
+    return out;
+  }
 }
 
 function formatWeekMessage(data, group) {
@@ -2210,7 +2324,7 @@ async function runTelegramSetup(env, workerOrigin) {
   ];
   const groupCommands = privateCommands.filter(c => c.command !== "notify");
 
-  const [meRes, whRes, menuRes, cmdPrivRes, cmdGrpRes] = await Promise.all([
+  const [meRes, whRes, menuRes, cmdPrivRes, cmdGrpRes, avatarRes] = await Promise.all([
     tgApi(env, "getMe", {}),
     tgApi(env, "setWebhook", whPayload),
     tgApi(env, "setChatMenuButton", {
@@ -2221,7 +2335,8 @@ async function runTelegramSetup(env, workerOrigin) {
       }
     }),
     tgApi(env, "setMyCommands", { commands: privateCommands, scope: { type: "default" } }),
-    tgApi(env, "setMyCommands", { commands: groupCommands, scope: { type: "all_group_chats" } })
+    tgApi(env, "setMyCommands", { commands: groupCommands, scope: { type: "all_group_chats" } }),
+    ensureBotAvatar(env)
   ]);
 
   if (meRes && meRes.ok && meRes.result && env.BOT_KV) {
@@ -2239,7 +2354,7 @@ async function runTelegramSetup(env, workerOrigin) {
     webhookUrl,
     miniAppUrl,
     kvBound: Boolean(env.BOT_KV),
-    telegram: { getMe: meRes, setWebhook: whRes, setChatMenuButton: menuRes, setMyCommands: cmdPrivRes, setGroupCommands: cmdGrpRes }
+    telegram: { getMe: meRes, setWebhook: whRes, setChatMenuButton: menuRes, setMyCommands: cmdPrivRes, setGroupCommands: cmdGrpRes, setMyProfilePhoto: avatarRes }
   };
 }
 
@@ -2314,25 +2429,34 @@ async function processTgUpdate(update, env, workerOrigin) {
         parse_mode: "HTML",
         reply_markup: mainInlineKeyboard(env, workerOrigin, prefs, isGroup, botInfo)
       });
+    } else if (dataStr === "help") {
+      await tgSendSafe(env, {
+        chat_id: chatId,
+        text: buildBotHelpText(botTag),
+        parse_mode: "HTML",
+        reply_markup: mainInlineKeyboard(env, workerOrigin, prefs, isGroup, botInfo)
+      });
     } else if (dataStr === "groups") {
       const sched = await fetchScheduleJson();
       await tgSendSafe(env, {
         chat_id: chatId,
-        text: isGroup ? "👥 <b>Выберите группу по умолчанию для этого чата:</b>" : "👥 <b>Выберите вашу группу:</b>",
+        text: isGroup ? "👥 <b>Выберите группу по умолчанию для этого чата:</b>" : "👥 <b>Выберите вашу группу</b> (или отправьте номер группы сообщением):",
         parse_mode: "HTML",
-        reply_markup: await buildGroupsKeyboard(sched)
+        reply_markup: await buildGroupsKeyboard(sched, [[{ text: "📋 Команды бота", callback_data: "help" }]])
       });
     } else if (dataStr.startsWith("setgrp:")) {
       const g = dataStr.slice(7).trim();
       if (g) {
         prefs.group = g;
+        prefs.groupPicked = true;
+        prefs.awaitingGroup = false;
         await saveUserPrefs(env, chatId, prefs);
         if (!isGroup && cb.from && cb.from.id) {
           await syncPrivateProfileGroup(env, Number(cb.from.id), g);
         }
         await tgSendSafe(env, {
           chat_id: chatId,
-          text: `✅ Выбрана группа <b>${escHtml(g)}</b>${isGroup ? " для этого чата" : ""}.`,
+          text: `✅ Выбрана группа <b>${escHtml(g)}</b>${isGroup ? " для этого чата" : ""}.\n\nТеперь можно смотреть пары, звонки, открывать Mini App или задавать вопросы ИИ!`,
           parse_mode: "HTML",
           reply_markup: mainInlineKeyboard(env, workerOrigin, prefs, isGroup, botInfo)
         });
@@ -2404,36 +2528,62 @@ async function processTgUpdate(update, env, workerOrigin) {
     const arg = (args[0] || "").trim();
     const restText = rawText.replace(/^\/\S+\s*/i, "").trim();
 
-    if (cmd === "/start" || cmd === "/help") {
-      if (!isGroup && arg && /^\d{2,4}[а-яa-z]?$/i.test(arg)) {
-        prefs.group = arg;
-        await saveUserPrefs(env, chatId, prefs);
-        await syncPrivateProfileGroup(env, userId, arg);
-      }
-      const first = fromName ? `, ${escHtml(fromName)}` : "";
-      const helpLines = [
-        `Привет${first}! 👋`,
-        "",
-        "<b>Бот «Расписание ЧКПЗ · ЮУрГУ»</b> работает в личке, в групповых чатах и как <b>Telegram Mini App</b>.",
-        "",
-        "<b>Как спрашивать в любом чате:</b>",
-        `• Напиши <code>${escHtml(botTag)} ваш вопрос</code> (можно с фото задачи!) — и я отвечу прямо в чат.`,
-        `• Ответь (Reply) на моё сообщение, чтобы продолжить диалог.`,
-        `• Спроси <code>${escHtml(botTag)} какие у меня долги и оценки?</code> или <code>${escHtml(botTag)} что сдать в Эл. ЮУрГУ?</code> — я проверю именно <b>твой</b> профиль из Mini App (если вход не выполнен, скажу точную причину).`,
-        "",
-        "<b>Команды:</b>",
-        "• <code>/today</code> · <code>/tomorrow</code> · <code>/week</code> — расписание",
-        "• <code>/bells</code> — звонки ЧКПЗ",
-        "• <code>/group 182</code> — выбрать группу",
-        "• <code>/ai вопрос</code> — вопрос ИИ-помощнику",
-        "• <code>/grades</code> · <code>/hw</code> · <code>/edu</code> — твои оценки, ДЗ и Эл. ЮУрГУ",
-        "• <code>/me</code> — статус подключения СГО и Эл. ЮУрГУ",
-        "• <code>/app</code> — открыть Mini App · <code>/unlink</code> — отвязать данные"
-      ];
+    if (cmd === "/help") {
       await tgSendSafe(env, {
         chat_id: chatId,
         reply_to_message_id: replyToId,
-        text: helpLines.join("\n"),
+        text: buildBotHelpText(botTag),
+        parse_mode: "HTML",
+        reply_markup: mainInlineKeyboard(env, workerOrigin, prefs, isGroup, botInfo)
+      });
+      return;
+    }
+
+    if (cmd === "/start") {
+      if (arg && /^\d{2,4}[а-яa-z]?$/i.test(arg)) {
+        const sched = await fetchScheduleJson().catch(() => null);
+        const resolved = resolveGroupFromSchedule(sched, arg);
+        prefs.group = resolved.group || arg;
+        prefs.groupPicked = true;
+        prefs.awaitingGroup = false;
+        await saveUserPrefs(env, chatId, prefs);
+        if (!isGroup) await syncPrivateProfileGroup(env, userId, prefs.group);
+        await tgSendSafe(env, {
+          chat_id: chatId,
+          reply_to_message_id: replyToId,
+          text: `✅ Группа <b>${escHtml(prefs.group)}</b> сохранена!\n\n${buildBotHelpText(botTag, fromName)}`,
+          parse_mode: "HTML",
+          reply_markup: mainInlineKeyboard(env, workerOrigin, prefs, isGroup, botInfo)
+        });
+        return;
+      }
+      if (!prefs.groupPicked) {
+        prefs.awaitingGroup = true;
+        await saveUserPrefs(env, chatId, prefs);
+        const sched = await fetchScheduleJson().catch(() => null);
+        const first = fromName ? `, ${escHtml(fromName)}` : "";
+        const welcomeAsk = [
+          `Привет${first}! 👋`,
+          "",
+          "<b>Бот «Расписание ЧКПЗ · ЮУрГУ»</b> показывает расписание пар, звонки, оценки Сетевого города, курсы Эл. ЮУрГУ и отвечает на вопросы через ИИ.",
+          "",
+          isGroup
+            ? "👥 <b>Выберите номер группы для этого чата</b> кнопкой ниже (или напишите <code>/group 182</code>):"
+            : "👥 <b>Укажите номер вашей группы</b> — выберите кнопку ниже или просто отправьте номер сообщением (например, <code>182</code>):"
+        ].join("\n");
+        await tgSendSafe(env, {
+          chat_id: chatId,
+          reply_to_message_id: replyToId,
+          text: welcomeAsk,
+          parse_mode: "HTML",
+          reply_markup: await buildGroupsKeyboard(sched, [[{ text: "📋 Команды бота", callback_data: "help" }]])
+        });
+        return;
+      }
+      await tgSendSafe(env, {
+        chat_id: chatId,
+        reply_to_message_id: replyToId,
+        text: buildBotHelpText(botTag, fromName),
         parse_mode: "HTML",
         reply_markup: mainInlineKeyboard(env, workerOrigin, prefs, isGroup, botInfo)
       });
@@ -2500,24 +2650,30 @@ async function processTgUpdate(update, env, workerOrigin) {
 
     if (cmd === "/group") {
       if (/^\d{2,4}[а-яa-z]?$/i.test(arg)) {
-        prefs.group = arg;
+        const sched = await fetchScheduleJson().catch(() => null);
+        const resolved = resolveGroupFromSchedule(sched, arg);
+        prefs.group = resolved.group || arg;
+        prefs.groupPicked = true;
+        prefs.awaitingGroup = false;
         await saveUserPrefs(env, chatId, prefs);
-        if (!isGroup) await syncPrivateProfileGroup(env, userId, arg);
+        if (!isGroup) await syncPrivateProfileGroup(env, userId, prefs.group);
         await tgSendSafe(env, {
           chat_id: chatId,
           reply_to_message_id: replyToId,
-          text: `✅ Группа переключена на <b>${escHtml(arg)}</b>${isGroup ? " для этого чата" : ""}.`,
+          text: `✅ Группа переключена на <b>${escHtml(prefs.group)}</b>${isGroup ? " для этого чата" : ""}.`,
           parse_mode: "HTML",
           reply_markup: mainInlineKeyboard(env, workerOrigin, prefs, isGroup, botInfo)
         });
       } else {
         const sched = await fetchScheduleJson();
+        prefs.awaitingGroup = !isGroup;
+        await saveUserPrefs(env, chatId, prefs);
         await tgSendSafe(env, {
           chat_id: chatId,
           reply_to_message_id: replyToId,
-          text: "👥 <b>Выберите группу</b> (или напишите <code>/group 182</code>):",
+          text: "👥 <b>Выберите группу</b> (или отправьте номер группы, например <code>182</code>):",
           parse_mode: "HTML",
-          reply_markup: await buildGroupsKeyboard(sched)
+          reply_markup: await buildGroupsKeyboard(sched, [[{ text: "📋 Команды бота", callback_data: "help" }]])
         });
       }
       return;
@@ -2662,6 +2818,33 @@ async function processTgUpdate(update, env, workerOrigin) {
   }
 
   const question = mentionRes.mentioned ? mentionRes.cleaned : rawText;
+
+  // Если бот ждёт номер группы после /start или /group — принимаем ввод вроде "182" или "281а"
+  if (prefs.awaitingGroup && !hasPhoto && /^\d{2,4}[а-яa-z]?$/i.test(question)) {
+    const sched = await fetchScheduleJson().catch(() => null);
+    const resolved = resolveGroupFromSchedule(sched, question);
+    prefs.group = resolved.group || question;
+    prefs.groupPicked = true;
+    prefs.awaitingGroup = false;
+    await saveUserPrefs(env, chatId, prefs);
+    if (!isGroup && userId) await syncPrivateProfileGroup(env, userId, prefs.group);
+    const note = sched && sched.groups && !resolved.known
+      ? "\n\n<i>Примечание: этой группы сейчас нет в общем списке расписания, но номер сохранён — при появлении пар они сразу подтянутся.</i>"
+      : "";
+    await tgSendSafe(env, {
+      chat_id: chatId,
+      reply_to_message_id: replyToId,
+      text: `✅ Отлично! Запомнил группу <b>${escHtml(prefs.group)}</b>${isGroup ? " для этого чата" : ""}.${note}`,
+      parse_mode: "HTML",
+      reply_markup: mainInlineKeyboard(env, workerOrigin, prefs, isGroup, botInfo)
+    });
+    return;
+  }
+  if (!isGroup && prefs.awaitingGroup) {
+    prefs.awaitingGroup = false;
+    await saveUserPrefs(env, chatId, prefs);
+  }
+
   if (!question && !hasPhoto) {
     await tgSendSafe(env, {
       chat_id: chatId,
@@ -2705,9 +2888,12 @@ async function handleTgWebhook(request, env, url, execCtx) {
   }
 
   const workerOrigin = (env.WORKER_URL || url.origin).replace(/\/+$/, "");
-  const task = processTgUpdate(update, env, workerOrigin).catch(err => {
-    console.error(JSON.stringify({ event: "tg_update_error", error: String(err && err.message || err) }));
-  });
+  const task = Promise.all([
+    processTgUpdate(update, env, workerOrigin).catch(err => {
+      console.error(JSON.stringify({ event: "tg_update_error", error: String(err && err.message || err) }));
+    }),
+    ensureBotAvatar(env).catch(() => {})
+  ]);
   if (execCtx && typeof execCtx.waitUntil === "function") {
     execCtx.waitUntil(task);
   } else {
@@ -2806,6 +2992,9 @@ export default {
 
     if (url.pathname === "/" || url.pathname === "/health") {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: ch });
+      if (env && env.TG_BOT_TOKEN && env.BOT_KV && ctx && typeof ctx.waitUntil === "function") {
+        ctx.waitUntil(ensureBotAvatar(env).catch(() => {}));
+      }
       return jsonResp({
         ok: true,
         service: "chkpz-schedule-worker",
