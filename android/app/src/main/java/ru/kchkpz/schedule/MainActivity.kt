@@ -2469,6 +2469,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val isTodayDay = v.date == LocalDate.now()
         val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         titleCol.addView(TextView(this).apply {
             text = v.weekday
@@ -2479,17 +2480,45 @@ class MainActivity : Activity() {
             ellipsize = TextUtils.TruncateAt.END
         })
         titleCol.addView(TextView(this).apply {
-            text = v.dateText
+            text = if (isTodayDay) {
+                val base = "${v.dateText} · сегодня"
+                android.text.SpannableString(base).apply {
+                    val idx = base.indexOf("·")
+                    if (idx >= 0) {
+                        setSpan(android.text.style.ForegroundColorSpan(pal.accent), idx, base.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+            } else {
+                v.dateText
+            }
             textSize = 13f
             setTextColor(pal.muted)
             setPadding(0, dp(2), 0, 0)
             isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
         })
         headRow.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             rightMargin = dp(8)
         })
 
-        if (v.relative != null) {
+        if (isTodayDay) {
+            val clockPill = TextView(this).apply {
+                text = SimpleDateFormat("HH:mm", Locale.US).format(Date())
+                textSize = 22f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                fontFeatureSettings = "tnum"
+                includeFontPadding = false
+                gravity = Gravity.CENTER
+                setTextColor(pal.text)
+                background = if (pal.isMySchool) pal.cardBg(15f, density) else pal.box(pal.surfaceSoft, pal.border, 14f, density)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                isSingleLine = true
+                minHeight = dp(42)
+            }
+            headRow.addView(clockPill, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        } else if (v.relative != null) {
             headRow.addView(TextView(this).apply {
                 text = v.relative
                 textSize = 11f
@@ -2993,39 +3022,7 @@ class MainActivity : Activity() {
                 return dayCard
             }
 
-            // Сегодня: текущее время вынесено в отдельную карточку слева + отдельная карточка статуса справа
-            val splitRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-            }
-            val timeCard = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                background = pal.cardBg(22f, density)
-                setPadding(dp(15), dp(13), dp(15), dp(13))
-                minimumWidth = dp(92)
-            }
-            timeCard.addView(TextView(this).apply {
-                text = "Сейчас"
-                textSize = 11f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(pal.muted)
-            })
-            timeCard.addView(TextView(this).apply {
-                text = SimpleDateFormat("HH:mm", Locale.US).format(Date())
-                textSize = 21f
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                fontFeatureSettings = "tnum"
-                includeFontPadding = false
-                setTextColor(Color.WHITE)
-                setPadding(0, dp(3), 0, 0)
-            })
-            splitRow.addView(
-                timeCard,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
-                    rightMargin = dp(9)
-                }
-            )
-
+            // Полноширинная карточка статуса (текущее время вынесено в шапку дня рядом с датой)
             val statusCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -3070,6 +3067,7 @@ class MainActivity : Activity() {
                 mainRow.addView(routePill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(7) })
             }
             if (st.kind == StatusKind.DONE) {
+                mainRow.addView(iconView(R.drawable.ic_sparkles, 15, pal.accent), LinearLayout.LayoutParams(dp(15), dp(15)).apply { leftMargin = dp(8) })
                 statusCard.isClickable = true
                 statusCard.isFocusable = true
                 attachPressScale(statusCard)
@@ -3106,8 +3104,7 @@ class MainActivity : Activity() {
                     statusCard.addView(subRow, lpMatchWrap(top = dp(5)))
                 }
             }
-            splitRow.addView(statusCard, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            return splitRow
+            return statusCard
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

@@ -247,11 +247,33 @@
   .day-chip.on .wd { color: var(--primary-fg); opacity: .72; }
   .day-chip.on .dot { background: var(--accent); }
 
-  .day-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-  .day-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .day-head { display: flex; align-items: stretch; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .day-title { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; flex: 1; }
   .day-head .h { font-size: 20px; font-weight: 600; line-height: 1.15; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .day-head .d { font-size: 13px; color: var(--muted); line-height: 1.2; white-space: nowrap; }
+  .day-head .d { font-size: 13px; color: var(--muted); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .day-head .right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .day-clock {
+    align-self: stretch;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 13px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: var(--card-shadow);
+    color: var(--text);
+    font: 700 22px/1 var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+  }
+  body.myschool-style .day-clock {
+    background: #070709;
+    border-color: rgba(255, 255, 255, 0.24);
+    border-radius: 15px;
+  }
   .pill {
     background: var(--accent-soft); border: 1px solid var(--accent-bdr);
     color: var(--accent); font-size: 11px; font-weight: 500;
@@ -1261,7 +1283,7 @@
   .sgo-status-dot {
     width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 6px;
   }
-  /* ИИ-помощник v3.0.0 (Раскрывающийся вниз выбор модели + нижний закреплённый композер + поповер [+]) */
+  /* ИИ-помощник v3.0.1 (Раскрывающийся вниз выбор модели + закреплённая кнопка очистки + нижний композер) */
   body.in-ai-sec .app {
     padding-bottom: calc(192px + env(safe-area-inset-bottom) + var(--kb-offset, 0px));
   }
@@ -1270,6 +1292,32 @@
     top: calc(8px + env(safe-area-inset-top));
     z-index: 35;
     margin-bottom: 10px;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .ai-pinned-clear {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 16px;
+    background: var(--card-solid, var(--card));
+    border: 1px solid var(--border);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: var(--card-shadow);
+    color: var(--text2);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: transform .13s var(--ease), border-color .16s var(--ease), color .16s var(--ease);
+  }
+  .ai-pinned-clear:hover { border-color: var(--border-strong); color: var(--text); }
+  .ai-pinned-clear:active { transform: scale(.94); }
+  body.myschool-style .ai-pinned-clear {
+    background: rgba(6, 6, 9, 0.96);
+    border: 1.2px solid rgba(255, 255, 255, 0.36);
+    border-radius: 20px;
+    color: #FFFFFF;
   }
   .ai-wrap { display: flex; flex-direction: column; gap: 10px; }
   .ai-composer-dock.drag-over .ai-composer,
@@ -1277,7 +1325,8 @@
 
   /* Единая плашка выбора модели, плавно продолжающаяся вниз при раскрытии */
   .ai-model-box {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     border-radius: 20px;
     background: var(--card-solid, var(--card));
     border: 1px solid var(--border);
@@ -2811,7 +2860,7 @@ function updateHeader() {
   document.getElementById("btnSgoLogout").style.display = (inSgo && hasSnap) ? "" : "none";
   document.getElementById("btnEduRefresh").style.display = (inEdu && hasEdu && !state.eduSnap.isDemo) ? "" : "none";
   document.getElementById("btnEduLogout").style.display = (inEdu && hasEdu) ? "" : "none";
-  document.getElementById("btnAiClear").style.display = (inAi && state.aiMessages.length) ? "" : "none";
+  document.getElementById("btnAiClear").style.display = "none";
   document.getElementById("schedSegBar").style.display = (inSgo || inAi || inEdu) ? "none" : "";
   document.getElementById("sgoSegBar").style.display = (inSgo && hasSnap) ? "" : "none";
   document.getElementById("eduSegBar").style.display = (inEdu && hasEdu) ? "" : "none";
@@ -3033,43 +3082,26 @@ function renderScheduleDayBody(shown) {
   let html = `<div class="day-head">
     <div class="day-title">
       <span class="h">${WDAYS[dt.getDay()]}</span>
-      <span class="d">${dt.getDate()} ${MONTHS[dt.getMonth()]}</span>
+      <span class="d">${dt.getDate()} ${MONTHS[dt.getMonth()]}${diff === 0 ? ` <span style="color:var(--accent);font-weight:600">· сегодня</span>` : ""}</span>
     </div>
     <div class="right">
-      ${rel ? `<span class="pill">${rel}</span>` : ""}
+      ${diff === 0 && nowClock ? `<div class="day-clock" aria-label="Текущее время">${esc(nowClock)}</div>` : (rel ? `<span class="pill">${rel}</span>` : "")}
       ${shown.pdf ? `<a class="icon-btn muted sm" href="${esc(shown.pdf)}" target="_blank" rel="noopener" title="Оригинальный PDF дня" aria-label="Оригинальный PDF">${IC.pdf}</a>` : ""}
       <button class="icon-btn muted sm" id="btnShare" aria-label="Поделиться">${IC.share}</button>
     </div>
   </div>`;
 
   const isNothing = isDefaultDarkStyle();
-  if (isNothing && diff === 0) {
-    html += `<div class="status-split">
-      <div class="time-card">
-        <div style="font-size:11px;color:var(--muted);font-weight:500">Сейчас</div>
-        <div style="font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15;margin-top:3px">${esc(nowClock)}</div>
-      </div>
-      <div class="status-card"${stKind === "DONE" ? ' id="doneStatusCard" style="cursor:pointer"' : ""}>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-          <div style="font-size:15px;font-weight:700;line-height:1.25;min-width:0;flex:1">${esc(stText)}</div>
-          ${stRight ? `<span class="pill" style="font-size:11px;padding:3px 9px;flex-shrink:0">${esc(stRight)}</span>` : ""}
-          ${stKind === "BEFORE" ? `<button class="btn-main" id="morningRouteBtn" style="padding:6px 11px;font-size:11.5px;flex-shrink:0">Маршрут</button>` : ""}
-        </div>
-        ${stProg ? `<div data-live-prog="status" style="margin-top:9px">${progressStripHtml(stProg)}</div>` : ""}
-      </div>
-    </div>`;
-  } else {
-    html += `<div class="status-card"${stKind === "DONE" ? ' id="doneStatusCard" style="cursor:pointer"' : ""}>
-      <div class="status-row">
-        <span style="color:${isNothing ? "var(--muted)" : "var(--accent)"};font-size:16px;display:flex">${stIcon}</span>
-        <span style="${isNothing ? "font-size:14.5px;font-weight:700;color:#FFFFFF" : ""}">${esc(stText)}</span>
-        ${stRight ? `<span class="status-right">${esc(stRight)}</span>` : ""}
-        ${stKind === "BEFORE" ? `<button class="q-chip" id="morningRouteBtn" style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;font-size:11.5px">${IC.nav} Маршрут</button>` : ""}
-        ${stKind === "DONE" ? `<span style="margin-left:auto;color:var(--accent);display:flex">${IC.spark}</span>` : ""}
-      </div>
-      ${stProg ? `<div data-live-prog="status">${progressStripHtml(stProg)}</div>` : ""}
-    </div>`;
-  }
+  html += `<div class="status-card"${stKind === "DONE" ? ' id="doneStatusCard" style="cursor:pointer"' : ""}>
+    <div class="status-row">
+      <span style="color:${isNothing ? "var(--muted)" : "var(--accent)"};font-size:16px;display:flex">${stIcon}</span>
+      <span style="${isNothing ? "font-size:14.5px;font-weight:700;color:#FFFFFF" : ""}">${esc(stText)}</span>
+      ${stRight ? `<span class="status-right">${esc(stRight)}</span>` : ""}
+      ${stKind === "BEFORE" ? `<button class="q-chip" id="morningRouteBtn" style="display:inline-flex;align-items:center;gap:4px;padding:4px 9px;font-size:11.5px">${IC.nav} Маршрут</button>` : ""}
+      ${stKind === "DONE" ? `<span style="margin-left:auto;color:var(--accent);display:flex">${IC.spark}</span>` : ""}
+    </div>
+    ${stProg ? `<div data-live-prog="status">${progressStripHtml(stProg)}</div>` : ""}
+  </div>`;
 
   html += `<div class="cards">`;
   const personal = eventsForDate(shown.date);
@@ -6890,6 +6922,9 @@ function renderAiPinnedModelBar() {
       <span class="amr-chk">${on ? "✓" : ""}</span>
     </button>`;
   }).join("");
+  const clearBtnHtml = state.aiMessages.length
+    ? `<button type="button" class="ai-pinned-clear" id="aiPinnedClearBtn" title="Очистить чат" aria-label="Очистить чат ИИ"><svg class="ic" style="font-size:17px" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>`
+    : "";
   aiPin.innerHTML = `<div class="ai-model-box${state.aiModelOpen ? " open" : ""}" id="aiModelBox">
     <button type="button" class="ai-model-head" id="aiModelPillBtn" aria-expanded="${state.aiModelOpen ? "true" : "false"}" aria-label="Выбрать модель ИИ">
       <span class="amp-ic">${IC.spark}</span>
@@ -6908,7 +6943,23 @@ function renderAiPinnedModelBar() {
         </div>
       </div>
     </div>
-  </div>`;
+  </div>${clearBtnHtml}`;
+  const clearBtn = document.getElementById("aiPinnedClearBtn");
+  if (clearBtn) clearBtn.addEventListener("click", e => {
+    e.stopPropagation();
+    if (state.aiRecording) aiStopVoiceRecording(false);
+    state.aiMessages = [];
+    state.aiAttachments = [];
+    state.aiDraft = "";
+    state.aiError = "";
+    state.aiModelOpen = false;
+    state.aiAttachOpen = false;
+    saveAiHistory();
+    tgHaptic("light");
+    toast("Чат очищен");
+    render({ animate: true });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
   const head = document.getElementById("aiModelPillBtn");
   if (head) head.addEventListener("click", e => {
     e.stopPropagation();
