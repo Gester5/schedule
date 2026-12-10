@@ -3,7 +3,7 @@
     <item>
         <shape android:shape="rectangle">
             <gradient android:angle="270" android:startColor="#F8FAFC" android:endColor="#EEF2F7" />
-            <corners android:radius="18dp" />
+            <corners android:radius="@dimen/widget_radius" />
         </shape>
     </item>
 </layer-list>

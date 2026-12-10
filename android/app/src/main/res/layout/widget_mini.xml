@@ -13,13 +13,11 @@
         android:scaleType="fitXY"
         android:src="@drawable/widget_bg" />
 
-    <ImageView
+    <FrameLayout
         android:id="@+id/mini_border"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:importantForAccessibility="no"
-        android:scaleType="fitXY"
-        android:src="@drawable/widget_border" />
+        android:background="@drawable/widget_border" />
 
     <LinearLayout
         android:id="@+id/mini_root"
@@ -27,10 +25,10 @@
         android:layout_height="match_parent"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingLeft="7dp"
-        android:paddingTop="5dp"
-        android:paddingRight="7dp"
-        android:paddingBottom="5dp">
+        android:paddingLeft="8dp"
+        android:paddingTop="6dp"
+        android:paddingRight="8dp"
+        android:paddingBottom="6dp">
 
         <FrameLayout
             android:layout_width="0dp"

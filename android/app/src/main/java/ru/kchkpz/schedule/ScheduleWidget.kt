@@ -153,7 +153,7 @@ class ScheduleWidget : AppWidgetProvider() {
                 rv.setImageViewResource(R.id.mini_bg, pal.widgetBgRes)
             }
             rv.setInt(R.id.mini_bg, "setImageAlpha", bgAlpha)
-            rv.setImageViewResource(R.id.mini_border, pal.widgetBorderRes)
+            rv.setInt(R.id.mini_border, "setBackgroundResource", pal.widgetBorderRes)
 
             rv.setTextViewText(R.id.mini_group, v.group)
             rv.setTextColor(R.id.mini_group, pal.muted)
@@ -246,7 +246,7 @@ class ScheduleWidget : AppWidgetProvider() {
                     views.setImageViewResource(R.id.bg_fill, pal.widgetBgRes)
                 }
                 views.setInt(R.id.bg_fill, "setImageAlpha", bgAlpha)
-                views.setImageViewResource(R.id.bg_border, pal.widgetBorderRes)
+                views.setInt(R.id.bg_border, "setBackgroundResource", pal.widgetBorderRes)
 
                 // шапка
                 views.setTextViewText(R.id.head_day, v.weekday)

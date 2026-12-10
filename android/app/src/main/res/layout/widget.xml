@@ -14,24 +14,22 @@
         android:scaleType="fitXY"
         android:src="@drawable/widget_bg" />
 
-    <!-- Тонкая полупрозрачная рамка 1dp -->
-    <ImageView
+    <!-- Чёткая векторная рамка 1dp поверх фона (через background, без искажения fitXY и обрезки краёв) -->
+    <FrameLayout
         android:id="@+id/bg_border"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:importantForAccessibility="no"
-        android:scaleType="fitXY"
-        android:src="@drawable/widget_border" />
+        android:background="@drawable/widget_border" />
 
     <LinearLayout
         android:id="@+id/widget_root"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:paddingLeft="8dp"
-        android:paddingTop="7dp"
-        android:paddingRight="8dp"
-        android:paddingBottom="6dp">
+        android:paddingLeft="9dp"
+        android:paddingTop="8dp"
+        android:paddingRight="9dp"
+        android:paddingBottom="8dp">
 
         <!-- Шапка: день недели, дата и кнопки навигации -->
         <LinearLayout

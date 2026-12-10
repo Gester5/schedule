@@ -269,7 +269,10 @@ object CustomBg {
         val scale = (420f / maxOf(safeW, safeH)).coerceIn(0.8f, 1.8f)
         val w = (safeW * scale).toInt().coerceIn(160, 420)
         val h = (safeH * scale).toInt().coerceIn(84, 420)
-        val radius = (18f * scale).coerceIn(16f, 32f)
+        val widgetRadiusDp = try {
+            c.resources.getDimension(R.dimen.widget_radius) / c.resources.displayMetrics.density.coerceAtLeast(1f)
+        } catch (_: Exception) { 18f }.coerceIn(14f, 32f)
+        val radius = (widgetRadiusDp * scale).coerceIn(14f, minOf(w, h) * 0.45f)
         val live = Repo.liveBg(c)
         if (live.isNotBlank()) {
             val pal = Theme.current(c)
