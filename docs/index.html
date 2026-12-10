@@ -602,8 +602,9 @@
   body.liquid-glass-style .ai-msg.a,
   body.liquid-glass-style .ai-composer,
   body.liquid-glass-style .ai-model-pill,
-  body.liquid-glass-style .edu-bar-btn,
-  body.liquid-glass-style .edu-addr,
+  body.liquid-glass-style .edu-card,
+  body.liquid-glass-style .edu-hero,
+  body.liquid-glass-style .edu-back-btn,
   body.liquid-glass-style .sgo-rep-menu,
   body.liquid-glass-style .sgo-rep-table-wrap {
     backdrop-filter: var(--lg-blur);
@@ -623,6 +624,8 @@
   body.liquid-glass-style .ai-msg.a,
   body.liquid-glass-style .ai-composer,
   body.liquid-glass-style .ai-model-pill,
+  body.liquid-glass-style .edu-card,
+  body.liquid-glass-style .edu-hero,
   body.liquid-glass-style .sgo-rep-menu {
     background: var(--lg-sheen), var(--lg-depth), var(--lg-body), var(--lg-tint);
     border-color: var(--lg-rim);
@@ -693,19 +696,12 @@
   body.liquid-glass-style .grp-btn,
   body.liquid-glass-style .icon-btn,
   body.liquid-glass-style .toggle-pill,
-  body.liquid-glass-style .edu-bar-btn,
-  body.liquid-glass-style .edu-addr {
+  body.liquid-glass-style .edu-back-btn {
     background: var(--lg-sheen), var(--lg-body-soft), var(--lg-tint);
     border-color: var(--lg-rim);
     box-shadow: var(--lg-shadow-sm);
   }
   body.liquid-glass-style .toggle-pill.on { background: var(--primary-bg); color: var(--primary-fg); border-color: rgba(153, 233, 255, 0.85); }
-  body.liquid-glass-style .edu-bar-btn.ai {
-    background: linear-gradient(160deg, #FFFFFF 0%, #EAF6FF 55%, #CFE6FF 100%);
-    color: #061226;
-    border-color: rgba(153, 233, 255, 0.90);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 4px 16px rgba(103, 232, 249, 0.24);
-  }
 
   /* Пилюли с акцентом: стекло с ледяным оттенком */
   body.liquid-glass-style .pill {
@@ -775,6 +771,103 @@
     body.liquid-glass-style { --card: rgba(12, 26, 54, 0.94); }
     body.liquid-glass-style .panel, body.liquid-glass-style .card, body.liquid-glass-style .status-card,
     body.liquid-glass-style .modal, body.liquid-glass-style .bottom-dock-wrap { background: var(--card-solid); }
+  }
+
+  /* Светлый «Liquid Glass» (iOS 26 Light Frost: жемчужно-ледяное стекло и чёткий тёмный текст) */
+  body.light.liquid-glass-style {
+    --bg: #EEF6FF;
+    --bg2: #EEF6FF;
+    --card: rgba(255, 255, 255, 0.62);
+    --card-solid: rgba(246, 250, 255, 0.96);
+    --raised: rgba(255, 255, 255, 0.56);
+    --badge-bg: rgba(255, 255, 255, 0.64);
+    --tab-active: rgba(255, 255, 255, 0.92);
+    --dock-bg: rgba(240, 248, 255, 0.74);
+    --border: rgba(255, 255, 255, 0.86);
+    --border-soft: rgba(15, 23, 42, 0.10);
+    --border-strong: rgba(15, 23, 42, 0.22);
+    --primary-bg: #0F172A;
+    --primary-fg: #FFFFFF;
+    --text: #0F172A;
+    --text2: #334155;
+    --muted: #475569;
+    --dim: #64748B;
+    --faded: #94A3B8;
+    --track: rgba(15, 23, 42, 0.10);
+    --modal-bg: rgba(246, 250, 255, 0.92);
+    --rep-cell-bg: rgba(255, 255, 255, 0.78);
+    --rep-hd-bg: rgba(224, 238, 252, 0.88);
+    --rep-tot-bg: rgba(235, 244, 255, 0.86);
+    --rep-grid: rgba(15, 23, 42, 0.12);
+    --rep-grid-strong: rgba(15, 23, 42, 0.22);
+    --rep-link: #0284C7;
+
+    --lg-blur: blur(26px) saturate(180%) brightness(1.03);
+    --lg-body: linear-gradient(135deg, rgba(255, 255, 255, 0.74) 0%, rgba(238, 247, 255, 0.52) 52%, rgba(219, 238, 255, 0.62) 100%);
+    --lg-body-soft: linear-gradient(135deg, rgba(255, 255, 255, 0.66) 0%, rgba(238, 247, 255, 0.44) 52%, rgba(219, 238, 255, 0.52) 100%);
+    --lg-sheen: radial-gradient(130% 62% at 32% -14%, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0.34) 44%, transparent 64%);
+    --lg-depth: linear-gradient(180deg, transparent 72%, rgba(14, 116, 144, 0.06) 100%);
+    --lg-tint: linear-gradient(0deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.28));
+    --lg-rim: rgba(255, 255, 255, 0.95) rgba(56, 189, 248, 0.26) rgba(99, 102, 241, 0.22) rgba(255, 255, 255, 0.84);
+    --card-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.96), inset 1px 0 0 rgba(255, 255, 255, 0.72), inset 0 -1px 1px rgba(56, 189, 248, 0.16), 0 10px 28px rgba(15, 23, 42, 0.08);
+    --lg-shadow-sm: inset 0 1px 0.5px rgba(255, 255, 255, 0.92), inset 0 -1px 1px rgba(56, 189, 248, 0.14), 0 4px 14px rgba(15, 23, 42, 0.06);
+  }
+  body.light.liquid-glass-style .card.now {
+    background:
+      radial-gradient(90% 120% at 10% 0%, rgba(56, 189, 248, 0.18), rgba(129, 140, 248, 0.06) 55%, transparent 75%),
+      var(--lg-sheen), var(--lg-depth),
+      linear-gradient(135deg, rgba(255, 255, 255, 0.86) 0%, rgba(224, 242, 254, 0.72) 55%, rgba(224, 231, 255, 0.74) 100%);
+    border-color: rgba(2, 132, 199, 0.55) rgba(255, 255, 255, 0.92) rgba(99, 102, 241, 0.45) rgba(14, 165, 233, 0.55);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 8px 26px rgba(14, 165, 233, 0.16), 0 10px 26px rgba(15, 23, 42, 0.08);
+  }
+  body.light.liquid-glass-style .seg button { color: var(--muted); }
+  body.light.liquid-glass-style .seg button.on {
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.96) 0%, rgba(240, 249, 255, 0.88) 100%);
+    border-color: rgba(255, 255, 255, 0.98) rgba(56, 189, 248, 0.28) rgba(15, 23, 42, 0.10) rgba(255, 255, 255, 0.90);
+    color: #0F172A;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 3px 10px rgba(15, 23, 42, 0.08);
+  }
+  body.light.liquid-glass-style .day-chip.on {
+    background: linear-gradient(160deg, #0F172A 0%, #1E293B 100%);
+    color: #FFFFFF;
+    border-color: rgba(15, 23, 42, 0.85);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+  }
+  body.light.liquid-glass-style .day-chip.on .wd { color: #E2E8F0; opacity: .82; }
+  body.light.liquid-glass-style .pill {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.82), rgba(224, 242, 254, 0.72));
+    border-color: rgba(2, 132, 199, 0.30);
+    color: #0369A1;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  }
+  body.light.liquid-glass-style .bottom-dock-wrap {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.76), rgba(235, 245, 255, 0.88));
+    border-top: 1px solid rgba(255, 255, 255, 0.92);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 -8px 24px rgba(15, 23, 42, 0.07);
+  }
+  body.light.liquid-glass-style .bottom-dock button { color: var(--muted); }
+  body.light.liquid-glass-style .bottom-dock button.on {
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.95) 0%, rgba(224, 242, 254, 0.84) 100%);
+    color: #0F172A;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), inset 0 0 0 1px rgba(2, 132, 199, 0.22), 0 4px 12px rgba(15, 23, 42, 0.08);
+  }
+  body.light.liquid-glass-style .bottom-dock button.on svg { color: #0284C7; }
+  body.light.liquid-glass-style .modal {
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.94), rgba(238, 247, 255, 0.92));
+    border-color: rgba(255, 255, 255, 0.96);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 24px 60px rgba(15, 23, 42, 0.16);
+  }
+  body.light.liquid-glass-style .inp,
+  body.light.liquid-glass-style .search-input,
+  body.light.liquid-glass-style .note-area {
+    background: rgba(255, 255, 255, 0.78);
+    border-color: rgba(15, 23, 42, 0.14);
+    color: #0F172A;
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+  }
+  body.light.liquid-glass-style .pbar > i { background: linear-gradient(90deg, #0284C7, #38BDF8 55%, #6366F1); }
+  @media (prefers-reduced-transparency: reduce) {
+    body.light.liquid-glass-style { --card: rgba(248, 251, 255, 0.96); }
   }
 
   /* Тема «Тёмная» (глубокий #000000, чистые тонкие контуры без точек, белые активные капсулы) */
@@ -1198,31 +1291,70 @@
     font: 600 12px/1 var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     cursor: pointer; text-align: left;
   }
-  .edu-bar-btn {
-    height: 36px; min-width: 36px; padding: 0 9px;
-    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-    border-radius: 10px; border: 1px solid var(--border);
-    background: var(--card); color: var(--text2);
-    font: 600 12px/1 var(--font-ui); cursor: pointer; flex-shrink: 0; text-decoration: none;
-    transition: transform .12s var(--ease), border-color .16s var(--ease);
+  /* Электронный ЮУрГУ (нативная интеграция Moodle Mobile REST API, без iframe) */
+  .edu-hero {
+    background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+    padding: 15px; margin-bottom: 12px; box-shadow: var(--card-shadow);
   }
-  .edu-bar-btn:active { transform: scale(.96); }
-  .edu-bar-btn.ai {
-    background: var(--primary-bg); color: var(--primary-fg); border-color: transparent;
-    padding: 0 11px;
+  .edu-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .edu-ai-btn {
+    display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+    padding: 8px 12px; border-radius: 11px; border: 0;
+    background: var(--primary-bg); color: var(--primary-fg);
+    font: 600 12px/1 var(--font-ui); cursor: pointer;
+    transition: transform .12s var(--ease), opacity .15s var(--ease);
   }
-  .edu-frame-wrap {
-    position: relative; width: 100%; height: calc(100dvh - 246px); min-height: 360px;
-    border-radius: 16px; overflow: hidden;
-    border: 1px solid var(--border); background: #FFFFFF;
+  .edu-ai-btn:active { transform: scale(.96); }
+  .edu-card {
+    width: 100%; text-align: left; display: flex; flex-direction: column; gap: 6px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 13px 14px; margin-bottom: 8px; color: var(--text); cursor: pointer;
     box-shadow: var(--card-shadow);
+    transition: transform .12s var(--ease), border-color .15s var(--ease);
   }
-  .edu-frame { width: 100%; height: 100%; border: 0; display: block; background: #FFFFFF; }
-  .edu-note-hint {
-    font-size: 11.5px; color: var(--muted); line-height: 1.4;
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    padding: 0 2px;
+  .edu-card:hover { border-color: var(--accent-bdr); }
+  .edu-card:active { transform: scale(.985); }
+  .edu-card-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .edu-card-title { font-size: 14.5px; font-weight: 600; line-height: 1.3; color: var(--text); }
+  .edu-card-sub { font-size: 12px; color: var(--muted); line-height: 1.35; }
+  .edu-sec-hd { font-size: 12.5px; font-weight: 700; color: var(--muted); margin: 12px 2px 7px; }
+  .edu-back-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .edu-back-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 8px 12px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); font: 600 13px/1 var(--font-ui);
+    cursor: pointer; transition: transform .12s var(--ease);
   }
+  .edu-back-btn:active { transform: scale(.96); }
+  .edu-pbar-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+  .edu-pbar { flex: 1; height: 5px; border-radius: 99px; background: var(--track); overflow: hidden; }
+  .edu-pbar > i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
+  .edu-mod-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .edu-mod-row {
+    width: 100%; text-align: left; display: flex; align-items: center; gap: 10px;
+    padding: 9px 11px; border-radius: 12px; border: 1px solid var(--border-soft);
+    background: var(--raised); color: var(--text); cursor: pointer;
+    transition: border-color .14s var(--ease), transform .12s var(--ease);
+  }
+  .edu-mod-row:hover { border-color: var(--accent-bdr); }
+  .edu-mod-row:active { transform: scale(.985); }
+  .edu-file-row {
+    display: flex; align-items: center; gap: 9px; padding: 9px 11px;
+    border-radius: 12px; border: 1px solid var(--border-soft);
+    background: var(--raised); color: var(--text); text-decoration: none;
+    margin-bottom: 6px; transition: border-color .14s var(--ease);
+  }
+  .edu-file-row:hover { border-color: var(--accent-bdr); }
+  .edu-due-bad { color: #F87171; font-weight: 700; }
+  .edu-due-soon { color: #FBBF24; font-weight: 700; }
+  .edu-due-ok { color: var(--accent); font-weight: 600; }
+  body.light .edu-due-bad { color: #DC2626; }
+  body.light .edu-due-soon { color: #D97706; }
+  body.myschool-style .edu-hero,
+  body.myschool-style .edu-card { background: #070709; border-color: rgba(255, 255, 255, 0.21); border-radius: 20px; }
+  body.myschool-style .edu-back-btn { background: #000000; border-color: rgba(255, 255, 255, 0.42); border-radius: 99px; }
+  body.myschool-style .edu-mod-row,
+  body.myschool-style .edu-file-row { background: #0C0C10; border-color: rgba(255, 255, 255, 0.18); }
 
   /* Gemini-style bottom sheet modal */
   .modal-bg.sheet {
@@ -1599,6 +1731,12 @@
       <button class="icon-btn muted" id="btnSgoLogout" aria-label="Выйти из Сетевого города" style="display:none">
         <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
       </button>
+      <button class="icon-btn muted" id="btnEduRefresh" aria-label="Обновить Электронный ЮУрГУ" style="display:none">
+        <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+      </button>
+      <button class="icon-btn muted" id="btnEduLogout" aria-label="Выйти из Электронного ЮУрГУ" style="display:none">
+        <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      </button>
       <button class="icon-btn muted" id="btnAiClear" aria-label="Очистить чат ИИ" style="display:none">
         <svg class="ic" style="font-size:18px" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
       </button>
@@ -1643,9 +1781,27 @@
     </button>
   </div>
 
+  <div class="seg" id="eduSegBar" role="tablist" style="display:none">
+    <button class="on" data-edutab="0">
+      <svg class="ic" style="font-size:16px" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+      Курсы
+    </button>
+    <button data-edutab="1">
+      <svg class="ic" style="font-size:16px" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h8M8 9h2"/></svg>
+      Задания
+    </button>
+    <button data-edutab="2">
+      <svg class="ic" style="font-size:16px" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+      Оценки
+    </button>
+    <button data-edutab="3">
+      <svg class="ic" style="font-size:16px" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>
+      Лента
+    </button>
+  </div>
+
   <div id="aiPinnedBar" class="ai-pinned-bar" style="display:none"></div>
   <div id="host"></div>
-  <div id="eduHost" class="edu-wrap" style="display:none"></div>
 </div>
 
 <!-- Нижняя стеклянная панель навигации: Расписание · Сетевой · Эл. ЮУрГУ · ИИ -->
@@ -1670,23 +1826,15 @@
   </nav>
 </div>
 
-<!-- Модальное окно передачи данных из Электронного ЮУрГУ в ИИ -->
-<div class="modal-bg sheet" id="eduAiModalBg">
+<!-- Модальное окно подробностей задания / теста / материала Электронного ЮУрГУ -->
+<div class="modal-bg sheet" id="eduDetailBg">
   <div class="modal" role="dialog" aria-modal="true">
     <div class="sheet-handle"></div>
     <div class="modal-head">
-      <h2>Анализ Электронного ЮУрГУ в ИИ</h2>
-      <button class="modal-close" data-close="eduAiModalBg" aria-label="Закрыть">&times;</button>
+      <h2 id="eduDetailTitle">Электронный ЮУрГУ</h2>
+      <button class="modal-close" data-close="eduDetailBg" aria-label="Закрыть">&times;</button>
     </div>
-    <div style="font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:10px">
-      Вставьте скопированный текст курса, задания, теста или дедлайнов со страницы <b>edu.susu.ru</b> — ИИ запомнит его в контексте и сразу разберёт (в Android-приложении страница читается автоматически).
-    </div>
-    <textarea class="note-area" id="eduAiTextarea" rows="5" placeholder="Вставьте текст задания, вопроса теста или список курсов из Электронного ЮУрГУ…"></textarea>
-    <div style="display:flex;gap:8px;margin-top:10px">
-      <button type="button" class="btn-ghost" id="eduAiPasteBtn" style="margin:0;flex:1">Вставить</button>
-      <button type="button" class="btn-ghost" id="eduAiClearBtn" style="margin:0;flex:0.75;color:var(--muted)">Очистить</button>
-    </div>
-    <button type="button" class="btn-primary" id="eduAiSendBtn" style="margin-top:8px">Сохранить и разобрать в ИИ</button>
+    <div class="modal-scroll" id="eduDetailBody"></div>
   </div>
 </div>
 
@@ -1953,11 +2101,26 @@ const BELLS = [
 
 const SNOW_LIGHT_GRAD = "radial-gradient(460px 320px at 90% 10%, rgba(56,189,248,.24), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(129,140,248,.20), transparent 65%), linear-gradient(160deg,#EFF6FF,#E0F2FE 52%,#EEF2FF)";
 const DESIGN_PRESETS = [
-  { id: "liquid_glass", name: "Liquid Glass", light: false, acc: "#67E8F9", grad: "radial-gradient(150px 110px at 80% 14%, rgba(224,242,254,.26), transparent 70%), radial-gradient(120% 62% at 46% 30%, transparent 57%, rgba(186,230,253,.10) 61%, rgba(255,255,255,.05) 62.5%, transparent 67%), radial-gradient(125% 60% at 54% 74%, transparent 57%, rgba(196,181,253,.09) 61%, rgba(103,232,249,.05) 63%, transparent 68%), radial-gradient(640px 470px at 88% 6%, rgba(103,232,249,.40), rgba(34,211,238,.12) 46%, transparent 70%), radial-gradient(660px 500px at 6% 92%, rgba(99,102,241,.38), rgba(139,92,246,.12) 48%, transparent 72%), radial-gradient(470px 380px at 14% 32%, rgba(59,130,246,.26), transparent 66%), radial-gradient(430px 340px at 92% 66%, rgba(192,132,252,.17), transparent 64%), radial-gradient(540px 360px at 56% 104%, rgba(45,212,191,.16), transparent 66%), radial-gradient(110% 90% at 50% 48%, transparent 58%, rgba(2,5,16,.55) 100%), linear-gradient(160deg,#040814 0%,#0B1A33 48%,#060E1F 100%)", chip: "linear-gradient(135deg,#0B1A33 0%,#155E75 46%,#4338CA 100%)" },
-  { id: "cyberpunk", name: "Киберпанк", light: false, acc: "#00E5FF", grad: "radial-gradient(460px 320px at 90% 10%, rgba(0,229,255,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(217,70,239,.26), transparent 65%), linear-gradient(160deg,#060B1E,#130E35 52%,#210A38)", chip: "linear-gradient(135deg,#060B1E,#130E35,#210A38)" },
-  { id: "crimson", name: "Алый неон", light: false, acc: "#F43F5E", grad: "radial-gradient(460px 320px at 90% 10%, rgba(244,63,94,.32), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(251,146,60,.22), transparent 65%), linear-gradient(160deg,#120509,#270A16 52%,#13070B)", chip: "linear-gradient(135deg,#120509,#270A16,#13070B)" },
-  { id: "matrix", name: "Матрица", light: false, acc: "#10B981", grad: "radial-gradient(460px 320px at 90% 10%, rgba(16,185,129,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(34,211,238,.20), transparent 65%), linear-gradient(160deg,#030D09,#062319 52%,#04110D)", chip: "linear-gradient(135deg,#030D09,#062319,#04110D)" },
-  { id: "sakura", name: "Сакура", light: false, acc: "#F472B6", grad: "radial-gradient(460px 320px at 90% 10%, rgba(244,114,182,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(168,85,247,.24), transparent 65%), linear-gradient(160deg,#14091B,#291130 52%,#180C22)", chip: "linear-gradient(135deg,#14091B,#291130,#180C22)" }
+  { id: "liquid_glass", name: "Liquid Glass", light: false, acc: "#67E8F9",
+    grad: "radial-gradient(150px 110px at 80% 14%, rgba(224,242,254,.26), transparent 70%), radial-gradient(120% 62% at 46% 30%, transparent 57%, rgba(186,230,253,.10) 61%, rgba(255,255,255,.05) 62.5%, transparent 67%), radial-gradient(125% 60% at 54% 74%, transparent 57%, rgba(196,181,253,.09) 61%, rgba(103,232,249,.05) 63%, transparent 68%), radial-gradient(640px 470px at 88% 6%, rgba(103,232,249,.40), rgba(34,211,238,.12) 46%, transparent 70%), radial-gradient(660px 500px at 6% 92%, rgba(99,102,241,.38), rgba(139,92,246,.12) 48%, transparent 72%), radial-gradient(470px 380px at 14% 32%, rgba(59,130,246,.26), transparent 66%), radial-gradient(430px 340px at 92% 66%, rgba(192,132,252,.17), transparent 64%), radial-gradient(540px 360px at 56% 104%, rgba(45,212,191,.16), transparent 66%), radial-gradient(110% 90% at 50% 48%, transparent 58%, rgba(2,5,16,.55) 100%), linear-gradient(160deg,#040814 0%,#0B1A33 48%,#060E1F 100%)",
+    gradLight: "radial-gradient(540px 420px at 88% 8%, rgba(56,189,248,.34), rgba(14,165,233,.10) 50%, transparent 72%), radial-gradient(560px 440px at 8% 90%, rgba(129,140,248,.28), rgba(168,85,247,.08) 52%, transparent 74%), radial-gradient(420px 340px at 16% 32%, rgba(96,165,250,.22), transparent 68%), radial-gradient(400px 320px at 90% 66%, rgba(232,121,249,.16), transparent 65%), radial-gradient(460px 340px at 54% 98%, rgba(45,212,191,.20), transparent 68%), linear-gradient(160deg,#EEF6FF 0%,#DFEEFF 48%,#ECEBFF 100%)",
+    chip: "linear-gradient(135deg,#0B1A33 0%,#155E75 46%,#4338CA 100%)" },
+  { id: "cyberpunk", name: "Киберпанк", light: false, acc: "#00E5FF",
+    grad: "radial-gradient(460px 320px at 90% 10%, rgba(0,229,255,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(217,70,239,.26), transparent 65%), linear-gradient(160deg,#060B1E,#130E35 52%,#210A38)",
+    gradLight: "radial-gradient(460px 340px at 90% 10%, rgba(6,182,212,.26), transparent 66%), radial-gradient(440px 320px at 10% 90%, rgba(217,70,239,.20), transparent 66%), linear-gradient(160deg,#ECFEFF,#EEF2FF 52%,#FAF5FF)",
+    chip: "linear-gradient(135deg,#060B1E,#130E35,#210A38)" },
+  { id: "crimson", name: "Алый неон", light: false, acc: "#F43F5E",
+    grad: "radial-gradient(460px 320px at 90% 10%, rgba(244,63,94,.32), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(251,146,60,.22), transparent 65%), linear-gradient(160deg,#120509,#270A16 52%,#13070B)",
+    gradLight: "radial-gradient(460px 340px at 90% 10%, rgba(244,63,94,.22), transparent 66%), radial-gradient(440px 320px at 10% 90%, rgba(251,146,60,.18), transparent 66%), linear-gradient(160deg,#FFF1F2,#FFE4E6 52%,#FFF7ED)",
+    chip: "linear-gradient(135deg,#120509,#270A16,#13070B)" },
+  { id: "matrix", name: "Матрица", light: false, acc: "#10B981",
+    grad: "radial-gradient(460px 320px at 90% 10%, rgba(16,185,129,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(34,211,238,.20), transparent 65%), linear-gradient(160deg,#030D09,#062319 52%,#04110D)",
+    gradLight: "radial-gradient(460px 340px at 90% 10%, rgba(16,185,129,.22), transparent 66%), radial-gradient(440px 320px at 10% 90%, rgba(34,211,238,.18), transparent 66%), linear-gradient(160deg,#ECFDF5,#D1FAE5 52%,#ECFEFF)",
+    chip: "linear-gradient(135deg,#030D09,#062319,#04110D)" },
+  { id: "sakura", name: "Сакура", light: false, acc: "#F472B6",
+    grad: "radial-gradient(460px 320px at 90% 10%, rgba(244,114,182,.30), transparent 65%), radial-gradient(420px 300px at 10% 90%, rgba(168,85,247,.24), transparent 65%), linear-gradient(160deg,#14091B,#291130 52%,#180C22)",
+    gradLight: "radial-gradient(460px 340px at 90% 10%, rgba(244,114,182,.24), transparent 66%), radial-gradient(440px 320px at 10% 90%, rgba(168,85,247,.18), transparent 66%), linear-gradient(160deg,#FDF2F8,#FCE7F3 52%,#F5F3FF)",
+    chip: "linear-gradient(135deg,#14091B,#291130,#180C22)" }
 ];
 
 const LIVE_BGS = [
@@ -2060,6 +2223,15 @@ try {
 let savedSgoCreds = null;
 try { savedSgoCreds = JSON.parse(localStorage.getItem("chkpz_sgo_creds") || "null"); } catch (_) {}
 
+let savedEduSnap = null;
+try {
+  const rawEdu = JSON.parse(localStorage.getItem("chkpz_edu_snap_v2") || "null");
+  if (rawEdu && Array.isArray(rawEdu.courses)) savedEduSnap = rawEdu;
+} catch (_) {}
+let savedEduCreds = null;
+try { savedEduCreds = JSON.parse(localStorage.getItem("chkpz_edu_creds_v2") || "null"); } catch (_) {}
+const savedEduToken = (localStorage.getItem("chkpz_edu_token_v2") || "").trim();
+
 let savedAiMsgs = [];
 try {
   const arr = JSON.parse(localStorage.getItem("chkpz_ai_chat") || "[]");
@@ -2067,7 +2239,7 @@ try {
 } catch (_) {}
 
 let state = {
-  section: qsSec === "sgo" ? 1 : qsSec === "ai" ? 2 : 0, // 0 = Расписание, 1 = Сетевой город, 2 = ИИ-помощник
+  section: qsSec === "sgo" ? 1 : qsSec === "ai" ? 2 : qsSec === "edu" ? 3 : 0, // 0 = Расписание, 1 = Сетевой город, 2 = ИИ-помощник, 3 = Эл. ЮУрГУ
   tab: 0,
   sgoTab: 0,
   sgoSnap: savedSgoSnap,
@@ -2087,6 +2259,18 @@ let state = {
   sgoReportWeek: null,
   sgoReportPeriod: "all",
   sgoReportBusy: false,
+  eduTab: 0,
+  eduSnap: savedEduSnap,
+  eduToken: savedEduToken,
+  eduBusy: false,
+  eduError: "",
+  eduDraftUser: (savedEduCreds && savedEduCreds.username) || "",
+  eduDraftPass: (savedEduCreds && savedEduCreds.password) || "",
+  eduDraftRem: savedEduCreds ? !!savedEduCreds.remember : true,
+  eduSelectedCourseId: null,
+  eduCourseSubTab: 0,
+  eduCourseBusy: false,
+  eduCourseError: "",
   aiMessages: savedAiMsgs,
   aiBusy: false,
   aiError: "",
@@ -2203,10 +2387,10 @@ function tgHaptic(style = "light") {
 // ---------- Живые обои на GPU-шейдерах (WebGL: Deep Space 60fps, Aurora, Ocean, Sunset, Liquid Silk) ----------
 const LIVE_VS = 'attribute vec2 aPos;\nvoid main() {\n    gl_Position = vec4(aPos, 0.0, 1.0);\n}\n';
 const LIVE_SHADERS = {
-  stars: '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec2 uRes;\nuniform float uTime;\nuniform vec3 uAcc1;\nuniform vec3 uAcc2;\nuniform float uLight;\n\nfloat hash21(vec2 p) {\n    p = fract(p * vec2(123.34, 456.21));\n    p += dot(p, p + 45.32);\n    return fract(p.x * p.y);\n}\n\nfloat vnoise(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    float a = hash21(i);\n    float b = hash21(i + vec2(1.0, 0.0));\n    float c = hash21(i + vec2(0.0, 1.0));\n    float d = hash21(i + vec2(1.0, 1.0));\n    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfloat fbm3(vec2 p) {\n    float v = 0.0;\n    float a = 0.52;\n    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);\n    v += a * vnoise(p); p = rot * p * 2.04 + vec2(17.1, 31.7); a *= 0.5;\n    v += a * vnoise(p); p = rot * p * 2.02 + vec2(11.3, 23.9); a *= 0.5;\n    v += a * vnoise(p);\n    return v;\n}\n\nvec3 starColor(float h) {\n    vec3 cool = vec3(0.66, 0.82, 1.00);\n    vec3 white = vec3(0.96, 0.97, 1.00);\n    vec3 warm = vec3(1.00, 0.86, 0.66);\n    return h < 0.45 ? mix(cool, white, h / 0.45) : mix(white, warm, (h - 0.45) / 0.55);\n}\n\nvec3 starLayer(vec2 uv, float scale, float density, float t, float glintStrength) {\n    vec2 p = uv * scale;\n    vec2 gv = fract(p) - 0.5;\n    vec2 id = floor(p);\n    float n = hash21(id);\n    if (n < density) return vec3(0.0);\n\n    float h1 = fract(n * 34.57);\n    float h2 = fract(n * 71.93);\n    float h3 = fract(n * 19.13);\n    vec2 offs = (vec2(h1, h2) - 0.5) * 0.52;\n    vec2 dvec = gv - offs;\n    float d2 = dot(dvec, dvec);\n    float d = sqrt(d2);\n\n    float tw = 0.62 + 0.38 * sin(t * (1.4 + h3 * 3.1) + n * 62.83);\n    float size = 0.45 + 0.85 * fract(n * 113.1);\n    float core = (0.0020 * size) / (d2 + 0.0005);\n    float halo = exp(-d * 14.0) * 0.30 * size;\n\n    float glint = 0.0;\n    if (glintStrength > 0.0 && n > 0.945) {\n        float gx = max(0.0, 1.0 - abs(dvec.x) * 34.0) * max(0.0, 1.0 - abs(dvec.y) * 5.0);\n        float gy = max(0.0, 1.0 - abs(dvec.y) * 34.0) * max(0.0, 1.0 - abs(dvec.x) * 5.0);\n        glint = (gx + gy) * glintStrength * smoothstep(0.945, 0.995, n);\n    }\n\n    float mask = smoothstep(0.23, 0.015, d);\n    float lum = (core * 0.24 + halo + glint) * tw * mask;\n    return starColor(h3) * lum;\n}\n\nfloat shootingStar(vec2 uv, float t) {\n    float period = 7.5;\n    float seg = floor(t / period);\n    float ph = fract(t / period);\n    if (ph > 0.16) return 0.0;\n    float prog = ph / 0.16;\n    float rnd = hash21(vec2(seg, 13.7));\n    float rnd2 = hash21(vec2(seg, 47.3));\n\n    vec2 startPos = vec2(-0.55 + rnd * 0.95, 0.25 + rnd2 * 0.45);\n    vec2 vel = normalize(vec2(0.82, -0.46 - rnd * 0.18));\n    vec2 head = startPos + vel * (prog * 1.15);\n\n    vec2 rel = uv - head;\n    float along = dot(rel, -vel);\n    float perp = abs(dot(rel, vec2(-vel.y, vel.x)));\n\n    float tailLen = 0.26;\n    float inTail = smoothstep(0.0, 0.012, along) * smoothstep(tailLen, 0.0, along);\n    float core = exp(-perp * 260.0) * inTail * (1.0 - along / tailLen);\n    float tip = exp(-length(rel) * 55.0) * 0.85;\n    float fadeEnv = sin(prog * 3.14159);\n    return (core * 1.15 + tip) * fadeEnv;\n}\n\nvoid main() {\n    vec2 q = gl_FragCoord.xy / uRes;\n    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);\n    float t = mod(uTime, 3600.0);\n\n    vec3 col = mix(vec3(0.010, 0.014, 0.036), vec3(0.022, 0.036, 0.088), clamp(q.y * 0.85 + 0.12, 0.0, 1.0));\n\n    vec2 nebUv = uv * 1.65 + vec2(t * 0.008, -t * 0.005);\n    float n1 = fbm3(nebUv);\n    float n2 = fbm3(nebUv * 1.55 - vec2(t * 0.006, t * 0.004) + vec2(4.2, 8.7));\n    float band = exp(-abs(uv.y - uv.x * 0.42 + 0.06) * 2.5);\n\n    vec3 nebSapphire = vec3(0.045, 0.115, 0.290) * smoothstep(0.28, 0.86, n1) * (0.52 + 0.65 * band);\n    vec3 nebViolet = vec3(0.145, 0.055, 0.245) * smoothstep(0.36, 0.90, n2) * (0.45 + 0.55 * band);\n    vec3 nebGlow = mix(vec3(0.08, 0.16, 0.34), uAcc1 * 0.35 + vec3(0.06, 0.10, 0.22), 0.22) * (n1 * n2) * band * 0.72;\n    col += nebSapphire + nebViolet + nebGlow;\n\n    col += starLayer(uv + vec2(t * 0.0022, t * 0.0010), 23.0, 0.72, t * 0.85, 0.0) * 0.44;\n    col += starLayer(uv + vec2(t * 0.0046, t * 0.0020) + vec2(7.3, 13.1), 15.0, 0.78, t * 1.0, 0.0) * 0.66;\n    col += starLayer(uv + vec2(t * 0.0085, t * 0.0038) + vec2(21.7, 5.4), 9.6, 0.84, t * 1.15, 0.24) * 0.88;\n    col += starLayer(uv + vec2(t * 0.0145, t * 0.0062) + vec2(41.2, 18.9), 5.6, 0.88, t * 1.3, 0.62) * 1.08;\n\n    float meteor = shootingStar(uv, t);\n    col += vec3(0.84, 0.93, 1.00) * meteor * 0.95;\n\n    col = col / (1.0 + col * 0.32);\n    col = max(col, vec3(0.008, 0.011, 0.028));\n    gl_FragColor = vec4(col, 1.0);\n}\n',
-  aurora: '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec2 uRes;\nuniform float uTime;\nuniform vec3 uAcc1;\nuniform vec3 uAcc2;\nuniform float uLight;\n\nmat2 mm2(float a) {\n    float c = cos(a), s = sin(a);\n    return mat2(c, s, -s, c);\n}\n\nfloat hash21(vec2 n) {\n    return fract(sin(dot(n, vec2(12.9898, 78.233))) * 43758.5453);\n}\n\nfloat tri(float x) {\n    return clamp(abs(fract(x) - 0.5), 0.01, 0.49);\n}\n\nvec2 tri2(vec2 p) {\n    return vec2(tri(p.x) + tri(p.y), tri(p.y + tri(p.x)));\n}\n\nfloat triNoise2d(vec2 p, float spd) {\n    float z = 1.8;\n    float z2 = 2.5;\n    float rz = 0.0;\n    p *= mm2(p.x * 0.06);\n    vec2 bp = p;\n    for (int i = 0; i < 4; i++) {\n        vec2 dg = tri2(bp * 1.85) * 0.75;\n        dg *= mm2(uTime * spd);\n        p -= dg / z2;\n        bp *= 1.3;\n        z2 *= 0.45;\n        z *= 0.42;\n        p *= 1.21 + (rz - 1.0) * 0.02;\n        rz += tri(p.x + tri(p.y)) * z;\n        p *= -mat2(0.95534, 0.29552, -0.29552, 0.95534);\n    }\n    return clamp(1.0 / pow(max(rz * 29.0, 0.001), 1.3), 0.0, 0.56);\n}\n\nvec4 auroraCurtains(vec3 ro, vec3 rd) {\n    vec4 col = vec4(0.0);\n    vec4 avgCol = vec4(0.0);\n    float dither = hash21(gl_FragCoord.xy);\n    for (int i = 0; i < 24; i++) {\n        float fi = float(i);\n        float of = 0.006 * dither * smoothstep(0.0, 12.0, fi);\n        float pt = ((0.80 + pow(max(fi, 0.001), 1.4) * 0.0024) - ro.y) / (rd.y * 2.0 + 0.42);\n        pt -= of;\n        vec3 bpos = ro + pt * rd;\n        vec2 p = bpos.zx;\n        float rzt = triNoise2d(p, 0.064);\n        vec4 col2 = vec4(0.0, 0.0, 0.0, rzt);\n        vec3 band = mix(\n            vec3(0.08, 0.98, 0.55),\n            mix(vec3(0.08, 0.78, 0.98), vec3(0.68, 0.26, 0.98), smoothstep(8.0, 22.0, fi)),\n            smoothstep(2.0, 14.0, fi)\n        );\n        col2.rgb = band * rzt * (1.05 + 0.25 * sin(fi * 0.25 + uTime * 0.4));\n        avgCol = mix(avgCol, col2, 0.5);\n        col += avgCol * exp2(-fi * 0.062 - 2.38) * smoothstep(0.0, 4.0, fi);\n    }\n    col *= clamp(rd.y * 12.5 + 0.42, 0.0, 1.0);\n    return col * 1.95;\n}\n\nfloat polarStars(vec2 uv) {\n    float s = 0.0;\n    for (int k = 0; k < 2; k++) {\n        float fk = float(k);\n        vec2 st = uv * (38.0 + fk * 34.0) + fk * 17.3;\n        vec2 id = floor(st);\n        vec2 gv = fract(st) - 0.5;\n        float n = hash21(id + fk * 91.7);\n        if (n > 0.935) {\n            vec2 off = vec2(fract(n * 73.1) - 0.5, fract(n * 19.7) - 0.5) * 0.56;\n            float d = length(gv - off);\n            float tw = 0.52 + 0.48 * sin(uTime * (1.6 + n * 4.5) + n * 39.0);\n            s += smoothstep(0.20, 0.02, d) * tw * (1.0 - fk * 0.32);\n        }\n    }\n    return s;\n}\n\nfloat mountainRidge(float x, float freq, float amp, float seed) {\n    float h = 0.0;\n    h += abs(sin(x * freq + seed)) * amp;\n    h += abs(sin(x * freq * 2.13 + seed * 1.7)) * amp * 0.46;\n    h += abs(sin(x * freq * 4.61 + seed * 2.9)) * amp * 0.20;\n    h += abs(sin(x * freq * 9.30 + seed * 4.1)) * amp * 0.08;\n    return h;\n}\n\nvoid main() {\n    vec2 q = gl_FragCoord.xy / uRes;\n    vec2 p = q - 0.5;\n    p.x *= uRes.x / uRes.y;\n\n    float horizon = 0.22;\n    vec3 ro = vec3(0.0, 0.0, -6.4);\n    vec3 rd = normalize(vec3(p.x * 1.18, (q.y - horizon) * 0.96, 0.95));\n    float sway = sin(uTime * 0.038) * 0.14;\n    rd.xz = mm2(sway) * rd.xz;\n\n    vec3 skyTop = vec3(0.010, 0.016, 0.048);\n    vec3 skyHor = vec3(0.022, 0.068, 0.125);\n    vec3 col = mix(skyHor, skyTop, smoothstep(0.0, 0.65, max(rd.y, 0.0)));\n\n    if (rd.y >= 0.0) {\n        float st = polarStars(vec2(rd.x / (rd.z + 1.2), rd.y / (rd.z + 1.2)));\n        col += vec3(0.86, 0.92, 1.0) * st * smoothstep(0.04, 0.22, rd.y) * 1.05;\n\n        vec4 aur = auroraCurtains(ro, rd);\n        col = col * (1.0 - clamp(aur.a * 0.58, 0.0, 0.68)) + aur.rgb;\n\n        float mx = p.x * 1.9 + sway * 1.2;\n        float farM = 0.026 + mountainRidge(mx + 1.4, 2.2, 0.068, 1.2);\n        float nearM = 0.012 + mountainRidge(mx - 0.6, 3.1, 0.052, 3.8);\n        if (rd.y < farM) {\n            float rim = smoothstep(farM - 0.010, farM, rd.y);\n            col = mix(vec3(0.014, 0.028, 0.052), col * 0.55 + vec3(0.06, 0.20, 0.22), rim * 0.46);\n        }\n        if (rd.y < nearM) {\n            float rim2 = smoothstep(nearM - 0.007, nearM, rd.y);\n            col = mix(vec3(0.007, 0.012, 0.024), vec3(0.05, 0.16, 0.18), rim2 * 0.44);\n        }\n    } else {\n        vec3 rrd = rd;\n        rrd.y = abs(rd.y);\n        float depth = clamp(-rd.y * 4.5, 0.0, 1.0);\n        float rip = sin(p.y * 155.0 + uTime * 2.4 + sin(p.x * 18.0 + uTime * 0.9) * 2.0) * (0.012 + depth * 0.022);\n        rrd.x += rip;\n        rrd = normalize(rrd);\n\n        vec4 rAur = auroraCurtains(ro, rrd);\n        vec3 waterBase = mix(vec3(0.016, 0.045, 0.078), vec3(0.006, 0.014, 0.028), depth);\n        col = waterBase + rAur.rgb * (0.60 - depth * 0.24);\n        float shim = smoothstep(0.75, 1.0, sin(p.y * 210.0 + uTime * 3.1 + p.x * 7.0));\n        col += rAur.rgb * shim * 0.14;\n        col *= smoothstep(0.0, 0.022, abs(rd.y));\n    }\n\n    col = col / (1.0 + col * 0.28);\n    col = pow(max(col, vec3(0.0)), vec3(0.95));\n    gl_FragColor = vec4(col, 1.0);\n}\n',
-  ocean: '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec2 uRes;\nuniform float uTime;\nuniform vec3 uAcc1;\nuniform vec3 uAcc2;\nuniform float uLight;\n\nfloat hash21(vec2 p) {\n    p = fract(p * vec2(127.1, 311.7));\n    p += dot(p, p + 34.345);\n    return fract(p.x * p.y);\n}\n\nfloat noise(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    float a = hash21(i);\n    float b = hash21(i + vec2(1.0, 0.0));\n    float c = hash21(i + vec2(0.0, 1.0));\n    float d = hash21(i + vec2(1.0, 1.0));\n    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfloat fbm(vec2 p) {\n    float v = 0.0;\n    float a = 0.5;\n    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);\n    for (int i = 0; i < 4; i++) {\n        v += a * noise(p);\n        p = rot * p * 2.03 + vec2(17.1, 31.7);\n        a *= 0.5;\n    }\n    return v;\n}\n\n// Choppy Seascape-style wave octave\nfloat seaOctave(vec2 uv, float choppy) {\n    uv += noise(uv) * 1.15;\n    vec2 wv = 1.0 - abs(sin(uv));\n    vec2 swv = abs(cos(uv));\n    wv = mix(wv, swv, wv);\n    return pow(max(1.0 - pow(max(wv.x * wv.y, 0.0001), 0.65), 0.0001), choppy);\n}\n\nfloat seaHeight(vec2 p, float t) {\n    float freq = 0.34;\n    float amp = 0.62;\n    float choppy = 2.6;\n    vec2 uv = p;\n    uv.x *= 0.78;\n    float h = 0.0;\n    mat2 octM = mat2(1.60, 1.20, -1.20, 1.60);\n    for (int i = 0; i < 4; i++) {\n        float d = seaOctave((uv + vec2(0.0, t * 0.72)) * freq, choppy);\n        d += seaOctave((uv - vec2(t * 0.38, t * 0.55)) * freq, choppy);\n        h += d * amp;\n        uv = octM * uv;\n        freq *= 1.85;\n        amp *= 0.26;\n        choppy = mix(choppy, 1.0, 0.25);\n    }\n    return h;\n}\n\nfloat nightStars(vec2 uv) {\n    float s = 0.0;\n    for (int k = 0; k < 2; k++) {\n        float fk = float(k);\n        vec2 st = uv * (28.0 + fk * 26.0) + fk * 13.7;\n        vec2 id = floor(st);\n        vec2 gv = fract(st) - 0.5;\n        float n = hash21(id + fk * 57.3);\n        if (n > 0.93) {\n            vec2 off = vec2(fract(n * 43.1) - 0.5, fract(n * 19.7) - 0.5) * 0.56;\n            float d = length(gv - off);\n            float tw = 0.55 + 0.45 * sin(uTime * (1.4 + n * 3.5) + n * 29.0);\n            s += smoothstep(0.18, 0.02, d) * tw * (1.0 - fk * 0.35);\n        }\n    }\n    return s;\n}\n\nvec3 renderSky(vec3 rd, vec3 moonDir, float t, bool withDetails) {\n    float elev = clamp(rd.y, 0.0, 1.0);\n    vec3 col = mix(vec3(0.045, 0.115, 0.215), vec3(0.008, 0.018, 0.048), pow(elev, 0.55));\n\n    float md = max(dot(rd, moonDir), 0.0);\n    // Atmospheric lunar scatter halo\n    col += vec3(0.16, 0.30, 0.48) * pow(md, 7.0) * 0.65;\n    col += vec3(0.55, 0.72, 0.95) * pow(md, 42.0) * 0.62;\n    col += vec3(0.88, 0.94, 1.00) * pow(md, 220.0) * 0.85;\n\n    if (withDetails) {\n        // Crisp stars\n        vec2 suv = rd.xz / max(rd.y + 0.35, 0.15);\n        float st = nightStars(rd.xy * 1.4);\n        col += vec3(0.84, 0.91, 1.0) * st * smoothstep(0.04, 0.26, rd.y) * 0.85;\n\n        // Luminous full moon disc with subtle lunar maria craters\n        float moonAng = acos(clamp(md, -1.0, 1.0));\n        float moonR = 0.068;\n        if (moonAng < moonR * 1.15) {\n            float disc = smoothstep(moonR, moonR * 0.88, moonAng);\n            vec2 mUv = (rd.xy - moonDir.xy) / moonR;\n            float maria = fbm(mUv * 2.6 + vec2(3.1, 1.7));\n            float limb = smoothstep(1.05, 0.15, length(mUv));\n            vec3 moonCol = mix(vec3(0.72, 0.79, 0.88), vec3(0.98, 0.99, 1.00), smoothstep(0.32, 0.72, maria)) * (0.86 + 0.16 * limb);\n            col = mix(col, moonCol, disc);\n        }\n\n        // Drifting moonlit night clouds\n        vec2 cUv = rd.xz / max(rd.y + 0.18, 0.06) * 0.55;\n        float cl = fbm(cUv + vec2(t * 0.022, t * 0.008));\n        float cl2 = fbm(cUv * 1.9 - vec2(t * 0.015, 0.0));\n        float cloudMask = smoothstep(0.46, 0.82, cl * 0.72 + cl2 * 0.35) * smoothstep(0.01, 0.22, rd.y) * smoothstep(0.88, 0.30, rd.y);\n        vec3 cloudBase = vec3(0.025, 0.048, 0.088);\n        vec3 cloudLit = vec3(0.44, 0.60, 0.80) * (0.28 + 0.95 * pow(md, 4.5));\n        vec3 cloudCol = mix(cloudBase, cloudLit, smoothstep(0.28, 0.78, cl2) * 0.65 + pow(md, 6.0) * 0.55);\n        col = mix(col, cloudCol, cloudMask * 0.72);\n    }\n    return col;\n}\n\nvoid main() {\n    vec2 q = gl_FragCoord.xy / uRes;\n    float horizon = 0.43;\n    float sc = min(uRes.x, uRes.y);\n    vec2 uv = (gl_FragCoord.xy - vec2(0.5 * uRes.x, horizon * uRes.y)) / sc;\n    float t = uTime * 0.85;\n\n    // Equal isotropic X/Y focal scale so the full moon is always a perfect circle on any screen ratio\n    vec3 rd = normalize(vec3(uv.x * 0.88, uv.y * 0.88, 1.15));\n    vec3 moonDir = normalize(vec3(0.11, 0.48, 1.15));\n\n    vec3 col;\n    if (rd.y >= 0.0) {\n        col = renderSky(rd, moonDir, t, true);\n    } else {\n        // 3D ocean plane intersection\n        float camH = 2.8;\n        float dist = camH / max(-rd.y, 0.004);\n        vec2 seaPos = rd.xz * dist;\n        // Gently smooth normal sampling at distance to eliminate horizon shimmer artifacts\n        float eps = 0.08 + dist * 0.014;\n        float h = seaHeight(seaPos, t);\n        float hx = seaHeight(seaPos + vec2(eps, 0.0), t);\n        float hz = seaHeight(seaPos + vec2(0.0, eps), t);\n\n        float distFade = exp(-dist * 0.022);\n        vec3 N = normalize(vec3((h - hx) * (1.25 * distFade + 0.28), eps * 1.55, (h - hz) * (1.25 * distFade + 0.28)));\n\n        float ndv = clamp(dot(N, -rd), 0.0, 1.0);\n        float fresnel = 0.05 + 0.95 * pow(1.0 - ndv, 4.0);\n\n        vec3 reflDir = reflect(rd, N);\n        reflDir.y = max(reflDir.y, 0.01);\n        vec3 reflSky = renderSky(reflDir, moonDir, t, false);\n\n        // Abyssal ocean water + subtle teal subsurface scatter on wave crests\n        vec3 deepWater = vec3(0.008, 0.032, 0.068);\n        vec3 crestScatter = vec3(0.04, 0.22, 0.34) * smoothstep(0.6, 1.8, h) * (0.28 + 0.72 * pow(max(dot(rd, moonDir), 0.0), 4.0));\n        vec3 waterCol = deepWater + crestScatter * 0.55;\n\n        col = mix(waterCol, reflSky * 1.15, fresnel * 0.86);\n\n        // Sparkling silver-cyan moonlight reflection trail dancing across rolling waves\n        vec3 H = normalize(moonDir - rd);\n        float specBroad = pow(max(dot(N, H), 0.0), 22.0);\n        float specSharp = pow(max(dot(N, H), 0.0), 180.0);\n        col += vec3(0.45, 0.68, 0.92) * specBroad * 0.52;\n        col += vec3(0.95, 0.98, 1.00) * specSharp * 1.65;\n\n        // Soft atmospheric horizon mist blending water smoothly into sky\n        float fog = 1.0 - exp(-dist * 0.015);\n        vec3 horCol = renderSky(normalize(vec3(rd.x, 0.005, rd.z)), moonDir, t, false);\n        col = mix(col, horCol, clamp(fog, 0.0, 0.95));\n    }\n\n    col = col / (1.0 + col * 0.25);\n    col = pow(max(col, vec3(0.0)), vec3(0.95));\n    gl_FragColor = vec4(col, 1.0);\n}\n',
-  sunset: '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec2 uRes;\nuniform float uTime;\nuniform vec3 uAcc1;\nuniform vec3 uAcc2;\nuniform float uLight;\n\nfloat hash21(vec2 p) {\n    p = fract(p * vec2(127.1, 311.7));\n    p += dot(p, p + 34.345);\n    return fract(p.x * p.y);\n}\n\nfloat noise(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    float a = hash21(i);\n    float b = hash21(i + vec2(1.0, 0.0));\n    float c = hash21(i + vec2(0.0, 1.0));\n    float d = hash21(i + vec2(1.0, 1.0));\n    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfloat fbm(vec2 p) {\n    float v = 0.0;\n    float a = 0.5;\n    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);\n    for (int i = 0; i < 4; i++) {\n        v += a * noise(p);\n        p = rot * p * 2.02 + vec2(11.7, 23.4);\n        a *= 0.5;\n    }\n    return v;\n}\n\nfloat ridge(float x, float freq, float amp, float seed) {\n    float h = 0.0;\n    h += (1.0 - abs(sin(x * freq + seed))) * amp;\n    h += (1.0 - abs(sin(x * freq * 2.17 + seed * 1.6))) * amp * 0.45;\n    h += (1.0 - abs(sin(x * freq * 4.43 + seed * 2.9))) * amp * 0.20;\n    h += (1.0 - abs(sin(x * freq * 8.91 + seed * 4.3))) * amp * 0.08;\n    return h;\n}\n\nfloat twilightStars(vec2 uv, float t) {\n    vec2 st = uv * 28.0;\n    vec2 id = floor(st);\n    vec2 gv = fract(st) - 0.5;\n    float n = hash21(id + 17.3);\n    if (n < 0.945) return 0.0;\n    vec2 off = vec2(fract(n * 43.1) - 0.5, fract(n * 19.7) - 0.5) * 0.55;\n    float d = length(gv - off);\n    float tw = 0.55 + 0.45 * sin(t * (1.2 + n * 3.0) + n * 31.0);\n    return smoothstep(0.18, 0.02, d) * tw;\n}\n\nvec3 sunsetSky(vec3 rd, vec3 sunDir, float t, bool withDetails) {\n    float elev = clamp(rd.y, 0.0, 1.0);\n    vec3 colHor = vec3(0.96, 0.43, 0.17);\n    vec3 colMid = vec3(0.42, 0.14, 0.30);\n    vec3 colTop = vec3(0.052, 0.036, 0.118);\n\n    vec3 col = mix(colHor, colMid, smoothstep(0.0, 0.24, elev));\n    col = mix(col, colTop, smoothstep(0.16, 0.72, elev));\n\n    float sd = max(dot(rd, sunDir), 0.0);\n    col += vec3(0.98, 0.46, 0.14) * pow(sd, 4.0) * 0.46;\n    col += vec3(1.00, 0.74, 0.32) * pow(sd, 24.0) * 0.65;\n    col += vec3(1.00, 0.93, 0.74) * pow(sd, 160.0) * 0.85;\n\n    if (withDetails) {\n        float st = twilightStars(rd.xy * 1.4, t);\n        col += vec3(1.0, 0.93, 0.88) * st * smoothstep(0.28, 0.62, elev) * 0.65;\n\n        float sunAng = acos(clamp(sd, -1.0, 1.0));\n        float sunR = 0.072;\n        if (sunAng < sunR * 1.25) {\n            float disc = smoothstep(sunR, sunR * 0.84, sunAng);\n            vec3 sunCore = mix(vec3(1.00, 0.82, 0.46), vec3(1.00, 0.98, 0.90), smoothstep(sunR, 0.0, sunAng));\n            col = mix(col, sunCore * 1.28, disc);\n        }\n\n        vec2 cUv = rd.xz / max(rd.y + 0.15, 0.055) * 0.46;\n        vec2 drift = vec2(t * 0.020, t * 0.006);\n        float c1 = fbm(cUv + drift);\n        float c2 = fbm(cUv * 2.05 - drift * 0.75 + vec2(4.2, 1.9));\n        float density = smoothstep(0.45, 0.82, c1 * 0.70 + c2 * 0.36);\n        float fadeMask = smoothstep(0.02, 0.18, rd.y) * smoothstep(0.86, 0.28, rd.y);\n        float cloud = density * fadeMask;\n\n        vec2 toSun = normalize(sunDir.xz - rd.xz + vec2(0.0001)) * 0.14;\n        float cSun = fbm(cUv + drift + toSun);\n        float rim = clamp((c1 - cSun) * 2.4 + 0.45, 0.0, 1.0);\n\n        vec3 cloudShadow = mix(vec3(0.16, 0.08, 0.19), vec3(0.32, 0.14, 0.24), pow(sd, 2.5));\n        vec3 cloudGold = mix(vec3(0.95, 0.46, 0.22), vec3(1.00, 0.86, 0.56), pow(sd, 3.5));\n        vec3 cloudCol = mix(cloudShadow, cloudGold, clamp(rim * 0.72 + pow(sd, 4.0) * 0.55, 0.0, 1.0));\n        col = mix(col, cloudCol, cloud * 0.84);\n    }\n    return col;\n}\n\nvec3 renderSceneAbove(vec3 rd, vec3 sunDir, float t, bool withDetails) {\n    vec3 col = sunsetSky(rd, sunDir, t, withDetails);\n    float sd = max(dot(rd, sunDir), 0.0);\n\n    float mx = rd.x / max(rd.z, 0.2);\n    float saddle = 1.0 - 0.52 * exp(-pow((mx - 0.07) * 2.2, 2.0));\n    float farM = (0.048 + ridge(mx * 1.85 + 0.6, 1.8, 0.095, 1.4)) * saddle;\n    float midM = (0.024 + ridge(mx * 2.35 - 0.9, 2.3, 0.068, 3.7)) * (0.68 + 0.32 * saddle);\n    float nearM = 0.008 + ridge(mx * 3.10 + 1.5, 2.8, 0.036, 6.2) * (0.75 + 0.25 * saddle);\n\n    if (rd.y < farM) {\n        float edge = smoothstep(farM - 0.012, farM, rd.y);\n        float valleyMist = smoothstep(farM, 0.0, rd.y) * 0.35;\n        vec3 farCol = mix(vec3(0.24, 0.11, 0.23), vec3(0.76, 0.36, 0.24), valleyMist + pow(sd, 5.0) * 0.42);\n        farCol += vec3(1.00, 0.70, 0.36) * edge * (0.28 + 0.65 * pow(sd, 4.0));\n        col = farCol;\n    }\n    if (rd.y < midM) {\n        float edge = smoothstep(midM - 0.008, midM, rd.y);\n        float mist = smoothstep(midM, 0.0, rd.y) * 0.24;\n        vec3 midCol = mix(vec3(0.11, 0.055, 0.135), vec3(0.36, 0.16, 0.22), mist + pow(sd, 6.0) * 0.22);\n        midCol += vec3(0.98, 0.56, 0.28) * edge * (0.18 + 0.48 * pow(sd, 5.0));\n        col = midCol;\n    }\n    if (rd.y < nearM) {\n        float edge = smoothstep(nearM - 0.005, nearM, rd.y);\n        vec3 nearCol = vec3(0.045, 0.026, 0.068);\n        nearCol += vec3(0.65, 0.30, 0.20) * edge * (0.12 + 0.30 * pow(sd, 6.0));\n        col = nearCol;\n    }\n    return col;\n}\n\nvoid main() {\n    float horizon = 0.34;\n    float sc = min(uRes.x, uRes.y);\n    vec2 uv = (gl_FragCoord.xy - vec2(0.5 * uRes.x, horizon * uRes.y)) / sc;\n    float t = uTime * 0.75;\n\n    vec3 rd = normalize(vec3(uv.x * 0.90, uv.y * 0.90, 1.15));\n    vec3 sunDir = normalize(vec3(0.08, 0.26, 1.15));\n\n    vec3 col;\n    if (rd.y >= 0.0) {\n        col = renderSceneAbove(rd, sunDir, t, true);\n    } else {\n        float dist = 1.65 / max(-rd.y, 0.0045);\n        vec2 wp = rd.xz * dist;\n        float r1 = sin(wp.y * 4.2 + t * 1.85 + noise(wp * 0.65) * 3.5);\n        float r2 = sin(wp.y * 9.5 - t * 2.40 + wp.x * 2.2);\n        float distFade = exp(-dist * 0.026);\n        float nx = (r1 * 0.026 + r2 * 0.012) * distFade;\n        float nz = (r1 * 0.048 + r2 * 0.024) * distFade;\n        vec3 N = normalize(vec3(nx, 1.0, nz));\n\n        vec3 reflRd = reflect(rd, N);\n        reflRd.y = max(abs(reflRd.y), 0.004);\n        vec3 reflCol = renderSceneAbove(reflRd, sunDir, t, false);\n\n        float ndv = clamp(dot(N, -rd), 0.0, 1.0);\n        float fresnel = 0.22 + 0.78 * pow(1.0 - ndv, 3.2);\n        vec3 lakeDeep = vec3(0.055, 0.028, 0.082);\n        col = mix(lakeDeep, reflCol * 0.88, fresnel);\n\n        vec3 H = normalize(sunDir - rd);\n        float specBroad = pow(max(dot(N, H), 0.0), 18.0);\n        float specSharp = pow(max(dot(N, H), 0.0), 140.0);\n        float rippleMod = 0.60 + 0.40 * smoothstep(-0.2, 0.9, r1 * 0.6 + r2 * 0.4);\n        col += vec3(0.98, 0.48, 0.16) * specBroad * 0.48 * rippleMod;\n        col += vec3(1.00, 0.88, 0.56) * specSharp * 1.45 * rippleMod;\n\n        float fog = 1.0 - exp(-dist * 0.014);\n        vec3 horGlow = vec3(0.38, 0.16, 0.22);\n        col = mix(col, horGlow, clamp(fog * 0.55, 0.0, 0.65));\n        col *= mix(0.68, 1.0, smoothstep(-0.42, -0.02, rd.y));\n    }\n\n    col = col / (1.0 + col * 0.26);\n    col = pow(max(col, vec3(0.0)), vec3(0.94));\n    gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);\n}\n',
+  stars: '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec2 uRes;\nuniform float uTime;\nuniform vec3 uAcc1;\nuniform vec3 uAcc2;\nuniform float uLight;\n\nfloat hash21(vec2 p) {\n    p = fract(p * vec2(123.34, 456.21));\n    p += dot(p, p + 45.32);\n    return fract(p.x * p.y);\n}\n\nfloat vnoise(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    float a = hash21(i);\n    float b = hash21(i + vec2(1.0, 0.0));\n    float c = hash21(i + vec2(0.0, 1.0));\n    float d = hash21(i + vec2(1.0, 1.0));\n    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfloat fbm3(vec2 p) {\n    float v = 0.0;\n    float a = 0.52;\n    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);\n    v += a * vnoise(p); p = rot * p * 2.04 + vec2(17.1, 31.7); a *= 0.5;\n    v += a * vnoise(p); p = rot * p * 2.02 + vec2(11.3, 23.9); a *= 0.5;\n    v += a * vnoise(p);\n    return v;\n}\n\nvec3 starColor(float h) {\n    vec3 cool = vec3(0.66, 0.82, 1.00);\n    vec3 white = vec3(0.96, 0.97, 1.00);\n    vec3 warm = vec3(1.00, 0.86, 0.66);\n    return h < 0.45 ? mix(cool, white, h / 0.45) : mix(white, warm, (h - 0.45) / 0.55);\n}\n\nvec3 starLayer(vec2 uv, float scale, float density, float t, float glintStrength) {\n    vec2 p = uv * scale;\n    vec2 gv = fract(p) - 0.5;\n    vec2 id = floor(p);\n    float n = hash21(id);\n    if (n < density) return vec3(0.0);\n\n    float h1 = fract(n * 34.57);\n    float h2 = fract(n * 71.93);\n    float h3 = fract(n * 19.13);\n    vec2 offs = (vec2(h1, h2) - 0.5) * 0.52;\n    vec2 dvec = gv - offs;\n    float d2 = dot(dvec, dvec);\n    float d = sqrt(d2);\n\n    float tw = 0.62 + 0.38 * sin(t * (1.4 + h3 * 3.1) + n * 62.83);\n    float size = 0.45 + 0.85 * fract(n * 113.1);\n    float core = (0.0020 * size) / (d2 + 0.0005);\n    float halo = exp(-d * 14.0) * 0.30 * size;\n\n    float glint = 0.0;\n    if (glintStrength > 0.0 && n > 0.945) {\n        float gx = max(0.0, 1.0 - abs(dvec.x) * 34.0) * max(0.0, 1.0 - abs(dvec.y) * 5.0);\n        float gy = max(0.0, 1.0 - abs(dvec.y) * 34.0) * max(0.0, 1.0 - abs(dvec.x) * 5.0);\n        glint = (gx + gy) * glintStrength * smoothstep(0.945, 0.995, n);\n    }\n\n    float mask = smoothstep(0.23, 0.015, d);\n    float lum = (core * 0.24 + halo + glint) * tw * mask;\n    return starColor(h3) * lum;\n}\n\nfloat shootingStar(vec2 uv, float t) {\n    float period = 7.5;\n    float seg = floor(t / period);\n    float ph = fract(t / period);\n    if (ph > 0.16) return 0.0;\n    float prog = ph / 0.16;\n    float rnd = hash21(vec2(seg, 13.7));\n    float rnd2 = hash21(vec2(seg, 47.3));\n\n    vec2 startPos = vec2(-0.55 + rnd * 0.95, 0.25 + rnd2 * 0.45);\n    vec2 vel = normalize(vec2(0.82, -0.46 - rnd * 0.18));\n    vec2 head = startPos + vel * (prog * 1.15);\n\n    vec2 rel = uv - head;\n    float along = dot(rel, -vel);\n    float perp = abs(dot(rel, vec2(-vel.y, vel.x)));\n\n    float tailLen = 0.26;\n    float inTail = smoothstep(0.0, 0.012, along) * smoothstep(tailLen, 0.0, along);\n    float core = exp(-perp * 260.0) * inTail * (1.0 - along / tailLen);\n    float tip = exp(-length(rel) * 55.0) * 0.85;\n    float fadeEnv = sin(prog * 3.14159);\n    return (core * 1.15 + tip) * fadeEnv;\n}\n\nvoid main() {\n    vec2 q = gl_FragCoord.xy / uRes;\n    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);\n    float t = mod(uTime, 3600.0);\n\n    vec3 col = mix(vec3(0.010, 0.014, 0.036), vec3(0.022, 0.036, 0.088), clamp(q.y * 0.85 + 0.12, 0.0, 1.0));\n\n    vec2 nebUv = uv * 1.65 + vec2(t * 0.008, -t * 0.005);\n    float n1 = fbm3(nebUv);\n    float n2 = fbm3(nebUv * 1.55 - vec2(t * 0.006, t * 0.004) + vec2(4.2, 8.7));\n    float band = exp(-abs(uv.y - uv.x * 0.42 + 0.06) * 2.5);\n\n    vec3 nebSapphire = vec3(0.045, 0.115, 0.290) * smoothstep(0.28, 0.86, n1) * (0.52 + 0.65 * band);\n    vec3 nebViolet = vec3(0.145, 0.055, 0.245) * smoothstep(0.36, 0.90, n2) * (0.45 + 0.55 * band);\n    vec3 nebGlow = mix(vec3(0.08, 0.16, 0.34), uAcc1 * 0.35 + vec3(0.06, 0.10, 0.22), 0.22) * (n1 * n2) * band * 0.72;\n    col += nebSapphire + nebViolet + nebGlow;\n\n    col += starLayer(uv + vec2(t * 0.0022, t * 0.0010), 23.0, 0.72, t * 0.85, 0.0) * 0.44;\n    col += starLayer(uv + vec2(t * 0.0046, t * 0.0020) + vec2(7.3, 13.1), 15.0, 0.78, t * 1.0, 0.0) * 0.66;\n    col += starLayer(uv + vec2(t * 0.0085, t * 0.0038) + vec2(21.7, 5.4), 9.6, 0.84, t * 1.15, 0.24) * 0.88;\n    col += starLayer(uv + vec2(t * 0.0145, t * 0.0062) + vec2(41.2, 18.9), 5.6, 0.88, t * 1.3, 0.62) * 1.08;\n\n    float meteor = shootingStar(uv, t);\n    col += vec3(0.84, 0.93, 1.00) * meteor * 0.95;\n\n    col = col / (1.0 + col * 0.32);\n    col = max(col, vec3(0.008, 0.011, 0.028));\n    if (uLight > 0.5) col = mix(col, vec3(0.92, 0.94, 0.99), 0.78);\n    gl_FragColor = vec4(col, 1.0);\n}\n',
+  aurora: '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec2 uRes;\nuniform float uTime;\nuniform vec3 uAcc1;\nuniform vec3 uAcc2;\nuniform float uLight;\n\nmat2 mm2(float a) {\n    float c = cos(a), s = sin(a);\n    return mat2(c, s, -s, c);\n}\n\nfloat hash21(vec2 n) {\n    return fract(sin(dot(n, vec2(12.9898, 78.233))) * 43758.5453);\n}\n\nfloat tri(float x) {\n    return clamp(abs(fract(x) - 0.5), 0.01, 0.49);\n}\n\nvec2 tri2(vec2 p) {\n    return vec2(tri(p.x) + tri(p.y), tri(p.y + tri(p.x)));\n}\n\nfloat triNoise2d(vec2 p, float spd) {\n    float z = 1.8;\n    float z2 = 2.5;\n    float rz = 0.0;\n    p *= mm2(p.x * 0.06);\n    vec2 bp = p;\n    for (int i = 0; i < 4; i++) {\n        vec2 dg = tri2(bp * 1.85) * 0.75;\n        dg *= mm2(uTime * spd);\n        p -= dg / z2;\n        bp *= 1.3;\n        z2 *= 0.45;\n        z *= 0.42;\n        p *= 1.21 + (rz - 1.0) * 0.02;\n        rz += tri(p.x + tri(p.y)) * z;\n        p *= -mat2(0.95534, 0.29552, -0.29552, 0.95534);\n    }\n    return clamp(1.0 / pow(max(rz * 29.0, 0.001), 1.3), 0.0, 0.56);\n}\n\nvec4 auroraCurtains(vec3 ro, vec3 rd) {\n    vec4 col = vec4(0.0);\n    vec4 avgCol = vec4(0.0);\n    float dither = hash21(gl_FragCoord.xy);\n    for (int i = 0; i < 24; i++) {\n        float fi = float(i);\n        float of = 0.006 * dither * smoothstep(0.0, 12.0, fi);\n        float pt = ((0.80 + pow(max(fi, 0.001), 1.4) * 0.0024) - ro.y) / (rd.y * 2.0 + 0.42);\n        pt -= of;\n        vec3 bpos = ro + pt * rd;\n        vec2 p = bpos.zx;\n        float rzt = triNoise2d(p, 0.064);\n        vec4 col2 = vec4(0.0, 0.0, 0.0, rzt);\n        vec3 band = mix(\n            vec3(0.08, 0.98, 0.55),\n            mix(vec3(0.08, 0.78, 0.98), vec3(0.68, 0.26, 0.98), smoothstep(8.0, 22.0, fi)),\n            smoothstep(2.0, 14.0, fi)\n        );\n        col2.rgb = band * rzt * (1.05 + 0.25 * sin(fi * 0.25 + uTime * 0.4));\n        avgCol = mix(avgCol, col2, 0.5);\n        col += avgCol * exp2(-fi * 0.062 - 2.38) * smoothstep(0.0, 4.0, fi);\n    }\n    col *= clamp(rd.y * 12.5 + 0.42, 0.0, 1.0);\n    return col * 1.95;\n}\n\nfloat polarStars(vec2 uv) {\n    float s = 0.0;\n    for (int k = 0; k < 2; k++) {\n        float fk = float(k);\n        vec2 st = uv * (38.0 + fk * 34.0) + fk * 17.3;\n        vec2 id = floor(st);\n        vec2 gv = fract(st) - 0.5;\n        float n = hash21(id + fk * 91.7);\n        if (n > 0.935) {\n            vec2 off = vec2(fract(n * 73.1) - 0.5, fract(n * 19.7) - 0.5) * 0.56;\n            float d = length(gv - off);\n            float tw = 0.52 + 0.48 * sin(uTime * (1.6 + n * 4.5) + n * 39.0);\n            s += smoothstep(0.20, 0.02, d) * tw * (1.0 - fk * 0.32);\n        }\n    }\n    return s;\n}\n\nfloat mountainRidge(float x, float freq, float amp, float seed) {\n    float h = 0.0;\n    h += abs(sin(x * freq + seed)) * amp;\n    h += abs(sin(x * freq * 2.13 + seed * 1.7)) * amp * 0.46;\n    h += abs(sin(x * freq * 4.61 + seed * 2.9)) * amp * 0.20;\n    h += abs(sin(x * freq * 9.30 + seed * 4.1)) * amp * 0.08;\n    return h;\n}\n\nvoid main() {\n    vec2 q = gl_FragCoord.xy / uRes;\n    vec2 p = q - 0.5;\n    p.x *= uRes.x / uRes.y;\n\n    float horizon = 0.22;\n    vec3 ro = vec3(0.0, 0.0, -6.4);\n    vec3 rd = normalize(vec3(p.x * 1.18, (q.y - horizon) * 0.96, 0.95));\n    float sway = sin(uTime * 0.038) * 0.14;\n    rd.xz = mm2(sway) * rd.xz;\n\n    vec3 skyTop = vec3(0.010, 0.016, 0.048);\n    vec3 skyHor = vec3(0.022, 0.068, 0.125);\n    vec3 col = mix(skyHor, skyTop, smoothstep(0.0, 0.65, max(rd.y, 0.0)));\n\n    if (rd.y >= 0.0) {\n        float st = polarStars(vec2(rd.x / (rd.z + 1.2), rd.y / (rd.z + 1.2)));\n        col += vec3(0.86, 0.92, 1.0) * st * smoothstep(0.04, 0.22, rd.y) * 1.05;\n\n        vec4 aur = auroraCurtains(ro, rd);\n        col = col * (1.0 - clamp(aur.a * 0.58, 0.0, 0.68)) + aur.rgb;\n\n        float mx = p.x * 1.9 + sway * 1.2;\n        float farM = 0.026 + mountainRidge(mx + 1.4, 2.2, 0.068, 1.2);\n        float nearM = 0.012 + mountainRidge(mx - 0.6, 3.1, 0.052, 3.8);\n        if (rd.y < farM) {\n            float rim = smoothstep(farM - 0.010, farM, rd.y);\n            col = mix(vec3(0.014, 0.028, 0.052), col * 0.55 + vec3(0.06, 0.20, 0.22), rim * 0.46);\n        }\n        if (rd.y < nearM) {\n            float rim2 = smoothstep(nearM - 0.007, nearM, rd.y);\n            col = mix(vec3(0.007, 0.012, 0.024), vec3(0.05, 0.16, 0.18), rim2 * 0.44);\n        }\n    } else {\n        vec3 rrd = rd;\n        rrd.y = abs(rd.y);\n        float depth = clamp(-rd.y * 4.5, 0.0, 1.0);\n        float rip = sin(p.y * 155.0 + uTime * 2.4 + sin(p.x * 18.0 + uTime * 0.9) * 2.0) * (0.012 + depth * 0.022);\n        rrd.x += rip;\n        rrd = normalize(rrd);\n\n        vec4 rAur = auroraCurtains(ro, rrd);\n        vec3 waterBase = mix(vec3(0.016, 0.045, 0.078), vec3(0.006, 0.014, 0.028), depth);\n        col = waterBase + rAur.rgb * (0.60 - depth * 0.24);\n        float shim = smoothstep(0.75, 1.0, sin(p.y * 210.0 + uTime * 3.1 + p.x * 7.0));\n        col += rAur.rgb * shim * 0.14;\n        col *= smoothstep(0.0, 0.022, abs(rd.y));\n    }\n\n    col = col / (1.0 + col * 0.28);\n    col = pow(max(col, vec3(0.0)), vec3(0.95));\n    if (uLight > 0.5) col = mix(col, vec3(0.90, 0.96, 0.96), 0.76);\n    gl_FragColor = vec4(col, 1.0);\n}\n',
+  ocean: '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec2 uRes;\nuniform float uTime;\nuniform vec3 uAcc1;\nuniform vec3 uAcc2;\nuniform float uLight;\n\nfloat hash21(vec2 p) {\n    p = fract(p * vec2(127.1, 311.7));\n    p += dot(p, p + 34.345);\n    return fract(p.x * p.y);\n}\n\nfloat noise(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    float a = hash21(i);\n    float b = hash21(i + vec2(1.0, 0.0));\n    float c = hash21(i + vec2(0.0, 1.0));\n    float d = hash21(i + vec2(1.0, 1.0));\n    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfloat fbm(vec2 p) {\n    float v = 0.0;\n    float a = 0.5;\n    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);\n    for (int i = 0; i < 4; i++) {\n        v += a * noise(p);\n        p = rot * p * 2.03 + vec2(17.1, 31.7);\n        a *= 0.5;\n    }\n    return v;\n}\n\n// Choppy Seascape-style wave octave\nfloat seaOctave(vec2 uv, float choppy) {\n    uv += noise(uv) * 1.15;\n    vec2 wv = 1.0 - abs(sin(uv));\n    vec2 swv = abs(cos(uv));\n    wv = mix(wv, swv, wv);\n    return pow(max(1.0 - pow(max(wv.x * wv.y, 0.0001), 0.65), 0.0001), choppy);\n}\n\nfloat seaHeight(vec2 p, float t) {\n    float freq = 0.34;\n    float amp = 0.62;\n    float choppy = 2.6;\n    vec2 uv = p;\n    uv.x *= 0.78;\n    float h = 0.0;\n    mat2 octM = mat2(1.60, 1.20, -1.20, 1.60);\n    for (int i = 0; i < 4; i++) {\n        float d = seaOctave((uv + vec2(0.0, t * 0.72)) * freq, choppy);\n        d += seaOctave((uv - vec2(t * 0.38, t * 0.55)) * freq, choppy);\n        h += d * amp;\n        uv = octM * uv;\n        freq *= 1.85;\n        amp *= 0.26;\n        choppy = mix(choppy, 1.0, 0.25);\n    }\n    return h;\n}\n\nfloat nightStars(vec2 uv) {\n    float s = 0.0;\n    for (int k = 0; k < 2; k++) {\n        float fk = float(k);\n        vec2 st = uv * (28.0 + fk * 26.0) + fk * 13.7;\n        vec2 id = floor(st);\n        vec2 gv = fract(st) - 0.5;\n        float n = hash21(id + fk * 57.3);\n        if (n > 0.93) {\n            vec2 off = vec2(fract(n * 43.1) - 0.5, fract(n * 19.7) - 0.5) * 0.56;\n            float d = length(gv - off);\n            float tw = 0.55 + 0.45 * sin(uTime * (1.4 + n * 3.5) + n * 29.0);\n            s += smoothstep(0.18, 0.02, d) * tw * (1.0 - fk * 0.35);\n        }\n    }\n    return s;\n}\n\nvec3 renderSky(vec3 rd, vec3 moonDir, float t, bool withDetails) {\n    float elev = clamp(rd.y, 0.0, 1.0);\n    vec3 col = mix(vec3(0.045, 0.115, 0.215), vec3(0.008, 0.018, 0.048), pow(elev, 0.55));\n\n    float md = max(dot(rd, moonDir), 0.0);\n    // Atmospheric lunar scatter halo\n    col += vec3(0.16, 0.30, 0.48) * pow(md, 7.0) * 0.65;\n    col += vec3(0.55, 0.72, 0.95) * pow(md, 42.0) * 0.62;\n    col += vec3(0.88, 0.94, 1.00) * pow(md, 220.0) * 0.85;\n\n    if (withDetails) {\n        // Crisp stars\n        vec2 suv = rd.xz / max(rd.y + 0.35, 0.15);\n        float st = nightStars(rd.xy * 1.4);\n        col += vec3(0.84, 0.91, 1.0) * st * smoothstep(0.04, 0.26, rd.y) * 0.85;\n\n        // Luminous full moon disc with subtle lunar maria craters\n        float moonAng = acos(clamp(md, -1.0, 1.0));\n        float moonR = 0.068;\n        if (moonAng < moonR * 1.15) {\n            float disc = smoothstep(moonR, moonR * 0.88, moonAng);\n            vec2 mUv = (rd.xy - moonDir.xy) / moonR;\n            float maria = fbm(mUv * 2.6 + vec2(3.1, 1.7));\n            float limb = smoothstep(1.05, 0.15, length(mUv));\n            vec3 moonCol = mix(vec3(0.72, 0.79, 0.88), vec3(0.98, 0.99, 1.00), smoothstep(0.32, 0.72, maria)) * (0.86 + 0.16 * limb);\n            col = mix(col, moonCol, disc);\n        }\n\n        // Drifting moonlit night clouds\n        vec2 cUv = rd.xz / max(rd.y + 0.18, 0.06) * 0.55;\n        float cl = fbm(cUv + vec2(t * 0.022, t * 0.008));\n        float cl2 = fbm(cUv * 1.9 - vec2(t * 0.015, 0.0));\n        float cloudMask = smoothstep(0.46, 0.82, cl * 0.72 + cl2 * 0.35) * smoothstep(0.01, 0.22, rd.y) * smoothstep(0.88, 0.30, rd.y);\n        vec3 cloudBase = vec3(0.025, 0.048, 0.088);\n        vec3 cloudLit = vec3(0.44, 0.60, 0.80) * (0.28 + 0.95 * pow(md, 4.5));\n        vec3 cloudCol = mix(cloudBase, cloudLit, smoothstep(0.28, 0.78, cl2) * 0.65 + pow(md, 6.0) * 0.55);\n        col = mix(col, cloudCol, cloudMask * 0.72);\n    }\n    return col;\n}\n\nvoid main() {\n    vec2 q = gl_FragCoord.xy / uRes;\n    float horizon = 0.43;\n    float sc = min(uRes.x, uRes.y);\n    vec2 uv = (gl_FragCoord.xy - vec2(0.5 * uRes.x, horizon * uRes.y)) / sc;\n    float t = uTime * 0.85;\n\n    // Equal isotropic X/Y focal scale so the full moon is always a perfect circle on any screen ratio\n    vec3 rd = normalize(vec3(uv.x * 0.88, uv.y * 0.88, 1.15));\n    vec3 moonDir = normalize(vec3(0.11, 0.48, 1.15));\n\n    vec3 col;\n    if (rd.y >= 0.0) {\n        col = renderSky(rd, moonDir, t, true);\n    } else {\n        // 3D ocean plane intersection\n        float camH = 2.8;\n        float dist = camH / max(-rd.y, 0.004);\n        vec2 seaPos = rd.xz * dist;\n        // Gently smooth normal sampling at distance to eliminate horizon shimmer artifacts\n        float eps = 0.08 + dist * 0.014;\n        float h = seaHeight(seaPos, t);\n        float hx = seaHeight(seaPos + vec2(eps, 0.0), t);\n        float hz = seaHeight(seaPos + vec2(0.0, eps), t);\n\n        float distFade = exp(-dist * 0.022);\n        vec3 N = normalize(vec3((h - hx) * (1.25 * distFade + 0.28), eps * 1.55, (h - hz) * (1.25 * distFade + 0.28)));\n\n        float ndv = clamp(dot(N, -rd), 0.0, 1.0);\n        float fresnel = 0.05 + 0.95 * pow(1.0 - ndv, 4.0);\n\n        vec3 reflDir = reflect(rd, N);\n        reflDir.y = max(reflDir.y, 0.01);\n        vec3 reflSky = renderSky(reflDir, moonDir, t, false);\n\n        // Abyssal ocean water + subtle teal subsurface scatter on wave crests\n        vec3 deepWater = vec3(0.008, 0.032, 0.068);\n        vec3 crestScatter = vec3(0.04, 0.22, 0.34) * smoothstep(0.6, 1.8, h) * (0.28 + 0.72 * pow(max(dot(rd, moonDir), 0.0), 4.0));\n        vec3 waterCol = deepWater + crestScatter * 0.55;\n\n        col = mix(waterCol, reflSky * 1.15, fresnel * 0.86);\n\n        // Sparkling silver-cyan moonlight reflection trail dancing across rolling waves\n        vec3 H = normalize(moonDir - rd);\n        float specBroad = pow(max(dot(N, H), 0.0), 22.0);\n        float specSharp = pow(max(dot(N, H), 0.0), 180.0);\n        col += vec3(0.45, 0.68, 0.92) * specBroad * 0.52;\n        col += vec3(0.95, 0.98, 1.00) * specSharp * 1.65;\n\n        // Soft atmospheric horizon mist blending water smoothly into sky\n        float fog = 1.0 - exp(-dist * 0.015);\n        vec3 horCol = renderSky(normalize(vec3(rd.x, 0.005, rd.z)), moonDir, t, false);\n        col = mix(col, horCol, clamp(fog, 0.0, 0.95));\n    }\n\n    col = col / (1.0 + col * 0.25);\n    col = pow(max(col, vec3(0.0)), vec3(0.95));\n    if (uLight > 0.5) col = mix(col, vec3(0.90, 0.95, 0.99), 0.76);\n    gl_FragColor = vec4(col, 1.0);\n}\n',
+  sunset: '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec2 uRes;\nuniform float uTime;\nuniform vec3 uAcc1;\nuniform vec3 uAcc2;\nuniform float uLight;\n\nfloat hash21(vec2 p) {\n    p = fract(p * vec2(127.1, 311.7));\n    p += dot(p, p + 34.345);\n    return fract(p.x * p.y);\n}\n\nfloat noise(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    float a = hash21(i);\n    float b = hash21(i + vec2(1.0, 0.0));\n    float c = hash21(i + vec2(0.0, 1.0));\n    float d = hash21(i + vec2(1.0, 1.0));\n    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfloat fbm(vec2 p) {\n    float v = 0.0;\n    float a = 0.5;\n    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);\n    for (int i = 0; i < 4; i++) {\n        v += a * noise(p);\n        p = rot * p * 2.02 + vec2(11.7, 23.4);\n        a *= 0.5;\n    }\n    return v;\n}\n\nfloat ridge(float x, float freq, float amp, float seed) {\n    float h = 0.0;\n    h += (1.0 - abs(sin(x * freq + seed))) * amp;\n    h += (1.0 - abs(sin(x * freq * 2.17 + seed * 1.6))) * amp * 0.45;\n    h += (1.0 - abs(sin(x * freq * 4.43 + seed * 2.9))) * amp * 0.20;\n    h += (1.0 - abs(sin(x * freq * 8.91 + seed * 4.3))) * amp * 0.08;\n    return h;\n}\n\nfloat twilightStars(vec2 uv, float t) {\n    vec2 st = uv * 28.0;\n    vec2 id = floor(st);\n    vec2 gv = fract(st) - 0.5;\n    float n = hash21(id + 17.3);\n    if (n < 0.945) return 0.0;\n    vec2 off = vec2(fract(n * 43.1) - 0.5, fract(n * 19.7) - 0.5) * 0.55;\n    float d = length(gv - off);\n    float tw = 0.55 + 0.45 * sin(t * (1.2 + n * 3.0) + n * 31.0);\n    return smoothstep(0.18, 0.02, d) * tw;\n}\n\nvec3 sunsetSky(vec3 rd, vec3 sunDir, float t, bool withDetails) {\n    float elev = clamp(rd.y, 0.0, 1.0);\n    vec3 colHor = vec3(0.96, 0.43, 0.17);\n    vec3 colMid = vec3(0.42, 0.14, 0.30);\n    vec3 colTop = vec3(0.052, 0.036, 0.118);\n\n    vec3 col = mix(colHor, colMid, smoothstep(0.0, 0.24, elev));\n    col = mix(col, colTop, smoothstep(0.16, 0.72, elev));\n\n    float sd = max(dot(rd, sunDir), 0.0);\n    col += vec3(0.98, 0.46, 0.14) * pow(sd, 4.0) * 0.46;\n    col += vec3(1.00, 0.74, 0.32) * pow(sd, 24.0) * 0.65;\n    col += vec3(1.00, 0.93, 0.74) * pow(sd, 160.0) * 0.85;\n\n    if (withDetails) {\n        float st = twilightStars(rd.xy * 1.4, t);\n        col += vec3(1.0, 0.93, 0.88) * st * smoothstep(0.28, 0.62, elev) * 0.65;\n\n        float sunAng = acos(clamp(sd, -1.0, 1.0));\n        float sunR = 0.072;\n        if (sunAng < sunR * 1.25) {\n            float disc = smoothstep(sunR, sunR * 0.84, sunAng);\n            vec3 sunCore = mix(vec3(1.00, 0.82, 0.46), vec3(1.00, 0.98, 0.90), smoothstep(sunR, 0.0, sunAng));\n            col = mix(col, sunCore * 1.28, disc);\n        }\n\n        vec2 cUv = rd.xz / max(rd.y + 0.15, 0.055) * 0.46;\n        vec2 drift = vec2(t * 0.020, t * 0.006);\n        float c1 = fbm(cUv + drift);\n        float c2 = fbm(cUv * 2.05 - drift * 0.75 + vec2(4.2, 1.9));\n        float density = smoothstep(0.45, 0.82, c1 * 0.70 + c2 * 0.36);\n        float fadeMask = smoothstep(0.02, 0.18, rd.y) * smoothstep(0.86, 0.28, rd.y);\n        float cloud = density * fadeMask;\n\n        vec2 toSun = normalize(sunDir.xz - rd.xz + vec2(0.0001)) * 0.14;\n        float cSun = fbm(cUv + drift + toSun);\n        float rim = clamp((c1 - cSun) * 2.4 + 0.45, 0.0, 1.0);\n\n        vec3 cloudShadow = mix(vec3(0.16, 0.08, 0.19), vec3(0.32, 0.14, 0.24), pow(sd, 2.5));\n        vec3 cloudGold = mix(vec3(0.95, 0.46, 0.22), vec3(1.00, 0.86, 0.56), pow(sd, 3.5));\n        vec3 cloudCol = mix(cloudShadow, cloudGold, clamp(rim * 0.72 + pow(sd, 4.0) * 0.55, 0.0, 1.0));\n        col = mix(col, cloudCol, cloud * 0.84);\n    }\n    return col;\n}\n\nvec3 renderSceneAbove(vec3 rd, vec3 sunDir, float t, bool withDetails) {\n    vec3 col = sunsetSky(rd, sunDir, t, withDetails);\n    float sd = max(dot(rd, sunDir), 0.0);\n\n    float mx = rd.x / max(rd.z, 0.2);\n    float saddle = 1.0 - 0.52 * exp(-pow((mx - 0.07) * 2.2, 2.0));\n    float farM = (0.048 + ridge(mx * 1.85 + 0.6, 1.8, 0.095, 1.4)) * saddle;\n    float midM = (0.024 + ridge(mx * 2.35 - 0.9, 2.3, 0.068, 3.7)) * (0.68 + 0.32 * saddle);\n    float nearM = 0.008 + ridge(mx * 3.10 + 1.5, 2.8, 0.036, 6.2) * (0.75 + 0.25 * saddle);\n\n    if (rd.y < farM) {\n        float edge = smoothstep(farM - 0.012, farM, rd.y);\n        float valleyMist = smoothstep(farM, 0.0, rd.y) * 0.35;\n        vec3 farCol = mix(vec3(0.24, 0.11, 0.23), vec3(0.76, 0.36, 0.24), valleyMist + pow(sd, 5.0) * 0.42);\n        farCol += vec3(1.00, 0.70, 0.36) * edge * (0.28 + 0.65 * pow(sd, 4.0));\n        col = farCol;\n    }\n    if (rd.y < midM) {\n        float edge = smoothstep(midM - 0.008, midM, rd.y);\n        float mist = smoothstep(midM, 0.0, rd.y) * 0.24;\n        vec3 midCol = mix(vec3(0.11, 0.055, 0.135), vec3(0.36, 0.16, 0.22), mist + pow(sd, 6.0) * 0.22);\n        midCol += vec3(0.98, 0.56, 0.28) * edge * (0.18 + 0.48 * pow(sd, 5.0));\n        col = midCol;\n    }\n    if (rd.y < nearM) {\n        float edge = smoothstep(nearM - 0.005, nearM, rd.y);\n        vec3 nearCol = vec3(0.045, 0.026, 0.068);\n        nearCol += vec3(0.65, 0.30, 0.20) * edge * (0.12 + 0.30 * pow(sd, 6.0));\n        col = nearCol;\n    }\n    return col;\n}\n\nvoid main() {\n    float horizon = 0.34;\n    float sc = min(uRes.x, uRes.y);\n    vec2 uv = (gl_FragCoord.xy - vec2(0.5 * uRes.x, horizon * uRes.y)) / sc;\n    float t = uTime * 0.75;\n\n    vec3 rd = normalize(vec3(uv.x * 0.90, uv.y * 0.90, 1.15));\n    vec3 sunDir = normalize(vec3(0.08, 0.26, 1.15));\n\n    vec3 col;\n    if (rd.y >= 0.0) {\n        col = renderSceneAbove(rd, sunDir, t, true);\n    } else {\n        float dist = 1.65 / max(-rd.y, 0.0045);\n        vec2 wp = rd.xz * dist;\n        float r1 = sin(wp.y * 4.2 + t * 1.85 + noise(wp * 0.65) * 3.5);\n        float r2 = sin(wp.y * 9.5 - t * 2.40 + wp.x * 2.2);\n        float distFade = exp(-dist * 0.026);\n        float nx = (r1 * 0.026 + r2 * 0.012) * distFade;\n        float nz = (r1 * 0.048 + r2 * 0.024) * distFade;\n        vec3 N = normalize(vec3(nx, 1.0, nz));\n\n        vec3 reflRd = reflect(rd, N);\n        reflRd.y = max(abs(reflRd.y), 0.004);\n        vec3 reflCol = renderSceneAbove(reflRd, sunDir, t, false);\n\n        float ndv = clamp(dot(N, -rd), 0.0, 1.0);\n        float fresnel = 0.22 + 0.78 * pow(1.0 - ndv, 3.2);\n        vec3 lakeDeep = vec3(0.055, 0.028, 0.082);\n        col = mix(lakeDeep, reflCol * 0.88, fresnel);\n\n        vec3 H = normalize(sunDir - rd);\n        float specBroad = pow(max(dot(N, H), 0.0), 18.0);\n        float specSharp = pow(max(dot(N, H), 0.0), 140.0);\n        float rippleMod = 0.60 + 0.40 * smoothstep(-0.2, 0.9, r1 * 0.6 + r2 * 0.4);\n        col += vec3(0.98, 0.48, 0.16) * specBroad * 0.48 * rippleMod;\n        col += vec3(1.00, 0.88, 0.56) * specSharp * 1.45 * rippleMod;\n\n        float fog = 1.0 - exp(-dist * 0.014);\n        vec3 horGlow = vec3(0.38, 0.16, 0.22);\n        col = mix(col, horGlow, clamp(fog * 0.55, 0.0, 0.65));\n        col *= mix(0.68, 1.0, smoothstep(-0.42, -0.02, rd.y));\n    }\n\n    col = col / (1.0 + col * 0.26);\n    col = pow(max(col, vec3(0.0)), vec3(0.94));\n    if (uLight > 0.5) col = mix(col, vec3(0.97, 0.93, 0.95), 0.74);\n    gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);\n}\n',
   particles: '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\nuniform vec2 uRes;\nuniform float uTime;\nuniform vec3 uAcc1;\nuniform vec3 uAcc2;\nuniform float uLight;\n\nfloat hash21(vec2 p) {\n    p = fract(p * vec2(127.1, 311.7));\n    p += dot(p, p + 34.345);\n    return fract(p.x * p.y);\n}\n\nfloat noise(vec2 p) {\n    vec2 i = floor(p);\n    vec2 f = fract(p);\n    f = f * f * (3.0 - 2.0 * f);\n    float a = hash21(i);\n    float b = hash21(i + vec2(1.0, 0.0));\n    float c = hash21(i + vec2(0.0, 1.0));\n    float d = hash21(i + vec2(1.0, 1.0));\n    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nfloat fbm(vec2 p) {\n    float v = 0.0;\n    float a = 0.52;\n    mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);\n    for (int i = 0; i < 3; i++) {\n        v += a * noise(p);\n        p = rot * p * 1.90 + vec2(11.3, 23.7);\n        a *= 0.48;\n    }\n    return v;\n}\n\nvoid main() {\n    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);\n    float t = uTime * 0.42;\n    vec2 p = uv * 1.15;\n\n    vec2 q = vec2(\n        fbm(p + vec2(t * 0.14, -t * 0.09)),\n        fbm(p + vec2(4.1, 1.9) + vec2(-t * 0.11, t * 0.12))\n    );\n    vec2 r = vec2(\n        fbm(p + 2.2 * q + vec2(1.7, 5.2) + vec2(t * 0.10, t * 0.06)),\n        fbm(p + 2.2 * q + vec2(6.3, 2.4) - vec2(t * 0.08, t * 0.10))\n    );\n\n    float w1 = sin(p.x * 2.1 - p.y * 1.45 + r.x * 4.2 + q.y * 2.0 + t * 0.55);\n    float w2 = sin(p.x * 1.6 + p.y * 2.15 - r.y * 3.8 + q.x * 2.4 - t * 0.45);\n    float w3 = sin((p.x + p.y) * 2.8 + (r.x - r.y) * 3.2 + t * 0.35);\n\n    float band1 = pow(clamp(1.0 - abs(w1), 0.0, 1.0), 3.2);\n    float band2 = pow(clamp(1.0 - abs(w2), 0.0, 1.0), 3.8);\n    float band3 = pow(clamp(1.0 - abs(w3), 0.0, 1.0), 4.5);\n    float silkFold = smoothstep(-0.6, 0.9, w1 * 0.55 + w2 * 0.45);\n\n    vec3 secCol = mix(vec3(0.06, 0.78, 0.96), vec3(0.42, 0.36, 0.98), 0.42);\n    vec3 cMain = max(uAcc1, vec3(0.18, 0.38, 0.78) * (1.0 - uLight) * 0.35);\n    vec3 cGlow = mix(cMain, secCol, 0.40);\n    vec3 cSpec = mix(cMain, vec3(0.92, 0.97, 1.0), 0.65);\n\n    vec3 darkCol = mix(vec3(0.018, 0.024, 0.048), cMain * 0.36 + vec3(0.02, 0.03, 0.07), silkFold);\n    darkCol += cMain * band1 * 0.72;\n    darkCol += cGlow * band2 * 0.62;\n    darkCol += cSpec * (band1 * band2 * 0.85 + band3 * 0.38);\n    float centerGlow = exp(-dot(uv * vec2(0.9, 0.7), uv * vec2(0.9, 0.7)) * 1.4);\n    darkCol += cMain * centerGlow * 0.16;\n\n    vec3 lightCol = mix(vec3(0.92, 0.92, 0.91), mix(vec3(0.95, 0.96, 0.99), cMain, 0.24), silkFold);\n    lightCol = mix(lightCol, mix(vec3(0.96, 0.98, 1.0), cMain, 0.40), band1 * 0.52);\n    lightCol = mix(lightCol, mix(vec3(0.96, 0.97, 1.0), cGlow, 0.34), band2 * 0.42);\n    lightCol = mix(lightCol, vec3(1.0), band3 * 0.38);\n\n    vec3 col = mix(darkCol, lightCol, uLight);\n    col = col / (1.0 + col * 0.24);\n    gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);\n}\n'
 };
 
@@ -2216,10 +2400,10 @@ const liveBg = {
 };
 
 function liveBgEdgeColor(mode, lt) {
-  if (mode === "ocean") return "#020612";
-  if (mode === "sunset") return "#0D0819";
-  if (mode === "stars") return "#03040A";
-  if (mode === "aurora") return "#020610";
+  if (mode === "ocean") return lt ? "#E6F1FA" : "#020612";
+  if (mode === "sunset") return lt ? "#F6EDF4" : "#0D0819";
+  if (mode === "stars") return lt ? "#EBF0FA" : "#03040A";
+  if (mode === "aurora") return lt ? "#E6F5F4" : "#020610";
   if (mode === "particles") return lt ? "#ECECE9" : "#06070D";
   return lt ? "#F5F5F4" : "#0B0B0D";
 }
@@ -2387,13 +2571,14 @@ function applyBgPhoto() {
   if (preset) {
     layer.classList.add("on");
     document.body.classList.add("has-bg");
-    img.style.backgroundImage = preset.grad;
+    img.style.backgroundImage = state.light && preset.gradLight ? preset.gradLight : preset.grad;
     img.style.filter = "none";
     dim.style.background = "transparent";
-    document.documentElement.style.background = isGlass ? "#040814" : "";
+    const glassBgHex = state.light ? "#EEF6FF" : "#040814";
+    document.documentElement.style.background = isGlass ? glassBgHex : "";
     if (isGlass) {
-      document.getElementById("metaTheme").setAttribute("content", "#040814");
-      syncTelegramTheme("#040814");
+      document.getElementById("metaTheme").setAttribute("content", glassBgHex);
+      syncTelegramTheme(glassBgHex);
     }
   } else if (state.bgImg) {
     document.documentElement.style.background = "";
@@ -2518,15 +2703,19 @@ function updateHeader() {
   const inAi = state.section === 2;
   const inEdu = state.section === 3;
   const hasSnap = Boolean(state.sgoSnap);
+  const hasEdu = Boolean(state.eduSnap);
   document.getElementById("topTitle").textContent = inEdu ? "Электронный ЮУрГУ" : (inAi ? "ИИ-помощник" : (inSgo ? "Сетевой город" : "Расписание"));
   document.getElementById("btnGroup").style.display = (inSgo || inAi || inEdu) ? "none" : "";
   document.getElementById("btnStats").style.display = (inSgo || inAi || inEdu) ? "none" : "";
   document.getElementById("btnSearch").style.display = (inSgo || inAi || inEdu) ? "none" : "";
   document.getElementById("btnSgoRefresh").style.display = (inSgo && hasSnap && !state.sgoSnap.isDemo) ? "" : "none";
   document.getElementById("btnSgoLogout").style.display = (inSgo && hasSnap) ? "" : "none";
+  document.getElementById("btnEduRefresh").style.display = (inEdu && hasEdu && !state.eduSnap.isDemo) ? "" : "none";
+  document.getElementById("btnEduLogout").style.display = (inEdu && hasEdu) ? "" : "none";
   document.getElementById("btnAiClear").style.display = (inAi && state.aiMessages.length) ? "" : "none";
   document.getElementById("schedSegBar").style.display = (inSgo || inAi || inEdu) ? "none" : "";
   document.getElementById("sgoSegBar").style.display = (inSgo && hasSnap) ? "" : "none";
+  document.getElementById("eduSegBar").style.display = (inEdu && hasEdu) ? "" : "none";
   const aiPin = document.getElementById("aiPinnedBar");
   if (aiPin) {
     aiPin.style.display = inAi ? "" : "none";
@@ -2540,14 +2729,21 @@ function updateHeader() {
       if (pb) pb.addEventListener("click", () => { tgHaptic("light"); openAiModelModal(); });
     }
   }
-  const hostEl = document.getElementById("host");
-  const eduEl = document.getElementById("eduHost");
-  if (hostEl) hostEl.style.display = inEdu ? "none" : "";
-  if (eduEl) eduEl.style.display = inEdu ? "" : "none";
   document.querySelectorAll(".bottom-dock button").forEach(b => b.classList.toggle("on", Number(b.dataset.sec) === state.section));
   const sub = document.getElementById("topSub");
   if (inEdu) {
-    sub.textContent = "ЮУрГУ · edu.susu.ru · портал обучения";
+    if (hasEdu) {
+      const es = state.eduSnap;
+      if (es.isDemo) {
+        sub.textContent = `Демо-режим · ${(es.courses || []).length} курсов`;
+      } else {
+        const dt = es.updatedAt ? new Date(es.updatedAt) : null;
+        const tm = dt ? ` · ${String(dt.getHours()).padStart(2,"0")}:${String(dt.getMinutes()).padStart(2,"0")}` : "";
+        sub.textContent = `${es.fullName || "Студент"} · ${(es.courses || []).length} курс.${tm}`;
+      }
+    } else {
+      sub.textContent = "ЮУрГУ · edu.susu.ru · прямой вход (Moodle API)";
+    }
     return;
   }
   if (inAi) {
@@ -6652,9 +6848,9 @@ function buildAiContext() {
       ).join("\n");
     }
   }
-  const eduSaved = (state.eduSusuText || "").trim();
-  if (eduSaved) {
-    ctx.eduSusuText = eduSaved.slice(0, 3600);
+  const eduCtx = eduBuildAiContext(state.eduSnap);
+  if (eduCtx) {
+    ctx.eduSusuText = eduCtx.slice(0, 3800);
   }
   return ctx;
 }
@@ -6684,11 +6880,11 @@ function scrollAiToBottom(smooth = false) {
 }
 function renderAiChat(anim) {
   const hasSgo = Boolean(state.sgoSnap);
-  const hasEdu = Boolean((state.eduSusuText || "").trim());
+  const hasEdu = Boolean(state.eduSnap);
   const prompts = [
     { h: "Сделай мою домашку", s: hasSgo ? "Из дневника СГО" : "Готовые решения", q: "Посмотри все мои актуальные домашние задания из дневника Сетевого города и выдай готовые решения по каждому пункту." },
     { h: "Разбери долги и оценки", s: hasSgo ? "Веса и точки СГО" : "Поднять балл", q: "Проанализируй мои текущие оценки с весами и просроченные долги из Сетевого города. Что нужно закрыть первым, чтобы максимально поднять средний балл?" },
-    { h: "Анализ Эл. ЮУрГУ", s: hasEdu ? "Материалы edu.susu.ru" : "Курсы и задания", q: "Проанализируй сохранённые данные из Электронного ЮУрГУ (edu.susu.ru): выдели задания, дедлайны и помоги с выполнением." },
+    { h: "Анализ Эл. ЮУрГУ", s: hasEdu ? "Курсы и задания edu.susu.ru" : "Войди в Эл. ЮУрГУ", q: "Проанализируй мои курсы, задания, дедлайны и оценки из Электронного ЮУрГУ (edu.susu.ru): что нужно сдать в первую очередь и как выполнить?" },
     { h: "План на неделю", s: `Пары гр. ${state.group} и дела`, q: "Проанализируй моё расписание на ближайшую неделю, личные дела и заметки: где самый нагруженный день и к чему готовиться заранее?" }
   ];
   let html = `<div class="pane ai-wrap${anim ? " anim" : ""}" id="aiWrapPane">`;
@@ -7171,75 +7367,910 @@ async function sendAiMessage(text) {
   }
 }
 
-let eduHostMounted = false;
-function ensureEduHostMounted() {
-  const wrap = document.getElementById("eduHost");
-  if (!wrap || eduHostMounted) return;
-  eduHostMounted = true;
-  wrap.innerHTML = `
-    <div class="edu-toolbar">
-      <button type="button" class="edu-addr" id="eduHomeBtn" title="На главную Электронного ЮУрГУ">${IC.book}<span>edu.susu.ru</span></button>
-      <button type="button" class="edu-bar-btn ai" id="eduToAiBtn">${IC.spark}<span>В ИИ</span></button>
-      <button type="button" class="edu-bar-btn" id="eduReloadBtn" aria-label="Обновить">${IC.refresh}</button>
-      <a class="edu-bar-btn" href="https://edu.susu.ru/login" target="_blank" rel="noopener" aria-label="Открыть в браузере">${IC.ext}</a>
-    </div>
-    <div class="edu-frame-wrap">
-      <iframe id="eduSusuFrame" class="edu-frame" src="https://edu.susu.ru/login" title="Электронный ЮУрГУ" allow="clipboard-read; clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe>
-    </div>
-    <div class="edu-note-hint">
-      <span id="eduCtxStatus">${(state.eduSusuText || "").trim() ? "Контекст Эл. ЮУрГУ подключён к ИИ" : "Нажмите «В ИИ», чтобы передать задание или текст из Эл. ЮУрГУ на разбор"}</span>
-      <a href="https://edu.susu.ru/login" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap">Открыть отдельно ↗</a>
-    </div>
-  `;
-  const frame = document.getElementById("eduSusuFrame");
-  document.getElementById("eduHomeBtn")?.addEventListener("click", () => {
-    tgHaptic("light");
-    if (frame) frame.src = "https://edu.susu.ru/login";
-  });
-  document.getElementById("eduReloadBtn")?.addEventListener("click", () => {
-    tgHaptic("light");
-    if (frame) frame.src = frame.src || "https://edu.susu.ru/login";
-  });
-  document.getElementById("eduToAiBtn")?.addEventListener("click", () => {
-    tgHaptic("light");
-    const ta = document.getElementById("eduAiTextarea");
-    if (ta) ta.value = state.eduSusuText || "";
-    openModal("eduAiModalBg");
-  });
+// =========================================================================
+// ЭЛЕКТРОННЫЙ ЮУрГУ (НАТИВНАЯ ИНТЕГРАЦИЯ · MOODLE MOBILE REST API · БЕЗ IFRAME)
+// =========================================================================
+const EDU_BASE_URL = "https://edu.susu.ru";
+const EDU_TOKEN_URL = `${EDU_BASE_URL}/login/token.php`;
+const EDU_REST_URL = `${EDU_BASE_URL}/webservice/rest/server.php?moodlewsrestformat=json`;
+
+function eduStripHtml(raw) {
+  if (!raw || raw === "null") return "";
+  return String(raw)
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|tr|h[1-6])>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;/g, " ")
+    .replace(/&quot;/g, '"').replace(/&laquo;/g, "«").replace(/&raquo;/g, "»")
+    .replace(/&mdash;/g, "—").replace(/&ndash;/g, "–")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n[ \t]+/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+function eduWithTokenUrl(url, token) {
+  if (!url || !token || !/edu\.susu\.ru/i.test(url) || /token=/i.test(url)) return url || "";
+  return `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`;
+}
+function eduFmtEpoch(sec, withTime = true) {
+  if (!sec || sec <= 0) return "Без срока";
+  const d = new Date(sec * 1000);
+  const dd = `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
+  if (!withTime) return dd;
+  return `${dd} · ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+function eduFmtRelDue(dueSec) {
+  if (!dueSec || dueSec <= 0) return { text: "Без срока", cls: "" };
+  const diff = dueSec - Math.floor(Date.now() / 1000);
+  if (diff < 0) {
+    const days = Math.max(1, Math.floor(-diff / 86400));
+    return { text: `Просрочено · ${days} дн.`, cls: "edu-due-bad" };
+  }
+  if (diff < 86400) {
+    const hrs = Math.max(1, Math.floor(diff / 3600));
+    return { text: `Срочно · ${hrs} ч.`, cls: "edu-due-soon" };
+  }
+  if (diff < 3 * 86400) {
+    const days = Math.max(1, Math.round(diff / 86400));
+    return { text: `Через ${days} дн.`, cls: "edu-due-ok" };
+  }
+  return { text: `Через ${Math.floor(diff / 86400)} дн.`, cls: "" };
+}
+function eduFmtSize(bytes) {
+  if (!bytes || bytes <= 0) return "";
+  if (bytes < 1024) return `${bytes} Б`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} КБ`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
+}
+function eduModTypeLabel(modName, fallback) {
+  const map = { assign: "Задание", quiz: "Тест", resource: "Файл", folder: "Папка", url: "Ссылка", page: "Страница", forum: "Форум", lesson: "Лекция", book: "Книга", label: "Текст" };
+  return map[String(modName || "").toLowerCase()] || fallback || "Материал";
+}
+function eduParseFiles(arr, token) {
+  if (!Array.isArray(arr)) return [];
+  return arr.filter(o => o && (o.filename || o.fileurl)).map(o => ({
+    name: String(o.filename || "Файл").trim(),
+    url: eduWithTokenUrl(String(o.fileurl || "").trim(), token),
+    mimeType: String(o.mimetype || ""),
+    sizeBytes: Number(o.filesize || 0)
+  }));
+}
+function eduSaveState(snap, token) {
+  if (token) {
+    state.eduToken = token;
+    try { localStorage.setItem("chkpz_edu_token_v2", token); } catch (_) {}
+  }
+  if (snap && !snap.isDemo) {
+    try { localStorage.setItem("chkpz_edu_snap_v2", JSON.stringify(snap)); } catch (_) {}
+  }
 }
 
-document.getElementById("eduAiPasteBtn")?.addEventListener("click", async () => {
+async function eduPostForm(url, paramsObj, timeoutMs = 16000) {
+  const body = new URLSearchParams();
+  for (const [k, v] of Object.entries(paramsObj || {})) body.append(k, String(v));
+  const ac = new AbortController();
+  const tm = setTimeout(() => ac.abort(), timeoutMs);
   try {
-    const clip = await navigator.clipboard.readText();
-    const ta = document.getElementById("eduAiTextarea");
-    if (ta && clip) { ta.value = clip; toast("Текст вставлен"); }
-    else toast("Буфер обмена пуст");
-  } catch (_) {
-    toast("Вставьте текст вручную (Ctrl+V / Долгое нажатие)");
+    // Simple CORS POST без кастомных заголовков (edu.susu.ru отдаёт Access-Control-Allow-Origin: *)
+    const res = await fetch(url, { method: "POST", body, signal: ac.signal });
+    const txt = await res.text();
+    if (!res.ok) throw new Error(`Сервер edu.susu.ru вернул HTTP ${res.status}`);
+    return txt;
+  } catch (e) {
+    if (e && e.name === "AbortError") throw new Error("Сервер edu.susu.ru отвечает слишком долго — попробуйте ещё раз");
+    throw e;
+  } finally {
+    clearTimeout(tm);
   }
-});
-document.getElementById("eduAiClearBtn")?.addEventListener("click", () => {
-  const ta = document.getElementById("eduAiTextarea");
-  if (ta) ta.value = "";
-  state.eduSusuText = "";
-  localStorage.removeItem("chkpz_edu_susu_ctx");
-  const st = document.getElementById("eduCtxStatus");
-  if (st) st.textContent = "Нажмите «В ИИ», чтобы передать задание или текст из Эл. ЮУрГУ на разбор";
-  toast("Контекст Эл. ЮУрГУ очищен");
-});
-document.getElementById("eduAiSendBtn")?.addEventListener("click", () => {
-  const ta = document.getElementById("eduAiTextarea");
-  const val = String(ta ? ta.value : "").trim();
-  if (!val) { toast("Вставьте текст задания или страницы из Электронного ЮУрГУ"); return; }
-  state.eduSusuText = val.slice(0, 6000);
-  localStorage.setItem("chkpz_edu_susu_ctx", state.eduSusuText);
-  const st = document.getElementById("eduCtxStatus");
-  if (st) st.textContent = "Контекст Эл. ЮУрГУ подключён к ИИ";
-  closeModal("eduAiModalBg");
+}
+
+async function eduTokenAuth(username, password) {
+  const raw = await eduPostForm(EDU_TOKEN_URL, {
+    service: "moodle_mobile_app",
+    username: String(username || "").trim(),
+    password: String(password || "")
+  });
+  let j = null;
+  try { j = JSON.parse(raw); } catch (_) { throw new Error("Некорректный ответ edu.susu.ru"); }
+  const tok = String((j && j.token) || "").trim();
+  if (!tok) {
+    const err = eduStripHtml(j && j.error) || "Неверный логин или пароль";
+    const e = new Error(err);
+    e.isAuth = true;
+    throw e;
+  }
+  return tok;
+}
+
+async function eduWsCall(token, fn, extraObj = {}, timeoutMs = 16000) {
+  const raw = await eduPostForm(EDU_REST_URL, { wstoken: token, wsfunction: fn, ...extraObj }, timeoutMs);
+  let parsed = null;
+  try { parsed = JSON.parse(raw); } catch (_) { throw new Error(`Некорректный JSON от ${fn}`); }
+  if (parsed && !Array.isArray(parsed) && parsed.exception) {
+    const code = String(parsed.errorcode || "");
+    const msg = eduStripHtml(parsed.message) || `Ошибка Moodle API (${code})`;
+    const e = new Error(code === "invalidtoken" ? "Сессия Электронного ЮУрГУ истекла — войдите снова" : msg);
+    if (code === "invalidtoken" || (code === "accessexception" && /токен/i.test(msg))) e.isAuth = true;
+    throw e;
+  }
+  return parsed;
+}
+
+async function eduLoadAllWithToken(token, fallbackUser) {
+  const info = await eduWsCall(token, "core_webservice_get_site_info");
+  const userId = Number(info.userid || 0);
+  const fullName = String(info.fullname || fallbackUser || "").trim();
+  const username = String(info.username || fallbackUser || "").trim();
+  const siteName = String(info.sitename || "Электронный ЮУрГУ").trim();
+
+  const rawCourses = await eduWsCall(token, "core_enrol_get_users_courses", { userid: userId });
+  const courses = (Array.isArray(rawCourses) ? rawCourses : [])
+    .filter(o => o && !o.hidden)
+    .map(o => ({
+      id: Number(o.id),
+      fullName: eduStripHtml(o.fullname) || String(o.shortname || "Курс"),
+      shortName: String(o.shortname || "").trim(),
+      progress: (o.progress !== null && o.progress !== undefined && !isNaN(Number(o.progress))) ? Number(o.progress) : null,
+      completed: !!o.completed,
+      startDate: Number(o.startdate || 0),
+      endDate: Number(o.enddate || 0),
+      summary: eduStripHtml(o.summary),
+      isFavourite: !!o.isfavourite,
+      lastAccess: Number(o.lastaccess || 0)
+    }))
+    .sort((a, b) => (b.isFavourite - a.isFavourite) || (b.lastAccess - a.lastAccess) || a.fullName.localeCompare(b.fullName, "ru"));
+
+  const courseNameById = Object.fromEntries(courses.map(c => [c.id, c.fullName]));
+  const cParams = {};
+  courses.slice(0, 35).forEach((c, idx) => { cParams[`courseids[${idx}]`] = c.id; });
+  const nowSec = Math.floor(Date.now() / 1000);
+
+  const [assignments, quizzes, events, courseGrades, notifications] = await Promise.all([
+    eduWsCall(token, "mod_assign_get_assignments", cParams).then(r => {
+      const out = [];
+      for (const co of ((r && r.courses) || [])) {
+        const cid = Number(co.id);
+        const cName = eduStripHtml(co.fullname) || courseNameById[cid] || "Курс";
+        for (const ao of (co.assignments || [])) {
+          const g = Number(ao.grade);
+          out.push({
+            id: Number(ao.id), cmId: Number(ao.cmid || 0), courseId: cid, courseName: cName,
+            name: eduStripHtml(ao.name) || "Задание", intro: eduStripHtml(ao.intro),
+            dueDate: Number(ao.duedate || 0), allowFrom: Number(ao.allowsubmissionsfromdate || 0),
+            maxGrade: (!isNaN(g) && g > 0) ? g : null,
+            files: eduParseFiles(ao.introattachments, token)
+          });
+        }
+      }
+      return out;
+    }).catch(() => []),
+
+    eduWsCall(token, "mod_quiz_get_quizzes_by_courses", cParams).then(r => {
+      return ((r && r.quizzes) || []).map(qo => {
+        const cid = Number(qo.course || 0);
+        const g = Number(qo.grade);
+        return {
+          id: Number(qo.id), cmId: Number(qo.coursemodule || 0), courseId: cid,
+          courseName: courseNameById[cid] || "Курс",
+          name: eduStripHtml(qo.name) || "Тест", intro: eduStripHtml(qo.intro),
+          timeOpen: Number(qo.timeopen || 0), timeClose: Number(qo.timeclose || 0),
+          timeLimitSec: Number(qo.timelimit || 0), attempts: Number(qo.attempts || 0),
+          maxGrade: (!isNaN(g) && g > 0) ? g : null
+        };
+      });
+    }).catch(() => []),
+
+    eduWsCall(token, "core_calendar_get_action_events_by_timesort", {
+      timesortfrom: nowSec - 7 * 86400, timesortto: nowSec + 60 * 86400, limitnum: 40
+    }).then(r => {
+      return ((r && r.events) || []).map(eo => {
+        const cid = Number((eo.course && eo.course.id) || eo.courseid || 0);
+        return {
+          id: Number(eo.id), name: eduStripHtml(eo.name) || "Событие",
+          description: eduStripHtml(eo.description), courseId: cid,
+          courseName: eduStripHtml(eo.course && eo.course.fullname) || courseNameById[cid] || "",
+          modName: String(eo.modulename || ""),
+          dueDate: Number(eo.timesort || eo.timestart || 0),
+          overdue: !!eo.overdue
+        };
+      });
+    }).catch(() => []),
+
+    eduWsCall(token, "gradereport_overview_get_course_grades", { userid: userId }).then(r => {
+      return ((r && r.grades) || []).map(go => {
+        const cid = Number(go.courseid || 0);
+        return {
+          courseId: cid, courseName: courseNameById[cid] || `Курс #${cid}`,
+          grade: eduStripHtml(go.grade) || "—",
+          rawGrade: String(go.rawgrade || ""), rank: Number(go.rank || 0)
+        };
+      });
+    }).catch(() => []),
+
+    eduWsCall(token, "message_popup_get_popup_notifications", { useridto: userId, limit: 20, offset: 0 }).then(r => {
+      return ((r && r.notifications) || []).map(no => ({
+        id: Number(no.id), subject: eduStripHtml(no.subject) || "Уведомление",
+        body: eduStripHtml(no.shortenedsubject || no.smallmessage || no.fullmessage),
+        timeCreated: Number(no.timecreated || 0), read: !!no.read
+      }));
+    }).catch(() => [])
+  ]);
+
+  return {
+    isDemo: false, updatedAt: Date.now(), userId, fullName, username, siteName,
+    courses, assignments, quizzes, events, courseGrades, notifications, courseDetails: {}
+  };
+}
+
+async function performWebEduLogin(username, password, remember) {
+  if (state.eduBusy) return;
+  const un = String(username || "").trim();
+  const pw = String(password || "");
+  if (!un || !pw) {
+    state.eduError = "Введите логин и пароль от Универиса / edu.susu.ru";
+    render({ animate: false });
+    return;
+  }
+  state.eduBusy = true;
+  state.eduError = "";
+  render({ animate: false });
+  try {
+    const token = await eduTokenAuth(un, pw);
+    const snap = await eduLoadAllWithToken(token, un);
+    state.eduSnap = snap;
+    state.eduTab = 0;
+    state.eduSelectedCourseId = null;
+    state.eduCourseError = "";
+    eduSaveState(snap, token);
+    try {
+      localStorage.setItem("chkpz_edu_creds_v2", JSON.stringify({ username: un, password: remember ? pw : "", remember: !!remember }));
+    } catch (_) {}
+    document.querySelectorAll("#eduSegBar button").forEach(x => x.classList.toggle("on", Number(x.dataset.edutab) === 0));
+    toast("Вход в Эл. ЮУрГУ выполнен");
+  } catch (e) {
+    state.eduError = (e && e.message) ? String(e.message) : "Не удалось подключиться к edu.susu.ru";
+  } finally {
+    state.eduBusy = false;
+    render({ animate: true });
+  }
+}
+
+async function refreshWebEdu() {
+  if (state.eduBusy || !state.eduSnap || state.eduSnap.isDemo) return;
+  state.eduBusy = true;
+  toast("Обновляем Электронный ЮУрГУ…");
+  try {
+    let tok = state.eduToken;
+    let creds = null;
+    try { creds = JSON.parse(localStorage.getItem("chkpz_edu_creds_v2") || "null"); } catch (_) {}
+    if (!tok && creds && creds.username && creds.password) {
+      tok = await eduTokenAuth(creds.username, creds.password);
+    }
+    if (!tok) throw new Error("Сессия истекла — войдите заново");
+    let snap;
+    try {
+      snap = await eduLoadAllWithToken(tok, (creds && creds.username) || state.eduSnap.username);
+    } catch (e) {
+      if (e && e.isAuth && creds && creds.username && creds.password) {
+        tok = await eduTokenAuth(creds.username, creds.password);
+        snap = await eduLoadAllWithToken(tok, creds.username);
+      } else {
+        throw e;
+      }
+    }
+    if (state.eduSnap && state.eduSnap.courseDetails) snap.courseDetails = state.eduSnap.courseDetails;
+    state.eduSnap = snap;
+    eduSaveState(snap, tok);
+    toast("Данные Эл. ЮУрГУ обновлены");
+  } catch (e) {
+    toast((e && e.message) || "Не удалось обновить Эл. ЮУрГУ");
+  } finally {
+    state.eduBusy = false;
+    render({ animate: false });
+  }
+}
+
+function logoutWebEdu() {
+  if (!state.eduSnap) return;
+  const wasDemo = !!state.eduSnap.isDemo;
+  state.eduSelectedCourseId = null;
+  state.eduCourseError = "";
+  state.eduTab = 0;
+  document.querySelectorAll("#eduSegBar button").forEach(x => x.classList.toggle("on", Number(x.dataset.edutab) === 0));
+  if (wasDemo) {
+    let cached = null;
+    try { cached = JSON.parse(localStorage.getItem("chkpz_edu_snap_v2") || "null"); } catch (_) {}
+    state.eduSnap = (cached && Array.isArray(cached.courses)) ? cached : null;
+    render({ animate: true });
+    return;
+  }
+  state.eduSnap = null;
+  state.eduToken = "";
+  state.eduError = "";
+  try {
+    localStorage.removeItem("chkpz_edu_snap_v2");
+    localStorage.removeItem("chkpz_edu_token_v2");
+    const c = JSON.parse(localStorage.getItem("chkpz_edu_creds_v2") || "null");
+    if (c) localStorage.setItem("chkpz_edu_creds_v2", JSON.stringify({ username: c.username || "", password: "", remember: !!c.remember }));
+  } catch (_) {}
+  toast("Вы вышли из Электронного ЮУрГУ");
+  render({ animate: true });
+}
+
+async function eduOpenCourse(courseId, initialSubTab = 0) {
+  if (!state.eduSnap) return;
+  state.eduTab = 0;
+  state.eduSelectedCourseId = courseId;
+  state.eduCourseSubTab = initialSubTab;
+  state.eduCourseError = "";
+  document.querySelectorAll("#eduSegBar button").forEach(x => x.classList.toggle("on", Number(x.dataset.edutab) === 0));
+  window.scrollTo({ top: 0, behavior: "auto" });
+  const existing = state.eduSnap.courseDetails && state.eduSnap.courseDetails[courseId];
+  if (state.eduSnap.isDemo || existing) {
+    state.eduCourseBusy = false;
+    render({ animate: true });
+    return;
+  }
+  state.eduCourseBusy = true;
+  render({ animate: true });
+  try {
+    const tok = state.eduToken;
+    if (!tok) throw new Error("Сессия истекла — войдите заново");
+    const [sections, gradeItems] = await Promise.all([
+      eduWsCall(tok, "core_course_get_contents", { courseid: courseId }).then(arr => {
+        if (!Array.isArray(arr)) return [];
+        return arr.map(so => ({
+          id: Number(so.id || 0),
+          name: eduStripHtml(so.name) || "Раздел",
+          summary: eduStripHtml(so.summary),
+          modules: (so.modules || []).map(mo => ({
+            id: Number(mo.id || 0),
+            instanceId: Number(mo.instance || 0),
+            name: eduStripHtml(mo.name) || String(mo.modplural || "Материал"),
+            modName: String(mo.modname || ""),
+            modPlural: String(mo.modplural || ""),
+            description: eduStripHtml(mo.description),
+            url: String(mo.url || ""),
+            completionState: (mo.completiondata && typeof mo.completiondata.state === "number") ? mo.completiondata.state : -1,
+            files: eduParseFiles(mo.contents, tok)
+          }))
+        })).filter(s => s.name || s.summary || s.modules.length);
+      }),
+      eduWsCall(tok, "gradereport_user_get_grade_items", { courseid: courseId, userid: state.eduSnap.userId }).then(r => {
+        const items = (r && r.usergrades && r.usergrades[0] && r.usergrades[0].gradeitems) || [];
+        return items.map(io => {
+          const name = eduStripHtml(io.itemname) || (io.itemtype === "course" ? "Итого по курсу" : "");
+          if (!name) return null;
+          const pct = eduStripHtml(io.percentageformatted);
+          const minG = Number(io.grademin || 0), maxG = Number(io.grademax || 0);
+          return {
+            id: Number(io.id || 0), itemName: name,
+            gradeFormatted: eduStripHtml(io.gradeformatted) || "—",
+            percentageFormatted: pct === "-" ? "" : pct,
+            rangeText: maxG > 0 ? `${Math.round(minG)}–${Math.round(maxG)}` : "",
+            feedback: eduStripHtml(io.feedback)
+          };
+        }).filter(Boolean);
+      }).catch(() => [])
+    ]);
+    if (!state.eduSnap.courseDetails) state.eduSnap.courseDetails = {};
+    state.eduSnap.courseDetails[courseId] = { courseId, sections, gradeItems, loadedAt: Date.now() };
+    eduSaveState(state.eduSnap, tok);
+  } catch (e) {
+    state.eduCourseError = (e && e.message) ? String(e.message) : "Не удалось загрузить материалы курса";
+  } finally {
+    state.eduCourseBusy = false;
+    if (state.section === 3 && state.eduSelectedCourseId === courseId) render({ animate: false });
+  }
+}
+
+async function eduFetchSubmissionStatus(assignId) {
+  if (!state.eduToken || !state.eduSnap || state.eduSnap.isDemo) return null;
+  try {
+    const r = await eduWsCall(state.eduToken, "mod_assign_get_submission_status", { assignid: assignId }, 10000);
+    const attempt = r && r.lastattempt;
+    const sub = attempt && attempt.submission;
+    const stMap = { submitted: "Сдано на проверку", draft: "Черновик", new: "Не сдано", "": "Не сдано" };
+    const grMap = { graded: "Оценено", notgraded: "Не оценено" };
+    const fb = r && r.feedback;
+    let fbText = "";
+    for (const po of ((fb && fb.plugins) || [])) {
+      for (const ef of (po.editorfields || [])) {
+        const t = eduStripHtml(ef.text);
+        if (t) fbText = t;
+      }
+    }
+    return {
+      status: stMap[String((sub && sub.status) || "")] || String((sub && sub.status) || "Не сдано"),
+      gradingStatus: grMap[String((attempt && attempt.gradingstatus) || "")] || "",
+      gradeText: eduStripHtml(fb && fb.gradefordisplay),
+      feedback: fbText
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+function eduMakeDemoSnapshot() {
+  const nowSec = Math.floor(Date.now() / 1000);
+  return {
+    isDemo: true, updatedAt: Date.now(), userId: 1,
+    fullName: "Иванов Алексей (Демо)", username: "demo_susu", siteName: "Электронный ЮУрГУ",
+    courses: [
+      { id: 101, fullName: "Информатика и программирование", shortName: "ИНФ-182", progress: 78, completed: false, isFavourite: true, lastAccess: nowSec - 3600, summary: "Основы алгоритмизации, структуры данных и лабораторный практикум." },
+      { id: 102, fullName: "Математика (СПО)", shortName: "МАТ-182", progress: 64, completed: false, isFavourite: false, lastAccess: nowSec - 86400, summary: "Математический анализ, производные, интегралы и матрицы." },
+      { id: 103, fullName: "Физика", shortName: "ФИЗ-182", progress: 52, completed: false, isFavourite: false, lastAccess: nowSec - 172800, summary: "Механика, термодинамика, электродинамика и лабораторные работы." },
+      { id: 104, fullName: "Инженерная графика и черчение", shortName: "ЧЕР-182", progress: 90, completed: false, isFavourite: false, lastAccess: nowSec - 259200, summary: "ЕСКД, разрезы, сечения и моделирование деталей." }
+    ],
+    assignments: [
+      { id: 1, cmId: 1001, courseId: 101, courseName: "Информатика и программирование", name: "Лабораторная работа №4 · Массивы и сортировка", intro: "Реализовать пузырьковую сортировку и бинарный поиск. Оформить отчёт в PDF с блок-схемой и кодом.", dueDate: nowSec + 18 * 3600, maxGrade: 100, files: [] },
+      { id: 2, cmId: 1002, courseId: 102, courseName: "Математика (СПО)", name: "Индивидуальное задание · Производная сложной функции", intro: "Решить 10 примеров варианта из методички и прикрепить фото решения.", dueDate: nowSec + 3 * 86400, maxGrade: 100, files: [] },
+      { id: 3, cmId: 1003, courseId: 103, courseName: "Физика", name: "Лабораторная работа №3 · Закон Ома для полной цепи", intro: "Рассчитать ЭДС и внутреннее сопротивление источника, построить график зависимости I(R).", dueDate: nowSec - 2 * 86400, maxGrade: 100, files: [] }
+    ],
+    quizzes: [
+      { id: 201, cmId: 2001, courseId: 101, courseName: "Информатика и программирование", name: "Рубежный тест · Циклы и функции", intro: "15 вопросов, 2 попытки, ограничение 25 минут.", timeOpen: nowSec - 86400, timeClose: nowSec + 4 * 86400, timeLimitSec: 1500, attempts: 2, maxGrade: 100 },
+      { id: 202, cmId: 2002, courseId: 103, courseName: "Физика", name: "Контрольный тест · Электростатика", intro: "Теоретические вопросы и расчётные задачи.", timeOpen: nowSec - 86400, timeClose: nowSec + 6 * 86400, timeLimitSec: 1800, attempts: 1, maxGrade: 100 }
+    ],
+    events: [
+      { id: 301, name: "Сдать: Лабораторная работа №4 · Массивы и сортировка", description: "Срок сдачи задания в курсе", courseId: 101, courseName: "Информатика и программирование", modName: "assign", dueDate: nowSec + 18 * 3600, overdue: false },
+      { id: 302, name: "Закрывается: Рубежный тест · Циклы и функции", description: "Тестирование по разделу 2", courseId: 101, courseName: "Информатика и программирование", modName: "quiz", dueDate: nowSec + 4 * 86400, overdue: false }
+    ],
+    courseGrades: [
+      { courseId: 101, courseName: "Информатика и программирование", grade: "86,50", rawGrade: "86.5", rank: 4 },
+      { courseId: 102, courseName: "Математика (СПО)", grade: "74,00", rawGrade: "74.0", rank: 9 },
+      { courseId: 103, courseName: "Физика", grade: "68,00", rawGrade: "68.0", rank: 12 },
+      { courseId: 104, courseName: "Инженерная графика и черчение", grade: "92,00", rawGrade: "92.0", rank: 2 }
+    ],
+    notifications: [
+      { id: 401, subject: "Оценена работа «Лабораторная работа №3»", body: "Преподаватель выставил 92 / 100 по курсу «Информатика и программирование».", timeCreated: nowSec - 5 * 3600, read: false },
+      { id: 402, subject: "Новый материал в курсе «Математика (СПО)»", body: "Добавлен конспект «Правила дифференцирования и таблица производных».", timeCreated: nowSec - 28 * 3600, read: true }
+    ],
+    courseDetails: {
+      101: {
+        courseId: 101, loadedAt: Date.now(),
+        sections: [
+          { id: 1, name: "Раздел 1 · Основы алгоритмизации", summary: "Блок-схемы, ветвления и циклы", modules: [
+            { id: 1000, instanceId: 10, name: "Конспект лекции №1 · Алгоритмы.pdf", modName: "resource", modPlural: "Файл", description: "Основные алгоритмические конструкции и примеры блок-схем.", url: "", completionState: 1, files: [] },
+            { id: 1001, instanceId: 1, name: "Лабораторная работа №4 · Массивы и сортировка", modName: "assign", modPlural: "Задание", description: "Реализовать пузырьковую сортировку и бинарный поиск.", url: "", completionState: 0, files: [] }
+          ]},
+          { id: 2, name: "Раздел 2 · Функции и тестирование", summary: "", modules: [
+            { id: 2001, instanceId: 201, name: "Рубежный тест · Циклы и функции", modName: "quiz", modPlural: "Тест", description: "15 вопросов, 25 минут.", url: "", completionState: 0, files: [] }
+          ]}
+        ],
+        gradeItems: [
+          { id: 1, itemName: "Лабораторная работа №1", gradeFormatted: "90,00", percentageFormatted: "90%", rangeText: "0–100", feedback: "Отлично" },
+          { id: 2, itemName: "Лабораторная работа №2", gradeFormatted: "85,00", percentageFormatted: "85%", rangeText: "0–100", feedback: "" },
+          { id: 3, itemName: "Лабораторная работа №3", gradeFormatted: "92,00", percentageFormatted: "92%", rangeText: "0–100", feedback: "Чистый код" },
+          { id: 4, itemName: "Итого по курсу", gradeFormatted: "86,50", percentageFormatted: "86,5%", rangeText: "0–100", feedback: "" }
+        ]
+      }
+    }
+  };
+}
+
+function eduBuildAiContext(snap) {
+  if (!snap) return "";
+  const lines = [];
+  if (snap.isDemo) lines.push("[Демо-данные Эл. ЮУрГУ]");
+  if (snap.fullName) lines.push(`Студент: ${snap.fullName}`);
+  const gradeMap = Object.fromEntries((snap.courseGrades || []).map(g => [g.courseId, g.grade]));
+  if ((snap.courses || []).length) {
+    lines.push(`Курсы (${snap.courses.length}):`);
+    snap.courses.slice(0, 18).forEach(c => {
+      const p = c.progress !== null && c.progress !== undefined ? ` · прогресс ${Math.round(c.progress)}%` : "";
+      const g = gradeMap[c.id] && gradeMap[c.id] !== "-" && gradeMap[c.id] !== "—" ? ` · оценка ${gradeMap[c.id]}` : "";
+      lines.push(`- ${c.fullName}${p}${g}`);
+    });
+  }
+  const nowSec = Math.floor(Date.now() / 1000);
+  const assigns = (snap.assignments || [])
+    .filter(a => !a.dueDate || a.dueDate >= nowSec - 14 * 86400)
+    .sort((a, b) => (a.dueDate || 9e12) - (b.dueDate || 9e12))
+    .slice(0, 16);
+  if (assigns.length) {
+    lines.push("\nЗадания из Электронного ЮУрГУ:");
+    assigns.forEach(a => {
+      const due = a.dueDate ? `${a.dueDate < nowSec ? "ПРОСРОЧЕНО " : "до "}${eduFmtEpoch(a.dueDate)}` : "без срока";
+      const intro = a.intro ? `: ${a.intro.replace(/\n/g, " ").slice(0, 160)}` : "";
+      lines.push(`- [${a.courseName}] ${a.name} (${due})${intro}`);
+    });
+  }
+  const quizzes = (snap.quizzes || []).filter(q => !q.timeClose || q.timeClose >= nowSec - 7 * 86400).slice(0, 10);
+  if (quizzes.length) {
+    lines.push("\nТесты:");
+    quizzes.forEach(q => lines.push(`- [${q.courseName}] ${q.name}${q.timeClose ? ` (до ${eduFmtEpoch(q.timeClose)})` : ""}`));
+  }
+  return lines.join("\n").slice(0, 3800);
+}
+
+function eduSendToAi(prompt) {
+  closeModal("eduDetailBg");
   state.section = 2;
   render({ animate: false });
-  sendAiMessage("Проанализируй материалы из Электронного ЮУрГУ (edu.susu.ru), которые я добавил в контекст: выдели главное, задания, сроки и помоги с решением.");
-});
+  sendAiMessage(prompt);
+}
+
+function renderEduLogin(anim) {
+  return `<div class="pane${anim ? " anim" : ""}">
+    <div class="panel" style="padding:18px">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
+        <div class="ai-hero-ic">${IC.book}</div>
+        <div>
+          <div style="font-size:17px;font-weight:700">Электронный ЮУрГУ</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">Курсы, задания, тесты, материалы и оценки</div>
+        </div>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px">Логин и пароль (Универис · edu.susu.ru)</div>
+      <input class="inp" id="eduLoginInp" type="text" autocomplete="username" placeholder="Логин от Универиса" value="${esc(state.eduDraftUser)}" style="width:100%;margin-bottom:8px">
+      <div style="position:relative;margin-bottom:10px">
+        <input class="inp" id="eduPassInp" type="password" autocomplete="current-password" placeholder="Пароль" value="${esc(state.eduDraftPass)}" style="width:100%;padding-right:44px;margin:0">
+        <button type="button" id="eduEyeBtn" aria-label="Показать пароль" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer">${IC.eye}</button>
+      </div>
+      <label style="display:flex;align-items:center;gap:9px;font-size:13px;color:var(--text2);margin-bottom:12px;cursor:pointer">
+        <input type="checkbox" id="eduRemChk" ${state.eduDraftRem ? "checked" : ""} style="width:17px;height:17px;accent-color:var(--accent)">
+        <span>Запомнить на этом устройстве</span>
+      </label>
+      ${state.eduError ? `<div style="font-size:12.5px;color:#FCA5A5;background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.42);border-radius:12px;padding:10px 12px;margin-bottom:12px">${esc(state.eduError)}</div>` : ""}
+      <button type="button" class="btn-primary" id="eduSubmitBtn" ${state.eduBusy ? "disabled" : ""} style="margin:0 0 10px">${state.eduBusy ? "Входим в Электронный ЮУрГУ…" : "Войти в Электронный ЮУрГУ"}</button>
+      <div style="display:flex;gap:8px;margin-bottom:12px">
+        <button type="button" class="btn-ghost" id="eduDemoBtn" style="margin:0;flex:1">Демо-режим</button>
+        <a class="btn-ghost" href="https://edu.susu.ru/login" target="_blank" rel="noopener" style="margin:0;flex:1;color:var(--muted)">Открыть сайт ↗</a>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);line-height:1.45">
+        Прямое защищённое подключение к Moodle API <b>edu.susu.ru</b> прямо внутри приложения, без перехода на сайт и без посредников. Пароль хранится только на вашем устройстве.
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderEduCourses(anim) {
+  const snap = state.eduSnap;
+  if (state.eduSelectedCourseId !== null) {
+    const cr = (snap.courses || []).find(c => c.id === state.eduSelectedCourseId);
+    if (cr) return renderEduCourseDetail(snap, cr, anim);
+  }
+  const nowSec = Math.floor(Date.now() / 1000);
+  const overdueCnt = (snap.assignments || []).filter(a => a.dueDate > 0 && a.dueDate < nowSec).length;
+  const stats = `${(snap.courses || []).length} курс. · ${(snap.assignments || []).length} зад. · ${(snap.quizzes || []).length} тест.${overdueCnt ? ` · ${overdueCnt} проср.` : ""}`;
+  const gradeMap = Object.fromEntries((snap.courseGrades || []).map(g => [g.courseId, g.grade]));
+
+  let html = `<div class="pane${anim ? " anim" : ""}">
+    <div class="edu-hero">
+      <div class="edu-hero-top">
+        <div style="min-width:0">
+          <div style="font-size:15.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(snap.fullName || "Электронный ЮУрГУ")}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">${esc(stats)}</div>
+        </div>
+        <button type="button" class="edu-ai-btn" id="eduHeroAiBtn">${IC.spark}<span>В ИИ</span></button>
+      </div>
+      ${snap.isDemo ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:9px;border-top:1px solid var(--border-soft)">
+        <span style="font-size:11.5px;color:var(--accent)">Демо-режим · пример курсов ЮУрГУ</span>
+        <button type="button" class="pill" id="eduExitDemoBtn" style="cursor:pointer">Войти</button>
+      </div>` : ""}
+    </div>`;
+
+  if (!(snap.courses || []).length) {
+    html += `<div class="empty">У вас пока нет доступных курсов в Электронном ЮУрГУ.</div></div>`;
+    return html;
+  }
+
+  for (const cr of snap.courses) {
+    const gr = gradeMap[cr.id];
+    const hasGr = gr && gr !== "-" && gr !== "—";
+    const aCnt = (snap.assignments || []).filter(a => a.courseId === cr.id).length;
+    const qCnt = (snap.quizzes || []).filter(q => q.courseId === cr.id).length;
+    const meta = [cr.shortName && cr.shortName !== cr.fullName ? cr.shortName : "", aCnt ? `${aCnt} зад.` : "", qCnt ? `${qCnt} тест.` : ""].filter(Boolean).join(" · ");
+    const pct = (cr.progress !== null && cr.progress !== undefined) ? Math.max(0, Math.min(100, Math.round(cr.progress))) : null;
+    html += `<button type="button" class="edu-card" data-educourse="${cr.id}">
+      <div class="edu-card-row">
+        <div style="min-width:0;flex:1">
+          <div class="edu-card-title">${esc(cr.fullName)}</div>
+          ${meta ? `<div class="edu-card-sub" style="margin-top:2px">${esc(meta)}</div>` : ""}
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+          ${hasGr ? `<span class="pill">${esc(gr)}</span>` : ""}
+          <span style="color:var(--muted);display:flex">${IC.chevR}</span>
+        </div>
+      </div>
+      ${pct !== null ? `<div class="edu-pbar-row"><div class="edu-pbar"><i style="width:${pct}%"></i></div><span style="font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums">${pct}%</span></div>` : ""}
+    </button>`;
+  }
+  return html + `</div>`;
+}
+
+function renderEduCourseDetail(snap, cr, anim) {
+  const detail = snap.courseDetails && snap.courseDetails[cr.id];
+  const sub = state.eduCourseSubTab;
+  let html = `<div class="pane${anim ? " anim" : ""}">
+    <div class="edu-back-row">
+      <button type="button" class="edu-back-btn" id="eduCourseBackBtn">${IC.chevL}<span>Все курсы</span></button>
+      <button type="button" class="edu-ai-btn" id="eduCourseAiBtn">${IC.spark}<span>Разобрать в ИИ</span></button>
+    </div>
+    <div class="edu-hero">
+      <div style="font-size:16px;font-weight:700;line-height:1.3">${esc(cr.fullName)}</div>
+      ${cr.summary ? `<div style="font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.45">${esc(cr.summary)}</div>` : ""}
+    </div>
+    <div class="sub-seg" style="margin-bottom:10px">
+      <button type="button" class="${sub === 0 ? "on" : ""}" data-educsub="0">Темы и материалы</button>
+      <button type="button" class="${sub === 1 ? "on" : ""}" data-educsub="1">Оценки по курсу</button>
+    </div>`;
+
+  if (state.eduCourseBusy) {
+    html += `<div class="empty">Загружаем материалы курса из edu.susu.ru…</div></div>`;
+    return html;
+  }
+  if (state.eduCourseError) {
+    html += `<div class="empty">${esc(state.eduCourseError)}<div style="margin-top:10px"><button type="button" class="btn-ghost" id="eduCourseRetryBtn" style="margin:0;width:auto;display:inline-flex;padding:8px 16px">Повторить</button></div></div></div>`;
+    return html;
+  }
+  if (!detail) {
+    html += `<div class="empty">Нет данных по курсу.</div></div>`;
+    return html;
+  }
+
+  if (sub === 0) {
+    if (!(detail.sections || []).length) {
+      html += `<div class="empty">В этом курсе пока нет опубликованных разделов.</div>`;
+    } else {
+      detail.sections.forEach((sec, si) => {
+        html += `<div class="panel" style="padding:14px;margin-bottom:10px">
+          <div style="font-size:14px;font-weight:700;margin-bottom:${sec.summary ? "4px" : "2px"}">${esc(sec.name)}</div>
+          ${sec.summary ? `<div style="font-size:12px;color:var(--muted);line-height:1.4;margin-bottom:6px">${esc(sec.summary)}</div>` : ""}
+          <div class="edu-mod-list">
+            ${(sec.modules || []).map((m, mi) => {
+              const typeLbl = eduModTypeLabel(m.modName, m.modPlural);
+              const done = m.completionState === 1 ? " · Выполнено" : "";
+              const fCnt = (m.files || []).length ? ` · ${m.files.length} файл.` : "";
+              return `<button type="button" class="edu-mod-row" data-edumod="${si}:${mi}">
+                <span style="color:var(--accent);display:flex;flex-shrink:0">${m.modName === "assign" ? IC.edit : m.modName === "quiz" ? IC.spark : IC.report}</span>
+                <span style="flex:1;min-width:0">
+                  <span style="display:block;font-size:13.5px;font-weight:600;line-height:1.3">${esc(m.name)}</span>
+                  <span style="display:block;font-size:11.5px;color:var(--muted);margin-top:2px">${esc(typeLbl + fCnt + done)}</span>
+                </span>
+                <span style="color:var(--muted);display:flex;flex-shrink:0">${IC.chevR}</span>
+              </button>`;
+            }).join("")}
+          </div>
+        </div>`;
+      });
+    }
+  } else {
+    if (!(detail.gradeItems || []).length) {
+      html += `<div class="empty">В журнале курса пока нет оценок.</div>`;
+    } else {
+      detail.gradeItems.forEach(gi => {
+        const subParts = [gi.rangeText ? `диапазон ${gi.rangeText}` : "", gi.percentageFormatted].filter(Boolean).join(" · ");
+        html += `<div class="edu-card" style="cursor:default">
+          <div class="edu-card-row">
+            <div style="min-width:0;flex:1">
+              <div class="edu-card-title" style="font-size:13.5px">${esc(gi.itemName)}</div>
+              ${subParts ? `<div class="edu-card-sub">${esc(subParts)}</div>` : ""}
+            </div>
+            <span class="pill">${esc(gi.gradeFormatted || "—")}</span>
+          </div>
+          ${gi.feedback ? `<div style="font-size:12px;color:var(--text2);margin-top:4px;line-height:1.4">${esc(gi.feedback)}</div>` : ""}
+        </div>`;
+      });
+    }
+  }
+  return html + `</div>`;
+}
+
+function renderEduTasks(anim) {
+  const snap = state.eduSnap;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const assigns = snap.assignments || [];
+  const overdue = assigns.filter(a => a.dueDate > 0 && a.dueDate < nowSec).sort((a, b) => a.dueDate - b.dueDate);
+  const upcoming = assigns.filter(a => a.dueDate >= nowSec).sort((a, b) => a.dueDate - b.dueDate);
+  const noDate = assigns.filter(a => !a.dueDate);
+  const quizzes = [...(snap.quizzes || [])].sort((a, b) => (a.timeClose || 9e12) - (b.timeClose || 9e12));
+
+  const renderGroup = (title, list) => {
+    if (!list.length) return "";
+    return `<div class="edu-sec-hd">${title}</div>` + list.map(a => {
+      const rel = eduFmtRelDue(a.dueDate);
+      const foot = [a.dueDate ? `Срок: ${eduFmtEpoch(a.dueDate)}` : "", a.maxGrade ? `Макс. ${Math.round(a.maxGrade)} б.` : "", (a.files || []).length ? `${a.files.length} файл.` : ""].filter(Boolean).join(" · ");
+      return `<button type="button" class="edu-card" data-eduassign="${a.id}">
+        <div class="edu-card-row">
+          <span style="font-size:11.5px;font-weight:700;color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.courseName)}</span>
+          <span style="font-size:11px;flex-shrink:0" class="${rel.cls}">${esc(rel.text)}</span>
+        </div>
+        <div class="edu-card-title">${esc(a.name)}</div>
+        ${a.intro ? `<div class="edu-card-sub" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(a.intro.replace(/\n/g, " "))}</div>` : ""}
+        ${foot ? `<div style="font-size:11px;color:var(--dim)">${esc(foot)}</div>` : ""}
+      </button>`;
+    }).join("");
+  };
+
+  let html = `<div class="pane${anim ? " anim" : ""}">`;
+  html += renderGroup("Просроченные задания", overdue);
+  html += renderGroup("Предстоящие задания", upcoming);
+  html += renderGroup("Задания без срока", noDate);
+  if (quizzes.length) {
+    html += `<div class="edu-sec-hd">Тесты и контрольные</div>` + quizzes.map(q => {
+      const meta = [q.timeClose ? `До ${eduFmtEpoch(q.timeClose)}` : "Без срока закрытия", q.timeLimitSec ? `${Math.round(q.timeLimitSec / 60)} мин` : "", q.attempts ? `попыток: ${q.attempts}` : ""].filter(Boolean).join(" · ");
+      return `<button type="button" class="edu-card" data-eduquiz="${q.id}">
+        <div style="font-size:11.5px;font-weight:700;color:var(--accent)">${esc(q.courseName)}</div>
+        <div class="edu-card-title">${esc(q.name)}</div>
+        <div class="edu-card-sub">${esc(meta)}</div>
+      </button>`;
+    }).join("");
+  }
+  if (!assigns.length && !quizzes.length) {
+    html += `<div class="empty">Актуальных заданий и тестов пока не найдено.</div>`;
+  }
+  return html + `</div>`;
+}
+
+function renderEduGrades(anim) {
+  const snap = state.eduSnap;
+  const grades = snap.courseGrades || [];
+  let html = `<div class="pane${anim ? " anim" : ""}">`;
+  if (!grades.length) {
+    return html + `<div class="empty">В журнале Электронного ЮУрГУ пока нет итоговых оценок по курсам.</div></div>`;
+  }
+  html += `<div style="font-size:12px;color:var(--muted);margin:0 2px 10px">Нажмите на любой курс, чтобы открыть подробную ведомость по всем работам.</div>`;
+  for (const g of grades) {
+    const hasGr = g.grade && g.grade !== "-" && g.grade !== "—";
+    html += `<button type="button" class="edu-card" data-edugradecourse="${g.courseId}">
+      <div class="edu-card-row">
+        <div style="min-width:0;flex:1">
+          <div class="edu-card-title">${esc(g.courseName)}</div>
+          ${g.rank > 0 ? `<div class="edu-card-sub">Рейтинг в курсе: #${g.rank}</div>` : ""}
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+          <span class="pill" style="${hasGr ? "" : "opacity:.6"}">${esc(g.grade || "—")}</span>
+          <span style="color:var(--muted);display:flex">${IC.chevR}</span>
+        </div>
+      </div>
+    </button>`;
+  }
+  return html + `</div>`;
+}
+
+function renderEduFeed(anim) {
+  const snap = state.eduSnap;
+  let html = `<div class="pane${anim ? " anim" : ""}">
+    <div class="edu-hero">
+      <div style="font-size:15.5px;font-weight:700">${esc(snap.fullName || "Студент ЮУрГУ")}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:3px">${snap.isDemo ? "Демо-режим · edu.susu.ru" : `${esc(snap.siteName)} · @${esc(snap.username)}`}</div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        ${!snap.isDemo ? `<button type="button" class="btn-primary" id="eduFeedRefreshBtn" style="margin:0;flex:1">Обновить</button>` : ""}
+        <button type="button" class="${snap.isDemo ? "btn-primary" : "btn-ghost"}" id="eduFeedLogoutBtn" style="margin:0;flex:1">${snap.isDemo ? "Войти в свой аккаунт" : "Выйти"}</button>
+      </div>
+    </div>`;
+
+  if ((snap.events || []).length) {
+    html += `<div class="edu-sec-hd">Ближайшие события календаря</div>`;
+    snap.events.slice(0, 12).forEach(ev => {
+      const rel = eduFmtRelDue(ev.dueDate);
+      html += `<div class="edu-card" style="cursor:default">
+        <div class="edu-card-row">
+          <span style="font-size:11.5px;font-weight:700;color:var(--accent)">${esc(ev.courseName || "Календарь")}</span>
+          <span style="font-size:11px" class="${rel.cls}">${esc(rel.text)}</span>
+        </div>
+        <div class="edu-card-title">${esc(ev.name)}</div>
+        <div class="edu-card-sub">${esc(eduFmtEpoch(ev.dueDate))}</div>
+      </div>`;
+    });
+  }
+  if ((snap.notifications || []).length) {
+    html += `<div class="edu-sec-hd">Уведомления портала</div>`;
+    snap.notifications.slice(0, 12).forEach(n => {
+      html += `<div class="edu-card" style="cursor:default">
+        <div class="edu-card-title" style="font-size:13.5px">${esc(n.subject)}</div>
+        ${n.body ? `<div class="edu-card-sub" style="line-height:1.4">${esc(n.body)}</div>` : ""}
+        ${n.timeCreated ? `<div style="font-size:11px;color:var(--dim)">${esc(eduFmtEpoch(n.timeCreated))}</div>` : ""}
+      </div>`;
+    });
+  }
+  if (!(snap.events || []).length && !(snap.notifications || []).length) {
+    html += `<div class="empty">Событий и уведомлений пока нет.</div>`;
+  }
+  return html + `</div>`;
+}
+
+function eduFileRowHtml(f) {
+  const sz = eduFmtSize(f.sizeBytes);
+  return `<a class="edu-file-row" href="${esc(f.url)}" target="_blank" rel="noopener">
+    <span style="color:var(--accent);display:flex;flex-shrink:0">${IC.dl}</span>
+    <span style="flex:1;min-width:0">
+      <span style="display:block;font-size:13px;font-weight:500;word-break:break-word">${esc(f.name)}</span>
+      ${sz ? `<span style="display:block;font-size:11px;color:var(--muted)">${esc(sz)}</span>` : ""}
+    </span>
+  </a>`;
+}
+
+function openEduAssignmentModal(assignId) {
+  const snap = state.eduSnap;
+  if (!snap) return;
+  const a = (snap.assignments || []).find(x => x.id === assignId);
+  if (!a) return;
+  document.getElementById("eduDetailTitle").textContent = a.name;
+  const rel = eduFmtRelDue(a.dueDate);
+  const body = document.getElementById("eduDetailBody");
+  body.innerHTML = `
+    <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:8px">${esc(a.courseName)}</div>
+    <div style="background:var(--raised);border:1px solid var(--border-soft);border-radius:13px;padding:11px 12px;font-size:13px;line-height:1.5;margin-bottom:10px">
+      <div>Срок сдачи: <b>${esc(eduFmtEpoch(a.dueDate))}</b> <span class="${rel.cls}">(${esc(rel.text)})</span></div>
+      ${a.maxGrade ? `<div>Макс. балл: <b>${Math.round(a.maxGrade)}</b></div>` : ""}
+      <div id="eduSubStatusLine" style="margin-top:4px;color:var(--muted)">${snap.isDemo ? "Статус: Не сдано (демо)" : "Проверяем статус сдачи…"}</div>
+    </div>
+    ${a.intro ? `<div style="font-size:13.5px;color:var(--text2);line-height:1.5;white-space:pre-line;margin-bottom:12px">${esc(a.intro)}</div>` : ""}
+    ${(a.files || []).length ? `<div class="edu-sec-hd" style="margin-top:0">Прикреплённые файлы</div>${a.files.map(eduFileRowHtml).join("")}` : ""}
+    <button type="button" class="btn-primary" id="eduModalAiBtn" style="margin-top:8px">${IC.spark}<span>Разобрать и помочь выполнить в ИИ</span></button>
+    ${a.cmId ? `<a class="btn-ghost" href="${EDU_BASE_URL}/mod/assign/view.php?id=${a.cmId}" target="_blank" rel="noopener" style="margin-top:8px;color:var(--muted)">Открыть задание в браузере ↗</a>` : ""}
+  `;
+  document.getElementById("eduModalAiBtn")?.addEventListener("click", () => {
+    eduSendToAi(`Помоги выполнить задание «${a.name}» по курсу «${a.courseName}» из Электронного ЮУрГУ.${a.intro ? `\nУсловие:\n${a.intro.slice(0, 900)}` : ""}`);
+  });
+  openModal("eduDetailBg");
+  if (!snap.isDemo) {
+    eduFetchSubmissionStatus(a.id).then(st => {
+      const el = document.getElementById("eduSubStatusLine");
+      if (!el) return;
+      if (!st) { el.textContent = "Статус сдачи: нет данных"; return; }
+      const parts = [`Статус: ${st.status}`];
+      if (st.gradingStatus) parts.push(st.gradingStatus);
+      if (st.gradeText) parts.push(`Оценка: ${st.gradeText}`);
+      if (st.feedback) parts.push(`Комментарий: ${st.feedback}`);
+      el.style.color = "var(--text)";
+      el.textContent = parts.join(" · ");
+    });
+  }
+}
+
+function openEduQuizModal(quizId) {
+  const snap = state.eduSnap;
+  if (!snap) return;
+  const q = (snap.quizzes || []).find(x => x.id === quizId);
+  if (!q) return;
+  document.getElementById("eduDetailTitle").textContent = q.name;
+  const rows = [
+    q.timeOpen ? `Открывается: ${eduFmtEpoch(q.timeOpen)}` : "",
+    q.timeClose ? `Закрывается: ${eduFmtEpoch(q.timeClose)}` : "Без даты закрытия",
+    q.timeLimitSec ? `Ограничение времени: ${Math.round(q.timeLimitSec / 60)} мин` : "",
+    q.attempts ? `Попыток: ${q.attempts}` : "",
+    q.maxGrade ? `Макс. балл: ${Math.round(q.maxGrade)}` : ""
+  ].filter(Boolean);
+  document.getElementById("eduDetailBody").innerHTML = `
+    <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:8px">${esc(q.courseName)}</div>
+    <div style="background:var(--raised);border:1px solid var(--border-soft);border-radius:13px;padding:11px 12px;font-size:13px;line-height:1.55;margin-bottom:10px">
+      ${rows.map(r => `<div>${esc(r)}</div>`).join("")}
+    </div>
+    ${q.intro ? `<div style="font-size:13.5px;color:var(--text2);line-height:1.5;white-space:pre-line;margin-bottom:12px">${esc(q.intro)}</div>` : ""}
+    <button type="button" class="btn-primary" id="eduModalAiBtn" style="margin-top:6px">${IC.spark}<span>Подготовиться к тесту с ИИ</span></button>
+    ${q.cmId ? `<a class="btn-ghost" href="${EDU_BASE_URL}/mod/quiz/view.php?id=${q.cmId}" target="_blank" rel="noopener" style="margin-top:8px;color:var(--muted)">Пройти тест в браузере ↗</a>` : ""}
+  `;
+  document.getElementById("eduModalAiBtn")?.addEventListener("click", () => {
+    eduSendToAi(`Помоги быстро подготовиться к тесту «${q.name}» по курсу «${q.courseName}» из Электронного ЮУрГУ: дай краткую шпаргалку, ключевые формулы и 5 тренировочных вопросов с ответами.`);
+  });
+  openModal("eduDetailBg");
+}
+
+function openEduModuleModal(course, mod) {
+  if (mod.modName === "assign" && mod.instanceId) {
+    const a = (state.eduSnap.assignments || []).find(x => x.id === mod.instanceId || x.cmId === mod.id);
+    if (a) { openEduAssignmentModal(a.id); return; }
+  }
+  if (mod.modName === "quiz" && mod.instanceId) {
+    const q = (state.eduSnap.quizzes || []).find(x => x.id === mod.instanceId || x.cmId === mod.id);
+    if (q) { openEduQuizModal(q.id); return; }
+  }
+  document.getElementById("eduDetailTitle").textContent = mod.name;
+  document.getElementById("eduDetailBody").innerHTML = `
+    <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:8px">${esc(course.fullName)} · ${esc(eduModTypeLabel(mod.modName, mod.modPlural))}</div>
+    ${mod.description ? `<div style="font-size:13.5px;color:var(--text2);line-height:1.5;white-space:pre-line;margin-bottom:12px">${esc(mod.description)}</div>` : ""}
+    ${(mod.files || []).length ? `<div class="edu-sec-hd" style="margin-top:0">Файлы материала</div>${mod.files.map(eduFileRowHtml).join("")}` : ""}
+    <button type="button" class="btn-primary" id="eduModalAiBtn" style="margin-top:8px">${IC.spark}<span>Объяснить тему в ИИ</span></button>
+    ${mod.url ? `<a class="btn-ghost" href="${esc(mod.url)}" target="_blank" rel="noopener" style="margin-top:8px;color:var(--muted)">Открыть в браузере ↗</a>` : ""}
+  `;
+  document.getElementById("eduModalAiBtn")?.addEventListener("click", () => {
+    eduSendToAi(`Объясни понятно и кратко тему «${mod.name}» по курсу «${course.fullName}» из Электронного ЮУрГУ.${mod.description ? `\nКонтекст: ${mod.description.slice(0, 600)}` : ""}`);
+  });
+  openModal("eduDetailBg");
+}
 
 function render(opts = {}) {
   const anim = !!opts.animate;
@@ -7247,7 +8278,98 @@ function render(opts = {}) {
   updateHeader();
   const host = document.getElementById("host");
   if (state.section === 3) {
-    ensureEduHostMounted();
+    if (!state.eduSnap) host.innerHTML = renderEduLogin(anim);
+    else host.innerHTML = state.eduTab === 0 ? renderEduCourses(anim) : state.eduTab === 1 ? renderEduTasks(anim) : state.eduTab === 2 ? renderEduGrades(anim) : renderEduFeed(anim);
+
+    const syncEduDraft = () => {
+      const uEl = document.getElementById("eduLoginInp");
+      const pEl = document.getElementById("eduPassInp");
+      const rEl = document.getElementById("eduRemChk");
+      if (uEl) state.eduDraftUser = uEl.value;
+      if (pEl) state.eduDraftPass = pEl.value;
+      if (rEl) state.eduDraftRem = !!rEl.checked;
+    };
+    const euInp = document.getElementById("eduLoginInp");
+    const epInp = document.getElementById("eduPassInp");
+    const erChk = document.getElementById("eduRemChk");
+    if (euInp) euInp.addEventListener("input", syncEduDraft);
+    if (epInp) epInp.addEventListener("input", syncEduDraft);
+    if (erChk) erChk.addEventListener("change", syncEduDraft);
+    document.getElementById("eduEyeBtn")?.addEventListener("click", () => {
+      if (!epInp) return;
+      const show = epInp.type === "password";
+      epInp.type = show ? "text" : "password";
+      document.getElementById("eduEyeBtn").innerHTML = show ? IC.eyeOff : IC.eye;
+    });
+    const eduSub = document.getElementById("eduSubmitBtn");
+    if (eduSub) eduSub.addEventListener("click", () => {
+      syncEduDraft();
+      performWebEduLogin(euInp?.value || "", epInp?.value || "", !!erChk?.checked);
+    });
+    if (euInp) euInp.addEventListener("keydown", e => { if (e.key === "Enter" && epInp) epInp.focus(); });
+    if (epInp) epInp.addEventListener("keydown", e => { if (e.key === "Enter" && eduSub) eduSub.click(); });
+    document.getElementById("eduDemoBtn")?.addEventListener("click", () => {
+      tgHaptic("light");
+      state.eduSnap = eduMakeDemoSnapshot();
+      state.eduTab = 0;
+      state.eduSelectedCourseId = null;
+      document.querySelectorAll("#eduSegBar button").forEach(x => x.classList.toggle("on", Number(x.dataset.edutab) === 0));
+      render({ animate: true });
+    });
+    document.getElementById("eduExitDemoBtn")?.addEventListener("click", () => { tgHaptic("light"); logoutWebEdu(); });
+    document.getElementById("eduHeroAiBtn")?.addEventListener("click", () => {
+      tgHaptic("light");
+      eduSendToAi("Проанализируй мои курсы, задания, дедлайны и оценки из Электронного ЮУрГУ (edu.susu.ru): что нужно сдать в первую очередь и как всё закрыть?");
+    });
+    document.getElementById("eduCourseBackBtn")?.addEventListener("click", () => {
+      tgHaptic("light");
+      state.eduSelectedCourseId = null;
+      state.eduCourseError = "";
+      render({ animate: true });
+    });
+    document.getElementById("eduCourseAiBtn")?.addEventListener("click", () => {
+      const cr = (state.eduSnap?.courses || []).find(c => c.id === state.eduSelectedCourseId);
+      if (cr) {
+        tgHaptic("light");
+        eduSendToAi(`Разбери курс «${cr.fullName}» из Электронного ЮУрГУ: какие задания, тесты и темы сейчас актуальны, и помоги составить план закрытия.`);
+      }
+    });
+    document.getElementById("eduCourseRetryBtn")?.addEventListener("click", () => {
+      if (state.eduSelectedCourseId !== null) eduOpenCourse(state.eduSelectedCourseId, state.eduCourseSubTab);
+    });
+    host.querySelectorAll("[data-educourse]").forEach(el => el.addEventListener("click", () => {
+      tgHaptic("light");
+      eduOpenCourse(Number(el.dataset.educourse), 0);
+    }));
+    host.querySelectorAll("[data-edugradecourse]").forEach(el => el.addEventListener("click", () => {
+      tgHaptic("light");
+      eduOpenCourse(Number(el.dataset.edugradecourse), 1);
+    }));
+    host.querySelectorAll("[data-educsub]").forEach(el => el.addEventListener("click", () => {
+      const sub = Number(el.dataset.educsub);
+      if (state.eduCourseSubTab !== sub) {
+        tgHaptic("light");
+        state.eduCourseSubTab = sub;
+        render({ animate: false });
+      }
+    }));
+    host.querySelectorAll("[data-edumod]").forEach(el => el.addEventListener("click", () => {
+      const [si, mi] = el.dataset.edumod.split(":").map(Number);
+      const cr = (state.eduSnap?.courses || []).find(c => c.id === state.eduSelectedCourseId);
+      const det = state.eduSnap?.courseDetails?.[state.eduSelectedCourseId];
+      const mod = det?.sections?.[si]?.modules?.[mi];
+      if (cr && mod) { tgHaptic("light"); openEduModuleModal(cr, mod); }
+    }));
+    host.querySelectorAll("[data-eduassign]").forEach(el => el.addEventListener("click", () => {
+      tgHaptic("light");
+      openEduAssignmentModal(Number(el.dataset.eduassign));
+    }));
+    host.querySelectorAll("[data-eduquiz]").forEach(el => el.addEventListener("click", () => {
+      tgHaptic("light");
+      openEduQuizModal(Number(el.dataset.eduquiz));
+    }));
+    document.getElementById("eduFeedRefreshBtn")?.addEventListener("click", () => { tgHaptic("light"); refreshWebEdu(); });
+    document.getElementById("eduFeedLogoutBtn")?.addEventListener("click", () => { tgHaptic("medium"); logoutWebEdu(); });
     return;
   }
   if (state.section === 2) {
@@ -7542,21 +8664,21 @@ function render(opts = {}) {
   }));
   host.querySelectorAll("[data-tmode]").forEach(el => el.addEventListener("click", () => {
     state.themeMode = el.dataset.tmode;
-    state.bgPreset = "";
-    state.liveBg = "";
     localStorage.setItem("chkpz_theme_mode", state.themeMode);
     localStorage.setItem("chkpz_light", state.themeMode === "light" ? "1" : "0");
-    localStorage.setItem("chkpz_bg_preset", "");
-    localStorage.setItem("chkpz_live_bg", "");
-    const nextLight = resolveEffectiveLight(state.themeMode);
-    if (state.themeMode === "light" || (nextLight && state.accent === 4)) {
-      state.accent = -1;
-      state.customColor = "#0284C7";
-      localStorage.setItem("chkpz_accent", "-1");
-      localStorage.setItem("chkpz_custom_color", "#0284C7");
-    } else if (state.themeMode === "dark") {
-      state.accent = 4;
-      localStorage.setItem("chkpz_accent", "4");
+    // Тема оформления меняется НЕЗАВИСИМО от выбранного стиля и живого фона;
+    // базовый акцент автоподбираем только в режиме «Стандарт».
+    if (!state.bgPreset && !state.liveBg) {
+      const nextLight = resolveEffectiveLight(state.themeMode);
+      if (state.themeMode === "light" || (nextLight && state.accent === 4)) {
+        state.accent = -1;
+        state.customColor = "#0284C7";
+        localStorage.setItem("chkpz_accent", "-1");
+        localStorage.setItem("chkpz_custom_color", "#0284C7");
+      } else if (state.themeMode === "dark") {
+        state.accent = 4;
+        localStorage.setItem("chkpz_accent", "4");
+      }
     }
     applyTheme(); render({ animate: false });
   }));
@@ -7567,12 +8689,6 @@ function render(opts = {}) {
     if (id) {
       state.bgPreset = "";
       localStorage.setItem("chkpz_bg_preset", "");
-      const spec = LIVE_BGS.find(x => x.id === id);
-      if (spec && spec.darkOnly && state.light) {
-        state.themeMode = "dark";
-        localStorage.setItem("chkpz_theme_mode", "dark");
-        localStorage.setItem("chkpz_light", "0");
-      }
     }
     applyTheme(); render({ animate: false });
   }));
@@ -7584,11 +8700,9 @@ function render(opts = {}) {
     localStorage.setItem("chkpz_live_bg", "");
     const p = DESIGN_PRESETS.find(x => x.id === pid);
     if (p) {
-      state.themeMode = p.light ? "light" : "dark";
+      // Выбор готового стиля НЕ меняет «Тему оформления» (тёмная / светлая / система / время).
       state.accent = -1;
       state.customColor = p.acc;
-      localStorage.setItem("chkpz_theme_mode", state.themeMode);
-      localStorage.setItem("chkpz_light", p.light ? "1" : "0");
       localStorage.setItem("chkpz_accent", "-1");
       localStorage.setItem("chkpz_custom_color", p.acc);
     } else {
@@ -8256,7 +9370,7 @@ document.getElementById("copyAddrBtn").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText("г. Челябинск, ул. Электростальская, 47а"); toast("Адрес скопирован"); } catch (_) {}
 });
 
-const ALL_MODALS = ["modalBg", "searchBg", "noteBg", "qrBg", "statsBg", "evBg", "routeBg", "sgoCalcBg", "sgoAssignBg", "aiModelModalBg", "aiAttachModalBg", "eduAiModalBg"];
+const ALL_MODALS = ["modalBg", "searchBg", "noteBg", "qrBg", "statsBg", "evBg", "routeBg", "sgoCalcBg", "sgoAssignBg", "aiModelModalBg", "aiAttachModalBg", "eduDetailBg"];
 function syncTgBackButton() {
   try {
     const bb = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.BackButton;
@@ -8323,6 +9437,8 @@ document.getElementById("aiPickFile").addEventListener("change", e => { if (e.ta
 
 document.getElementById("btnSgoRefresh").addEventListener("click", () => { tgHaptic("light"); refreshWebSgo(); });
 document.getElementById("btnSgoLogout").addEventListener("click", () => { tgHaptic("medium"); logoutWebSgo(); });
+document.getElementById("btnEduRefresh").addEventListener("click", () => { tgHaptic("light"); refreshWebEdu(); });
+document.getElementById("btnEduLogout").addEventListener("click", () => { tgHaptic("medium"); logoutWebEdu(); });
 document.getElementById("btnAiClear").addEventListener("click", () => {
   if (state.aiRecording) aiStopVoiceRecording(false);
   state.aiMessages = []; state.aiAttachments = []; state.aiDraft = ""; state.aiError = ""; saveAiHistory(); tgHaptic("light"); render({ animate: true });
@@ -8346,6 +9462,23 @@ document.querySelectorAll("#sgoSegBar button").forEach(b => b.addEventListener("
   document.querySelectorAll("#sgoSegBar button").forEach(x => x.classList.toggle("on", Number(x.dataset.sgotab) === t));
   render({ animate: true });
 }));
+document.querySelectorAll("#eduSegBar button").forEach(b => b.addEventListener("click", () => {
+  const t = Number(b.dataset.edutab);
+  if (state.eduTab === t) {
+    if (t === 0 && state.eduSelectedCourseId !== null) {
+      state.eduSelectedCourseId = null;
+      state.eduCourseError = "";
+      render({ animate: true });
+    }
+    return;
+  }
+  state.eduTab = t;
+  if (t !== 0) state.eduSelectedCourseId = null;
+  tgHaptic("light");
+  document.querySelectorAll("#eduSegBar button").forEach(x => x.classList.toggle("on", Number(x.dataset.edutab) === t));
+  window.scrollTo({ top: 0, behavior: "auto" });
+  render({ animate: true });
+}));
 document.querySelectorAll(".bottom-dock button").forEach(b => b.addEventListener("click", () => {
   const sec = Number(b.dataset.sec);
   if (state.section === sec) {
@@ -8360,7 +9493,7 @@ document.querySelectorAll(".bottom-dock button").forEach(b => b.addEventListener
     scrollAiToBottom(false);
   } else {
     window.scrollTo({ top: 0, behavior: "smooth" });
-    render({ animate: sec !== 3 });
+    render({ animate: true });
   }
 }));
 
@@ -8371,7 +9504,7 @@ function initTelegramApp() {
     tg.ready();
     tg.expand();
     const isGlass = !state.liveBg && state.bgPreset === "liquid_glass";
-    syncTelegramTheme(isGlass ? "#040814" : (state.light ? "#F5F5F4" : "#0B0B0D"));
+    syncTelegramTheme(isGlass ? (state.light ? "#EEF6FF" : "#040814") : (state.light ? "#F5F5F4" : "#0B0B0D"));
     if (tg.BackButton && typeof tg.BackButton.onClick === "function") {
       tg.BackButton.onClick(() => closeAllModals());
       syncTgBackButton();

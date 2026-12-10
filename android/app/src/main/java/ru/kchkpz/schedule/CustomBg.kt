@@ -242,7 +242,7 @@ object CustomBg {
         val th = hPx.coerceIn(320, 1280)
         val preset = presetById(Repo.bgPreset(c))
         if (preset != null) {
-            return renderPresetBitmap(preset, tw, th, cornerRadiusPx = 0f)
+            return renderPresetBitmap(preset, tw, th, cornerRadiusPx = 0f, light = light)
         }
         if (Repo.bgApplyApp(c)) {
             val src = loadSource(c)
@@ -268,7 +268,7 @@ object CustomBg {
         }
         val preset = presetById(Repo.bgPreset(c))
         if (preset != null) {
-            return renderPresetBitmap(preset, w, h, cornerRadiusPx = radius)
+            return renderPresetBitmap(preset, w, h, cornerRadiusPx = radius, light = light)
         }
         if (Repo.bgApplyWidget(c)) {
             val src = loadSource(c)
@@ -282,19 +282,30 @@ object CustomBg {
         return null
     }
 
-    /** Процедурный градиентный фон с мягкими неоновыми сферами для дизайнерского пресета. */
-    fun renderPresetBitmap(p: DesignPreset, targetW: Int, targetH: Int, cornerRadiusPx: Float): Bitmap {
-        if (p.id == "liquid_glass") return renderLiquidGlassBitmap(targetW, targetH, cornerRadiusPx)
+    /** Процедурный градиентный фон с мягкими неоновыми сферами для дизайнерского пресета (тёмный и светлый режимы). */
+    fun renderPresetBitmap(p: DesignPreset, targetW: Int, targetH: Int, cornerRadiusPx: Float, light: Boolean = false): Bitmap {
+        if (p.id == "liquid_glass") return renderLiquidGlassBitmap(targetW, targetH, cornerRadiusPx, light)
         val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val wf = targetW.toFloat()
         val hf = targetH.toFloat()
         val rect = RectF(0f, 0f, wf, hf)
 
+        val cols = if (light && !p.light) {
+            when (p.id) {
+                "cyberpunk" -> intArrayOf(Color.parseColor("#ECFEFF"), Color.parseColor("#F5F3FF"), Color.parseColor("#FDF4FF"))
+                "crimson" -> intArrayOf(Color.parseColor("#FFF1F2"), Color.parseColor("#FFE4E6"), Color.parseColor("#FFF7ED"))
+                "matrix" -> intArrayOf(Color.parseColor("#ECFDF5"), Color.parseColor("#D1FAE5"), Color.parseColor("#ECFEFF"))
+                "sakura" -> intArrayOf(Color.parseColor("#FDF2F8"), Color.parseColor("#FCE7F3"), Color.parseColor("#F5F3FF"))
+                else -> intArrayOf(Color.parseColor("#F4F8FF"), Color.parseColor("#EEF2FF"), Color.parseColor("#F8FAFC"))
+            }
+        } else {
+            intArrayOf(p.bgTop, p.bgMid, p.bgBot)
+        }
         val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, wf * 0.65f, hf,
-                intArrayOf(p.bgTop, p.bgMid, p.bgBot),
+                cols,
                 floatArrayOf(0f, 0.52f, 1f),
                 Shader.TileMode.CLAMP
             )
@@ -302,10 +313,14 @@ object CustomBg {
         if (cornerRadiusPx > 0f) canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, basePaint)
         else canvas.drawRect(rect, basePaint)
 
+        fun soften(col: Int): Int = if (light && !p.light) {
+            Color.argb((Color.alpha(col) * 0.55f).toInt().coerceIn(28, 86), Color.red(col), Color.green(col), Color.blue(col))
+        } else col
+
         val g1 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
                 wf * 0.90f, hf * 0.12f, maxOf(wf, hf) * 0.72f,
-                intArrayOf(p.glow1, Color.TRANSPARENT),
+                intArrayOf(soften(p.glow1), Color.TRANSPARENT),
                 floatArrayOf(0f, 1f),
                 Shader.TileMode.CLAMP
             )
@@ -313,7 +328,7 @@ object CustomBg {
         val g2 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
                 wf * 0.10f, hf * 0.88f, maxOf(wf, hf) * 0.68f,
-                intArrayOf(p.glow2, Color.TRANSPARENT),
+                intArrayOf(soften(p.glow2), Color.TRANSPARENT),
                 floatArrayOf(0f, 1f),
                 Shader.TileMode.CLAMP
             )
@@ -334,7 +349,7 @@ object CustomBg {
      * чтобы полупрозрачное стекло карточек над ними действительно «преломляло» свет.
      * Рисуется в программный Bitmap-канвас, поэтому BlurMaskFilter работает на всех API.
      */
-    private fun renderLiquidGlassBitmap(targetW: Int, targetH: Int, cornerRadiusPx: Float): Bitmap {
+    private fun renderLiquidGlassBitmap(targetW: Int, targetH: Int, cornerRadiusPx: Float, light: Boolean = false): Bitmap {
         val out = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val wf = targetW.toFloat()
@@ -354,6 +369,25 @@ object CustomBg {
                 shader = RadialGradient(cx, cy, r.coerceAtLeast(1f), intArrayOf(inner, mid, Color.TRANSPARENT), floatArrayOf(0f, midStop, 1f), Shader.TileMode.CLAMP)
             }
             canvas.drawRect(rect, p)
+        }
+
+        if (light) {
+            // Светлый Apple iOS 26 Liquid Glass: перламутровый небесно-ледяной аврора-фон
+            canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                isDither = true
+                shader = LinearGradient(0f, 0f, wf * 0.7f, hf, intArrayOf(c("#EEF6FF"), c("#DBEAFE"), c("#EEF2FF")), floatArrayOf(0f, 0.50f, 1f), Shader.TileMode.CLAMP)
+            })
+            blob(wf * 0.88f, hf * 0.08f, mx * 0.62f, c("#6638BDF8"), c("#220EA5E9"))
+            blob(wf * 0.08f, hf * 0.90f, mx * 0.64f, c("#52818CF8"), c("#1CA855F7"))
+            blob(wf * 0.16f, hf * 0.32f, mx * 0.46f, c("#4060A5FA"), c("#143B82F6"))
+            blob(wf * 0.90f, hf * 0.64f, mx * 0.42f, c("#32E879F9"), c("#10C084FC"))
+            blob(wf * 0.55f, hf * 0.98f, mx * 0.50f, c("#362DD4BF"), c("#1214B8A6"))
+            canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                isDither = true
+                shader = LinearGradient(0f, 0f, wf, hf * 0.6f, intArrayOf(c("#55FFFFFF"), Color.TRANSPARENT, c("#33FFFFFF")), floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP)
+            })
+            canvas.restore()
+            return out
         }
 
         // 1. База: обсидиан -> полуночный сапфир -> глубокий синий.

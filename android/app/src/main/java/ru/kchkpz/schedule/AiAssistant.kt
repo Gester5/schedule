@@ -215,6 +215,7 @@ class AiAssistantUi(
     private val act: Activity,
     private val getPal: () -> Palette,
     private val getSgoSnap: () -> SgoSnapshot?,
+    private val getEduSnap: () -> EduSusuSnapshot? = { null },
     private val haptic: (View) -> Unit,
     private val onStateChanged: () -> Unit,
     private val onScrollBottom: () -> Unit,
@@ -1220,7 +1221,7 @@ class AiAssistantUi(
         }
 
         try {
-            val eduCtx = EduSusuStore.buildAiContextText(act)
+            val eduCtx = EduSusuStore.buildAiContextText(act, getEduSnap())
             if (eduCtx.isNotBlank()) {
                 ctx.put("eduSusuText", eduCtx)
             }
@@ -2521,7 +2522,7 @@ class AiAssistantUi(
             root.addView(hero, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
 
             val hasSgo = getSgoSnap() != null
-            val hasEdu = EduSusuStore.load(act).hasData()
+            val hasEdu = (getEduSnap() ?: EduSusuStore.loadSnapshot(act)) != null
             val grp = Repo.group(act)
             val prompts = listOf(
                 Triple("Сделай мою домашку", if (hasSgo) "Из дневника СГО" else "Реши задания",

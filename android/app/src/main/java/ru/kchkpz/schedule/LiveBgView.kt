@@ -31,10 +31,10 @@ class LiveBgView @JvmOverloads constructor(
 
     companion object {
         fun chromeBarColor(mode: String, light: Boolean): Int? = when (mode) {
-            "ocean" -> Color.parseColor("#020612")
-            "sunset" -> Color.parseColor("#0D0819")
-            "stars" -> Color.parseColor("#03040A")
-            "aurora" -> Color.parseColor("#020610")
+            "ocean" -> Color.parseColor(if (light) "#E6F1FA" else "#020612")
+            "sunset" -> Color.parseColor(if (light) "#F6EDF4" else "#0D0819")
+            "stars" -> Color.parseColor(if (light) "#EBF0FA" else "#03040A")
+            "aurora" -> Color.parseColor(if (light) "#E6F5F4" else "#020610")
             "particles" -> Color.parseColor(if (light) "#ECECE9" else "#06070D")
             else -> null
         }
@@ -175,6 +175,7 @@ void main() {
 
     col = col / (1.0 + col * 0.32);
     col = max(col, vec3(0.008, 0.011, 0.028));
+    if (uLight > 0.5) col = mix(col, vec3(0.92, 0.94, 0.99), 0.78);
     gl_FragColor = vec4(col, 1.0);
 }
 """,
@@ -330,6 +331,7 @@ void main() {
 
     col = col / (1.0 + col * 0.28);
     col = pow(max(col, vec3(0.0)), vec3(0.95));
+    if (uLight > 0.5) col = mix(col, vec3(0.90, 0.96, 0.96), 0.76);
     gl_FragColor = vec4(col, 1.0);
 }
 """,
@@ -518,6 +520,7 @@ void main() {
 
     col = col / (1.0 + col * 0.25);
     col = pow(max(col, vec3(0.0)), vec3(0.95));
+    if (uLight > 0.5) col = mix(col, vec3(0.90, 0.95, 0.99), 0.76);
     gl_FragColor = vec4(col, 1.0);
 }
 """,
@@ -718,6 +721,7 @@ void main() {
 
     col = col / (1.0 + col * 0.26);
     col = pow(max(col, vec3(0.0)), vec3(0.94));
+    if (uLight > 0.5) col = mix(col, vec3(0.97, 0.93, 0.95), 0.74);
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 """,

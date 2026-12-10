@@ -38,8 +38,6 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -75,7 +73,15 @@ class MainActivity : Activity() {
     private lateinit var sgoReportsUi: NetSchoolReportsUi
     private lateinit var aiUi: AiAssistantUi
     private lateinit var eduUi: EduSusuUi
-    private var eduFileCallback: ValueCallback<Array<Uri>>? = null
+    private var eduTab = 0 // 0 = Курсы, 1 = Задания, 2 = Оценки, 3 = Лента
+    private var eduSnapshot: EduSusuSnapshot? = null
+    private var eduBusy = false
+    private var eduLoginError: String? = null
+    private var eduSelectedCourseId: Int? = null
+    private var eduCourseSubTab = 0 // 0 = Темы и материалы, 1 = Оценки по курсу
+    private var eduCourseLoading = false
+    private var eduCourseError: String? = null
+    private var eduAutoRefreshed = false
     private var pendingAiAttachKind: String? = null
     private var selectedDate: LocalDate? = null
     private var selectedBellGroup = 0 // 0 = Обычные, 1 = Вторник, 2 = Суббота
@@ -90,7 +96,6 @@ class MainActivity : Activity() {
         private const val REQ_AI_ATTACH = 2041
         private const val REQ_RECORD_AUDIO = 2042
         private const val REQ_AI_SPEECH = 2043
-        private const val REQ_EDU_FILE = 2044
         private const val PWA_BASE_URL = "https://gester5.github.io/schedule/"
         private const val APK_DOWNLOAD_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk"
         private const val COLLEGE_ADDRESS = "г. Челябинск, ул. Электростальская, 47а"
@@ -124,10 +129,13 @@ class MainActivity : Activity() {
     private lateinit var icSearch: ImageView
     private lateinit var btnSgoLogout: View
     private lateinit var icSgoLogout: ImageView
+    private lateinit var btnEduLogout: View
+    private lateinit var icEduLogout: ImageView
     private lateinit var btnAiClear: View
     private lateinit var icAiClear: ImageView
     private lateinit var segBar: View
     private lateinit var sgoSegBar: View
+    private lateinit var eduSegBar: View
     private lateinit var bottomDockDivider: View
     private lateinit var bottomDock: View
     private lateinit var navSchedule: View
@@ -143,7 +151,6 @@ class MainActivity : Activity() {
     private lateinit var navAiIc: ImageView
     private lateinit var navAiTxt: TextView
     private lateinit var aiPinnedBar: FrameLayout
-    private lateinit var eduContainer: FrameLayout
     private lateinit var pullIndicator: LinearLayout
     private lateinit var pullIc: ImageView
     private lateinit var pullTxt: TextView
@@ -187,6 +194,7 @@ class MainActivity : Activity() {
 
     private lateinit var tabViews: List<Triple<View, ImageView, TextView>>
     private lateinit var sgoTabViews: List<Triple<View, ImageView, TextView>>
+    private lateinit var eduTabViews: List<Triple<View, ImageView, TextView>>
 
     private val density get() = resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).toInt()
@@ -221,10 +229,13 @@ class MainActivity : Activity() {
         icSearch = findViewById(R.id.ic_search)
         btnSgoLogout = findViewById(R.id.btn_sgo_logout)
         icSgoLogout = findViewById(R.id.ic_sgo_logout)
+        btnEduLogout = findViewById(R.id.btn_edu_logout)
+        icEduLogout = findViewById(R.id.ic_edu_logout)
         btnAiClear = findViewById(R.id.btn_ai_clear)
         icAiClear = findViewById(R.id.ic_ai_clear)
         segBar = findViewById(R.id.seg_bar)
         sgoSegBar = findViewById(R.id.sgo_seg_bar)
+        eduSegBar = findViewById(R.id.edu_seg_bar)
         bottomDockDivider = findViewById(R.id.bottom_dock_divider)
         bottomDock = findViewById(R.id.bottom_dock)
         navSchedule = findViewById(R.id.nav_schedule)
@@ -240,7 +251,6 @@ class MainActivity : Activity() {
         navAiIc = findViewById(R.id.nav_ai_ic)
         navAiTxt = findViewById(R.id.nav_ai_txt)
         aiPinnedBar = findViewById(R.id.ai_pinned_bar)
-        eduContainer = findViewById(R.id.edu_container)
         pullIndicator = findViewById(R.id.pull_indicator)
         pullIc = findViewById(R.id.pull_ic)
         pullTxt = findViewById(R.id.pull_txt)
@@ -292,7 +302,15 @@ class MainActivity : Activity() {
             }
         }
 
+        eduTabViews = listOf(
+            Triple(findViewById(R.id.edu_tab_courses), findViewById(R.id.edu_tab_courses_ic), findViewById(R.id.edu_tab_courses_txt)),
+            Triple(findViewById(R.id.edu_tab_tasks), findViewById(R.id.edu_tab_tasks_ic), findViewById(R.id.edu_tab_tasks_txt)),
+            Triple(findViewById(R.id.edu_tab_grades), findViewById(R.id.edu_tab_grades_ic), findViewById(R.id.edu_tab_grades_txt)),
+            Triple(findViewById(R.id.edu_tab_feed), findViewById(R.id.edu_tab_feed_ic), findViewById(R.id.edu_tab_feed_txt))
+        )
+
         sgoSnapshot = NetSchoolStore.loadSnapshot(this)
+        eduSnapshot = EduSusuStore.loadSnapshot(this)
         sgoUi = NetSchoolUi(
             act = this,
             getPal = { pal },
@@ -318,6 +336,7 @@ class MainActivity : Activity() {
             act = this,
             getPal = { pal },
             getSgoSnap = { sgoSnapshot },
+            getEduSnap = { eduSnapshot },
             haptic = { v -> haptic(v) },
             onStateChanged = {
                 updateSectionChrome()
@@ -340,7 +359,25 @@ class MainActivity : Activity() {
         eduUi = EduSusuUi(
             act = this,
             getPal = { pal },
+            hasBackdrop = { CustomBg.hasActiveAppBackdrop(this) },
             haptic = { v -> haptic(v) },
+            onLoginSubmit = { un, pw, rem -> performEduLogin(un, pw, rem) },
+            onStartDemo = { startEduDemo() },
+            onExitDemoOrLogout = { handleEduExitOrLogout() },
+            onRefresh = { refreshEduNow(fromPull = false, silent = false) },
+            onOpenCourse = { cid, sub -> openEduCourse(cid, sub) },
+            onCloseCourse = {
+                eduSelectedCourseId = null
+                eduCourseError = null
+                renderCurrentTab(animate = true)
+                scrollView.post { scrollView.scrollTo(0, 0) }
+            },
+            onCourseSubTabChanged = { sub ->
+                if (eduCourseSubTab != sub) {
+                    eduCourseSubTab = sub
+                    renderCurrentTab(animate = false)
+                }
+            },
             onSendToAi = { prompt ->
                 mainSection = 2
                 updateBottomDock()
@@ -349,18 +386,6 @@ class MainActivity : Activity() {
                 updateHeader()
                 renderCurrentTab(animate = false, autoScrollAi = true)
                 aiUi.sendPrompt(prompt)
-            },
-            onRequestFileChooser = { callback, intent ->
-                try { eduFileCallback?.onReceiveValue(null) } catch (_: Exception) {}
-                eduFileCallback = callback
-                try {
-                    @Suppress("DEPRECATION")
-                    startActivityForResult(intent, REQ_EDU_FILE)
-                } catch (_: Exception) {
-                    try { eduFileCallback?.onReceiveValue(null) } catch (_: Exception) {}
-                    eduFileCallback = null
-                    Toast.makeText(this, "Не удалось открыть выбор файла", Toast.LENGTH_SHORT).show()
-                }
             }
         )
 
@@ -395,6 +420,23 @@ class MainActivity : Activity() {
                 }
             }
         }
+        eduTabViews.forEachIndexed { idx, (box, _, _) ->
+            box.setOnClickListener {
+                if (eduTab != idx) {
+                    haptic(box)
+                    eduTab = idx
+                    if (idx != 0) eduSelectedCourseId = null
+                    updateTabBar()
+                    renderCurrentTab(animate = true)
+                    scrollView.post { scrollView.scrollTo(0, 0) }
+                } else if (idx == 0 && eduSelectedCourseId != null) {
+                    haptic(box)
+                    eduSelectedCourseId = null
+                    renderCurrentTab(animate = true)
+                    scrollView.post { scrollView.scrollTo(0, 0) }
+                }
+            }
+        }
 
         attachPressScale(navSchedule)
         navSchedule.setOnClickListener { switchMainSection(0) }
@@ -407,6 +449,8 @@ class MainActivity : Activity() {
 
         attachPressScale(btnSgoLogout)
         btnSgoLogout.setOnClickListener { haptic(it); handleSgoExitOrLogout() }
+        attachPressScale(btnEduLogout)
+        btnEduLogout.setOnClickListener { haptic(it); handleEduExitOrLogout() }
         attachPressScale(btnAiClear)
         btnAiClear.setOnClickListener { haptic(it); aiUi.clearHistory() }
 
@@ -461,12 +505,14 @@ class MainActivity : Activity() {
         super.onDestroy()
         uiHandler.removeCallbacks(liveTick)
         if (::aiUi.isInitialized) aiUi.release()
-        if (::eduUi.isInitialized) eduUi.release()
     }
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (mainSection == 3 && ::eduUi.isInitialized && eduUi.goBack()) {
+        if (mainSection == 3 && eduSelectedCourseId != null) {
+            eduSelectedCourseId = null
+            eduCourseError = null
+            renderCurrentTab(animate = true)
             return
         }
         if (mainSection == 1 && sgoTab == 2 && ::sgoReportsUi.isInitialized && sgoReportsUi.closeReport()) {
@@ -511,13 +557,6 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_EDU_FILE) {
-            val cb = eduFileCallback
-            eduFileCallback = null
-            val res = WebChromeClient.FileChooserParams.parseResult(resultCode, data)
-            try { cb?.onReceiveValue(res) } catch (_: Exception) {}
-            return
-        }
         if (requestCode == REQ_AI_ATTACH && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             val kind = pendingAiAttachKind
@@ -662,7 +701,9 @@ class MainActivity : Activity() {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val thresholdPx = dp(62).toFloat()
         val maxPullPx = dp(86).toFloat()
-        val canPullScreen = mainSection == 0 || (mainSection == 1 && sgoSnapshot != null && sgoSnapshot?.isDemo != true)
+        val canPullScreen = mainSection == 0 ||
+            (mainSection == 1 && sgoSnapshot != null && sgoSnapshot?.isDemo != true) ||
+            (mainSection == 3 && eduSnapshot != null && eduSnapshot?.isDemo != true)
 
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -870,6 +911,8 @@ class MainActivity : Activity() {
         pal = Theme.current(this)
         val snowBar = if (pal.light && Repo.liveBg(this).isBlank() && Repo.bgPreset(this).isBlank() && !(CustomBg.hasPhoto(this) && Repo.bgApplyApp(this))) {
             Color.parseColor("#EFF6FF")
+        } else if (pal.light && pal.isGlass) {
+            Color.parseColor("#EEF6FF")
         } else null
         val barColor = LiveBgView.chromeBarColor(Repo.liveBg(this), pal.light) ?: snowBar ?: pal.bg
         window.statusBarColor = barColor
@@ -897,17 +940,19 @@ class MainActivity : Activity() {
         icSearch.setColorFilter(pal.text2)
         btnSgoLogout.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 10f, density))
         icSgoLogout.setColorFilter(pal.text2)
+        btnEduLogout.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 10f, density))
+        icEduLogout.setColorFilter(pal.text2)
         btnAiClear.background = pal.ripple(pal.box(pal.surfaceSoft, pal.border, 10f, density))
         icAiClear.setColorFilter(pal.text2)
 
         val isNothing = pal.isMySchool
         segBar.background = if (isNothing) pal.outlinePill(22f, density) else pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
         sgoSegBar.background = if (isNothing) pal.outlinePill(22f, density) else pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
+        eduSegBar.background = if (isNothing) pal.outlinePill(22f, density) else pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
         bottomDockDivider.setBackgroundColor(pal.divider)
         bottomDock.background = pal.dockDrawable(density)
         updateBottomDock(animate = false)
         updateTabBar(animate = false)
-        if (::eduUi.isInitialized) eduUi.applyTheme()
         refreshAiPinnedBar()
     }
 
@@ -1051,6 +1096,11 @@ class MainActivity : Activity() {
         ) {
             refreshSgoNow(silent = true)
         }
+        if (mainSection == 3 && !eduAutoRefreshed &&
+            EduSusuStore.isLoggedIn(this) && eduSnapshot?.isDemo != true
+        ) {
+            refreshEduNow(silent = true)
+        }
     }
 
     private fun updateSectionChrome() {
@@ -1059,6 +1109,7 @@ class MainActivity : Activity() {
         val inAi = mainSection == 2
         val inEdu = mainSection == 3
         val hasSgo = sgoSnapshot != null
+        val hasEdu = eduSnapshot != null
         topTitle.text = when (mainSection) {
             1 -> "Сетевой город"
             2 -> "ИИ-помощник"
@@ -1069,12 +1120,11 @@ class MainActivity : Activity() {
         btnStats.visibility = if (inSched) View.VISIBLE else View.GONE
         btnSearch.visibility = if (inSched) View.VISIBLE else View.GONE
         btnSgoLogout.visibility = if (inSgo && hasSgo) View.VISIBLE else View.GONE
+        btnEduLogout.visibility = if (inEdu && hasEdu) View.VISIBLE else View.GONE
         btnAiClear.visibility = if (inAi && aiUi.messages.isNotEmpty()) View.VISIBLE else View.GONE
         segBar.visibility = if (inSched) View.VISIBLE else View.GONE
         sgoSegBar.visibility = if (inSgo && hasSgo) View.VISIBLE else View.GONE
-        eduContainer.visibility = if (inEdu) View.VISIBLE else View.GONE
-        scrollView.visibility = if (inEdu) View.GONE else View.VISIBLE
-        pullIndicator.visibility = if (inEdu) View.GONE else View.VISIBLE
+        eduSegBar.visibility = if (inEdu && hasEdu) View.VISIBLE else View.GONE
         refreshAiPinnedBar()
     }
 
@@ -1098,11 +1148,28 @@ class MainActivity : Activity() {
             txt.setTextColor(col)
             if (on && animate && mainSection == 1) springPop(box)
         }
+        eduTabViews.forEachIndexed { idx, (box, ic, txt) ->
+            val on = idx == eduTab
+            box.background = if (on) pal.tabActiveDrawable(if (isNothing) 18f else 9f, density) else null
+            val col = if (on) (if (isNothing) Color.BLACK else pal.text) else pal.muted
+            val icCol = if (on) (if (isNothing) Color.BLACK else pal.accent) else pal.muted
+            ic.setColorFilter(icCol)
+            txt.setTextColor(col)
+            if (on && animate && mainSection == 3) springPop(box)
+        }
     }
 
     private fun updateHeader() {
         if (mainSection == 3) {
-            topSubtitle.text = "ЮУрГУ · edu.susu.ru · портал обучения"
+            val snap = eduSnapshot
+            topSubtitle.text = if (snap == null) {
+                "ЮУрГУ · edu.susu.ru · прямой вход (Moodle API)"
+            } else if (snap.isDemo) {
+                "Демо-режим · ${snap.courses.size} курсов"
+            } else {
+                val t = if (snap.updatedAt > 0L) SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(snap.updatedAt)) else ""
+                listOf(snap.fullName, "${snap.courses.size} курс.", t).filter { it.isNotBlank() }.joinToString(" · ")
+            }
             return
         }
         if (mainSection == 2) {
@@ -1269,6 +1336,159 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun performEduLogin(username: String, password: String, remember: Boolean) {
+        if (eduBusy) return
+        eduBusy = true
+        eduLoginError = null
+        setLoading(true)
+        renderCurrentTab(animate = false)
+        Thread {
+            try {
+                val snap = EduSusuApi.loginAndLoadAll(this, username, password, remember)
+                runOnUiThread {
+                    eduBusy = false
+                    setLoading(false)
+                    eduSnapshot = snap
+                    eduTab = 0
+                    eduSelectedCourseId = null
+                    eduCourseError = null
+                    eduAutoRefreshed = true
+                    updateSectionChrome()
+                    updateTabBar()
+                    updateHeader()
+                    renderCurrentTab(animate = true)
+                    Toast.makeText(this, "Вход в Эл. ЮУрГУ выполнен", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Не удалось подключиться к edu.susu.ru"
+                runOnUiThread {
+                    eduBusy = false
+                    setLoading(false)
+                    eduLoginError = msg
+                    renderCurrentTab(animate = false)
+                }
+            }
+        }.start()
+    }
+
+    private fun startEduDemo() {
+        eduLoginError = null
+        eduSnapshot = EduSusuApi.demoSnapshot()
+        eduTab = 0
+        eduSelectedCourseId = null
+        eduCourseError = null
+        updateSectionChrome()
+        updateTabBar()
+        updateHeader()
+        renderCurrentTab(animate = true)
+    }
+
+    private fun handleEduExitOrLogout() {
+        val snap = eduSnapshot ?: return
+        eduSelectedCourseId = null
+        eduCourseError = null
+        if (snap.isDemo) {
+            eduSnapshot = EduSusuStore.loadSnapshot(this)
+            eduLoginError = null
+            eduTab = 0
+            updateSectionChrome()
+            updateTabBar(animate = false)
+            updateHeader()
+            renderCurrentTab(animate = true)
+            return
+        }
+        EduSusuApi.logout(this)
+        eduSnapshot = null
+        eduLoginError = null
+        eduTab = 0
+        eduAutoRefreshed = false
+        updateSectionChrome()
+        updateTabBar(animate = false)
+        updateHeader()
+        renderCurrentTab(animate = true)
+        Toast.makeText(this, "Вы вышли из Электронного ЮУрГУ", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun refreshEduNow(fromPull: Boolean = false, silent: Boolean = false) {
+        if (eduBusy) {
+            if (fromPull) collapsePullIndicator()
+            return
+        }
+        val startedAt = System.currentTimeMillis()
+        eduBusy = true
+        Thread {
+            var errMsg: String? = null
+            val fresh = try {
+                EduSusuApi.refreshWithSaved(this)
+            } catch (e: EduAuthException) {
+                errMsg = e.message
+                null
+            } catch (e: Exception) {
+                errMsg = e.message ?: "Не удалось обновить данные Эл. ЮУрГУ"
+                null
+            }
+            val delay = if (fromPull) (380L - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0L) else 0L
+            uiHandler.postDelayed({
+                eduBusy = false
+                if (fromPull || pullRefreshing) collapsePullIndicator()
+                if (fresh != null) {
+                    val prevDetails = eduSnapshot?.courseDetails ?: emptyMap()
+                    eduSnapshot = if (prevDetails.isNotEmpty()) fresh.copy(courseDetails = prevDetails) else fresh
+                    eduLoginError = null
+                    eduAutoRefreshed = true
+                    updateSectionChrome()
+                    updateHeader()
+                    if (mainSection == 3) renderCurrentTab(animate = false)
+                } else if (!silent && !errMsg.isNullOrBlank()) {
+                    Toast.makeText(this, errMsg, Toast.LENGTH_SHORT).show()
+                }
+            }, delay)
+        }.start()
+    }
+
+    private fun openEduCourse(courseId: Int, initialSubTab: Int) {
+        val snap = eduSnapshot ?: return
+        eduTab = 0
+        eduSelectedCourseId = courseId
+        eduCourseSubTab = initialSubTab
+        eduCourseError = null
+        updateTabBar(animate = false)
+        val cached = snap.courseDetails[courseId]
+        if (snap.isDemo || cached != null) {
+            eduCourseLoading = false
+            renderCurrentTab(animate = true)
+            scrollView.post { scrollView.scrollTo(0, 0) }
+            return
+        }
+        eduCourseLoading = true
+        renderCurrentTab(animate = true)
+        scrollView.post { scrollView.scrollTo(0, 0) }
+        Thread {
+            try {
+                val detail = EduSusuApi.fetchCourseDetail(this, courseId, snap.userId)
+                runOnUiThread {
+                    val cur = eduSnapshot
+                    if (cur != null && !cur.isDemo) {
+                        eduSnapshot = EduSusuStore.withCourseDetail(this, cur, detail)
+                    }
+                    eduCourseLoading = false
+                    eduCourseError = null
+                    if (mainSection == 3 && eduSelectedCourseId == courseId) {
+                        renderCurrentTab(animate = false)
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    eduCourseLoading = false
+                    eduCourseError = e.message ?: "Не удалось загрузить материалы курса"
+                    if (mainSection == 3 && eduSelectedCourseId == courseId) {
+                        renderCurrentTab(animate = false)
+                    }
+                }
+            }
+        }.start()
+    }
+
     private fun setLoading(loading: Boolean) {
         isFetching = loading
     }
@@ -1277,6 +1497,14 @@ class MainActivity : Activity() {
         if (mainSection == 1) {
             if (sgoSnapshot != null && sgoSnapshot?.isDemo != true) {
                 refreshSgoNow(fromPull = fromPull, silent = false)
+            } else if (fromPull) {
+                collapsePullIndicator()
+            }
+            return
+        }
+        if (mainSection == 3) {
+            if (eduSnapshot != null && eduSnapshot?.isDemo != true) {
+                refreshEduNow(fromPull = fromPull, silent = false)
             } else if (fromPull) {
                 collapsePullIndicator()
             }
@@ -1499,16 +1727,20 @@ class MainActivity : Activity() {
         val savedScrollY = if (preserveScroll) scrollView.scrollY else 0
         updStatusTxt = null
         updateSectionChrome()
-        if (mainSection == 3) {
-            val eduView = eduUi.getOrCreateView()
-            if (eduView.parent == null) {
-                eduContainer.removeAllViews()
-                eduContainer.addView(eduView)
-            }
-            eduUi.applyTheme()
-            return
-        }
         val view = when (mainSection) {
+            3 -> {
+                val snap = eduSnapshot
+                if (snap == null) {
+                    eduUi.buildLoginView(eduBusy, eduLoginError)
+                } else {
+                    when (eduTab) {
+                        0 -> eduUi.buildCoursesTab(snap, eduSelectedCourseId, eduCourseSubTab, eduCourseLoading, eduCourseError)
+                        1 -> eduUi.buildTasksTab(snap)
+                        2 -> eduUi.buildGradesTab(snap)
+                        else -> eduUi.buildFeedTab(snap)
+                    }
+                }
+            }
             2 -> aiUi.buildView()
             1 -> {
                 val snap = sgoSnapshot
@@ -3518,7 +3750,7 @@ class MainActivity : Activity() {
                 dotCol = Color.parseColor(pr.accentHex),
                 txtCol = if (pr.light) Color.parseColor("#0F172A") else Color.parseColor("#F1F5F9")
             ) {
-                Repo.setLightTheme(this, pr.light)
+                // Выбор готового стиля НЕ меняет выбранную пользователем «Тему оформления» (тёмная/светлая/система/время).
                 Repo.setCustomAccent(this, Color.parseColor(pr.accentHex))
                 Repo.setBgPreset(this, pr.id)
                 Repo.setLiveBg(this, "")
@@ -3580,9 +3812,6 @@ class MainActivity : Activity() {
                         Repo.setLiveBg(this, item.id)
                         if (item.id.isNotEmpty()) {
                             Repo.setBgPreset(this, "")
-                            if (item.darkOnly && Repo.lightTheme(this)) {
-                                Repo.setThemeMode(this, Repo.THEME_DARK)
-                            }
                         }
                         applyChromeTheme()
                         renderCurrentTab(animate = false)
@@ -3635,15 +3864,15 @@ class MainActivity : Activity() {
                 attachPressScale(b)
                 b.setOnClickListener {
                     haptic(it)
-                    val changed = Repo.themeMode(this) != mId || Repo.bgPreset(this).isNotEmpty() || Repo.liveBg(this).isNotEmpty()
-                    if (changed) {
+                    if (Repo.themeMode(this) != mId) {
                         Repo.setThemeMode(this, mId)
-                        Repo.setBgPreset(this, "")
-                        Repo.setLiveBg(this, "")
-                        if (mId == Repo.THEME_LIGHT || (mId != Repo.THEME_DARK && Repo.lightTheme(this) && Repo.accentIdx(this) == 4)) {
-                            Repo.setCustomAccent(this, Color.parseColor("#0284C7"))
-                        } else if (mId == Repo.THEME_DARK) {
-                            Repo.setAccentIdx(this, 4)
+                        // Если выбран «Стандарт» без стиля/живого фона, мягко подбираем базовый акцент темы.
+                        if (Repo.bgPreset(this).isEmpty() && Repo.liveBg(this).isEmpty()) {
+                            if (mId == Repo.THEME_LIGHT || (mId != Repo.THEME_DARK && Repo.lightTheme(this) && Repo.accentIdx(this) == 4)) {
+                                Repo.setCustomAccent(this, Color.parseColor("#0284C7"))
+                            } else if (mId == Repo.THEME_DARK) {
+                                Repo.setAccentIdx(this, 4)
+                            }
                         }
                         applyChromeTheme()
                         renderCurrentTab(animate = false)
