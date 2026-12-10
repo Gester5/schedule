@@ -1283,18 +1283,24 @@
   .sgo-status-dot {
     width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 6px;
   }
-  /* ИИ-помощник v3.0.1 (Раскрывающийся вниз выбор модели + закреплённая кнопка очистки + нижний композер) */
+  /* ИИ-помощник v3.0.2 (Раскрывающийся вниз выбор модели + закреплённая кнопка очистки + нижний композер) */
   body.in-ai-sec .app {
     padding-bottom: calc(192px + env(safe-area-inset-bottom) + var(--kb-offset, 0px));
   }
   .ai-pinned-bar {
     position: sticky;
-    top: calc(8px + env(safe-area-inset-top));
+    top: 0;
     z-index: 35;
-    margin-bottom: 10px;
+    margin: -8px -4px 10px;
+    padding: calc(8px + env(safe-area-inset-top)) 4px 6px;
+    background: linear-gradient(180deg, var(--bg) 68%, transparent 100%);
     display: flex;
     align-items: flex-start;
     gap: 8px;
+  }
+  body.has-preset .ai-pinned-bar,
+  body.has-live-bg .ai-pinned-bar {
+    background: none;
   }
   .ai-pinned-clear {
     width: 40px;
@@ -2188,8 +2194,9 @@ async function loadIosScriptCode() {
   throw new Error("Не удалось загрузить скрипт");
 }
 const APK_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk";
-// Адрес вашего Cloudflare Worker (см. cloudflare/README.md).
-const DEFAULT_SGO_PROXY = "https://chkpz-schedule-worker.chkpz-schedule.workers.dev";
+// Основной прокси-мост (Netlify Edge -> Cloudflare Worker, работает в РФ без VPN).
+const DEFAULT_SGO_PROXY = "https://chkpz-schedule.netlify.app";
+const LEGACY_WORKERS_PROXY_RE = /^https?:\/\/chkpz-schedule-worker\.chkpz-schedule\.workers\.dev\/?$/i;
 
 const ACCENTS = [
   { name: "Кобальт",  p: "#3B82F6", s: "#2563EB", lt: "#93C5FD", ltxt: "#1D4ED8", rgb: "59,130,246", on: "#FFFFFF" },
@@ -2349,12 +2356,18 @@ const savedThemeMode = localStorage.getItem("chkpz_theme_mode") || (localStorage
 const urlParams = new URLSearchParams(location.search);
 const qsGroup = urlParams.get("group");
 const qsSec = urlParams.get("sec");
-const qsProxyRaw = (urlParams.get("sgoProxy") || "").trim();
+const qsProxyRaw = (urlParams.get("sgoProxy") || "").trim().replace(/\/+$/, "");
 if (qsProxyRaw && (/^https:\/\//i.test(qsProxyRaw) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(qsProxyRaw))) {
-  localStorage.setItem("chkpz_sgo_proxy", qsProxyRaw.replace(/\/+$/, ""));
+  const normalizedQsProxy = LEGACY_WORKERS_PROXY_RE.test(qsProxyRaw) ? DEFAULT_SGO_PROXY : qsProxyRaw;
+  localStorage.setItem("chkpz_sgo_proxy", normalizedQsProxy);
+}
+const savedLegacyProxy = (localStorage.getItem("chkpz_sgo_proxy") || "").trim();
+if (savedLegacyProxy && LEGACY_WORKERS_PROXY_RE.test(savedLegacyProxy)) {
+  localStorage.setItem("chkpz_sgo_proxy", DEFAULT_SGO_PROXY);
 }
 function getSgoProxyUrl() {
-  return (localStorage.getItem("chkpz_sgo_proxy") || DEFAULT_SGO_PROXY || "").trim().replace(/\/+$/, "");
+  const raw = (localStorage.getItem("chkpz_sgo_proxy") || DEFAULT_SGO_PROXY || "").trim().replace(/\/+$/, "");
+  return LEGACY_WORKERS_PROXY_RE.test(raw) ? DEFAULT_SGO_PROXY : raw;
 }
 let savedSgoSnap = null;
 try {
@@ -2913,7 +2926,7 @@ function updateHeader() {
         sub.textContent = `${sp.studentName || "Студент"}${sp.className ? " · " + sp.className : ""}${tm}`;
       }
     } else {
-      sub.textContent = getSgoProxyUrl() ? "ЮУрГУ · poo.susu.ru · прямой вход (Cloudflare)" : "ЮУрГУ · poo.susu.ru · оценки, дневник и долги";
+      sub.textContent = getSgoProxyUrl() ? "ЮУрГУ · poo.susu.ru · прямой вход (без VPN)" : "ЮУрГУ · poo.susu.ru · оценки, дневник и долги";
     }
     return;
   }
@@ -3684,12 +3697,12 @@ function sgoBridgeUnreachableMsg(proxy, isTimeout) {
   const isWorkersDev = /\.workers\.dev\b/i.test(proxy || "");
   if (isWorkersDev) {
     return (isTimeout ? "Мост Cloudflare (workers.dev) не отвечает — " : "Нет связи с мостом Cloudflare (workers.dev) — ") +
-      "в РФ провайдеры (РКН/ТСПУ) часто блокируют домен *.workers.dev. " +
-      "Включите VPN, укажите свой мост на другом домене в «Настроить» ниже, или откройте Android-приложение (там вход в poo.susu.ru работает напрямую без моста).";
+      "в РФ провайдеры часто блокируют домен *.workers.dev. " +
+      "Нажмите «Настроить» ниже и выберите «Сбросить на стандартный мост» (он работает без VPN).";
   }
   return isTimeout
-    ? "Превышено время ожидания сервера-моста. Проверьте адрес в «Настроить» ниже или подключение к интернету."
-    : "Нет связи с сервером-мостом. Проверьте адрес в «Настроить» ниже или включите VPN.";
+    ? "Превышено время ожидания сервера-моста. Проверьте подключение к интернету и попробуйте ещё раз."
+    : "Нет связи с сервером-мостом. Проверьте подключение к интернету или адрес в «Настроить» ниже.";
 }
 
 async function sgoCheckBridge(proxy, timeoutMs = 5500) {
@@ -4885,16 +4898,16 @@ function renderSgoLogin(anim) {
         <div class="sgo-proxy-head" id="sgoProxyToggle">
           <span>
             <i class="sgo-status-dot" style="background:${proxy ? "#22C55E" : "#F59E0B"}"></i>
-            <b>Мост Cloudflare:</b> ${proxy ? "подключён" : "не задан"}
+            <b>Сервер-мост:</b> ${proxy ? "подключён (без VPN)" : "не задан"}
           </span>
           <span style="color:var(--accent);font-weight:600">${state.sgoProxyOpen ? "Скрыть" : "Настроить"}</span>
         </div>
         ${state.sgoProxyOpen ? `
           <div style="margin-top:10px">
             <div style="font-size:11.5px;color:var(--muted);line-height:1.4;margin-bottom:7px">
-              Для прямого входа на iPhone / в браузере укажите адрес вашего бесплатного Cloudflare Worker (пароли на сервере не сохраняются). При открытии из Telegram-бота адрес подставляется автоматически.
+              Встроенный мост работает в РФ без VPN (пароли на сервере не сохраняются). При желании можно указать адрес своего моста.
             </div>
-            <input class="sgo-field" id="sgoProxyInp" type="url" value="${esc(proxy)}" placeholder="https://chkpz-schedule-worker.xxx.workers.dev" style="margin-bottom:8px;font-size:12.5px">
+            <input class="sgo-field" id="sgoProxyInp" type="url" value="${esc(proxy)}" placeholder="https://chkpz-schedule.netlify.app" style="margin-bottom:8px;font-size:12.5px">
             <div style="display:flex;gap:8px">
               <button type="button" class="btn-ghost" id="sgoProxyTestBtn" style="margin:0;flex:1;padding:9px">Проверить</button>
               <button type="button" class="btn-primary" id="sgoProxySaveBtn" style="margin:0;flex:1;padding:9px;font-size:13px">Сохранить</button>
@@ -4917,7 +4930,7 @@ function renderSgoLogin(anim) {
         <span class="t-s">Перейти на poo.susu.ru</span>
       </a>
     </div>
-    <div class="foot">Данные входа хранятся только на вашем устройстве; Cloudflare Worker лишь прозрачно передаёт запрос на poo.susu.ru без сохранения.</div>
+    <div class="foot">Данные входа хранятся только на вашем устройстве; сервер-мост лишь прозрачно передаёт запрос на poo.susu.ru без сохранения.</div>
   </div>`;
 }
 
@@ -7609,10 +7622,10 @@ async function sendAiMessage(text) {
     const tryWorkerChat = async (extSignal) => {
       if (!proxy) throw new Error("No worker proxy");
       if (!audioAtt && Date.now() < aiWorkerBlockedUntil) throw new Error("Worker cooldown");
-      // Быстрая 2.6с проверка доступности Cloudflare Worker: в РФ без VPN (ТСПУ) не зависаем на 28с!
+      // Быстрая проверка доступности сервера-моста (Netlify -> Cloudflare AI, работает без VPN)
       if (Date.now() >= aiWorkerOkUntil) {
         const pCtrl = new AbortController();
-        const pTmr = setTimeout(() => pCtrl.abort(), 2600);
+        const pTmr = setTimeout(() => pCtrl.abort(), 4500);
         try {
           const hr = await fetch(`${proxy}/health`, { method: "GET", cache: "no-store", signal: pCtrl.signal });
           if (hr.ok) {
@@ -7622,7 +7635,7 @@ async function sendAiMessage(text) {
             throw new Error(`Worker health HTTP ${hr.status}`);
           }
         } catch (probeErr) {
-          aiWorkerBlockedUntil = Date.now() + 180_000;
+          aiWorkerBlockedUntil = Date.now() + 45_000;
           lastE = probeErr;
           throw probeErr;
         } finally {
@@ -7725,7 +7738,7 @@ async function sendAiMessage(text) {
         if (!replyData) {
           const audioOnly = Boolean(!rawQ && !imageUrls.length && !hasFiles);
           if (audioOnly) {
-            throw new Error("Сервер распознавания голоса (workers.dev) недоступен в РФ без VPN — используйте голосовой ввод Chrome/Safari или напишите текст.");
+            throw new Error("Сервер распознавания голоса временно недоступен — используйте голосовой ввод или напишите текст.");
           }
           try { replyData = await tryPollinationsFast(); } catch (_) {}
         }
@@ -7749,10 +7762,10 @@ async function sendAiMessage(text) {
     } else if (/402|free limit|rate limit/i.test(msg)) {
       const waitSec = (msg.match(/retry after\s+(\d+)/i) || [])[1];
       state.aiError = waitSec
-        ? `На этой сети сервер ИИ (workers.dev) недоступен без VPN, а бесплатный резерв ограничивает частоту — повторите через ${waitSec} сек (с VPN безлимитно работают Qwen 3.8 / Llama 3.3 / Gemma 4).`
-        : "Бесплатный резервный ИИ ограничивает частоту (1 запрос в 45 сек) — подождите немного или включите VPN.";
+        ? `Основной сервер ИИ временно не ответил, а резервный ограничивает частоту — повторите через ${waitSec} сек.`
+        : "Сервер ИИ временно перегружен — повторите запрос через несколько секунд.";
     } else if (/413|too long/i.test(msg)) {
-      state.aiError = "Фото или текст превышают лимит бесплатного резерва (16 000 символов без VPN). Включите VPN для полной обработки фото через Gemma 4 Vision или уменьшите размер запроса.";
+      state.aiError = "Запрос или фото слишком большие — попробуйте сократить текст или отправить фото поменьше.";
     } else if (/abort|timed out|timeout/i.test(msg)) {
       state.aiError = "Нейросеть перегружена и долго отвечает — нажмите отправить ещё раз или выберите другую модель";
     } else {

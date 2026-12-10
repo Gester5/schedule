@@ -269,7 +269,7 @@ class AiAssistantUi(
         private val DEFAULT_PICK: (String) -> Unit = {}
         private val DEFAULT_VOICE: () -> Unit = {}
 
-        private const val AI_ENDPOINT = "https://chkpz-schedule-worker.chkpz-schedule.workers.dev/ai/chat"
+        private const val AI_ENDPOINT = "https://chkpz-schedule.netlify.app/ai/chat"
         private const val OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
         private const val POLLINATIONS_ENDPOINT = "https://text.pollinations.ai/openai"
         private const val QWEN_OR_MODEL = "qwen/qwen3-32b:free"
@@ -278,8 +278,8 @@ class AiAssistantUi(
         private const val OPENROUTER_FREE_MODEL = "openrouter/free"
         private const val POLLINATIONS_FAST_MODEL = "openai-fast"
         private const val POLLINATIONS_STD_MODEL = "openai"
-        private const val APP_USER_AGENT = "chkpz-schedule-android/3.0.1"
-        private const val WORKER_COOLDOWN_MS = 180_000L
+        private const val APP_USER_AGENT = "chkpz-schedule-android/3.0.2"
+        private const val WORKER_COOLDOWN_MS = 45_000L
         @Volatile private var workerBlockedUntilMs: Long = 0L
         private const val PREFS = "chkpz_ai_prefs"
         private const val KEY_HISTORY = "history_v1"
@@ -2105,7 +2105,7 @@ class AiAssistantUi(
                 try {
                     val conn = (URL(AI_ENDPOINT).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
-                        connectTimeout = 3_000
+                        connectTimeout = 5_000
                         readTimeout = if (allImageUrls.isNotEmpty() || audioAtt != null) 36_000 else 28_000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=UTF-8")
@@ -2198,15 +2198,15 @@ class AiAssistantUi(
                 }
             }
 
-            // Tier 2/3: Пробуем Worker AI (с быстрым 2.5s connectTimeout + 15-мин circuit-breaker — без 402 и с реальной моделью!),
-            // а если workers.dev заблокирован ТСПУ — мгновенно идём в Pollinations (POST -> GET, без VPN и ключа).
+            // Tier 2/3: Основной сервер ИИ через Netlify -> Cloudflare Workers AI (без VPN, без ключа и без 402),
+            // резерв — Pollinations при временном сбое сети.
             if (replyText.isNullOrBlank()) {
                 if (audioAtt != null) {
                     if (!tryWorkerAi()) {
                         val audioOnlyNoContent = !hadCustomText && allImageUrls.isEmpty() && !hasFiles
                         if (audioOnlyNoContent) {
                             lastErr = RuntimeException(
-                                "Сервер распознавания голоса (workers.dev) недоступен в РФ без VPN. Удерживайте микрофон для системного голосового ввода или напишите текст."
+                                "Сервер распознавания голоса временно недоступен. Удерживайте микрофон для системного голосового ввода или напишите текст."
                             )
                         } else {
                             tryPollinationsFast()
@@ -2226,9 +2226,9 @@ class AiAssistantUi(
                 val msg = lastErr?.message ?: ""
                 when {
                     msg.contains("402") || msg.contains("free limit", ignoreCase = true) ->
-                        "Бесплатный резервный ИИ ограничивает частоту (1 запрос в 45 сек без VPN) — подождите немного или включите VPN."
+                        "Сервер ИИ временно перегружен — повторите запрос через несколько секунд."
                     msg.contains("413") || msg.contains("too long", ignoreCase = true) ->
-                        "Фото или текст превышают лимит бесплатного резерва (16 000 символов без VPN). Включите VPN для полной обработки фото через Gemma 4."
+                        "Запрос или фото слишком большие — попробуйте сократить текст или отправить фото поменьше."
                     msg.contains("timed out", ignoreCase = true) || msg.contains("timeout", ignoreCase = true) ->
                         "Нейросеть перегружена и долго отвечает — нажмите отправить ещё раз или выберите другую модель"
                     msg.contains("Unable to resolve host", ignoreCase = true) ||

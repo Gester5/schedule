@@ -16,7 +16,8 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "3.0.3";
+const WORKER_VERSION = "3.0.4";
+const PUBLIC_BRIDGE_URL = "https://chkpz-schedule.netlify.app";
 const BOT_AVATAR_VERSION = "v1";
 const BOT_AVATAR_URLS = [
   "https://raw.githubusercontent.com/Gester5/schedule/cafe583/docs/bot-avatar.jpg",
@@ -75,6 +76,7 @@ function resolveCorsOrigin(request, env) {
   const lowOrigin = origin.toLowerCase();
   const allowed = [
     "https://gester5.github.io",
+    "https://chkpz-schedule.netlify.app",
     "http://localhost",
     "https://localhost",
     "http://127.0.0.1",
@@ -1465,7 +1467,8 @@ function buildMiniAppUrl(env, workerOrigin, group, startSec = "") {
   u.searchParams.set("tg", "1");
   if (group) u.searchParams.set("group", group);
   if (startSec) u.searchParams.set("sec", startSec);
-  if (workerOrigin) u.searchParams.set("sgoProxy", workerOrigin);
+  const publicBridge = String((env && env.PUBLIC_BRIDGE_URL) || PUBLIC_BRIDGE_URL || workerOrigin || "").trim().replace(/\/+$/, "");
+  if (publicBridge) u.searchParams.set("sgoProxy", publicBridge);
   return u.toString();
 }
 
