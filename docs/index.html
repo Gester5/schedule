@@ -613,7 +613,8 @@
   body.liquid-glass-style .modal,
   body.liquid-glass-style .ai-msg.a,
   body.liquid-glass-style .ai-composer,
-  body.liquid-glass-style .ai-model-pill,
+  body.liquid-glass-style .ai-model-box,
+  body.liquid-glass-style .ai-attach-pop,
   body.liquid-glass-style .edu-card,
   body.liquid-glass-style .edu-hero,
   body.liquid-glass-style .edu-back-btn,
@@ -635,7 +636,8 @@
   body.liquid-glass-style .bell-card,
   body.liquid-glass-style .ai-msg.a,
   body.liquid-glass-style .ai-composer,
-  body.liquid-glass-style .ai-model-pill,
+  body.liquid-glass-style .ai-model-box,
+  body.liquid-glass-style .ai-attach-pop,
   body.liquid-glass-style .edu-card,
   body.liquid-glass-style .edu-hero,
   body.liquid-glass-style .sgo-rep-menu {
@@ -644,7 +646,7 @@
     box-shadow: var(--card-shadow);
   }
   body.liquid-glass-style .card:hover,
-  body.liquid-glass-style .ai-model-pill:hover {
+  body.liquid-glass-style .ai-model-box:hover {
     border-color: rgba(255, 255, 255, 0.52) rgba(147, 210, 255, 0.32) rgba(147, 210, 255, 0.42) rgba(255, 255, 255, 0.40);
   }
 
@@ -877,7 +879,7 @@
     body.light.liquid-glass-style { --card: rgba(248, 251, 255, 0.96); }
   }
 
-  /* Тема «Тёмная» (глубокий #000000, чистые тонкие контуры без точек, белые активные капсулы) */
+  /* Тема «Тёмная» (глубокий #000000 OLED, чистые тонкие контуры и поддержка любого акцентного цвета) */
   body.myschool-style {
     --bg: #000000;
     --card: #070709;
@@ -888,12 +890,9 @@
     --border: rgba(255, 255, 255, 0.21);
     --border-soft: rgba(255, 255, 255, 0.14);
     --border-strong: rgba(255, 255, 255, 0.45);
-    --accent: #FFFFFF;
-    --accent-soft: rgba(255, 255, 255, 0.10);
-    --accent-bdr: rgba(255, 255, 255, 0.38);
-    --primary-bg: #FFFFFF;
-    --primary-fg: #000000;
-    --tab-active: #FFFFFF;
+    --primary-bg: var(--accent);
+    --primary-fg: var(--on-accent);
+    --tab-active: var(--accent);
     --text: #FFFFFF;
     --text2: rgba(255, 255, 255, 0.78);
     --muted: rgba(255, 255, 255, 0.56);
@@ -918,11 +917,11 @@
     box-shadow: none;
   }
   body.myschool-style .card.now {
-    border: 1.45px solid rgba(255, 255, 255, 0.88);
+    border: 1.45px solid var(--accent);
     background: #0B0B10;
   }
   body.myschool-style .card.next {
-    border-color: rgba(255, 255, 255, 0.48);
+    border-color: var(--accent-bdr);
   }
   body.myschool-style .live-dot { display: none; }
   body.myschool-style .card { padding: 15px 16px; }
@@ -946,12 +945,13 @@
   body.myschool-style .sub-seg button { border-radius: 19px; color: rgba(255, 255, 255, 0.68); }
   body.myschool-style .seg button.on,
   body.myschool-style .sub-seg button.on {
-    background: #FFFFFF;
-    color: #000000;
+    background: var(--accent);
+    color: var(--on-accent);
     border-color: transparent;
     font-weight: 700;
   }
-  body.myschool-style .seg button.on svg { color: #000000; }
+  body.myschool-style .seg button.on svg,
+  body.myschool-style .sub-seg button.on svg { color: var(--on-accent); }
   body.myschool-style .day-chip {
     background: #000000;
     border: 1.2px solid rgba(255, 255, 255, 0.48);
@@ -959,18 +959,18 @@
     color: #FFFFFF;
   }
   body.myschool-style .day-chip.on {
-    background: #FFFFFF;
-    border-color: #FFFFFF;
-    color: #000000;
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
   }
-  body.myschool-style .day-chip.on .wd { color: rgba(0, 0, 0, 0.65); }
-  body.myschool-style .day-chip.on .dot { background: #000000; }
+  body.myschool-style .day-chip.on .wd { color: var(--on-accent); opacity: 0.72; }
+  body.myschool-style .day-chip.on .dot { background: var(--on-accent); }
   body.myschool-style .room,
   body.myschool-style .pill {
     background: transparent;
-    border: 1.2px solid rgba(255, 255, 255, 0.52);
+    border: 1.2px solid var(--accent-bdr);
     border-radius: 99px;
-    color: #FFFFFF;
+    color: var(--accent);
   }
   body.myschool-style .grp-btn,
   body.myschool-style .icon-btn {
@@ -986,11 +986,11 @@
   body.myschool-style .bottom-dock { background: #000000; }
   body.myschool-style .bottom-dock button { border-radius: 20px; color: rgba(255, 255, 255, 0.62); }
   body.myschool-style .bottom-dock button.on {
-    background: #FFFFFF;
-    color: #000000;
+    background: var(--accent);
+    color: var(--on-accent);
     font-weight: 700;
   }
-  body.myschool-style .bottom-dock button.on svg { color: #000000; }
+  body.myschool-style .bottom-dock button.on svg { color: var(--on-accent); }
   body.myschool-style .ai-composer {
     background: #000000;
     border: 1.2px solid rgba(255, 255, 255, 0.55);
@@ -998,8 +998,8 @@
   }
   body.myschool-style .ai-send,
   body.myschool-style .btn-main {
-    background: #FFFFFF;
-    color: #000000;
+    background: var(--accent);
+    color: var(--on-accent);
     border-radius: 99px;
     font-weight: 700;
   }
@@ -1261,34 +1261,92 @@
   .sgo-status-dot {
     width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 6px;
   }
-  /* ИИ-помощник v2.8.0 (Закреплённый сверху выбор модели + Быстрый ИИ + Анализ Эл. ЮУрГУ) */
+  /* ИИ-помощник v3.0.0 (Раскрывающийся вниз выбор модели + нижний закреплённый композер + поповер [+]) */
+  body.in-ai-sec .wrap {
+    padding-bottom: calc(168px + env(safe-area-inset-bottom));
+  }
   .ai-pinned-bar {
     position: sticky;
     top: calc(8px + env(safe-area-inset-top));
-    z-index: 25;
+    z-index: 35;
     margin-bottom: 10px;
   }
   .ai-wrap { display: flex; flex-direction: column; gap: 10px; }
-  .ai-wrap.drag-over .ai-composer { border-color: var(--accent); background: var(--accent-soft); }
-  .ai-model-pill {
+  .ai-composer-dock.drag-over .ai-composer,
+  body.ai-drag-over .ai-composer { border-color: var(--accent); background: var(--accent-soft); }
+
+  /* Единая плашка выбора модели, плавно продолжающаяся вниз при раскрытии */
+  .ai-model-box {
+    width: 100%;
+    border-radius: 20px;
+    background: var(--card-solid, var(--card));
+    border: 1px solid var(--border);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+    transition: border-color .18s var(--ease), box-shadow .22s var(--ease);
+  }
+  .ai-model-box.open {
+    border-color: var(--border-strong);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+  }
+  html.light .ai-model-box.open {
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.10);
+  }
+  .ai-model-head {
     width: 100%;
     display: flex; align-items: center; gap: 8px;
-    padding: 10px 13px; border-radius: 22px;
-    background: var(--card-solid, var(--card)); border: 1px solid var(--border);
-    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    padding: 10px 13px; border: 0; background: transparent;
     color: var(--text); font: 600 13px/1.2 var(--font-ui); cursor: pointer;
-    box-shadow: var(--card-shadow); text-align: left;
-    transition: border-color .16s var(--ease), transform .12s var(--ease), background .16s var(--ease);
+    text-align: left;
+    transition: opacity .12s var(--ease);
   }
-  .ai-model-pill:hover { border-color: var(--border-strong); }
-  .ai-model-pill:active { transform: scale(.985); }
-  .ai-model-pill .amp-ic { color: var(--accent); display: flex; flex-shrink: 0; font-size: 15px; }
-  .ai-model-pill .amp-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ai-model-pill .amp-chev { color: var(--muted); display: flex; flex-shrink: 0; font-size: 16px; }
-  body.myschool-style .ai-model-pill {
-    background: rgba(0, 0, 0, 0.92); border: 1.2px solid rgba(255, 255, 255, 0.48); border-radius: 22px;
+  .ai-model-head:active { opacity: .78; }
+  .ai-model-head .amp-ic { color: var(--accent); display: flex; flex-shrink: 0; font-size: 15px; }
+  .ai-model-head .amp-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ai-model-head .amp-chev {
+    color: var(--muted); display: flex; flex-shrink: 0; font-size: 16px;
+    transition: transform .24s cubic-bezier(.22, 1, .36, 1);
   }
-  body.myschool-style .ai-model-pill .amp-ic { color: #FFFFFF; }
+  .ai-model-box.open .ai-model-head .amp-chev { transform: rotate(180deg); }
+  .ai-model-drawer {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows .26s cubic-bezier(.22, 1, .36, 1), opacity .18s ease;
+  }
+  .ai-model-box.open .ai-model-drawer {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .ai-model-drawer-inner {
+    overflow: hidden;
+    padding: 0 10px;
+  }
+  .ai-model-box.open .ai-model-drawer-inner {
+    padding: 0 10px 11px;
+  }
+  .ai-model-sep {
+    height: 1px; background: var(--border-soft); margin: 0 4px 7px;
+  }
+  .ai-model-sep.mid { margin: 7px 4px 9px; }
+  .ai-key-lbl {
+    font-size: 12.5px; font-weight: 600; color: var(--text);
+    margin: 0 4px 7px;
+  }
+  .ai-key-row { display: flex; gap: 7px; align-items: center; }
+  .ai-key-row .inp { flex: 1; margin: 0; height: 37px; font-size: 13px; border-radius: 12px; }
+  .ai-key-row .btn-main { padding: 0 15px; height: 37px; flex-shrink: 0; border-radius: 12px; font-size: 13px; }
+
+  body.myschool-style .ai-model-box {
+    background: rgba(6, 6, 9, 0.96);
+    border: 1.2px solid rgba(255, 255, 255, 0.36);
+    border-radius: 20px;
+  }
+  body.myschool-style .ai-model-box.open {
+    border-color: rgba(255, 255, 255, 0.56);
+  }
+  body.myschool-style .ai-model-head .amp-ic { color: var(--accent); }
 
   /* Электронный ЮУрГУ (edu.susu.ru) */
   .edu-wrap { display: flex; flex-direction: column; gap: 8px; }
@@ -1386,44 +1444,90 @@
   .ai-sheet-list { display: flex; flex-direction: column; gap: 4px; }
   .ai-model-row {
     width: 100%; display: flex; align-items: center; gap: 10px; text-align: left;
-    padding: 11px 13px; border-radius: 15px; border: 1px solid transparent;
+    padding: 9px 11px; border-radius: 13px; border: 1px solid transparent;
     background: transparent; color: var(--text); cursor: pointer;
     transition: background .14s var(--ease), border-color .14s var(--ease), transform .12s var(--ease);
   }
   .ai-model-row:hover { background: var(--raised); }
   .ai-model-row:active { transform: scale(.985); }
   .ai-model-row.on { background: var(--raised); border-color: var(--accent-bdr); }
-  body.myschool-style .ai-model-row.on { background: #121218; border-color: rgba(255, 255, 255, 0.45); }
+  body.myschool-style .ai-model-row.on { background: #13131A; border-color: var(--accent-bdr); }
   .ai-model-row .amr-txt { flex: 1; min-width: 0; }
-  .ai-model-row .amr-title { font-size: 14px; font-weight: 500; line-height: 1.25; }
+  .ai-model-row .amr-title { font-size: 13.5px; font-weight: 500; line-height: 1.25; }
   .ai-model-row.on .amr-title { font-weight: 700; }
-  .ai-model-row .amr-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .ai-model-row .amr-sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
   .ai-model-row .amr-chk {
-    font-size: 17px; font-weight: 700; color: var(--accent); width: 22px; text-align: center; flex-shrink: 0;
+    font-size: 16px; font-weight: 700; color: var(--accent); width: 20px; text-align: center; flex-shrink: 0;
   }
-  body.myschool-style .ai-model-row .amr-chk { color: #FFFFFF; }
-  .ai-att-opt {
-    width: 100%; display: flex; align-items: center; gap: 12px; text-align: left;
-    padding: 10px 12px; border-radius: 15px; border: 1px solid transparent;
-    background: transparent; color: var(--text); cursor: pointer;
-    transition: background .14s var(--ease), transform .12s var(--ease);
+  body.myschool-style .ai-model-row .amr-chk { color: var(--accent); }
+
+  /* Компактный плавный поповер прикрепления над [+] */
+  .ai-composer-dock {
+    position: fixed;
+    left: 0; right: 0;
+    bottom: calc(58px + env(safe-area-inset-bottom) + var(--kb-offset, 0px));
+    z-index: 32;
+    pointer-events: none;
   }
-  .ai-att-opt:hover { background: var(--raised); }
-  .ai-att-opt:active { transform: scale(.985); }
-  .ai-att-opt .aao-ic {
-    width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
-    background: var(--badge-bg); border: 1px solid var(--border);
-    color: var(--text); display: grid; place-items: center; font-size: 18px;
+  .ai-composer-inner {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 6px 16px 10px;
+    display: flex; flex-direction: column; gap: 6px;
+    position: relative;
+    pointer-events: auto;
   }
-  .ai-att-opt .aao-h { font-size: 14px; font-weight: 600; }
-  .ai-att-opt .aao-s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .ai-attach-pop {
+    position: absolute;
+    left: 16px;
+    bottom: calc(100% + 2px);
+    min-width: 184px;
+    padding: 5px;
+    border-radius: 17px;
+    background: var(--card-solid, var(--card));
+    border: 1px solid var(--border);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.30);
+    display: flex; flex-direction: column; gap: 2px;
+    transform-origin: bottom left;
+    opacity: 0;
+    transform: translateY(8px) scale(0.88);
+    pointer-events: none;
+    transition: opacity .17s ease, transform .22s cubic-bezier(.22, 1.15, .36, 1);
+    z-index: 40;
+  }
+  html.light .ai-attach-pop { box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12); }
+  body.myschool-style .ai-attach-pop {
+    background: rgba(10, 10, 14, 0.97);
+    border: 1.2px solid rgba(255, 255, 255, 0.36);
+  }
+  .ai-attach-pop.open {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+  .ai-pop-row {
+    width: 100%; display: flex; align-items: center; gap: 10px; text-align: left;
+    padding: 9px 11px; border-radius: 12px; border: 0;
+    background: transparent; color: var(--text);
+    font: 500 13.5px/1.2 var(--font-ui); cursor: pointer;
+    transition: background .13s var(--ease), transform .1s var(--ease);
+  }
+  .ai-pop-row:hover { background: var(--raised); }
+  .ai-pop-row:active { transform: scale(.97); }
+  .ai-pop-row .apr-ic {
+    display: flex; align-items: center; justify-content: center;
+    width: 19px; height: 19px; flex-shrink: 0; color: var(--text); font-size: 17px;
+  }
+  .ai-tool-btn svg { transition: transform .2s cubic-bezier(.22, 1, .36, 1); }
+  .ai-tool-btn.pop-open svg { transform: rotate(45deg); }
 
   .ai-hero-ic {
     width: 40px; height: 40px; border-radius: 14px; background: var(--accent-soft);
     border: 1px solid var(--accent-bdr); color: var(--accent);
     display: grid; place-items: center; flex-shrink: 0;
   }
-  body.myschool-style .ai-hero-ic { background: #FFFFFF; color: #000000; border-color: transparent; }
+  body.myschool-style .ai-hero-ic { background: var(--accent); color: var(--on-accent); border-color: transparent; }
   .ai-code {
     margin: 6px 0; padding: 9px 11px; border-radius: 10px;
     background: var(--badge-bg); border: 1px solid var(--border-soft);
@@ -1528,10 +1632,12 @@
 
   .ai-composer {
     display: flex; align-items: flex-end; gap: 6px; padding: 7px 8px;
-    border-radius: 15px; background: var(--card); border: 1px solid var(--border);
-    box-shadow: var(--card-shadow); margin-top: 4px;
+    border-radius: 18px; background: var(--card-solid, var(--card)); border: 1px solid var(--border);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.22); margin-top: 0;
     transition: border-color .16s var(--ease), background .16s var(--ease);
   }
+  html.light .ai-composer { box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08); }
   .ai-tool-btn {
     width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px;
     border: 1px solid var(--border); background: var(--badge-bg); color: var(--text);
@@ -1814,6 +1920,9 @@
   <div id="host"></div>
 </div>
 
+<!-- Закреплённый внизу композер ИИ-помощника (всегда над нижним доком) -->
+<div id="aiComposerDock" class="ai-composer-dock" style="display:none"></div>
+
 <!-- Нижняя стеклянная панель навигации: Расписание · Сетевой · Эл. ЮУрГУ · ИИ -->
 <div class="bottom-dock-wrap">
   <nav class="bottom-dock" aria-label="Разделы приложения">
@@ -1982,47 +2091,17 @@
   </div>
 </div>
 
-<!-- Gemini-style шторка выбора модели ИИ -->
-<div class="modal-bg sheet" id="aiModelModalBg">
-  <div class="modal" role="dialog" aria-modal="true" aria-label="Модель ИИ">
-    <div class="sheet-handle"></div>
+<!-- Компактное окно вставки текста как вложения в ИИ-чат -->
+<div class="modal-bg" id="aiTextAttachBg">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Прикрепить текст">
     <div class="modal-head">
-      <h2>Модель ИИ</h2>
-      <button class="modal-close" data-close="aiModelModalBg" aria-label="Закрыть">&times;</button>
+      <h2>Прикрепить текст</h2>
+      <button class="modal-close" data-close="aiTextAttachBg" aria-label="Закрыть">&times;</button>
     </div>
-    <div class="modal-scroll">
-      <div class="ai-sheet-list" id="aiModelList"></div>
-      <div class="divider"></div>
-      <div style="font-size:13.5px;font-weight:600;color:var(--text);margin-bottom:9px">🔑 Добавить свой API-ключ</div>
-      <div style="display:flex;gap:8px;align-items:center">
-        <input class="inp" id="aiModalKeyInp" type="text" placeholder="Вставьте API-ключ" style="flex:1;margin:0;height:40px">
-        <button class="btn-main" id="aiModalKeySaveBtn" style="padding:0 18px;height:40px;flex-shrink:0">OK</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- Шторка прикрепления вложений в ИИ-чат -->
-<div class="modal-bg sheet" id="aiAttachModalBg">
-  <div class="modal" role="dialog" aria-modal="true" aria-label="Прикрепить">
-    <div class="sheet-handle"></div>
-    <div class="modal-head">
-      <h2>Прикрепить</h2>
-      <button class="modal-close" data-close="aiAttachModalBg" aria-label="Закрыть">&times;</button>
-    </div>
-    <div class="ai-sheet-list">
-      <button type="button" class="ai-att-opt" id="aiPickImgBtn">
-        <span class="aao-ic"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg></span>
-        <span><span class="aao-h" style="display:block">Фото</span><span class="aao-s" style="display:block">Галерея или скриншот задания</span></span>
-      </button>
-      <button type="button" class="ai-att-opt" id="aiPickVidBtn">
-        <span class="aao-ic"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3z"/></svg></span>
-        <span><span class="aao-h" style="display:block">Видео</span><span class="aao-s" style="display:block">Извлечение до 3 ключевых кадров</span></span>
-      </button>
-      <button type="button" class="ai-att-opt" id="aiPickFileBtn">
-        <span class="aao-ic"><svg class="ic" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></svg></span>
-        <span><span class="aao-h" style="display:block">Файл</span><span class="aao-s" style="display:block">DOCX, PDF, код, таблицы, текст</span></span>
-      </button>
+    <textarea class="inp" id="aiTextAttachInp" rows="5" placeholder="Вставьте текст задания, конспект или код…" style="height:auto;padding:10px 12px;resize:vertical;margin-bottom:10px"></textarea>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="btn-ghost" data-close="aiTextAttachBg" style="padding:0 14px;height:38px">Отмена</button>
+      <button type="button" class="btn-main" id="aiTextAttachSaveBtn" style="padding:0 16px;height:38px">Прикрепить</button>
     </div>
   </div>
 </div>
@@ -2297,6 +2376,8 @@ let state = {
     return ["nemotron550", "qwen38", "llama33", "gemma4"].includes(raw) ? raw : "nemotron550";
   })(),
   aiApiKey: localStorage.getItem("chkpz_ai_key") || "",
+  aiModelOpen: false,
+  aiAttachOpen: false,
   group: qsGroup || localStorage.getItem("chkpz_group") || "182",
   selectedDate: null,
   bellTab: ({ 2: 1, 6: 2 })[new Date().getDay()] ?? 0,
@@ -2365,14 +2446,15 @@ function applyTheme() {
   const a = state.accent === -1 ? customAccentObj(customHex) : (ACCENTS[state.accent] || ACCENTS[0]);
   document.documentElement.classList.toggle("light", state.light);
   document.body.classList.toggle("light", state.light);
+  const isMonoDark = isDefaultDarkStyle() && state.accent === 4;
   const r = document.documentElement.style;
-  r.setProperty("--accent", state.light ? a.ltxt : a.p);
-  r.setProperty("--accent-raw", a.p);
-  r.setProperty("--accent2", a.s);
-  r.setProperty("--accent-lt", state.light ? a.ltxt : a.lt);
-  r.setProperty("--accent-soft", `rgba(${a.rgb}, ${state.light ? 0.14 : 0.16})`);
-  r.setProperty("--accent-bdr", `rgba(${a.rgb}, ${state.light ? 0.42 : 0.34})`);
-  r.setProperty("--on-accent", a.on || "#0B0B0D");
+  r.setProperty("--accent", isMonoDark ? "#FFFFFF" : (state.light ? a.ltxt : a.p));
+  r.setProperty("--accent-raw", isMonoDark ? "#FFFFFF" : a.p);
+  r.setProperty("--accent2", isMonoDark ? "#D4D4D8" : a.s);
+  r.setProperty("--accent-lt", isMonoDark ? "#FFFFFF" : (state.light ? a.ltxt : a.lt));
+  r.setProperty("--accent-soft", isMonoDark ? "rgba(255, 255, 255, 0.10)" : `rgba(${a.rgb}, ${state.light ? 0.14 : 0.16})`);
+  r.setProperty("--accent-bdr", isMonoDark ? "rgba(255, 255, 255, 0.42)" : `rgba(${a.rgb}, ${state.light ? 0.42 : 0.34})`);
+  r.setProperty("--on-accent", isMonoDark ? "#000000" : (a.on || "#0B0B0D"));
   const themeHex = isDefaultSnowLight() ? "#EFF6FF" : (isDefaultDarkStyle() ? "#000000" : (state.light ? "#F5F5F4" : "#0B0B0D"));
   document.getElementById("metaTheme").setAttribute("content", themeHex);
   syncTelegramTheme(themeHex);
@@ -2727,18 +2809,22 @@ function updateHeader() {
   document.getElementById("schedSegBar").style.display = (inSgo || inAi || inEdu) ? "none" : "";
   document.getElementById("sgoSegBar").style.display = (inSgo && hasSnap) ? "" : "none";
   document.getElementById("eduSegBar").style.display = (inEdu && hasEdu) ? "" : "none";
+  document.body.classList.toggle("in-ai-sec", inAi);
   const aiPin = document.getElementById("aiPinnedBar");
   if (aiPin) {
     aiPin.style.display = inAi ? "" : "none";
-    if (inAi) {
-      aiPin.innerHTML = `<button type="button" class="ai-model-pill" id="aiModelPillBtn" aria-label="Выбрать модель ИИ">
-        <span class="amp-ic">${IC.spark}</span>
-        <span class="amp-name">${esc(aiActiveModelLabel())}</span>
-        <span class="amp-chev">${IC.chev}</span>
-      </button>`;
-      const pb = document.getElementById("aiModelPillBtn");
-      if (pb) pb.addEventListener("click", () => { tgHaptic("light"); openAiModelModal(); });
+    if (!inAi) {
+      state.aiModelOpen = false;
+      state.aiAttachOpen = false;
+      aiPin.innerHTML = "";
+    } else {
+      renderAiPinnedModelBar();
     }
+  }
+  const aiDock = document.getElementById("aiComposerDock");
+  if (aiDock) {
+    aiDock.style.display = inAi ? "" : "none";
+    if (!inAi) aiDock.innerHTML = "";
   }
   document.querySelectorAll(".bottom-dock button").forEach(b => b.classList.toggle("on", Number(b.dataset.sec) === state.section));
   const sub = document.getElementById("topSub");
@@ -3256,15 +3342,21 @@ function renderSettingsTab(anim) {
     </div>
 
     ${tgHasInitData() ? `<div class="panel">
-      <h3><span style="color:var(--accent);display:flex">${IC.spark}</span> Telegram-бот</h3>
+      <h3><span style="color:var(--accent);display:flex">${IC.spark}</span> Telegram-бот @chkpz_schedule_bot</h3>
       <div style="font-size:12.5px;color:var(--text2);line-height:1.45;margin-bottom:10px" id="tgBotSyncInfo">
-        ${esc(state.tgSyncStatus || "Профиль автоматически синхронизируется с Telegram-ботом, чтобы вы могли спрашивать про свои оценки, долги и Эл. ЮУрГУ прямо в чатах через @упоминание.")}
+        ${esc(state.tgSyncStatus || "Профиль автоматически синхронизируется с @chkpz_schedule_bot, чтобы вы могли спрашивать про свои оценки, долги и Эл. ЮУрГУ прямо в чатах через @упоминание.")}
       </div>
       <div style="display:flex;gap:8px">
         <button type="button" class="btn-primary" id="tgBotSyncBtn" style="margin:0;flex:1.25">Синхронизировать</button>
         <button type="button" class="btn-ghost" id="tgBotUnlinkBtn" style="margin:0;flex:0.85;color:var(--muted)">Отвязать</button>
       </div>
-    </div>` : ""}
+    </div>` : `<div class="panel">
+      <h3><span style="color:var(--accent);display:flex">${IC.spark}</span> Telegram-бот и Mini App</h3>
+      <div style="font-size:12.5px;color:var(--text2);line-height:1.45;margin-bottom:10px">
+        Откройте @chkpz_schedule_bot в Telegram или добавьте бота в чат группы — отвечайте на вопросы по парам, Сетевому городу и Эл. ЮУрГУ через @упоминание.
+      </div>
+      <a class="btn-primary" href="https://t.me/chkpz_schedule_bot" target="_blank" rel="noopener noreferrer" style="margin:0;text-decoration:none">Открыть @chkpz_schedule_bot</a>
+    </div>`}
 
     <div class="panel">
       <div class="tile-grid">
@@ -6739,11 +6831,24 @@ function aiStopVoiceRecording(apply = true) {
   render({ animate: false, keepScroll: true });
 }
 
-function openAiModelModal() {
-  const list = document.getElementById("aiModelList");
-  const keyInp = document.getElementById("aiModalKeyInp");
-  if (!list) return;
-  list.innerHTML = AI_MODEL_OPTIONS.map(o => {
+function setAiModelDropdown(open) {
+  state.aiModelOpen = !!open;
+  const box = document.getElementById("aiModelBox");
+  if (box) box.classList.toggle("open", state.aiModelOpen);
+  if (state.aiModelOpen) setAiAttachPopover(false);
+}
+function setAiAttachPopover(open) {
+  state.aiAttachOpen = !!open;
+  const pop = document.getElementById("aiAttachPop");
+  const btn = document.getElementById("aiAttachBtn");
+  if (pop) pop.classList.toggle("open", state.aiAttachOpen);
+  if (btn) btn.classList.toggle("pop-open", state.aiAttachOpen);
+  if (state.aiAttachOpen) setAiModelDropdown(false);
+}
+function renderAiPinnedModelBar() {
+  const aiPin = document.getElementById("aiPinnedBar");
+  if (!aiPin || state.section !== 2) return;
+  const rowsHtml = AI_MODEL_OPTIONS.map(o => {
     const on = state.aiModelPref === o.id;
     return `<button type="button" class="ai-model-row${on ? " on" : ""}" data-aimodel="${o.id}">
       <span class="amr-txt">
@@ -6753,24 +6858,71 @@ function openAiModelModal() {
       <span class="amr-chk">${on ? "✓" : ""}</span>
     </button>`;
   }).join("");
-  list.querySelectorAll("[data-aimodel]").forEach(btn => btn.addEventListener("click", () => {
+  aiPin.innerHTML = `<div class="ai-model-box${state.aiModelOpen ? " open" : ""}" id="aiModelBox">
+    <button type="button" class="ai-model-head" id="aiModelPillBtn" aria-expanded="${state.aiModelOpen ? "true" : "false"}" aria-label="Выбрать модель ИИ">
+      <span class="amp-ic">${IC.spark}</span>
+      <span class="amp-name">${esc(aiActiveModelLabel())}</span>
+      <span class="amp-chev">${IC.chev}</span>
+    </button>
+    <div class="ai-model-drawer">
+      <div class="ai-model-drawer-inner">
+        <div class="ai-model-sep"></div>
+        <div class="ai-sheet-list">${rowsHtml}</div>
+        <div class="ai-model-sep mid"></div>
+        <div class="ai-key-lbl">🔑 Добавить свой API-ключ</div>
+        <div class="ai-key-row">
+          <input class="inp" id="aiInlineKeyInp" type="text" placeholder="Вставьте API-ключ" value="${esc(state.aiApiKey || "")}">
+          <button type="button" class="btn-main" id="aiInlineKeySaveBtn">OK</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+  const head = document.getElementById("aiModelPillBtn");
+  if (head) head.addEventListener("click", e => {
+    e.stopPropagation();
+    tgHaptic("light");
+    setAiModelDropdown(!state.aiModelOpen);
+  });
+  aiPin.querySelectorAll("[data-aimodel]").forEach(btn => btn.addEventListener("click", e => {
+    e.stopPropagation();
     tgHaptic("light");
     state.aiModelPref = btn.dataset.aimodel;
     localStorage.setItem("chkpz_ai_model", state.aiModelPref);
-    closeModal("aiModelModalBg");
-    render({ animate: false, keepScroll: true });
+    setAiModelDropdown(false);
+    setTimeout(() => render({ animate: false, keepScroll: true }), 180);
   }));
-  if (keyInp) keyInp.value = state.aiApiKey || "";
-  openModal("aiModelModalBg");
+  const keyInp = document.getElementById("aiInlineKeyInp");
+  const keySave = document.getElementById("aiInlineKeySaveBtn");
+  const doSave = () => {
+    if (!keyInp) return;
+    const k = keyInp.value.trim();
+    state.aiApiKey = k;
+    localStorage.setItem("chkpz_ai_key", k);
+    toast(k ? "API-ключ сохранён" : "API-ключ очищен");
+    setAiModelDropdown(false);
+    setTimeout(() => render({ animate: false, keepScroll: true }), 180);
+  };
+  if (keySave) keySave.addEventListener("click", e => { e.stopPropagation(); doSave(); });
+  if (keyInp) keyInp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); doSave(); } });
 }
-function saveAiModalKey() {
-  const keyInp = document.getElementById("aiModalKeyInp");
-  if (!keyInp) return;
-  const k = keyInp.value.trim();
-  state.aiApiKey = k;
-  localStorage.setItem("chkpz_ai_key", k);
-  toast(k ? "API-ключ сохранён" : "API-ключ очищен");
-  closeModal("aiModelModalBg");
+function aiAddTextAttachment(rawText) {
+  const clean = String(rawText || "").trim();
+  if (!clean) return;
+  if (state.aiAttachments.length >= AI_MAX_ATTACHMENTS) {
+    toast(`Максимум ${AI_MAX_ATTACHMENTS} вложений за раз`);
+    return;
+  }
+  const clipped = clean.slice(0, AI_MAX_TEXT_CHARS);
+  state.aiAttachments.push({
+    id: aiNextAttId++,
+    kind: "file",
+    name: "Текст.txt",
+    mime: "text/plain",
+    sizeBytes: new Blob([clipped]).size,
+    images: [],
+    text: clipped
+  });
+  toast("Текст прикреплён");
   render({ animate: false, keepScroll: true });
 }
 function buildAiContext() {
@@ -6952,7 +7104,11 @@ function renderAiChat(anim) {
     html += `</div>`;
   }
   if (state.aiError) html += `<div class="sgo-err" style="margin:0">${esc(state.aiError)}</div>`;
-
+  html += `</div>`;
+  return html;
+}
+function renderAiComposerDockHtml() {
+  let html = `<div class="ai-composer-inner" id="aiComposerInner">`;
   if (state.aiAttachments.length || state.aiAttBusy > 0) {
     html += `<div class="ai-att-bar">`;
     for (const att of state.aiAttachments) {
@@ -6992,8 +7148,14 @@ function renderAiChat(anim) {
   }
 
   const canSend = !state.aiBusy && state.aiAttBusy === 0 && !state.aiRecording;
-  html += `<div class="ai-composer">
-    <button type="button" class="ai-tool-btn" id="aiAttachBtn" ${!canSend ? "disabled" : ""} aria-label="Прикрепить фото, видео или файл">${IC.plus}</button>
+  html += `<div class="ai-attach-pop${state.aiAttachOpen ? " open" : ""}" id="aiAttachPop" role="menu" aria-label="Прикрепить">
+    <button type="button" class="ai-pop-row" id="aiPickImgBtn"><span class="apr-ic">${IC.img}</span><span>Фото</span></button>
+    <button type="button" class="ai-pop-row" id="aiPickVidBtn"><span class="apr-ic">${IC.video}</span><span>Видео</span></button>
+    <button type="button" class="ai-pop-row" id="aiPickFileBtn"><span class="apr-ic">${IC.pdf}</span><span>Файл</span></button>
+    <button type="button" class="ai-pop-row" id="aiPickTextBtn"><span class="apr-ic">${IC.edit}</span><span>Текст</span></button>
+  </div>
+  <div class="ai-composer">
+    <button type="button" class="ai-tool-btn${state.aiAttachOpen ? " pop-open" : ""}" id="aiAttachBtn" ${!canSend ? "disabled" : ""} aria-label="Прикрепить фото, видео, файл или текст">${IC.plus}</button>
     <textarea class="ai-inp" id="aiInp" rows="1" placeholder="Спроси про ДЗ, фото или оценки…" ${state.aiBusy ? "disabled" : ""}>${esc(state.aiDraft || "")}</textarea>
     <button type="button" class="ai-tool-btn${state.aiRecording ? " rec" : ""}" id="aiMicBtn" ${state.aiBusy ? "disabled" : ""} aria-label="Голосовой ввод">${IC.mic}</button>
     <button type="button" class="ai-send" id="aiSendBtn" ${!canSend ? "disabled" : ""} aria-label="Отправить">${IC.nav}</button>
@@ -7121,6 +7283,8 @@ async function sendAiMessage(text) {
   const rawQ = String(text || "").trim();
   const atts = state.aiAttachments.slice();
   if ((!rawQ && !atts.length) || state.aiBusy || state.aiAttBusy > 0) return;
+  state.aiAttachOpen = false;
+  state.aiModelOpen = false;
   if (state.aiRecording) aiStopVoiceRecording(false);
 
   if (!atts.length && rawQ) {
@@ -8459,23 +8623,73 @@ function render(opts = {}) {
     const keepAiScroll = !!opts.keepScroll;
     const savedY = keepAiScroll ? window.scrollY : 0;
     host.innerHTML = renderAiChat(anim);
+    const aiDock = document.getElementById("aiComposerDock");
+    if (aiDock) {
+      aiDock.style.display = "";
+      aiDock.innerHTML = renderAiComposerDockHtml();
+    }
     if (keepAiScroll) {
       window.scrollTo(0, savedY);
       requestAnimationFrame(() => window.scrollTo(0, savedY));
     }
 
     const attBtn = document.getElementById("aiAttachBtn");
-    if (attBtn) attBtn.addEventListener("click", () => { tgHaptic("light"); openModal("aiAttachModalBg"); });
+    if (attBtn) attBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      tgHaptic("light");
+      setAiAttachPopover(!state.aiAttachOpen);
+    });
+    const pickImgBtn = document.getElementById("aiPickImgBtn");
+    if (pickImgBtn) pickImgBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      setAiAttachPopover(false);
+      const el = document.getElementById("aiPickImg");
+      if (el) { el.value = ""; el.click(); }
+    });
+    const pickVidBtn = document.getElementById("aiPickVidBtn");
+    if (pickVidBtn) pickVidBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      setAiAttachPopover(false);
+      const el = document.getElementById("aiPickVid");
+      if (el) { el.value = ""; el.click(); }
+    });
+    const pickFileBtn = document.getElementById("aiPickFileBtn");
+    if (pickFileBtn) pickFileBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      setAiAttachPopover(false);
+      const el = document.getElementById("aiPickFile");
+      if (el) { el.value = ""; el.click(); }
+    });
+    const pickTextBtn = document.getElementById("aiPickTextBtn");
+    if (pickTextBtn) pickTextBtn.addEventListener("click", async e => {
+      e.stopPropagation();
+      setAiAttachPopover(false);
+      const ta = document.getElementById("aiTextAttachInp");
+      if (ta) {
+        ta.value = "";
+        try {
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            const clip = (await navigator.clipboard.readText()).trim();
+            if (clip && clip.length <= AI_MAX_TEXT_CHARS) ta.value = clip;
+          }
+        } catch (_) {}
+      }
+      openModal("aiTextAttachBg");
+      if (ta) setTimeout(() => ta.focus(), 60);
+    });
 
-    host.querySelectorAll("[data-aiatt-rm]").forEach(btn => btn.addEventListener("click", () => {
-      const id = Number(btn.dataset.aiattRm);
-      state.aiAttachments = state.aiAttachments.filter(a => a.id !== id);
-      render({ animate: false, keepScroll: true });
-    }));
+    if (aiDock) {
+      aiDock.querySelectorAll("[data-aiatt-rm]").forEach(btn => btn.addEventListener("click", () => {
+        const id = Number(btn.dataset.aiattRm);
+        state.aiAttachments = state.aiAttachments.filter(a => a.id !== id);
+        render({ animate: false, keepScroll: true });
+      }));
+    }
 
     const micBtn = document.getElementById("aiMicBtn");
     if (micBtn) micBtn.addEventListener("click", () => {
       tgHaptic("light");
+      setAiAttachPopover(false);
       if (state.aiRecording) aiStopVoiceRecording(true);
       else aiStartVoiceRecording();
     });
@@ -8484,25 +8698,27 @@ function render(opts = {}) {
     const recDone = document.getElementById("aiRecDoneBtn");
     if (recDone) recDone.addEventListener("click", () => { tgHaptic("light"); aiStopVoiceRecording(true); });
 
-    const wrapPane = document.getElementById("aiWrapPane");
-    if (wrapPane) {
-      wrapPane.addEventListener("dragover", e => {
+    const bindDrop = el => {
+      if (!el) return;
+      el.addEventListener("dragover", e => {
         if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) {
           e.preventDefault();
-          wrapPane.classList.add("drag-over");
+          document.body.classList.add("ai-drag-over");
         }
       });
-      wrapPane.addEventListener("dragleave", e => {
-        if (!wrapPane.contains(e.relatedTarget)) wrapPane.classList.remove("drag-over");
+      el.addEventListener("dragleave", e => {
+        if (!el.contains(e.relatedTarget)) document.body.classList.remove("ai-drag-over");
       });
-      wrapPane.addEventListener("drop", e => {
+      el.addEventListener("drop", e => {
         e.preventDefault();
-        wrapPane.classList.remove("drag-over");
+        document.body.classList.remove("ai-drag-over");
         if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
           aiAddFiles(e.dataTransfer.files, null);
         }
       });
-    }
+    };
+    bindDrop(document.getElementById("aiWrapPane"));
+    bindDrop(aiDock);
 
     const promptTexts = [
       "Посмотри все мои актуальные домашние задания из дневника Сетевого города и выдай готовые решения по каждому пункту.",
@@ -9490,7 +9706,7 @@ document.getElementById("copyAddrBtn").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText("г. Челябинск, ул. Электростальская, 47а"); toast("Адрес скопирован"); } catch (_) {}
 });
 
-const ALL_MODALS = ["modalBg", "searchBg", "noteBg", "qrBg", "statsBg", "evBg", "routeBg", "sgoCalcBg", "sgoAssignBg", "aiModelModalBg", "aiAttachModalBg", "eduDetailBg"];
+const ALL_MODALS = ["modalBg", "searchBg", "noteBg", "qrBg", "statsBg", "evBg", "routeBg", "sgoCalcBg", "sgoAssignBg", "aiTextAttachBg", "eduDetailBg"];
 function syncTgBackButton() {
   try {
     const bb = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.BackButton;
@@ -9534,26 +9750,38 @@ document.querySelectorAll("[data-close]").forEach(btn => {
   btn.addEventListener("click", () => closeModal(btn.dataset.close));
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") closeAllModals();
+  if (e.key === "Escape") {
+    closeAllModals();
+    setAiModelDropdown(false);
+    setAiAttachPopover(false);
+  }
 });
-document.getElementById("aiModalKeySaveBtn").addEventListener("click", saveAiModalKey);
-document.getElementById("aiModalKeyInp").addEventListener("keydown", e => {
-  if (e.key === "Enter") { e.preventDefault(); saveAiModalKey(); }
+document.addEventListener("click", e => {
+  if (state.aiModelOpen) {
+    const box = document.getElementById("aiModelBox");
+    if (box && !box.contains(e.target)) setAiModelDropdown(false);
+  }
+  if (state.aiAttachOpen) {
+    const pop = document.getElementById("aiAttachPop");
+    const btn = document.getElementById("aiAttachBtn");
+    if (pop && !pop.contains(e.target) && (!btn || !btn.contains(e.target))) setAiAttachPopover(false);
+  }
 });
-document.getElementById("aiPickImgBtn").addEventListener("click", () => {
-  closeModal("aiAttachModalBg");
-  const el = document.getElementById("aiPickImg");
-  if (el) { el.value = ""; el.click(); }
-});
-document.getElementById("aiPickVidBtn").addEventListener("click", () => {
-  closeModal("aiAttachModalBg");
-  const el = document.getElementById("aiPickVid");
-  if (el) { el.value = ""; el.click(); }
-});
-document.getElementById("aiPickFileBtn").addEventListener("click", () => {
-  closeModal("aiAttachModalBg");
-  const el = document.getElementById("aiPickFile");
-  if (el) { el.value = ""; el.click(); }
+if (window.visualViewport) {
+  const syncKbOffset = () => {
+    const vv = window.visualViewport;
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    document.documentElement.style.setProperty("--kb-offset", kb > 60 ? `${Math.round(kb)}px` : "0px");
+  };
+  window.visualViewport.addEventListener("resize", syncKbOffset);
+  window.visualViewport.addEventListener("scroll", syncKbOffset);
+}
+document.getElementById("aiTextAttachSaveBtn").addEventListener("click", () => {
+  const ta = document.getElementById("aiTextAttachInp");
+  const txt = ta ? ta.value.trim() : "";
+  if (!txt) { toast("Введите или вставьте текст"); return; }
+  closeModal("aiTextAttachBg");
+  aiAddTextAttachment(txt);
 });
 document.getElementById("aiPickImg").addEventListener("change", e => { if (e.target.files?.length) aiAddFiles(e.target.files, "image"); });
 document.getElementById("aiPickVid").addEventListener("change", e => { if (e.target.files?.length) aiAddFiles(e.target.files, "video"); });

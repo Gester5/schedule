@@ -9,7 +9,7 @@ android {
         applicationId = "ru.kchkpz.schedule"
         minSdk = 26
         targetSdk = 34
-        versionCode = 47
+        versionCode = 48
         versionName = "3.0.0"
     }
     signingConfigs {

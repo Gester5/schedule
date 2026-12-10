@@ -2176,26 +2176,10 @@ function extractMentionQuestion(text, entities, botUsername) {
   return { mentioned: true, cleaned };
 }
 
-async function handleTgSetup(request, env, url) {
-  if (!env || !env.TG_BOT_TOKEN) {
-    return jsonResp({
-      ok: false,
-      error: "TG_BOT_TOKEN не задан в Variables and Secrets этого Cloudflare Worker"
-    }, 400);
-  }
-  if (!env.TG_WEBHOOK_SECRET) {
-    return jsonResp({
-      ok: false,
-      error: "TG_WEBHOOK_SECRET не задан в Variables and Secrets этого Cloudflare Worker (обязателен для защиты личных данных)"
-    }, 503);
-  }
-  const qSec = url.searchParams.get("secret") || "";
-  if (!safeEq(qSec, env.TG_WEBHOOK_SECRET)) {
-    return jsonResp({ ok: false, error: "Неверный параметр ?secret=..." }, 403);
-  }
-  const workerOrigin = (env.WORKER_URL || url.origin).replace(/\/+$/, "");
-  const webhookUrl = `${workerOrigin}/tg/webhook`;
-  const miniAppUrl = buildMiniAppUrl(env, workerOrigin, "");
+async function runTelegramSetup(env, workerOrigin) {
+  const cleanOrigin = String(workerOrigin || env.WORKER_URL || "").replace(/\/+$/, "");
+  const webhookUrl = `${cleanOrigin}/tg/webhook`;
+  const miniAppUrl = buildMiniAppUrl(env, cleanOrigin, "");
 
   const whPayload = {
     url: webhookUrl,
@@ -2244,15 +2228,63 @@ async function handleTgSetup(request, env, url) {
     }), { expirationTtl: 43200 }).catch(() => {});
   }
 
-  return jsonResp({
+  return {
     ok: !!(whRes.ok && menuRes.ok && cmdPrivRes.ok),
     botUsername: (meRes && meRes.result && meRes.result.username) || "",
-    workerOrigin,
+    workerOrigin: cleanOrigin,
     webhookUrl,
     miniAppUrl,
     kvBound: Boolean(env.BOT_KV),
     telegram: { getMe: meRes, setWebhook: whRes, setChatMenuButton: menuRes, setMyCommands: cmdPrivRes, setGroupCommands: cmdGrpRes }
-  });
+  };
+}
+
+async function ensureTelegramSetup(env) {
+  if (!env || !env.TG_BOT_TOKEN || !env.TG_WEBHOOK_SECRET || !env.BOT_KV || !env.WORKER_URL) return;
+  try {
+    const cleanOrigin = String(env.WORKER_URL).replace(/\/+$/, "");
+    const raw = new TextEncoder().encode(`${env.TG_BOT_TOKEN}|${env.TG_WEBHOOK_SECRET}|${cleanOrigin}|${WORKER_VERSION}`);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", raw));
+    const sig = Array.from(digest.slice(0, 10), b => b.toString(16).padStart(2, "0")).join("");
+    const prev = await env.BOT_KV.get("tg:setup_sig");
+    if (prev === sig) return;
+    const res = await runTelegramSetup(env, cleanOrigin);
+    await env.BOT_KV.put("tg:setup_last", JSON.stringify({
+      ...res,
+      ts: Date.now()
+    }), { expirationTtl: 86400 * 14 }).catch(() => {});
+    if (res.ok) {
+      await env.BOT_KV.put("tg:setup_sig", sig, { expirationTtl: 86400 * 30 }).catch(() => {});
+    }
+  } catch (e) {
+    await env.BOT_KV.put("tg:setup_last", JSON.stringify({
+      ok: false,
+      error: String(e && e.message || e),
+      ts: Date.now()
+    }), { expirationTtl: 86400 }).catch(() => {});
+  }
+}
+
+async function handleTgSetup(request, env, url) {
+  if (!env || !env.TG_BOT_TOKEN) {
+    return jsonResp({
+      ok: false,
+      error: "TG_BOT_TOKEN не задан в Variables and Secrets этого Cloudflare Worker"
+    }, 400);
+  }
+  if (!env.TG_WEBHOOK_SECRET) {
+    return jsonResp({
+      ok: false,
+      error: "TG_WEBHOOK_SECRET не задан в Variables and Secrets этого Cloudflare Worker (обязателен для защиты личных данных)"
+    }, 503);
+  }
+  const qSec = url.searchParams.get("secret") || "";
+  if (!safeEq(qSec, env.TG_WEBHOOK_SECRET)) {
+    return jsonResp({ ok: false, error: "Неверный параметр ?secret=..." }, 403);
+  }
+  const workerOrigin = (env.WORKER_URL || url.origin).replace(/\/+$/, "");
+  const res = await runTelegramSetup(env, workerOrigin);
+  return jsonResp(res);
 }
 
 async function processTgUpdate(update, env, workerOrigin) {
@@ -2837,6 +2869,9 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(runScheduledNotifications(env));
+    ctx.waitUntil((async () => {
+      await ensureTelegramSetup(env);
+      await runScheduledNotifications(env);
+    })());
   }
 };

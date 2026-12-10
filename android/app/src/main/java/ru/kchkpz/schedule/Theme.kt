@@ -466,27 +466,29 @@ data class Palette(
         else -> Color.parseColor("#14FFFFFF")
     }
 
+    val isMonoDark: Boolean = isMySchool && accentIdx == 4
+
     val accent: Int = when {
-        isMySchool -> Color.WHITE
+        isMonoDark -> Color.WHITE
         light -> spec.lightModeText
         else -> spec.primary
     }
-    val accentRaw: Int = if (isMySchool) Color.WHITE else spec.primary
-    val accent2: Int = if (isMySchool) Color.parseColor("#D4D4D8") else spec.secondary
+    val accentRaw: Int = if (isMonoDark) Color.WHITE else spec.primary
+    val accent2: Int = if (isMonoDark) Color.parseColor("#D4D4D8") else spec.secondary
     val accentTime: Int = when {
-        isMySchool -> Color.WHITE
+        isMonoDark -> Color.WHITE
         light -> spec.lightModeText
         else -> spec.softTextDark
     }
-    val onAccent: Int = if (isMySchool || luminance(accent) > 0.56f) Color.BLACK else Color.WHITE
+    val onAccent: Int = if (luminance(accent) > 0.56f) Color.BLACK else Color.WHITE
 
     val primaryFill: Int = when {
-        isMySchool -> Color.WHITE
+        isMySchool -> accent
         isGlass && !light -> Color.parseColor("#1E3A5F")
         light -> Color.parseColor("#0F172A")
         else -> Color.parseColor("#F4F4F5")
     }
-    val primaryFg: Int = if (isMySchool) Color.BLACK else if (light) Color.WHITE else if (isGlass) Color.parseColor("#F8FAFC") else Color.parseColor("#0B0B0D")
+    val primaryFg: Int = if (isMySchool) onAccent else if (light) Color.WHITE else if (isGlass) Color.parseColor("#F8FAFC") else Color.parseColor("#0B0B0D")
 
     val text: Int = when {
         isMySchool -> Color.WHITE
@@ -703,12 +705,12 @@ data class Palette(
             cornerRadius = (if (isMySchool) max(radiusDp, 20f) else radiusDp) * d
         }
 
-    /** Активный элемент в компактной сегментированной полосе (белая капсула в Дневник 5.5 / нейтральная / стеклянная). */
+    /** Активный элемент в компактной сегментированной полосе (акцентная капсула в Тёмной / нейтральная / стеклянная). */
     fun tabActiveDrawable(radiusDp: Float, d: Float): Drawable =
         if (isMySchool) {
             GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                setColor(Color.WHITE)
+                setColor(accent)
                 cornerRadius = max(radiusDp, 18f) * d
             }
         } else if (isGlass) {
@@ -752,7 +754,7 @@ data class Palette(
         if (isMySchool) {
             return DottedFrameDrawable(
                 fillColor = Color.parseColor("#0B0B10"),
-                strokeColor = Color.argb(225, 255, 255, 255),
+                strokeColor = if (isMonoDark) Color.argb(225, 255, 255, 255) else accentAlpha(225),
                 radiusDp = 22f,
                 density = d,
                 strokeWidthDp = 1.45f
@@ -770,7 +772,11 @@ data class Palette(
     }
 
     fun nextCardBg(d: Float): Drawable =
-        if (isMySchool) DottedFrameDrawable(Color.parseColor("#09090D"), Color.argb(128, 255, 255, 255), 22f, d, 1.2f)
+        if (isMySchool) DottedFrameDrawable(
+            Color.parseColor("#09090D"),
+            if (isMonoDark) Color.argb(128, 255, 255, 255) else accentAlpha(138),
+            22f, d, 1.2f
+        )
         else if (isGlass) LiquidGlassDrawable(14f, d, LiquidGlassDrawable.Kind.NEXT, tint = accentRaw, light = light)
         else box(surfaceSoft, accentAlpha(if (light) 0x48 else 0x44), 14f, d)
 

@@ -22,6 +22,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.TextUtils
@@ -152,6 +153,7 @@ class MainActivity : Activity() {
     private lateinit var navAiIc: ImageView
     private lateinit var navAiTxt: TextView
     private lateinit var aiPinnedBar: FrameLayout
+    private lateinit var aiComposerBar: FrameLayout
     private lateinit var pullIndicator: LinearLayout
     private lateinit var pullIc: ImageView
     private lateinit var pullTxt: TextView
@@ -206,6 +208,13 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            mainSection = savedInstanceState.getInt("st_mainSection", mainSection)
+            activeTab = savedInstanceState.getInt("st_activeTab", activeTab)
+            sgoTab = savedInstanceState.getInt("st_sgoTab", sgoTab)
+            eduTab = savedInstanceState.getInt("st_eduTab", eduTab)
+            pendingAiAttachKind = savedInstanceState.getString("st_pendingAiAttachKind", null)
+        }
         Repo.applyV26DefaultStyleOnce(this)
         FetchJobService.schedule(this)
         Repo.pruneOldNotes(this)
@@ -252,6 +261,7 @@ class MainActivity : Activity() {
         navAiIc = findViewById(R.id.nav_ai_ic)
         navAiTxt = findViewById(R.id.nav_ai_txt)
         aiPinnedBar = findViewById(R.id.ai_pinned_bar)
+        aiComposerBar = findViewById(R.id.ai_composer_bar)
         pullIndicator = findViewById(R.id.pull_indicator)
         pullIc = findViewById(R.id.pull_ic)
         pullTxt = findViewById(R.id.pull_txt)
@@ -506,6 +516,17 @@ class MainActivity : Activity() {
         uiHandler.removeCallbacks(liveTick)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("st_mainSection", mainSection)
+        outState.putInt("st_activeTab", activeTab)
+        outState.putInt("st_sgoTab", sgoTab)
+        outState.putInt("st_eduTab", eduTab)
+        if (pendingAiAttachKind != null) {
+            outState.putString("st_pendingAiAttachKind", pendingAiAttachKind)
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         uiHandler.removeCallbacks(liveTick)
@@ -514,6 +535,9 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
+        if (mainSection == 2 && ::aiUi.isInitialized && aiUi.closeOverlays()) {
+            return
+        }
         if (mainSection == 3 && eduSelectedCourseId != null) {
             eduSelectedCourseId = null
             eduCourseError = null
@@ -562,12 +586,37 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_AI_ATTACH && resultCode == RESULT_OK) {
-            val uri = data?.data ?: return
+        if (requestCode == REQ_AI_ATTACH) {
             val kind = pendingAiAttachKind
             pendingAiAttachKind = null
+            if (resultCode != RESULT_OK) return
+            val uris = ArrayList<Uri>()
+            data?.data?.let { uris.add(it) }
+            data?.clipData?.let { clip ->
+                for (i in 0 until clip.itemCount) {
+                    val u = clip.getItemAt(i)?.uri
+                    if (u != null && !uris.contains(u)) uris.add(u)
+                }
+            }
+            if (uris.isEmpty()) {
+                Toast.makeText(this, "Не удалось получить выбранный файл", Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (mainSection != 2) {
+                mainSection = 2
+                updateBottomDock(animate = false)
+                updateTabBar(animate = false)
+                updateSectionChrome()
+                updateHeader()
+                renderCurrentTab(animate = false, autoScrollAi = false, keepScroll = true)
+            }
             if (::aiUi.isInitialized) {
-                aiUi.addAttachmentFromUri(uri, kind)
+                for (u in uris.take(5)) {
+                    try {
+                        contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } catch (_: Exception) {}
+                    aiUi.addAttachmentFromUri(u, kind)
+                }
             }
             return
         }
@@ -606,28 +655,42 @@ class MainActivity : Activity() {
             "video" -> "video/*"
             else -> "*/*"
         }
-        val title = when (kind) {
-            "image" -> "Выберите фото"
-            "video" -> "Выберите видео"
-            else -> "Выберите файл"
-        }
-        try {
-            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+        val candidates = ArrayList<Intent>()
+        if ((kind == "image" || kind == "video") && Build.VERSION.SDK_INT >= 33) {
+            candidates.add(Intent(MediaStore.ACTION_PICK_IMAGES).apply {
                 type = mime
-                addCategory(Intent.CATEGORY_OPENABLE)
-            }
-            startActivityForResult(Intent.createChooser(intent, title), REQ_AI_ATTACH)
-        } catch (_: Exception) {
-            try {
-                val fallback = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    type = mime
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                }
-                startActivityForResult(fallback, REQ_AI_ATTACH)
-            } catch (_: Exception) {
-                Toast.makeText(this, "Не удалось открыть выбор файла", Toast.LENGTH_SHORT).show()
-            }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
         }
+        candidates.add(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, kind != "video")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        })
+        candidates.add(Intent(Intent.ACTION_GET_CONTENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, kind != "video")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        })
+        if (kind == "image") {
+            candidates.add(Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+        } else if (kind == "video") {
+            candidates.add(Intent(Intent.ACTION_PICK, MediaStore.Video.Media.EXTERNAL_CONTENT_URI).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+        }
+        for (intent in candidates) {
+            try {
+                startActivityForResult(intent, REQ_AI_ATTACH)
+                return
+            } catch (_: Exception) {}
+        }
+        pendingAiAttachKind = null
+        Toast.makeText(this, "Не удалось открыть выбор файла на устройстве", Toast.LENGTH_SHORT).show()
     }
 
     private fun handleAiVoiceInputRequest() {
@@ -959,6 +1022,7 @@ class MainActivity : Activity() {
         updateBottomDock(animate = false)
         updateTabBar(animate = false)
         refreshAiPinnedBar()
+        refreshAiComposerBar()
     }
 
     private fun refreshAiPinnedBar() {
@@ -966,13 +1030,28 @@ class MainActivity : Activity() {
         if (mainSection == 2) {
             aiPinnedBar.visibility = View.VISIBLE
             aiPinnedBar.removeAllViews()
-            aiPinnedBar.addView(aiUi.buildPinnedModelBar(), FrameLayout.LayoutParams(
+            aiPinnedBar.addView(aiUi.buildPinnedModelBar(rootView), FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         } else {
             aiPinnedBar.visibility = View.GONE
             if (aiPinnedBar.childCount > 0) aiPinnedBar.removeAllViews()
+        }
+    }
+
+    private fun refreshAiComposerBar() {
+        if (!::aiComposerBar.isInitialized || !::aiUi.isInitialized) return
+        if (mainSection == 2) {
+            aiComposerBar.visibility = View.VISIBLE
+            aiComposerBar.removeAllViews()
+            aiComposerBar.addView(aiUi.buildComposerBar(), FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        } else {
+            aiComposerBar.visibility = View.GONE
+            if (aiComposerBar.childCount > 0) aiComposerBar.removeAllViews()
         }
     }
 
@@ -1026,7 +1105,7 @@ class MainActivity : Activity() {
         val onSgo = mainSection == 1
         val onAi = mainSection == 2
         val onEdu = mainSection == 3
-        val activeFg = if (isNothing) Color.BLACK else pal.accent
+        val activeFg = if (isNothing) pal.onAccent else pal.accent
         val activeBg = { if (isNothing) pal.primaryBtnBg(20f, density) else pal.box(pillCol, 0, 12f, density) }
 
         navSchedule.background = if (onSched) activeBg() else null
@@ -1079,6 +1158,9 @@ class MainActivity : Activity() {
             return
         }
         haptic(bottomDock)
+        if (mainSection == 2 && ::aiUi.isInitialized) {
+            aiUi.closeOverlays()
+        }
         val dir = if (target > mainSection) 1 else -1
         mainSection = target
         updateBottomDock()
@@ -1131,6 +1213,7 @@ class MainActivity : Activity() {
         sgoSegBar.visibility = if (inSgo && hasSgo) View.VISIBLE else View.GONE
         eduSegBar.visibility = if (inEdu && hasEdu) View.VISIBLE else View.GONE
         refreshAiPinnedBar()
+        refreshAiComposerBar()
     }
 
     private fun updateTabBar(animate: Boolean = true) {
@@ -1138,8 +1221,8 @@ class MainActivity : Activity() {
         tabViews.forEachIndexed { idx, (box, ic, txt) ->
             val on = idx == activeTab
             box.background = if (on) pal.tabActiveDrawable(if (isNothing) 18f else 9f, density) else null
-            val col = if (on) (if (isNothing) Color.BLACK else pal.text) else pal.muted
-            val icCol = if (on) (if (isNothing) Color.BLACK else pal.accent) else pal.muted
+            val col = if (on) (if (isNothing) pal.onAccent else pal.text) else pal.muted
+            val icCol = if (on) (if (isNothing) pal.onAccent else pal.accent) else pal.muted
             ic.setColorFilter(icCol)
             txt.setTextColor(col)
             if (on && animate && mainSection == 0) springPop(box)
@@ -1147,8 +1230,8 @@ class MainActivity : Activity() {
         sgoTabViews.forEachIndexed { idx, (box, ic, txt) ->
             val on = idx == sgoTab
             box.background = if (on) pal.tabActiveDrawable(if (isNothing) 18f else 9f, density) else null
-            val col = if (on) (if (isNothing) Color.BLACK else pal.text) else pal.muted
-            val icCol = if (on) (if (isNothing) Color.BLACK else pal.accent) else pal.muted
+            val col = if (on) (if (isNothing) pal.onAccent else pal.text) else pal.muted
+            val icCol = if (on) (if (isNothing) pal.onAccent else pal.accent) else pal.muted
             ic.setColorFilter(icCol)
             txt.setTextColor(col)
             if (on && animate && mainSection == 1) springPop(box)
@@ -1156,8 +1239,8 @@ class MainActivity : Activity() {
         eduTabViews.forEachIndexed { idx, (box, ic, txt) ->
             val on = idx == eduTab
             box.background = if (on) pal.tabActiveDrawable(if (isNothing) 18f else 9f, density) else null
-            val col = if (on) (if (isNothing) Color.BLACK else pal.text) else pal.muted
-            val icCol = if (on) (if (isNothing) Color.BLACK else pal.accent) else pal.muted
+            val col = if (on) (if (isNothing) pal.onAccent else pal.text) else pal.muted
+            val icCol = if (on) (if (isNothing) pal.onAccent else pal.accent) else pal.muted
             ic.setColorFilter(icCol)
             txt.setTextColor(col)
             if (on && animate && mainSection == 3) springPop(box)
@@ -2855,7 +2938,7 @@ class MainActivity : Activity() {
         var dotV: View? = null
         if (d == today) {
             dotV = View(this).apply {
-                background = pal.box(pal.accent, 0, 99f, density)
+                background = pal.box(if (active && pal.isMySchool) pal.primaryFg else pal.accent, 0, 99f, density)
             }
             box.addView(dotV, LinearLayout.LayoutParams(dp(12), dp(2)).apply { topMargin = dp(4) })
         }
@@ -2890,7 +2973,7 @@ class MainActivity : Activity() {
                         text = st.right
                         textSize = 11f
                         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                        setTextColor(Color.WHITE)
+                        setTextColor(pal.accent)
                         background = pal.outlinePill(12f, density)
                         setPadding(dp(10), dp(3), dp(10), dp(3))
                     })
@@ -2952,7 +3035,7 @@ class MainActivity : Activity() {
                     text = st.right
                     textSize = 11f
                     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                    setTextColor(Color.WHITE)
+                    setTextColor(pal.accent)
                     background = pal.outlinePill(12f, density)
                     setPadding(dp(9), dp(3), dp(9), dp(3))
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -2964,7 +3047,7 @@ class MainActivity : Activity() {
                     text = "Маршрут"
                     textSize = 11.5f
                     typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                    setTextColor(Color.BLACK)
+                    setTextColor(pal.primaryFg)
                     background = pal.primaryBtnBg(18f, density)
                     setPadding(dp(11), dp(5), dp(11), dp(5))
                     isClickable = true

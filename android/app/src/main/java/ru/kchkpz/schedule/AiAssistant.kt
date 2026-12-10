@@ -14,6 +14,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.Paint
@@ -40,6 +41,8 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import android.util.Base64
 import android.view.Gravity
 import android.view.View
@@ -48,12 +51,16 @@ import android.view.ViewOutlineProvider
 import android.view.Window
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
+import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -62,6 +69,9 @@ import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
@@ -205,6 +215,38 @@ private class StopSquareDrawable(private val fillColor: Int) : Drawable() {
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
+private class TextClipIconDrawable(
+    private val strokeColor: Int
+) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = strokeColor
+    }
+    private val rect = RectF()
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        val size = min(b.width(), b.height()).toFloat()
+        if (size <= 2f) return
+        val ox = b.left + (b.width() - size) * 0.5f
+        val oy = b.top + (b.height() - size) * 0.5f
+        val u = size / 24f
+        paint.strokeWidth = (2f * u).coerceAtLeast(1.5f)
+        rect.set(ox + 5f * u, oy + 4f * u, ox + 19f * u, oy + 20f * u)
+        canvas.drawRoundRect(rect, 2.5f * u, 2.5f * u, paint)
+        canvas.drawLine(ox + 8.5f * u, oy + 9f * u, ox + 15.5f * u, oy + 9f * u, paint)
+        canvas.drawLine(ox + 8.5f * u, oy + 12.5f * u, ox + 15.5f * u, oy + 12.5f * u, paint)
+        canvas.drawLine(ox + 8.5f * u, oy + 16f * u, ox + 13f * u, oy + 16f * u, paint)
+    }
+
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(cf: ColorFilter?) { paint.colorFilter = cf }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
 /**
  * Нативный мультимодальный ИИ-помощник v2.7.0:
  * - Полный контекст приложения: расписание, текущая пара, ДЗ, долги, оценки с весами, заметки, личные дела и объявления.
@@ -289,6 +331,13 @@ class AiAssistantUi(
     private var draftText: String = ""
     private var processingAttachmentCount: Int = 0
     private var activeDialog: Dialog? = null
+    var modelDropdownOpen: Boolean = false
+        private set
+    private var attachPopup: PopupWindow? = null
+    private var composerInputRef: EditText? = null
+    private var pinnedDropdownBody: LinearLayout? = null
+    private var pinnedChevView: ImageView? = null
+    private var pinnedAnimRoot: ViewGroup? = null
 
     private var mediaRecorder: MediaRecorder? = null
     private var recordFile: File? = null
@@ -350,12 +399,74 @@ class AiAssistantUi(
         if (isRecording) {
             stopVoiceRecording(attach = false)
         }
+        dismissAttachPopover()
         try {
             activeDialog?.dismiss()
         } catch (_: Exception) {}
         activeDialog = null
+        modelDropdownOpen = false
+        pinnedDropdownBody = null
+        pinnedChevView = null
+        pinnedAnimRoot = null
+        composerInputRef = null
         recTimerView = null
         uiHandler.removeCallbacks(recTick)
+    }
+
+    fun dismissAttachPopover(): Boolean {
+        val p = attachPopup ?: return false
+        attachPopup = null
+        return try {
+            if (p.isShowing) {
+                p.dismiss()
+                true
+            } else false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun closeOverlays(): Boolean {
+        if (dismissAttachPopover()) return true
+        if (modelDropdownOpen) {
+            setModelDropdownOpen(false, animate = true)
+            return true
+        }
+        return false
+    }
+
+    private fun setModelDropdownOpen(open: Boolean, animate: Boolean = true) {
+        if (modelDropdownOpen == open) return
+        modelDropdownOpen = open
+        val body = pinnedDropdownBody ?: return
+        val chev = pinnedChevView
+        val root = pinnedAnimRoot ?: (body.parent as? ViewGroup)
+        if (animate && root != null) {
+            try {
+                val tr = AutoTransition().apply {
+                    duration = 230L
+                    interpolator = try {
+                        PathInterpolator(0.22f, 1f, 0.36f, 1f)
+                    } catch (_: Throwable) {
+                        DecelerateInterpolator(1.6f)
+                    }
+                }
+                TransitionManager.beginDelayedTransition(root, tr)
+            } catch (_: Exception) {}
+        }
+        body.visibility = if (open) View.VISIBLE else View.GONE
+        if (chev != null) {
+            chev.animate().cancel()
+            if (animate) {
+                chev.animate()
+                    .rotation(if (open) 180f else 0f)
+                    .setDuration(220L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
+            } else {
+                chev.rotation = if (open) 180f else 0f
+            }
+        }
     }
 
     private fun loadHistory() {
@@ -575,7 +686,10 @@ class AiAssistantUi(
     }
 
     fun addAttachmentFromUri(uri: Uri, forcedKind: String? = null) {
-        if (busy) return
+        if (busy) {
+            Toast.makeText(act, "Дождитесь ответа ИИ", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (pendingAttachments.size >= MAX_ATTACHMENTS) {
             Toast.makeText(act, "Максимум $MAX_ATTACHMENTS вложений за раз", Toast.LENGTH_SHORT).show()
             return
@@ -587,6 +701,7 @@ class AiAssistantUi(
         Thread {
             var result: AiAttachment? = null
             var failMsg: String? = null
+            var tempFile: File? = null
             try {
                 val meta = queryUriMeta(uri)
                 val mime = meta.mime.lowercase(Locale.ROOT)
@@ -595,20 +710,37 @@ class AiAssistantUi(
                     forcedKind == "image" -> "image"
                     forcedKind == "video" -> "video"
                     forcedKind == "audio" -> "audio"
-                    mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "bmp", "heic", "heif") -> "image"
-                    mime.startsWith("video/") || ext in setOf("mp4", "mkv", "mov", "webm", "3gp", "avi") -> "video"
-                    mime.startsWith("audio/") || ext in setOf("m4a", "mp3", "wav", "ogg", "aac", "opus") -> "audio"
+                    mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "bmp", "heic", "heif", "avif", "gif") -> "image"
+                    mime.startsWith("video/") || ext in setOf("mp4", "mkv", "mov", "webm", "3gp", "avi", "m4v") -> "video"
+                    mime.startsWith("audio/") || ext in setOf("m4a", "mp3", "wav", "ogg", "aac", "opus", "flac") -> "audio"
                     else -> "file"
                 }
 
+                // Однопроходное копирование content:// URI в локальный кэш-файл:
+                // решает ошибки повторного openInputStream на MIUI/HyperOS/Samsung/Google Photos,
+                // истечение временных прав URI и чтение HEIC/видео через MediaMetadataRetriever.
+                val maxCopyBytes = when (kind) {
+                    "video" -> 40L * 1024L * 1024L
+                    "image" -> 22L * 1024L * 1024L
+                    else -> 12L * 1024L * 1024L
+                }
+                tempFile = copyUriToTempFile(uri, maxCopyBytes)
+                val localFile = tempFile
+                if (localFile == null || !localFile.exists() || localFile.length() <= 0L) {
+                    throw RuntimeException("Нет доступа к файлу или он пуст")
+                }
+                val actualSize = if (meta.size > 0L) meta.size else localFile.length()
+
                 result = when (kind) {
-                    "image" -> processImageAttachment(uri, meta.name, meta.size)
-                    "video" -> processVideoAttachment(uri, meta.name, mime, meta.size)
-                    "audio" -> processAudioAttachment(uri, meta.name, mime, meta.size)
-                    else -> processFileAttachment(uri, meta.name, mime, ext, meta.size)
+                    "image" -> processImageFile(localFile, uri, meta.name, actualSize)
+                    "video" -> processVideoFile(localFile, uri, meta.name, mime, actualSize)
+                    "audio" -> processAudioFile(localFile, meta.name, mime, actualSize)
+                    else -> processFileFromLocal(localFile, meta.name, mime, ext, actualSize)
                 }
             } catch (e: Exception) {
-                failMsg = e.message?.take(100) ?: "Не удалось обработать вложение"
+                failMsg = e.message?.take(110) ?: "Не удалось обработать вложение"
+            } finally {
+                try { tempFile?.delete() } catch (_: Exception) {}
             }
 
             val finalResult = result
@@ -631,6 +763,72 @@ class AiAssistantUi(
         }.start()
     }
 
+    fun addTextAttachment(rawText: String, title: String = "Текст.txt") {
+        val clean = rawText.trim()
+        if (clean.isEmpty()) return
+        if (busy) {
+            Toast.makeText(act, "Дождитесь ответа ИИ", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (pendingAttachments.size >= MAX_ATTACHMENTS) {
+            Toast.makeText(act, "Максимум $MAX_ATTACHMENTS вложений за раз", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val clipped = clean.take(MAX_TEXT_CHARS)
+        val safeName = title.trim().ifBlank { "Текст.txt" }
+        pendingAttachments.add(
+            AiAttachment(
+                kind = "file",
+                name = safeName,
+                mime = "text/plain",
+                textContent = clipped,
+                sizeBytes = clipped.toByteArray(Charsets.UTF_8).size.toLong()
+            )
+        )
+        Toast.makeText(act, "Текст прикреплён", Toast.LENGTH_SHORT).show()
+        onStateChanged()
+    }
+
+    private fun openUriStreamSafe(uri: Uri): InputStream? {
+        try {
+            val s = act.contentResolver.openInputStream(uri)
+            if (s != null) return s
+        } catch (_: Exception) {}
+        return try {
+            act.contentResolver.openAssetFileDescriptor(uri, "r")?.createInputStream()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun copyUriToTempFile(uri: Uri, maxBytes: Long): File? {
+        val input = openUriStreamSafe(uri) ?: return null
+        val out = File(act.cacheDir, "ai_att_${System.currentTimeMillis()}_${(Math.random() * 10000).toInt()}.tmp")
+        return try {
+            input.use { src ->
+                FileOutputStream(out).use { dst ->
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (total < maxBytes) {
+                        val toRead = min(buf.size.toLong(), maxBytes - total).toInt()
+                        val n = src.read(buf, 0, toRead)
+                        if (n <= 0) break
+                        dst.write(buf, 0, n)
+                        total += n
+                    }
+                    dst.flush()
+                }
+            }
+            if (out.length() > 0L) out else {
+                try { out.delete() } catch (_: Exception) {}
+                null
+            }
+        } catch (_: Exception) {
+            try { out.delete() } catch (_: Exception) {}
+            null
+        }
+    }
+
     private data class UriMeta(val name: String, val size: Long, val mime: String)
 
     private fun queryUriMeta(uri: Uri): UriMeta {
@@ -648,7 +846,7 @@ class AiAssistantUi(
             }
         } catch (_: Exception) {}
         if (name.isBlank()) {
-            name = uri.lastPathSegment?.substringAfterLast('/')?.trim().orEmpty()
+            name = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')?.trim().orEmpty()
         }
         if (name.isBlank()) {
             name = when {
@@ -661,35 +859,70 @@ class AiAssistantUi(
         return UriMeta(name, size, mime)
     }
 
-    private fun processImageAttachment(uri: Uri, name: String, rawSize: Long): AiAttachment {
+    private fun processImageFile(file: File, uri: Uri, name: String, rawSize: Long): AiAttachment {
+        var bmp: Bitmap? = null
+        var decodedByImageDecoder = false
+
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        act.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            ?: throw RuntimeException("Не удалось открыть изображение")
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
         val srcW = bounds.outWidth
         val srcH = bounds.outHeight
-        if (srcW <= 0 || srcH <= 0) throw RuntimeException("Повреждённое изображение")
-
-        var sample = 1
-        while ((srcW / (sample * 2)) >= MAX_IMAGE_DIM || (srcH / (sample * 2)) >= MAX_IMAGE_DIM) {
-            sample *= 2
-        }
-        val opts = BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        var bmp = act.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-            ?: throw RuntimeException("Не удалось декодировать фото")
-
-        val rotation = readExifRotation(uri)
-        if (rotation != 0) {
-            val mat = Matrix().apply { postRotate(rotation.toFloat()) }
-            val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, mat, true)
-            if (rotated !== bmp) bmp.recycle()
-            bmp = rotated
+        if (srcW > 0 && srcH > 0) {
+            var sample = 1
+            while ((srcW / (sample * 2)) >= MAX_IMAGE_DIM || (srcH / (sample * 2)) >= MAX_IMAGE_DIM) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            bmp = try { BitmapFactory.decodeFile(file.absolutePath, opts) } catch (_: Throwable) { null }
         }
 
-        val scaled = scaleBitmapMax(bmp, MAX_IMAGE_DIM)
-        if (scaled !== bmp) bmp.recycle()
+        // Фоллбэк на ImageDecoder (API 28+): корректно декодирует HEIC / HEIF / AVIF с камер Samsung/Xiaomi/Pixel
+        if (bmp == null && Build.VERSION.SDK_INT >= 28) {
+            bmp = try {
+                val src = ImageDecoder.createSource(file)
+                ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val w = info.size.width
+                    val h = info.size.height
+                    val longest = max(w, h)
+                    if (longest > MAX_IMAGE_DIM) {
+                        val ratio = MAX_IMAGE_DIM.toFloat() / longest.toFloat()
+                        decoder.setTargetSize(
+                            (w * ratio).roundToInt().coerceAtLeast(1),
+                            (h * ratio).roundToInt().coerceAtLeast(1)
+                        )
+                    }
+                }
+            } catch (_: Throwable) {
+                try {
+                    val src = ImageDecoder.createSource(act.contentResolver, uri)
+                    ImageDecoder.decodeBitmap(src) { decoder, _, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            if (bmp != null) decodedByImageDecoder = true
+        }
+
+        var working = bmp ?: throw RuntimeException("Не удалось декодировать фото (формат не поддерживается)")
+
+        if (!decodedByImageDecoder) {
+            val rotation = readExifRotationFile(file)
+            if (rotation != 0) {
+                val mat = Matrix().apply { postRotate(rotation.toFloat()) }
+                val rotated = Bitmap.createBitmap(working, 0, 0, working.width, working.height, mat, true)
+                if (rotated !== working) working.recycle()
+                working = rotated
+            }
+        }
+
+        val scaled = scaleBitmapMax(working, MAX_IMAGE_DIM)
+        if (scaled !== working) working.recycle()
 
         val jpegBytes = ByteArrayOutputStream().use { baos ->
             scaled.compress(Bitmap.CompressFormat.JPEG, 82, baos)
@@ -708,16 +941,14 @@ class AiAssistantUi(
         )
     }
 
-    private fun readExifRotation(uri: Uri): Int {
+    private fun readExifRotationFile(file: File): Int {
         return try {
-            act.contentResolver.openInputStream(uri)?.use { stream ->
-                when (ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270
-                    else -> 0
-                }
-            } ?: 0
+            when (ExifInterface(file.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                else -> 0
+            }
         } catch (_: Exception) {
             0
         }
@@ -734,12 +965,16 @@ class AiAssistantUi(
         return Bitmap.createScaledBitmap(bmp, nw, nh, true)
     }
 
-    private fun processVideoAttachment(uri: Uri, name: String, mime: String, rawSize: Long): AiAttachment {
+    private fun processVideoFile(file: File, uri: Uri, name: String, mime: String, rawSize: Long): AiAttachment {
         val retriever = MediaMetadataRetriever()
         val frames = ArrayList<String>()
         var durationMs = 0L
         try {
-            retriever.setDataSource(act, uri)
+            try {
+                retriever.setDataSource(file.absolutePath)
+            } catch (_: Exception) {
+                retriever.setDataSource(act, uri)
+            }
             durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             val timestampsUs: List<Long> = when {
                 durationMs > 1_500L -> listOf(
@@ -768,6 +1003,8 @@ class AiAssistantUi(
                     frames.add("data:image/jpeg;base64,${Base64.encodeToString(jpeg, Base64.NO_WRAP)}")
                 }
             }
+        } catch (_: Exception) {
+            // Продолжаем с метаданными видео, если кодек устройства не декодирует кадры
         } finally {
             try { retriever.release() } catch (_: Exception) {}
         }
@@ -788,8 +1025,8 @@ class AiAssistantUi(
         )
     }
 
-    private fun processAudioAttachment(uri: Uri, name: String, mime: String, rawSize: Long): AiAttachment {
-        val bytes = readBoundedBytes(uri, MAX_AUDIO_BYTES)
+    private fun processAudioFile(file: File, name: String, mime: String, rawSize: Long): AiAttachment {
+        val bytes = readBoundedBytesFile(file, MAX_AUDIO_BYTES)
             ?: throw RuntimeException("Не удалось прочитать аудио")
         if (bytes.isEmpty()) throw RuntimeException("Пустой аудиофайл")
         val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
@@ -803,7 +1040,7 @@ class AiAssistantUi(
         )
     }
 
-    private fun processFileAttachment(uri: Uri, name: String, mime: String, ext: String, rawSize: Long): AiAttachment {
+    private fun processFileFromLocal(file: File, name: String, mime: String, ext: String, rawSize: Long): AiAttachment {
         val isDocx = ext == "docx" || mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         val isPptx = ext == "pptx" || mime == "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         val isXlsx = ext == "xlsx" || mime == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -816,23 +1053,23 @@ class AiAssistantUi(
             mime.contains("csv")
 
         val extracted = when {
-            isDocx -> extractOfficeZipText(uri, "word/document.xml")
-            isPptx -> extractOfficeZipText(uri, "ppt/slides/slide")
-            isXlsx -> extractOfficeZipText(uri, "xl/sharedStrings.xml")
+            isDocx -> extractOfficeZipTextFile(file, "word/document.xml")
+            isPptx -> extractOfficeZipTextFile(file, "ppt/slides/slide")
+            isXlsx -> extractOfficeZipTextFile(file, "xl/sharedStrings.xml")
             isPdf -> {
-                val bytes = readBoundedBytes(uri, 4 * 1024 * 1024)
+                val bytes = readBoundedBytesFile(file, 4 * 1024 * 1024)
                 val txt = if (bytes != null) extractPdfTextBestEffort(bytes) else ""
                 if (txt.length >= 20) txt
                 else "PDF-документ «$name» (${formatBytes(rawSize)}). Текст внутри PDF недоступен напрямую (возможно, скан или шрифтовая кодировка)."
             }
             isText -> {
-                val bytes = readBoundedBytes(uri, 256 * 1024)
+                val bytes = readBoundedBytesFile(file, 256 * 1024)
                 var txt = if (bytes != null) String(bytes, Charsets.UTF_8).removePrefix("\uFEFF") else ""
                 if (ext == "rtf") txt = stripRtfSimple(txt)
                 txt.trim().take(MAX_TEXT_CHARS)
             }
             else -> {
-                val probe = readBoundedBytes(uri, 128 * 1024)
+                val probe = readBoundedBytesFile(file, 128 * 1024)
                 if (probe != null && looksLikeText(probe)) {
                     String(probe, Charsets.UTF_8).removePrefix("\uFEFF").trim().take(MAX_TEXT_CHARS)
                 } else {
@@ -853,26 +1090,30 @@ class AiAssistantUi(
         )
     }
 
-    private fun readBoundedBytes(uri: Uri, maxBytes: Int): ByteArray? {
-        return act.contentResolver.openInputStream(uri)?.use { input ->
-            val baos = ByteArrayOutputStream()
-            val buf = ByteArray(8192)
-            var total = 0
-            while (total < maxBytes) {
-                val toRead = min(buf.size, maxBytes - total)
-                val n = input.read(buf, 0, toRead)
-                if (n <= 0) break
-                baos.write(buf, 0, n)
-                total += n
+    private fun readBoundedBytesFile(file: File, maxBytes: Int): ByteArray? {
+        return try {
+            FileInputStream(file).use { input ->
+                val baos = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                while (total < maxBytes) {
+                    val toRead = min(buf.size, maxBytes - total)
+                    val n = input.read(buf, 0, toRead)
+                    if (n <= 0) break
+                    baos.write(buf, 0, n)
+                    total += n
+                }
+                baos.toByteArray()
             }
-            baos.toByteArray()
+        } catch (_: Exception) {
+            null
         }
     }
 
-    private fun extractOfficeZipText(uri: Uri, entryPrefix: String): String {
+    private fun extractOfficeZipTextFile(file: File, entryPrefix: String): String {
         val sb = StringBuilder()
         try {
-            act.contentResolver.openInputStream(uri)?.use { raw ->
+            FileInputStream(file).use { raw ->
                 ZipInputStream(raw).use { zis ->
                     val maxTotalBytes = 2 * 1024 * 1024
                     var readTotal = 0
@@ -2010,311 +2251,225 @@ class AiAssistantUi(
     }
 
     // =========================================================================
-    // GEMINI-STYLE BOTTOM SHEET ДИАЛОГИ (ВЫБОР МОДЕЛИ + ПРИКРЕПЛЕНИЕ)
+    // ПЛАВНЫЙ ПОПОВЕР ПРИКРЕПЛЕНИЯ НАД [+] + ВСТАВКА ТЕКСТА (БЕЗ ГРОМОЗДКИХ ШТОРОК)
     // =========================================================================
 
-    private fun createBottomSheetDialog(pal: Palette): Pair<Dialog, LinearLayout> {
+    private fun hideKeyboard(v: View?) {
+        try {
+            val imm = act.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            if (v != null) imm?.hideSoftInputFromWindow(v.windowToken, 0)
+        } catch (_: Exception) {}
+    }
+
+    private fun showAttachPopover(anchor: View, plusIcon: ImageView) {
+        if (act.isFinishing || act.isDestroyed || busy || isRecording) return
+        if (dismissAttachPopover()) return
+        if (modelDropdownOpen) setModelDropdownOpen(false, animate = true)
+
+        val pal = getPal()
+        val cardFill = when {
+            pal.isMySchool -> Color.parseColor("#0D0D12")
+            pal.isGlass -> pal.modalSurface
+            pal.light -> Color.WHITE
+            else -> Color.parseColor("#16161D")
+        }
+        val cardStroke = if (pal.isMySchool) Color.argb(90, 255, 255, 255) else pal.border
+
+        val card = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.box(cardFill, cardStroke, 18f, density)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            elevation = dp(10).toFloat()
+        }
+
+        val popup = PopupWindow(
+            card,
+            dp(196),
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true
+        ).apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            isOutsideTouchable = true
+            isTouchable = true
+            elevation = dp(10).toFloat()
+            animationStyle = 0
+        }
+
+        fun addPopoverItem(label: String, icon: Drawable?, action: () -> Unit) {
+            val row = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = pal.ripple(pal.box(Color.TRANSPARENT, 0, 12f, density))
+                setPadding(dp(11), dp(10), dp(12), dp(10))
+                isClickable = true
+                isFocusable = true
+            }
+            val iv = ImageView(act).apply {
+                setImageDrawable(icon)
+            }
+            row.addView(iv, LinearLayout.LayoutParams(dp(18), dp(18)).apply { rightMargin = dp(11) })
+            row.addView(TextView(act).apply {
+                text = label
+                textSize = 14f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(pal.text)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.setOnClickListener {
+                haptic(row)
+                dismissAttachPopover()
+                action()
+            }
+            card.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
+        val imgIc = act.getDrawable(R.drawable.ic_image)?.mutate()?.apply { setTint(pal.text) }
+        val vidIc = VideoIconDrawable(pal.text)
+        val fileIc = act.getDrawable(R.drawable.ic_file_text)?.mutate()?.apply { setTint(pal.text) }
+        val txtIc = TextClipIconDrawable(pal.text)
+
+        addPopoverItem("Фото", imgIc) { onRequestPickAttachment("image") }
+        addPopoverItem("Видео", vidIc) { onRequestPickAttachment("video") }
+        addPopoverItem("Файл", fileIc) { onRequestPickAttachment("file") }
+        addPopoverItem("Текст", txtIc) { showQuickTextAttachDialog() }
+
+        plusIcon.animate().cancel()
+        plusIcon.animate().rotation(45f).setDuration(200L).setInterpolator(DecelerateInterpolator()).start()
+        popup.setOnDismissListener {
+            if (attachPopup === popup) attachPopup = null
+            plusIcon.animate().cancel()
+            plusIcon.animate().rotation(0f).setDuration(180L).setInterpolator(DecelerateInterpolator()).start()
+        }
+
+        card.measure(
+            View.MeasureSpec.makeMeasureSpec(dp(196), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val popH = card.measuredHeight
+        val loc = IntArray(2)
+        anchor.getLocationInWindow(loc)
+        val x = loc[0].coerceAtLeast(dp(12))
+        val y = (loc[1] - popH - dp(10)).coerceAtLeast(dp(48))
+
+        attachPopup = popup
+        popup.showAtLocation(anchor, Gravity.NO_GRAVITY, x, y)
+
+        card.pivotX = dp(20).toFloat()
+        card.pivotY = popH.toFloat()
+        card.alpha = 0f
+        card.scaleX = 0.86f
+        card.scaleY = 0.86f
+        card.translationY = dp(8).toFloat()
+        card.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .translationY(0f)
+            .setDuration(210L)
+            .setInterpolator(try { PathInterpolator(0.22f, 1.12f, 0.36f, 1f) } catch (_: Throwable) { OvershootInterpolator(0.8f) })
+            .start()
+    }
+
+    private fun showQuickTextAttachDialog() {
+        if (act.isFinishing || act.isDestroyed) return
+        val pal = getPal()
         try { activeDialog?.dismiss() } catch (_: Exception) {}
         val dialog = Dialog(act)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.setCanceledOnTouchOutside(true)
 
         val surfaceColor = when {
-            pal.isMySchool -> Color.parseColor("#0D0D11")
+            pal.isMySchool -> Color.parseColor("#0D0D12")
             pal.isGlass -> pal.modalSurface
             pal.light -> Color.WHITE
-            else -> Color.parseColor("#141418")
+            else -> Color.parseColor("#16161D")
         }
-        val topRadius = dp(26).toFloat()
-        val sheetBg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(surfaceColor)
-            cornerRadii = floatArrayOf(topRadius, topRadius, topRadius, topRadius, 0f, 0f, 0f, 0f)
-            setStroke(dp(1).coerceAtLeast(1), pal.border)
-        }
-
-        val sheetOuter = LinearLayout(act).apply {
+        val card = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            background = sheetBg
-            setPadding(dp(18), dp(10), dp(18), dp(22))
+            background = pal.box(surfaceColor, pal.border, 20f, density)
+            setPadding(dp(16), dp(15), dp(16), dp(15))
         }
-
-        // Тонкая полоса-индикатор шторки сверху (без декоративных точек)
-        val handle = View(act).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(pal.faded)
-                cornerRadius = dp(2).toFloat()
-            }
-        }
-        sheetOuter.addView(handle, LinearLayout.LayoutParams(dp(36), dp(4)).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            bottomMargin = dp(14)
-        })
-
-        val scroll = ScrollView(act).apply { isVerticalScrollBarEnabled = false }
-        val inner = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(inner)
-        sheetOuter.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        dialog.setContentView(sheetOuter)
-        val maxSheetH = (act.resources.displayMetrics.heightPixels * 0.85f).toInt()
-        dialog.window?.apply {
-            decorView.setPadding(0, 0, 0, 0)
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setGravity(Gravity.BOTTOM)
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            attributes = attributes.apply {
-                width = WindowManager.LayoutParams.MATCH_PARENT
-                dimAmount = 0.62f
-            }
-        }
-
-        sheetOuter.translationY = dp(48).toFloat()
-        sheetOuter.alpha = 0f
-        sheetOuter.post {
-            if (sheetOuter.height > maxSheetH) {
-                dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, maxSheetH)
-            }
-            sheetOuter.animate()
-                .translationY(0f)
-                .alpha(1f)
-                .setDuration(220L)
-                .setInterpolator(DecelerateInterpolator())
-                .start()
-        }
-
-        dialog.setOnDismissListener {
-            if (activeDialog === dialog) activeDialog = null
-        }
-        activeDialog = dialog
-        return dialog to inner
-    }
-
-    fun showModelPickerSheet() {
-        if (act.isFinishing || act.isDestroyed) return
-        val pal = getPal()
-        val (dialog, sheet) = createBottomSheetDialog(pal)
-
-        sheet.addView(TextView(act).apply {
-            text = "Модель ИИ"
-            textSize = 17f
+        card.addView(TextView(act).apply {
+            text = "Прикрепить текст"
+            textSize = 15.5f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(pal.text)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(10)
         })
 
-        val curPref = modelPref()
-        val activeFill = when {
-            pal.isMySchool -> Color.parseColor("#16161C")
-            pal.light -> pal.accentAlpha(0x14)
-            else -> Color.parseColor("#1E1E26")
-        }
-        val activeStroke = if (pal.isMySchool) Color.argb(120, 255, 255, 255) else pal.accentAlpha(0x55)
-
-        for (spec in MODEL_SPECS) {
-            val active = curPref == spec.id
-            val rowBg = if (active) {
-                pal.box(activeFill, activeStroke, 16f, density)
-            } else {
-                pal.box(Color.TRANSPARENT, 0, 16f, density)
-            }
-            val row = LinearLayout(act).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = pal.ripple(rowBg)
-                setPadding(dp(14), dp(11), dp(14), dp(11))
-                isClickable = true
-                isFocusable = true
-            }
-
-            val textCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-            textCol.addView(TextView(act).apply {
-                text = spec.title
-                textSize = 14.5f
-                typeface = Typeface.create("sans-serif-medium", if (active) Typeface.BOLD else Typeface.NORMAL)
-                setTextColor(pal.text)
-            })
-            textCol.addView(TextView(act).apply {
-                text = spec.subtitle
-                textSize = 12f
-                setTextColor(pal.muted)
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(2)
-            })
-            row.addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                rightMargin = dp(10)
-            })
-
-            if (active) {
-                row.addView(TextView(act).apply {
-                    text = "✓"
-                    textSize = 18f
-                    typeface = Typeface.DEFAULT_BOLD
-                    gravity = Gravity.CENTER
-                    setTextColor(if (pal.isMySchool) Color.WHITE else pal.accent)
-                }, LinearLayout.LayoutParams(dp(26), dp(26)))
-            }
-
-            row.setOnClickListener {
-                haptic(row)
-                setModelPref(spec.id)
-                dialog.dismiss()
-                onStateChanged()
-            }
-            sheet.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(4)
-            })
-        }
-
-        // Тонкий разделитель
-        sheet.addView(View(act).apply {
-            setBackgroundColor(pal.divider)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)).apply {
-            topMargin = dp(10)
-            bottomMargin = dp(13)
-        })
-
-        // Точный заголовок секции ключа без лишних пояснений
-        sheet.addView(TextView(act).apply {
-            text = "🔑 Добавить свой API-ключ"
-            textSize = 13.5f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(pal.text)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(9)
-        })
-
-        val inputFill = if (pal.light) pal.surfaceRaised else Color.parseColor("#1C1C22")
-        val keyRow = LinearLayout(act).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val keyInp = EditText(act).apply {
-            hint = "Вставьте API-ключ"
-            setText(savedApiKey())
+        val inputFill = if (pal.light) pal.surfaceRaised else Color.parseColor("#1B1B22")
+        val edit = EditText(act).apply {
+            hint = "Вставьте текст задания, конспект или код…"
             setHintTextColor(pal.muted)
             setTextColor(pal.text)
             textSize = 13.5f
-            isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            imeOptions = EditorInfo.IME_ACTION_DONE
+            minLines = 4
+            maxLines = 9
+            gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             background = pal.box(inputFill, pal.border, 14f, density)
-            setPadding(dp(13), dp(10), dp(13), dp(10))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        val okBtn = TextView(act).apply {
-            text = "OK"
-            textSize = 13.5f
-            gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setTextColor(pal.primaryFg)
-            background = pal.ripple(pal.primaryBtnBg(14f, density))
-            setPadding(dp(18), dp(10), dp(18), dp(10))
+        // Если в буфере обмена уже есть текст — подставим его сразу для удобства
+        try {
+            val cm = act.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val clipTxt = cm?.primaryClip?.getItemAt(0)?.coerceToText(act)?.toString()?.trim()
+            if (!clipTxt.isNullOrBlank() && clipTxt.length <= MAX_TEXT_CHARS) {
+                edit.setText(clipTxt)
+                edit.setSelection(clipTxt.length)
+            }
+        } catch (_: Exception) {}
+        card.addView(edit, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(12)
+        })
+
+        val btnRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        val cancelBtn = TextView(act).apply {
+            text = "Отмена"
+            textSize = 13f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(pal.muted)
+            background = pal.ripple(pal.outlinePill(12f, density))
+            setPadding(dp(14), dp(9), dp(14), dp(9))
             isClickable = true
             isFocusable = true
+            setOnClickListener { haptic(this); dialog.dismiss() }
         }
-        val doSaveKey = {
-            haptic(okBtn)
-            val k = keyInp.text?.toString()?.trim() ?: ""
-            saveApiKey(k)
-            Toast.makeText(
-                act,
-                if (k.isNotEmpty()) "API-ключ сохранён" else "API-ключ очищен",
-                Toast.LENGTH_SHORT
-            ).show()
-            dialog.dismiss()
-            onStateChanged()
-        }
-        okBtn.setOnClickListener { doSaveKey() }
-        keyInp.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) {
-                doSaveKey()
-                true
-            } else false
-        }
-        keyRow.addView(keyInp, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            rightMargin = dp(8)
-        })
-        keyRow.addView(okBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        sheet.addView(keyRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        dialog.show()
-    }
-
-    private fun showAttachMenuSheet() {
-        if (act.isFinishing || act.isDestroyed || busy || isRecording) return
-        val pal = getPal()
-        val (dialog, sheet) = createBottomSheetDialog(pal)
-
-        sheet.addView(TextView(act).apply {
+        val addBtn = TextView(act).apply {
             text = "Прикрепить"
-            textSize = 17f
+            textSize = 13f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setTextColor(pal.text)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(10)
-        })
-
-        fun addOption(title: String, subtitle: String, iconDrawable: Drawable?, kind: String) {
-            val row = LinearLayout(act).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = pal.ripple(pal.box(Color.TRANSPARENT, 0, 16f, density))
-                setPadding(dp(12), dp(11), dp(12), dp(11))
-                isClickable = true
-                isFocusable = true
-            }
-            val iconBox = FrameLayout(act).apply {
-                background = pal.box(
-                    if (pal.light) pal.surfaceRaised else Color.parseColor("#1D1D24"),
-                    pal.borderSoft,
-                    12f,
-                    density
-                )
-            }
-            val iv = ImageView(act).apply {
-                setImageDrawable(iconDrawable)
-            }
-            iconBox.addView(iv, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
-            row.addView(iconBox, LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(12) })
-
-            val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(TextView(act).apply {
-                text = title
-                textSize = 14.5f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(pal.text)
-            })
-            col.addView(TextView(act).apply {
-                text = subtitle
-                textSize = 12f
-                setTextColor(pal.muted)
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(2)
-            })
-            row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-
-            row.setOnClickListener {
-                haptic(row)
+            setTextColor(pal.primaryFg)
+            background = pal.ripple(pal.primaryBtnBg(12f, density))
+            setPadding(dp(16), dp(9), dp(16), dp(9))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                val txt = edit.text?.toString()?.trim().orEmpty()
+                if (txt.isEmpty()) {
+                    Toast.makeText(act, "Введите или вставьте текст", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                haptic(this)
                 dialog.dismiss()
-                onRequestPickAttachment(kind)
+                addTextAttachment(txt)
             }
-            sheet.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(4)
-            })
         }
+        btnRow.addView(cancelBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8) })
+        btnRow.addView(addBtn)
+        card.addView(btnRow)
 
-        val imgIcon = act.getDrawable(R.drawable.ic_image)?.mutate()?.apply { setTint(pal.text) }
-        val vidIcon = VideoIconDrawable(pal.text)
-        val fileIcon = act.getDrawable(R.drawable.ic_file_text)?.mutate()?.apply { setTint(pal.text) }
-
-        addOption("Фото", "Галерея или скриншот задания", imgIcon, "image")
-        addOption("Видео", "Извлечение до 3 ключевых кадров", vidIcon, "video")
-        addOption("Файл", "DOCX, PDF, код, таблицы, текст", fileIcon, "file")
-
+        dialog.setContentView(card)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout((act.resources.displayMetrics.widthPixels * 0.90f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        dialog.setOnDismissListener { if (activeDialog === dialog) activeDialog = null }
+        activeDialog = dialog
         dialog.show()
     }
 
@@ -2508,42 +2663,212 @@ class AiAssistantUi(
         return bar
     }
 
-    /** Закреплённая сверху экрана панель выбора модели (всегда видна поверх ScrollView). */
-    fun buildPinnedModelBar(): View {
+    /**
+     * Закреплённая сверху панель выбора модели, которая плавно раскрывается
+     * прямо вниз из самой плашки (без выезжающих модальных шторок).
+     */
+    fun buildPinnedModelBar(animRoot: ViewGroup? = null): View {
         val pal = getPal()
         val isNothing = pal.isMySchool
-        val modelPill = LinearLayout(act).apply {
+        pinnedAnimRoot = animRoot
+
+        val container = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = if (isNothing) pal.outlinePill(20f, density) else pal.cardBg(20f, density)
+            clipToOutline = true
+        }
+
+        val modelHeader = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = pal.ripple(if (isNothing) pal.outlinePill(22f, density) else pal.cardBg(22f, density))
-            setPadding(dp(13), dp(9), dp(11), dp(9))
+            background = pal.ripple(pal.box(Color.TRANSPARENT, 0, 20f, density))
+            setPadding(dp(13), dp(10), dp(11), dp(10))
             isClickable = true
             isFocusable = true
             contentDescription = "Выбрать модель ИИ"
         }
         val sparkIc = ImageView(act).apply {
             setImageResource(R.drawable.ic_sparkles)
-            setColorFilter(if (isNothing) Color.WHITE else pal.accent)
+            setColorFilter(pal.accent)
         }
-        modelPill.addView(sparkIc, LinearLayout.LayoutParams(dp(15), dp(15)).apply { rightMargin = dp(8) })
-        modelPill.addView(TextView(act).apply {
+        modelHeader.addView(sparkIc, LinearLayout.LayoutParams(dp(15), dp(15)).apply { rightMargin = dp(8) })
+        val modelTitleTv = TextView(act).apply {
             text = activeModelLabel()
             textSize = 13f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(pal.text)
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+        }
+        modelHeader.addView(modelTitleTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
         val chevIc = ImageView(act).apply {
             setImageResource(R.drawable.ic_chevron_down)
             setColorFilter(pal.muted)
+            rotation = if (modelDropdownOpen) 180f else 0f
         }
-        modelPill.addView(chevIc, LinearLayout.LayoutParams(dp(16), dp(16)))
-        modelPill.setOnClickListener {
-            haptic(modelPill)
-            showModelPickerSheet()
+        pinnedChevView = chevIc
+        modelHeader.addView(chevIc, LinearLayout.LayoutParams(dp(16), dp(16)))
+        container.addView(modelHeader, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Продолжение вниз прямо из плашки модели
+        val dropdownBody = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), 0, dp(10), dp(12))
+            visibility = if (modelDropdownOpen) View.VISIBLE else View.GONE
         }
-        return modelPill
+        pinnedDropdownBody = dropdownBody
+
+        dropdownBody.addView(View(act).apply {
+            setBackgroundColor(pal.divider)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)).apply {
+            leftMargin = dp(4)
+            rightMargin = dp(4)
+            bottomMargin = dp(6)
+        })
+
+        val curPref = modelPref()
+        val activeFill = when {
+            isNothing -> Color.parseColor("#14141A")
+            pal.light -> pal.accentAlpha(0x14)
+            else -> Color.parseColor("#1E1E26")
+        }
+        val activeStroke = pal.accentAlpha(if (pal.light) 0x55 else 0x70)
+
+        for (spec in MODEL_SPECS) {
+            val active = curPref == spec.id
+            val rowBg = if (active) {
+                pal.box(activeFill, activeStroke, 13f, density)
+            } else {
+                pal.box(Color.TRANSPARENT, 0, 13f, density)
+            }
+            val row = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = pal.ripple(rowBg)
+                setPadding(dp(11), dp(9), dp(10), dp(9))
+                isClickable = true
+                isFocusable = true
+            }
+            val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(act).apply {
+                text = spec.title
+                textSize = 13.5f
+                typeface = Typeface.create("sans-serif-medium", if (active) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(pal.text)
+            })
+            col.addView(TextView(act).apply {
+                text = spec.subtitle
+                textSize = 11.5f
+                setTextColor(pal.muted)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(1)
+            })
+            row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = dp(8)
+            })
+            if (active) {
+                row.addView(TextView(act).apply {
+                    text = "✓"
+                    textSize = 16f
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    setTextColor(pal.accent)
+                }, LinearLayout.LayoutParams(dp(22), dp(22)))
+            }
+            row.setOnClickListener {
+                haptic(row)
+                setModelPref(spec.id)
+                modelTitleTv.text = activeModelLabel()
+                setModelDropdownOpen(false, animate = true)
+                uiHandler.postDelayed({ onStateChanged() }, 180L)
+            }
+            dropdownBody.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(3)
+            })
+        }
+
+        dropdownBody.addView(View(act).apply {
+            setBackgroundColor(pal.divider)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)).apply {
+            leftMargin = dp(4)
+            rightMargin = dp(4)
+            topMargin = dp(6)
+            bottomMargin = dp(9)
+        })
+
+        dropdownBody.addView(TextView(act).apply {
+            text = "🔑 Добавить свой API-ключ"
+            textSize = 12.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(pal.text)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            leftMargin = dp(4)
+            bottomMargin = dp(7)
+        })
+
+        val inputFill = if (pal.light) pal.surfaceRaised else Color.parseColor("#1B1B22")
+        val keyRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val keyInp = EditText(act).apply {
+            hint = "Вставьте API-ключ"
+            setText(savedApiKey())
+            setHintTextColor(pal.muted)
+            setTextColor(pal.text)
+            textSize = 13f
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            background = pal.box(inputFill, pal.border, 12f, density)
+            setPadding(dp(11), dp(8), dp(11), dp(8))
+        }
+        val okBtn = TextView(act).apply {
+            text = "OK"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(pal.primaryFg)
+            background = pal.ripple(pal.primaryBtnBg(12f, density))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            isClickable = true
+            isFocusable = true
+        }
+        val doSaveKey = {
+            haptic(okBtn)
+            val k = keyInp.text?.toString()?.trim() ?: ""
+            saveApiKey(k)
+            hideKeyboard(keyInp)
+            Toast.makeText(
+                act,
+                if (k.isNotEmpty()) "API-ключ сохранён" else "API-ключ очищен",
+                Toast.LENGTH_SHORT
+            ).show()
+            setModelDropdownOpen(false, animate = true)
+            uiHandler.postDelayed({ onStateChanged() }, 180L)
+        }
+        okBtn.setOnClickListener { doSaveKey() }
+        keyInp.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                doSaveKey()
+                true
+            } else false
+        }
+        keyRow.addView(keyInp, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            rightMargin = dp(7)
+        })
+        keyRow.addView(okBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        dropdownBody.addView(keyRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        container.addView(dropdownBody, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        modelHeader.setOnClickListener {
+            haptic(modelHeader)
+            dismissAttachPopover()
+            setModelDropdownOpen(!modelDropdownOpen, animate = true)
+        }
+
+        return container
     }
 
     fun buildView(): View {
@@ -2731,7 +3056,7 @@ class AiAssistantUi(
                         text = "Копировать"
                         textSize = 11f
                         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                        setTextColor(if (isNothing) Color.WHITE else pal.accent)
+                        setTextColor(pal.accent)
                         setPadding(dp(8), dp(3), dp(2), dp(3))
                         isClickable = true
                     }
@@ -2765,30 +3090,46 @@ class AiAssistantUi(
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(9) })
         }
 
+        return root
+    }
+
+    /**
+     * Закреплённый в самом низу экрана композер ИИ-помощника (всегда внизу над доком/клавиатурой).
+     */
+    fun buildComposerBar(): View {
+        val pal = getPal()
+        val isNothing = pal.isMySchool
+        recTimerView = null
+
+        val wrap = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
         // Индикатор обработки вложения (видео/фото/файл)
         if (processingAttachmentCount > 0) {
-            root.addView(TextView(act).apply {
+            wrap.addView(TextView(act).apply {
                 text = "Обработка вложения…"
                 textSize = 12f
                 setTextColor(pal.muted)
                 background = pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
                 setPadding(dp(11), dp(6), dp(11), dp(6))
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(7)
+                bottomMargin = dp(6)
             })
         }
 
         // Панель живой записи голоса
         if (isRecording) {
-            root.addView(buildRecordingBar(pal), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
+            wrap.addView(buildRecordingBar(pal), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
             })
         }
 
         // Горизонтальная лента прикреплённых файлов/фото/видео/голосовых
         if (pendingAttachments.isNotEmpty()) {
-            root.addView(buildPendingAttachmentsBar(pal), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
+            wrap.addView(buildPendingAttachmentsBar(pal), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
             })
         }
 
@@ -2805,16 +3146,17 @@ class AiAssistantUi(
             alpha = if (busy || isRecording) 0.42f else 1f
             isClickable = !busy && !isRecording
             isFocusable = !busy && !isRecording
-            contentDescription = "Прикрепить фото, видео или файл"
+            contentDescription = "Прикрепить фото, видео, файл или текст"
         }
-        attachBtn.addView(ImageView(act).apply {
+        val plusIv = ImageView(act).apply {
             setImageResource(R.drawable.ic_plus)
             setColorFilter(pal.text)
-        }, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
+        }
+        attachBtn.addView(plusIv, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
         attachBtn.setOnClickListener {
             if (!busy && !isRecording) {
                 haptic(attachBtn)
-                showAttachMenuSheet()
+                showAttachPopover(attachBtn, plusIv)
             }
         }
 
@@ -2847,6 +3189,7 @@ class AiAssistantUi(
                 setSelection(draftText.length)
             }
         }
+        composerInputRef = inp
         inp.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -2879,6 +3222,7 @@ class AiAssistantUi(
         micBtn.setOnClickListener {
             if (busy) return@setOnClickListener
             haptic(micBtn)
+            dismissAttachPopover()
             if (isRecording) {
                 stopVoiceRecording(attach = true)
             } else if (act.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -2890,6 +3234,7 @@ class AiAssistantUi(
         micBtn.setOnLongClickListener {
             if (busy || isRecording) return@setOnLongClickListener false
             haptic(micBtn)
+            dismissAttachPopover()
             triggerVoicePermissionOrFallback()
             true
         }
@@ -2898,6 +3243,8 @@ class AiAssistantUi(
             val txt = inp.text?.toString() ?: ""
             if ((txt.isNotBlank() || pendingAttachments.isNotEmpty()) && !busy && !isRecording) {
                 haptic(sendBtn)
+                dismissAttachPopover()
+                if (modelDropdownOpen) setModelDropdownOpen(false, animate = false)
                 inp.setText("")
                 sendPrompt(txt)
             }
@@ -2913,8 +3260,8 @@ class AiAssistantUi(
         composer.addView(inp, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         composer.addView(micBtn, LinearLayout.LayoutParams(dp(36), dp(36)).apply { leftMargin = dp(4) })
         composer.addView(sendBtn, LinearLayout.LayoutParams(dp(36), dp(36)).apply { leftMargin = dp(5) })
-        root.addView(composer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+        wrap.addView(composer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        return root
+        return wrap
     }
 }

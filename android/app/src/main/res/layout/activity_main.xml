@@ -660,6 +660,17 @@
             android:paddingBottom="16dp" />
     </ScrollView>
 
+    <!-- Закреплённый внизу композер ИИ-помощника (всегда внизу экрана над доком/клавиатурой) -->
+    <FrameLayout
+        android:id="@+id/ai_composer_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingLeft="16dp"
+        android:paddingTop="4dp"
+        android:paddingRight="16dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone" />
+
     <!-- Нативная нижняя панель навигации: Расписание · Сетевой город · Эл. ЮУрГУ · ИИ -->
     <LinearLayout
         android:id="@+id/bottom_dock_wrap"
