@@ -205,9 +205,19 @@ object Repo {
         return if (g.isBlank()) DEFAULT_GROUP else g
     }
 
+    fun hasChosenGroup(c: Context): Boolean {
+        val p = prefs(c)
+        return p.getBoolean("group_picked", false) || p.contains("group")
+    }
+
+    fun markGroupPicked(c: Context) {
+        prefs(c).edit().putBoolean("group_picked", true).apply()
+    }
+
     fun setGroup(c: Context, g: String) {
         prefs(c).edit()
             .putString("group", g.trim().ifBlank { DEFAULT_GROUP })
+            .putBoolean("group_picked", true)
             .remove("sel_date")
             .remove("sel_ts")
             .apply()

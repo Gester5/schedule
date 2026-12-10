@@ -1,22 +1,70 @@
 package ru.kchkpz.schedule
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
 
-/** Поставляет карточки пар для прокручиваемых списков в полном (4×3 / 4×4) и мини-виджете (4×1). */
+/** Поставляет карточки пар для прокручиваемых списков в полном (4×2 / 4×3 / 4×4) и мини-виджете (4×1). */
 class WidgetService : RemoteViewsService() {
     companion object {
         const val EXTRA_MINI = "extra_mini_mode"
+        const val DENSITY_COMPACT = 0
+        const val DENSITY_SPACIOUS = 1
+        const val DENSITY_ROOMY = 2
+        private val densityByWidgetId = ConcurrentHashMap<Int, Int>()
+
+        /** Возвращает реальные размеры виджета (widthDp, heightDp) с учётом текущей ориентации экрана. */
+        fun resolveWidgetDimsDp(context: Context, opts: Bundle?): Pair<Int, Int> {
+            val isLand = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val minW = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+            val maxW = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0) ?: 0
+            val minH = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+            val maxH = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
+            val wDp = if (isLand) (if (maxW > 0) maxW else minW) else (if (minW > 0) minW else maxW)
+            val hDp = if (isLand) (if (minH > 0) minH else maxH) else (if (maxH > 0) maxH else minH)
+            return (if (wDp > 0) wDp else 310) to (if (hDp > 0) hDp else 180)
+        }
+
+        fun computeDensityForWidget(context: Context, widgetId: Int, v: DayView?, hasBanner: Boolean = false): Int {
+            val opts = try {
+                if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
+                } else null
+            } catch (_: Exception) { null }
+            val (_, hDp) = resolveWidgetDimsDp(context, opts)
+            val st = v?.status
+            val hasProg = !hasBanner && st != null && st.progress >= 0
+            val chromeH = 44 + (if (hasBanner || st != null) (if (hasProg) 46 else 30) else 0) + 18
+            val availListH = (hDp - chromeH).coerceAtLeast(60)
+            val lessonCount = (v?.lessons?.size ?: 0).coerceAtLeast(1)
+            val perItemDp = availListH / lessonCount
+            return when {
+                lessonCount <= 3 && perItemDp >= 74 -> DENSITY_ROOMY
+                lessonCount <= 4 && perItemDp >= 54 -> DENSITY_SPACIOUS
+                else -> DENSITY_COMPACT
+            }
+        }
+
+        fun setWidgetDensity(widgetId: Int, mode: Int) {
+            densityByWidgetId[widgetId] = mode.coerceIn(DENSITY_COMPACT, DENSITY_ROOMY)
+        }
+
+        fun getWidgetDensity(widgetId: Int): Int =
+            densityByWidgetId[widgetId] ?: DENSITY_COMPACT
     }
 
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
         val isMini = intent.getBooleanExtra(EXTRA_MINI, false)
-        return if (isMini) MiniFactory(applicationContext) else FullFactory(applicationContext)
+        val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        return if (isMini) MiniFactory(applicationContext) else FullFactory(applicationContext, widgetId)
     }
 }
 
@@ -29,11 +77,15 @@ private fun compactLessonTimeRange(l: Lesson): String {
     return l.times.joinToString("  ")
 }
 
-private class FullFactory(private val c: Context) : RemoteViewsService.RemoteViewsFactory {
+private class FullFactory(
+    private val c: Context,
+    private val widgetId: Int
+) : RemoteViewsService.RemoteViewsFactory {
 
     private var view: DayView? = null
     private var showTeacher: Boolean = true
     private var scaleDelta: Float = 0f
+    private var densityMode: Int = WidgetService.DENSITY_COMPACT
     private var pal: Palette = Theme.current(c)
 
     override fun onCreate() {}
@@ -46,6 +98,8 @@ private class FullFactory(private val c: Context) : RemoteViewsService.RemoteVie
             2 -> 1.5f
             else -> 0f
         }
+        densityMode = WidgetService.computeDensityForWidget(c, widgetId, view)
+        WidgetService.setWidgetDensity(widgetId, densityMode)
         pal = Theme.current(c)
     }
 
@@ -54,7 +108,12 @@ private class FullFactory(private val c: Context) : RemoteViewsService.RemoteVie
     override fun getCount(): Int = view?.lessons?.size ?: 0
 
     override fun getViewAt(position: Int): RemoteViews {
-        val rv = RemoteViews(c.packageName, R.layout.widget_item)
+        val layoutRes = when (densityMode) {
+            WidgetService.DENSITY_ROOMY -> R.layout.widget_item_roomy
+            WidgetService.DENSITY_SPACIOUS -> R.layout.widget_item_spacious
+            else -> R.layout.widget_item
+        }
+        val rv = RemoteViews(c.packageName, layoutRes)
         val v = view ?: return rv
         val l = v.lessons.getOrNull(position) ?: return rv
         val state = v.states.getOrNull(position) ?: LessonState.LATER
@@ -79,12 +138,22 @@ private class FullFactory(private val c: Context) : RemoteViewsService.RemoteVie
         rv.setTextViewText(R.id.item_joint, jointText)
         rv.setViewVisibility(R.id.item_joint, if (jointText.isNotBlank()) View.VISIBLE else View.GONE)
 
-        rv.setTextViewTextSize(R.id.item_n, TypedValue.COMPLEX_UNIT_SP, 12.5f + scaleDelta)
-        rv.setTextViewTextSize(R.id.item_subject, TypedValue.COMPLEX_UNIT_SP, 12.5f + scaleDelta)
-        rv.setTextViewTextSize(R.id.item_room, TypedValue.COMPLEX_UNIT_SP, 10.5f + scaleDelta * 0.7f)
-        rv.setTextViewTextSize(R.id.item_time, TypedValue.COMPLEX_UNIT_SP, 10.5f + scaleDelta * 0.7f)
-        rv.setTextViewTextSize(R.id.item_teacher, TypedValue.COMPLEX_UNIT_SP, 10.5f + scaleDelta * 0.7f)
-        rv.setTextViewTextSize(R.id.item_joint, TypedValue.COMPLEX_UNIT_SP, 10f + scaleDelta * 0.6f)
+        val baseSubj = when (densityMode) {
+            WidgetService.DENSITY_ROOMY -> 14f
+            WidgetService.DENSITY_SPACIOUS -> 13.5f
+            else -> 12.5f
+        }
+        val baseMeta = when (densityMode) {
+            WidgetService.DENSITY_ROOMY -> 11.5f
+            WidgetService.DENSITY_SPACIOUS -> 11f
+            else -> 10.5f
+        }
+        rv.setTextViewTextSize(R.id.item_n, TypedValue.COMPLEX_UNIT_SP, baseSubj + scaleDelta)
+        rv.setTextViewTextSize(R.id.item_subject, TypedValue.COMPLEX_UNIT_SP, baseSubj + scaleDelta)
+        rv.setTextViewTextSize(R.id.item_room, TypedValue.COMPLEX_UNIT_SP, baseMeta + scaleDelta * 0.7f)
+        rv.setTextViewTextSize(R.id.item_time, TypedValue.COMPLEX_UNIT_SP, baseMeta + scaleDelta * 0.7f)
+        rv.setTextViewTextSize(R.id.item_teacher, TypedValue.COMPLEX_UNIT_SP, baseMeta + scaleDelta * 0.7f)
+        rv.setTextViewTextSize(R.id.item_joint, TypedValue.COMPLEX_UNIT_SP, (baseMeta - 0.5f) + scaleDelta * 0.6f)
 
         when (state) {
             LessonState.NOW -> {
@@ -144,7 +213,7 @@ private class FullFactory(private val c: Context) : RemoteViewsService.RemoteVie
     }
 
     override fun getLoadingView(): RemoteViews? = null
-    override fun getViewTypeCount(): Int = 1
+    override fun getViewTypeCount(): Int = 3
     override fun getItemId(position: Int): Long = position.toLong()
     override fun hasStableIds(): Boolean = false
 }
@@ -178,6 +247,13 @@ private class MiniFactory(private val c: Context) : RemoteViewsService.RemoteVie
         val progBmp = if (isNow && st != null && st.progress >= 0) pal.progressBitmap(st.progress, 220, 8) else null
 
         val note = Repo.note(c, v.date?.toString(), l.n, v.group)
+        val cardRes = when (state) {
+            LessonState.NOW -> pal.cardNowRes
+            LessonState.NEXT -> pal.cardNextRes
+            LessonState.PAST -> pal.cardPastRes
+            LessonState.LATER -> pal.cardBgRes
+        }
+        rv.setInt(R.id.mitem_root, "setBackgroundResource", cardRes)
         rv.setTextViewText(R.id.mitem_badge, l.n.toString())
         rv.setInt(R.id.mitem_badge, "setBackgroundResource", if (isNow) pal.badgeNowRes else pal.badgeBgRes)
         rv.setTextColor(R.id.mitem_badge, if (isNow) pal.onAccent else if (isPast) pal.dim else pal.accent)

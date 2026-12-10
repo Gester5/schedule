@@ -139,10 +139,14 @@ class ScheduleWidget : AppWidgetProvider() {
             v: DayView,
             pal: Palette,
             bgAlpha: Int,
-            loading: Boolean
+            loading: Boolean,
+            widthDp: Int,
+            heightDp: Int
         ): RemoteViews {
             val rv = RemoteViews(context.packageName, R.layout.widget_mini)
-            val customMiniBg = CustomBg.renderWidgetBackground(context, mini = true, light = pal.light)
+            val customMiniBg = CustomBg.renderWidgetBackground(
+                context, mini = true, light = pal.light, widthDp = widthDp, heightDp = heightDp
+            )
             if (customMiniBg != null) {
                 rv.setImageViewBitmap(R.id.mini_bg, customMiniBg)
             } else {
@@ -212,7 +216,6 @@ class ScheduleWidget : AppWidgetProvider() {
 
             val pal = Theme.current(context)
             val bgAlpha = (Repo.bgAlpha(context) * 255 / 100).coerceIn(85, 255)
-            val customBgBmp by lazy { CustomBg.renderWidgetBackground(context, mini = false, light = pal.light) }
             val dateIso = v.date?.toString()
             val progBmp = if (note == null && v.status != null && v.status.progress >= 0) {
                 pal.progressBitmap(v.status.progress)
@@ -222,15 +225,21 @@ class ScheduleWidget : AppWidgetProvider() {
             val miniIds = ArrayList<Int>(ids.size)
             for (id in ids) {
                 val opts = mgr.getAppWidgetOptions(id)
-                val minH = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 180) ?: 180
-                if (minH in 1..125) {
+                val (wDp, hDp) = WidgetService.resolveWidgetDimsDp(context, opts)
+                if (hDp in 1..100) {
                     miniIds.add(id)
-                    mgr.updateAppWidget(id, buildCompactMiniViews(context, id, vAuto, pal, bgAlpha, loading))
+                    mgr.updateAppWidget(id, buildCompactMiniViews(context, id, vAuto, pal, bgAlpha, loading, wDp, hDp))
                     continue
                 }
                 fullIds.add(id)
 
+                val densityMode = WidgetService.computeDensityForWidget(context, id, v, hasBanner = note != null)
+                WidgetService.setWidgetDensity(id, densityMode)
+
                 val views = RemoteViews(context.packageName, R.layout.widget)
+                val customBgBmp = CustomBg.renderWidgetBackground(
+                    context, mini = false, light = pal.light, widthDp = wDp, heightDp = hDp
+                )
                 if (customBgBmp != null) {
                     views.setImageViewBitmap(R.id.bg_fill, customBgBmp)
                 } else {
@@ -328,7 +337,7 @@ class ScheduleWidget : AppWidgetProvider() {
 
                 val svcIntent = Intent(context, WidgetService::class.java).apply {
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                    data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
+                    data = Uri.parse("chkpz://widget/full/$id")
                 }
                 @Suppress("DEPRECATION")
                 views.setRemoteAdapter(R.id.list, svcIntent)

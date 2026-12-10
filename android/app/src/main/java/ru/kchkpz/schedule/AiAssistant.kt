@@ -78,7 +78,8 @@ data class AiChatMsg(
     val role: String,
     val content: String,
     val modelLabel: String = "",
-    val attachmentSummary: String = ""
+    val attachmentSummary: String = "",
+    val jumpSections: List<Int> = emptyList()
 )
 
 data class AiAttachment(
@@ -220,7 +221,8 @@ class AiAssistantUi(
     private val onStateChanged: () -> Unit,
     private val onScrollBottom: () -> Unit,
     private val onRequestPickAttachment: (String) -> Unit = DEFAULT_PICK,
-    private val onRequestVoiceInput: () -> Unit = DEFAULT_VOICE
+    private val onRequestVoiceInput: () -> Unit = DEFAULT_VOICE,
+    private val onNavigateSection: (Int) -> Unit = {}
 ) {
     companion object {
         private val DEFAULT_PICK: (String) -> Unit = {}
@@ -239,7 +241,7 @@ class AiAssistantUi(
         private const val NEMOTRON_NV_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
         private const val POLLINATIONS_FAST_MODEL = "openai-fast"
         private const val POLLINATIONS_STD_MODEL = "openai"
-        private const val APP_USER_AGENT = "chkpz-schedule-android/2.8.0"
+        private const val APP_USER_AGENT = "chkpz-schedule-android/3.0.0"
         private const val WORKER_COOLDOWN_MS = 15L * 60L * 1000L
         @Volatile private var workerBlockedUntilMs: Long = 0L
         private const val PREFS = "chkpz_ai_prefs"
@@ -368,8 +370,15 @@ class AiAssistantUi(
                 val content = o.optString("content", "").trim()
                 val modelLabel = o.optString("model", "").trim()
                 val attSummary = o.optString("att", "").trim()
+                val jumps = ArrayList<Int>()
+                o.optJSONArray("jumps")?.let { ja ->
+                    for (j in 0 until ja.length()) {
+                        val sec = ja.optInt(j, -1)
+                        if (sec == 1 || sec == 3) jumps.add(sec)
+                    }
+                }
                 if ((role == "user" || role == "assistant") && content.isNotEmpty()) {
-                    messages.add(AiChatMsg(role, content, modelLabel, attSummary))
+                    messages.add(AiChatMsg(role, content, modelLabel, attSummary, jumps))
                 }
             }
         } catch (_: Exception) {}
@@ -383,6 +392,11 @@ class AiAssistantUi(
                 val obj = JSONObject().put("role", m.role).put("content", m.content)
                 if (m.modelLabel.isNotBlank()) obj.put("model", m.modelLabel)
                 if (m.attachmentSummary.isNotBlank()) obj.put("att", m.attachmentSummary)
+                if (m.jumpSections.isNotEmpty()) {
+                    val ja = JSONArray()
+                    for (sec in m.jumpSections) ja.put(sec)
+                    obj.put("jumps", ja)
+                }
                 arr.put(obj)
             }
             act.getSharedPreferences(PREFS, 0).edit().putString(KEY_HISTORY, arr.toString()).apply()
@@ -1524,6 +1538,59 @@ class AiAssistantUi(
     // ОТПРАВКА ПРОМПТА И 3-УРОВНЕВЫЙ МУЛЬТИМОДАЛЬНЫЙ ФОЛЛБЭК
     // =========================================================================
 
+    private fun diagnoseLocalAccess(q: String): Pair<String, List<Int>>? {
+        val asksSgo = Regex(
+            """(?:^|[^а-яa-zё])(сетев[а-яё]*\s+город[а-яё]*|в\s+сетев[а-яё]*|из\s+сетев[а-яё]*|сго|poo\.susu|оценк[а-яё]*|отметк[а-яё]*|средн[а-яё]*\s+балл[а-яё]*|долг(?:и|ов|ах|ами|ам)?|задолжен[а-яё]*|дневник[а-яё]*|успеваем[а-яё]*|посещаем[а-яё]*|(?:мо[еёия]|моих|актуальн[а-яё]*|все)\s+(?:дз|домашк[а-яё]*|домашн[а-яё]*|пропуск[а-яё]*|балл[а-яё]*|отч[её]т[а-яё]*)|дз\s+(?:на|из|в)|что\s+задали)(?=$|[^а-яa-zё])""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(q)
+        val asksEdu = Regex(
+            """(?:^|[^а-яa-zё])(эл\.?\s*юургу|электронн[а-яё]*\s+юургу|moodle|мудл[а-яё]*|edu\.susu|мо[ие]\s+курс[а-яё]*|курс[а-яё]*\s+(?:в|из|на)\s+(?:эл|юургу)|дедлайн[а-яё]*|задани[а-яё]*\s+(?:в|из)\s+эл[а-яё]*)(?=$|[^а-яa-zё])""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(q) || q.contains("edu.susu.ru", ignoreCase = true)
+        if (!asksSgo && !asksEdu) return null
+
+        val issues = ArrayList<String>()
+        val jumps = ArrayList<Int>()
+        if (asksSgo) {
+            val sgo = getSgoSnap()
+            if (sgo == null) {
+                issues.add(
+                    "**Ошибка доступа к Сетевому городу:** вы ещё не вошли в аккаунт `poo.susu.ru`.\n" +
+                        "Причина: без авторизации ИИ не видит ваши оценки, средний балл, долги и домашние задания.\n" +
+                        "Что сделать: откройте вкладку **Сетевой город** и войдите под своим логином и паролем."
+                )
+                jumps.add(1)
+            } else if (sgo.isDemo) {
+                issues.add(
+                    "**Включён демо-режим Сетевого города:** ваши реальные оценки и ДЗ не загружены.\n" +
+                        "Причина: сейчас открыт пример дневника, а не личный аккаунт `poo.susu.ru`.\n" +
+                        "Что сделать: перейдите в **Сетевой город**, выйдите из демо и войдите под своим логином."
+                )
+                jumps.add(1)
+            }
+        }
+        if (asksEdu) {
+            val edu = getEduSnap() ?: EduSusuStore.loadSnapshot(act)
+            if (edu == null) {
+                issues.add(
+                    "**Ошибка доступа к Электронному ЮУрГУ:** вы ещё не вошли в `edu.susu.ru`.\n" +
+                        "Причина: без входа ИИ не видит ваши курсы, задания и дедлайны Moodle.\n" +
+                        "Что сделать: откройте вкладку **Эл. ЮУрГУ** и войдите в личный кабинет."
+                )
+                jumps.add(3)
+            } else if (edu.isDemo) {
+                issues.add(
+                    "**Включён демо-режим Электронного ЮУрГУ:** реальные курсы и дедлайны не загружены.\n" +
+                        "Причина: сейчас используется демонстрационный профиль `edu.susu.ru`.\n" +
+                        "Что сделать: перейдите в **Эл. ЮУрГУ**, выйдите из демо и авторизуйтесь."
+                )
+                jumps.add(3)
+            }
+        }
+        if (issues.isEmpty()) return null
+        return issues.joinToString("\n\n") to jumps
+    }
+
     fun sendPrompt(rawText: String) {
         if (busy || isRecording) return
         val q = rawText.trim()
@@ -1558,6 +1625,18 @@ class AiAssistantUi(
 
         val userMsgIndex = messages.size
         messages.add(AiChatMsg("user", userPromptText, attachmentSummary = attSummary))
+
+        if (attachmentsSnapshot.isEmpty()) {
+            val diag = diagnoseLocalAccess(userPromptText)
+            if (diag != null) {
+                messages.add(AiChatMsg("assistant", diag.first, "Проверка доступа", jumpSections = diag.second))
+                saveHistory()
+                onStateChanged()
+                onScrollBottom()
+                return
+            }
+        }
+
         busy = true
         saveHistory()
         onStateChanged()
@@ -2604,6 +2683,39 @@ class AiAssistantUi(
                     setTextIsSelectable(true)
                 })
                 if (!isUser) {
+                    if (m.jumpSections.isNotEmpty()) {
+                        val jumpCol = LinearLayout(act).apply {
+                            orientation = LinearLayout.VERTICAL
+                        }
+                        for ((jIdx, sec) in m.jumpSections.distinct().withIndex()) {
+                            val label = when (sec) {
+                                1 -> "Войти в Сетевой город →"
+                                3 -> "Войти в Эл. ЮУрГУ →"
+                                else -> continue
+                            }
+                            val btn = TextView(act).apply {
+                                text = label
+                                textSize = 12f
+                                gravity = Gravity.CENTER
+                                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                                setTextColor(pal.primaryFg)
+                                background = pal.ripple(pal.primaryBtnBg(12f, density))
+                                setPadding(dp(12), dp(8), dp(12), dp(8))
+                                isClickable = true
+                                isFocusable = true
+                                setOnClickListener {
+                                    haptic(this)
+                                    onNavigateSection(sec)
+                                }
+                            }
+                            jumpCol.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                                if (jIdx > 0) topMargin = dp(6)
+                            })
+                        }
+                        bubble.addView(jumpCol, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            topMargin = dp(9)
+                        })
+                    }
                     val foot = LinearLayout(act).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL

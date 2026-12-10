@@ -27,9 +27,9 @@
         android:layout_height="match_parent"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingLeft="10dp"
+        android:paddingLeft="7dp"
         android:paddingTop="5dp"
-        android:paddingRight="8dp"
+        android:paddingRight="7dp"
         android:paddingBottom="5dp">
 
         <FrameLayout

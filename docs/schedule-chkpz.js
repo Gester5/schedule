@@ -24,8 +24,8 @@ const SCRIPT_URLS = [
 ];
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "2.9.0";
-const SCRIPT_CODE = 46;
+const SCRIPT_VERSION = "3.0.0";
+const SCRIPT_CODE = 47;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000;
 
 const ACCENTS = [
@@ -38,24 +38,25 @@ const ACCENTS = [
 
 const BELL_PRESETS = [
   {
-    name: "Будни (Пн, Вт, Чт, Пт)",
+    name: "Обычные (Пн, Ср, Чт, Пт)",
     sub: "Пары по 45+45 мин, перерыв 5 мин",
     slots: [
       { n: 1, t: "8:30–9:15  |  9:20–10:05", brk: "Перемена 20 мин" },
       { n: 2, t: "10:25–11:10  |  11:15–12:00", brk: "Большая перемена 30 мин" },
-      { n: 3, t: "12:30–13:15  |  13:20–14:05", brk: "Перемена 15 мин" },
-      { n: 4, t: "14:20–15:05  |  15:10–15:55", brk: "Перемена 10 мин" },
-      { n: 5, t: "16:05–16:50  |  16:55–17:40", brk: "Перемена 10 мин" },
-      { n: 6, t: "17:50–18:35  |  18:40–19:25", brk: "" }
+      { n: 3, t: "12:30–13:15  |  13:20–14:05", brk: "Перемена 10 мин" },
+      { n: 4, t: "14:15–15:00  |  15:05–15:50", brk: "Перемена 10 мин" },
+      { n: 5, t: "16:00–16:45  |  16:50–17:35", brk: "Перемена 5 мин" },
+      { n: 6, t: "17:40–18:25  |  18:30–19:15", brk: "" }
     ]
   },
   {
-    name: "Среда (классный час)",
-    sub: "Сокращённые пары, кл. час 13:15–13:45",
+    name: "Вторник (сокращённые)",
+    sub: "Пары по 60 мин, 0-я пара 8:30–10:05",
     slots: [
-      { n: 1, t: "8:30–9:15  |  9:20–10:05", brk: "Перемена 20 мин" },
-      { n: 2, t: "10:25–11:10  |  11:15–12:00", brk: "Перемена 15 мин" },
-      { n: 3, t: "12:15–13:15  (кл. час 13:15–13:45)", brk: "Перемена 30 мин" },
+      { n: 0, t: "8:30–9:15  |  9:20–10:05", brk: "Перемена 10 мин" },
+      { n: 1, t: "10:15–11:15", brk: "Перемена 10 мин" },
+      { n: 2, t: "11:25–12:25", brk: "Большая перемена 40 мин" },
+      { n: 3, t: "13:05–14:05", brk: "Перемена 10 мин" },
       { n: 4, t: "14:15–15:15", brk: "Перемена 10 мин" },
       { n: 5, t: "15:25–16:25", brk: "Перемена 10 мин" },
       { n: 6, t: "16:35–17:35", brk: "" }
@@ -216,13 +217,21 @@ function monoFont(size, bold) {
 
 function makeScriptUrl(params) {
   try {
-    const base = URLScheme.forRunningScript();
+    // URLScheme.forRunningScript() на iOS возвращает "scriptable:///run?scriptName=...",
+    // поэтому нужно добавлять "&", а не второй "?" — иначе кнопки в виджете не открывались!
+    let base = "";
+    try { base = URLScheme.forRunningScript() || ""; } catch (_) {}
+    if (!base) {
+      base = `scriptable:///run?scriptName=${encodeURIComponent(Script.name())}`;
+    }
     if (!params) return base;
     const qs = Object.entries(params)
       .filter(([, v]) => v !== undefined && v !== null && v !== "")
       .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
       .join("&");
-    return qs ? `${base}?${qs}` : base;
+    if (!qs) return base;
+    const sep = base.includes("?") ? "&" : "?";
+    return `${base}${sep}${qs}`;
   } catch (_) {
     return PWA_URL;
   }
@@ -781,11 +790,12 @@ function drawCircularGauge(ratio, mainText, subText) {
 }
 
 function safeBarWidth(family) {
+  // Калибровано по официальным размерам Apple HIG WidgetKit минус внутренние отступы виджета
   let sw = 390;
   try { sw = Math.min(Device.screenSize().width, Device.screenSize().height) || 390; } catch (_) {}
-  if (family === "small") return sw <= 375 ? 118 : sw >= 428 ? 142 : 128;
-  if (family === "extraLarge") return 310;
-  return sw <= 375 ? 260 : sw >= 428 ? 318 : 292;
+  if (family === "small") return sw <= 375 ? 116 : sw >= 428 ? 140 : 128;
+  if (family === "extraLarge") return 300;
+  return sw <= 375 ? 276 : sw >= 428 ? 328 : 302;
 }
 
 function addLiveCountdown(stack, status, size, color, bold, fixedWidth) {
@@ -815,16 +825,16 @@ function addActionPill(row, label, symbolName, url, pal, highlighted) {
   p.backgroundColor = highlighted ? pal.accentBg : pal.pill;
   p.borderColor = highlighted ? pal.borderNow : pal.border;
   p.borderWidth = 1;
-  p.cornerRadius = 6;
-  p.setPadding(2.5, 6, 2.5, 6);
+  p.cornerRadius = 7;
+  p.setPadding(4, 8, 4, 8);
   if (url) p.url = url;
   if (symbolName) {
-    addSymbol(p, symbolName, 8.5, highlighted ? pal.accent : pal.text2);
-    if (label) p.addSpacer(3);
+    addSymbol(p, symbolName, 9.5, highlighted ? pal.accent : pal.text2);
+    if (label) p.addSpacer(3.5);
   }
   if (label) {
     const t = p.addText(label);
-    t.font = Font.semiboldSystemFont(9.5);
+    t.font = Font.semiboldSystemFont(10);
     t.textColor = highlighted ? pal.accent : pal.text2;
     t.lineLimit = 1;
   }
@@ -835,13 +845,15 @@ function addNavArrow(row, symbolName, enabled, action, group, pal) {
   const p = row.addStack();
   p.layoutHorizontally();
   p.centerAlignContent();
+  p.size = new Size(28, 24);
   p.backgroundColor = pal.pill;
-  p.borderColor = pal.border;
+  p.borderColor = enabled ? pal.borderNext : pal.border;
   p.borderWidth = 1;
-  p.cornerRadius = 6;
-  p.setPadding(3, 5.5, 3, 5.5);
+  p.cornerRadius = 7;
+  p.addSpacer();
+  addSymbol(p, symbolName, 10, enabled ? pal.text : pal.faded);
+  p.addSpacer();
   if (enabled) p.url = makeScriptUrl({ action, group });
-  addSymbol(p, symbolName, 9, enabled ? pal.text2 : pal.faded);
   return p;
 }
 
@@ -858,32 +870,38 @@ function addLessonRow(container, l, st, pal, opts) {
   row.backgroundColor = isNow ? pal.cardNow : (isPast ? pal.cardPast : pal.card);
   row.borderColor = isNow ? pal.borderNow : (isNext ? pal.borderNext : pal.border);
   row.borderWidth = isNow ? 1.2 : 0.8;
-  row.cornerRadius = dense ? 8 : 10;
-  row.setPadding(dense ? 4 : 6, dense ? 6 : 8, dense ? 4 : 6, dense ? 7 : 8);
-  if (opts.rowUrl) row.url = opts.rowUrl;
+  row.cornerRadius = dense ? 9 : 11;
+  row.setPadding(dense ? (opts.ultraTight ? 3 : 4) : 6, dense ? 7 : 8, dense ? (opts.ultraTight ? 3 : 4) : 6, dense ? 7 : 8);
+  row.size = new Size(0, dense ? (opts.ultraTight ? 23 : 26) : (opts.compactLarge ? 36 : 42));
 
   // Цветная вертикальная полоска статуса слева
   const stripe = row.addStack();
-  stripe.size = new Size(3, dense ? 16 : 26);
+  stripe.size = new Size(3, dense ? 14 : (opts.compactLarge ? 22 : 26));
   stripe.cornerRadius = 1.5;
   stripe.backgroundColor = isNow ? pal.accent : (isNext ? pal.accentLt : (isPast ? pal.faded : pal.borderNext));
 
   row.addSpacer(6);
 
-  // Левая колонка: номер пары (dense) или время (expanded)
+  // Компактная 1-строчная карточка с ФИКСИРОВАННОЙ колонкой времени (все названия выровнены в одну вертикаль)
   if (dense) {
-    const numT = row.addText(l.startText || `${l.n}`);
+    const timeCol = row.addStack();
+    timeCol.layoutHorizontally();
+    timeCol.centerAlignContent();
+    timeCol.size = new Size(34, 15);
+    const numT = timeCol.addText(l.startText || `${l.n}`);
     numT.font = monoFont(9.5, isNow);
     numT.textColor = isNow ? pal.accent : (isPast ? pal.dim : pal.muted);
     numT.lineLimit = 1;
     numT.minimumScaleFactor = 0.85;
-    row.addSpacer(6);
+    timeCol.addSpacer();
+
+    row.addSpacer(5);
 
     const subjT = row.addText(`${l.n}. ${l.subject}`);
     subjT.font = Font.semiboldSystemFont(11.5);
     subjT.textColor = isPast ? pal.dim : pal.text;
     subjT.lineLimit = 1;
-    subjT.minimumScaleFactor = 0.78;
+    subjT.minimumScaleFactor = 0.82;
 
     row.addSpacer();
 
@@ -894,7 +912,7 @@ function addLessonRow(container, l, st, pal, opts) {
       rmBox.centerAlignContent();
       rmBox.backgroundColor = isNow ? pal.accentBg : pal.pill;
       rmBox.cornerRadius = 5;
-      rmBox.setPadding(1.5, 5, 1.5, 5);
+      rmBox.setPadding(2, 5.5, 2, 5.5);
       const rmT = rmBox.addText(l.room);
       rmT.font = monoFont(9.5, true);
       rmT.textColor = isNow ? pal.accent : (isPast ? pal.dim : pal.text2);
@@ -903,8 +921,8 @@ function addLessonRow(container, l, st, pal, opts) {
     return row;
   }
 
-  // Двухстрочная карточка (4×2 с ≤2 парами или 4×4)
-  const bSize = opts.compactLarge ? 20 : 23;
+  // Двухстрочная карточка (4×2 с 1–2 парами или 4×4)
+  const bSize = opts.compactLarge ? 21 : 24;
   const numBox = row.addStack();
   numBox.layoutHorizontally();
   numBox.centerAlignContent();
@@ -930,7 +948,7 @@ function addLessonRow(container, l, st, pal, opts) {
   subjT.font = Font.semiboldSystemFont(opts.compactLarge ? 11.5 : 12);
   subjT.textColor = isPast ? pal.dim : pal.text;
   subjT.lineLimit = 1;
-  subjT.minimumScaleFactor = 0.78;
+  subjT.minimumScaleFactor = 0.8;
   topLine.addSpacer();
 
   if (l.room) {
@@ -940,7 +958,7 @@ function addLessonRow(container, l, st, pal, opts) {
     rmBox.centerAlignContent();
     rmBox.backgroundColor = isNow ? pal.accentBg : pal.pill;
     rmBox.cornerRadius = 5;
-    rmBox.setPadding(1.5, 5, 1.5, 5);
+    rmBox.setPadding(2, 5.5, 2, 5.5);
     const rmT = rmBox.addText(l.room);
     rmT.font = monoFont(9.5, true);
     rmT.textColor = isNow ? pal.accent : (isPast ? pal.dim : pal.text2);
@@ -967,7 +985,7 @@ function addLessonRow(container, l, st, pal, opts) {
     mT.font = hasJoint ? Font.semiboldSystemFont(9.5) : Font.systemFont(9.5);
     mT.textColor = isPast ? pal.faded : (hasJoint ? pal.accent : pal.dim);
     mT.lineLimit = 1;
-    mT.minimumScaleFactor = 0.78;
+    mT.minimumScaleFactor = 0.8;
   }
   return row;
 }
@@ -1208,9 +1226,10 @@ function buildMediumWidget(v, pal, cfg, tapUrl, forceCompact) {
   head.centerAlignContent();
 
   const titleTxt = head.addText(`${v.weekdayShort}, ${v.dateShort}`);
-  titleTxt.font = Font.boldSystemFont(14);
+  titleTxt.font = Font.boldSystemFont(13.5);
   titleTxt.textColor = pal.text;
   titleTxt.lineLimit = 1;
+  titleTxt.minimumScaleFactor = 0.75;
 
   head.addSpacer(6);
   addActionPill(head, v.group, null, makeScriptUrl({ action: "group", group: v.group }), pal, true);
@@ -1221,6 +1240,7 @@ function buildMediumWidget(v, pal, cfg, tapUrl, forceCompact) {
     relT.font = Font.mediumSystemFont(10.5);
     relT.textColor = pal.muted;
     relT.lineLimit = 1;
+    relT.minimumScaleFactor = 0.8;
   }
 
   head.addSpacer();
@@ -1234,15 +1254,15 @@ function buildMediumWidget(v, pal, cfg, tapUrl, forceCompact) {
     livePill.borderColor = pal.borderNow;
     livePill.borderWidth = 0.8;
     livePill.cornerRadius = 6;
-    livePill.setPadding(2, 5.5, 2, 5.5);
+    livePill.setPadding(2.5, 5.5, 2.5, 5.5);
     addSymbol(livePill, v.status.icon, 8.5, pal.accent);
     livePill.addSpacer(3);
-    addLiveCountdown(livePill, v.status, 10, pal.text, true, v.status.useTimer ? 38 : 54);
+    addLiveCountdown(livePill, v.status, 10, pal.text, true, v.status.useTimer ? 36 : 50);
     head.addSpacer(5);
   }
 
   addNavArrow(head, "chevron.left", v.canPrev, "prev", v.group, pal);
-  head.addSpacer(3);
+  head.addSpacer(4);
   addNavArrow(head, "chevron.right", v.canNext, "next", v.group, pal);
 
   // Тонкий живой прогресс-бар без громоздкой коробки
@@ -1251,6 +1271,7 @@ function buildMediumWidget(v, pal, cfg, tapUrl, forceCompact) {
     const bw = safeBarWidth("medium");
     const barImg = w.addImage(drawProgressBar(v.status.progress, bw, 3, pal));
     barImg.imageSize = new Size(bw, 3);
+    barImg.centerAlignImage();
   }
 
   w.addSpacer(6);
@@ -1271,9 +1292,9 @@ function buildMediumWidget(v, pal, cfg, tapUrl, forceCompact) {
     return w;
   }
 
-  // Умная плотность: при 1–2 парах показываем богатые 2-строчные карточки, при 3–6 — компактные строки (до 4 пар!)
+  // Строгий бюджет высоты 4×2 (155pt): 2 просторные карточки при 1–2 парах, 3 ровные компактные строки при 3+ парах (без обрезки!)
   const useDense = Boolean(forceCompact || cfg.compact || v.lessons.length >= 3);
-  const maxItems = useDense ? (activeProg ? 3 : 4) : 2;
+  const maxItems = useDense ? 3 : 2;
   let startIdx = 0;
   if (v.lessons.length > maxItems) {
     const firstActive = v.states.findIndex(s => s !== "PAST");
@@ -1281,14 +1302,16 @@ function buildMediumWidget(v, pal, cfg, tapUrl, forceCompact) {
   }
   const slice = v.lessons.slice(startIdx, startIdx + maxItems);
 
+  const hasFooter = (v.lessons.length - (startIdx + slice.length)) > 0 || v.appliedOffset !== 0;
+  const ultraTight = useDense && hasFooter && slice.length >= 3;
   slice.forEach((l, i) => {
     const idx = startIdx + i;
     addLessonRow(w, l, v.states[idx] || "LATER", pal, {
       dense: useDense,
-      showTeacher: !useDense,
-      rowUrl: tapUrl
+      ultraTight,
+      showTeacher: !useDense
     });
-    if (i < slice.length - 1) w.addSpacer(useDense ? 3.5 : 5);
+    if (i < slice.length - 1) w.addSpacer(ultraTight ? 3 : (useDense ? 4 : 5));
   });
 
   w.addSpacer();
@@ -1391,9 +1414,10 @@ function buildLargeWidget(v, pal, cfg, tapUrl) {
 
     if (activeProg) {
       nowBox.addSpacer(5);
-      const bw = safeBarWidth("large") - 20;
+      const bw = safeBarWidth("large") - 22;
       const barImg = nowBox.addImage(drawProgressBar(v.status.progress, bw, 4, pal));
       barImg.imageSize = new Size(bw, 4);
+      barImg.centerAlignImage();
     }
   }
 
@@ -1447,7 +1471,9 @@ function buildLargeWidget(v, pal, cfg, tapUrl) {
   }
 
   foot.addSpacer();
-  addActionPill(foot, "СГО", "graduationcap.fill", openPwaUrl(v.group, 1), pal, false);
+  addActionPill(foot, "СГО", "graduationcap.fill", openPwaUrl(v.group, "sgo"), pal, false);
+  foot.addSpacer(4);
+  addActionPill(foot, "ЮУрГУ", "book.fill", openPwaUrl(v.group, "edu"), pal, false);
   if (v.pdf) {
     foot.addSpacer(4);
     addActionPill(foot, "PDF", "doc.text.fill", v.pdf, pal, false);
@@ -1541,7 +1567,9 @@ function buildExtraLargeWidget(v, data, pal, cfg, tapUrl) {
   const foot = w.addStack();
   foot.layoutHorizontally();
   foot.centerAlignContent();
-  addActionPill(foot, "Сетевой город", "graduationcap.fill", openPwaUrl(v.group, 1), pal, false);
+  addActionPill(foot, "Сетевой город", "graduationcap.fill", openPwaUrl(v.group, "sgo"), pal, false);
+  foot.addSpacer(6);
+  addActionPill(foot, "Эл. ЮУрГУ", "book.fill", openPwaUrl(v.group, "edu"), pal, false);
   if (v.pdf) {
     foot.addSpacer(6);
     addActionPill(foot, "PDF дня", "doc.text.fill", v.pdf, pal, false);
@@ -1849,17 +1877,27 @@ async function runInteractiveDashboard(initialData, initialOffline, initialSyncM
       await showBellsTable();
     });
 
-    addMenuRow("Открыть сайт / Сетевой город", "Оценки, дневник, отчёты, ИИ-помощник", async () => {
+    addMenuRow("Открыть сайт / СГО / Эл. ЮУрГУ", "Оценки, отчёты, курсы и ИИ-помощник", async () => {
       const a = new Alert();
       a.title = "Открыть в браузере";
       a.addAction("Расписание (веб-приложение)");
       a.addAction("Сетевой город (оценки и отчёты)");
+      a.addAction("Электронный ЮУрГУ (курсы и задания)");
       if (v.pdf) a.addAction(`Официальный PDF (${v.dateShort})`);
       a.addCancelAction("Отмена");
       const pick = await a.presentSheet();
       if (pick === 0) Safari.open(openPwaUrl(group));
-      else if (pick === 1) Safari.open(openPwaUrl(group, 1));
-      else if (pick === 2 && v.pdf) Safari.open(v.pdf);
+      else if (pick === 1) Safari.open(openPwaUrl(group, "sgo"));
+      else if (pick === 2) Safari.open(openPwaUrl(group, "edu"));
+      else if (pick === 3 && v.pdf) Safari.open(v.pdf);
+    });
+
+    addMenuRow("Подсказка по кнопкам виджета iOS", "Удерживайте виджет → Изменить → When Interacting: Open URL", async () => {
+      const a = new Alert();
+      a.title = "Чтобы нажимались кнопки ‹ › и СГО";
+      a.message = "1. Удерживайте виджет Scriptable на экране «Домой».\n2. Нажмите «Изменить виджет».\n3. В пункте «When Interacting» (При нажатии) выберите «Open URL» (Открыть URL) — тогда в виджетах 4×2 и 4×4 заработают все кнопки!";
+      a.addAction("Понятно");
+      await a.presentAlert();
     });
 
     addMenuRow("Обновить расписание", syncMs ? `Последнее обновление: ${fmtClock(syncMs)}` : "Загрузить свежие данные", async () => {
@@ -1933,6 +1971,15 @@ if (config.runsInWidget) {
     Script.complete();
   } else {
     const autoUpd = await checkSelfUpdate(false);
+    // При самом первом запуске скрипта сразу предлагаем выбрать свою группу (если список групп загружен)
+    const availGroups = data && data.groups ? Object.keys(data.groups) : [];
+    if (!cfgInit.group && !parsedParam.group && availGroups.length > 1) {
+      const pickedFirst = await pickGroupInteractive(data, activeGroup, makePalette(cfgInit));
+      if (pickedFirst) {
+        activeGroup = pickedFirst;
+        saveCfg({ group: pickedFirst });
+      }
+    }
     await runInteractiveDashboard(data, offline, syncMs, activeGroup, autoUpd);
     const finalCfg = loadCfg();
     const finalGroup = loadSavedGroup();

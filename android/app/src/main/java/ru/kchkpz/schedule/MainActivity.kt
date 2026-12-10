@@ -88,6 +88,7 @@ class MainActivity : Activity() {
     private var expandedLessonN: Int? = null
     private var warnBanner: String? = null
     private var isFetching = false
+    private var firstLaunchGroupPrompted = false
     private var statsPeriod = -1 // -1 = авто, 0 = Эта неделя, 1 = Следующая, 2 = Все дни
     private var qrModeApk = false // false = Веб+iPhone (с группой), true = Android APK
 
@@ -354,6 +355,9 @@ class MainActivity : Activity() {
             },
             onRequestVoiceInput = {
                 handleAiVoiceInputRequest()
+            },
+            onNavigateSection = { sec ->
+                switchMainSection(sec)
             }
         )
         eduUi = EduSusuUi(
@@ -469,6 +473,7 @@ class MainActivity : Activity() {
 
         Notifier.scheduleNextReminder(this)
         Notifier.scheduleAllCustomReminders(this)
+        rootView.post { maybeShowFirstLaunchGroupPicker() }
         refreshNow()
         if (Updater.autoCheckEnabled(this)) {
             checkForUpdates(silent = true)
@@ -1524,6 +1529,7 @@ class MainActivity : Activity() {
                 renderCurrentTab(animate = false)
                 ScheduleWidget.draw(this)
                 if (ok) Notifier.scheduleNextReminder(this)
+                maybeShowFirstLaunchGroupPicker()
             }, delay)
         }.start()
     }
@@ -1815,23 +1821,46 @@ class MainActivity : Activity() {
         return dialog to card
     }
 
-    private fun showGroupPicker() {
+    private fun maybeShowFirstLaunchGroupPicker() {
+        if (firstLaunchGroupPrompted || isFinishing || isDestroyed) return
+        if (Repo.hasChosenGroup(this)) {
+            firstLaunchGroupPrompted = true
+            return
+        }
+        if (Repo.availableGroups(this).size > 1) {
+            firstLaunchGroupPrompted = true
+            showGroupPicker(isOnboarding = true)
+        }
+    }
+
+    private fun showGroupPicker(isOnboarding: Boolean = false) {
         val groups = Repo.availableGroups(this)
         val current = Repo.group(this)
         val (dialog, card) = makeModalDialog(0.75f)
+        if (isOnboarding) {
+            dialog.setOnCancelListener { Repo.markGroupPicked(this@MainActivity) }
+        }
 
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         topRow.addView(TextView(this).apply {
-            text = "Выберите группу"
+            text = if (isOnboarding) "Добро пожаловать!" else "Выберите группу"
             textSize = 18f
             setTextColor(pal.text)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        card.addView(topRow, lpMatchWrap(bottom = dp(12)))
+        card.addView(topRow, lpMatchWrap(bottom = dp(if (isOnboarding) 4 else 12)))
+
+        if (isOnboarding) {
+            card.addView(TextView(this).apply {
+                text = "Выберите вашу учебную группу — расписание, звонки и виджет сразу настроятся под неё"
+                textSize = 12.5f
+                setTextColor(pal.muted)
+            }, lpMatchWrap(bottom = dp(12)))
+        }
 
         val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
         val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -1865,7 +1894,7 @@ class MainActivity : Activity() {
                 for (c in 0 until cols) {
                     val g = list.getOrNull(i + c)
                     val cell: View = if (g == null) View(this) else {
-                        val active = g == current
+                        val active = g == current && !isOnboarding
                         TextView(this).apply {
                             text = g
                             textSize = 14f
@@ -1880,8 +1909,9 @@ class MainActivity : Activity() {
                             isFocusable = true
                             attachPressScale(this)
                             setOnClickListener {
-                                if (g != Repo.group(this@MainActivity)) {
-                                    Repo.setGroup(this@MainActivity, g)
+                                val changed = g != Repo.group(this@MainActivity)
+                                Repo.setGroup(this@MainActivity, g)
+                                if (changed) {
                                     selectedDate = null
                                     currentShownDate = null
                                     expandedLessonN = null
@@ -3735,9 +3765,21 @@ class MainActivity : Activity() {
         }
         for (pr in CustomBg.DESIGN_PRESETS) {
             val active = curPreset == pr.id
+            val chipCols = if (pal.light && !pr.light) {
+                when (pr.id) {
+                    "liquid_glass" -> intArrayOf(Color.parseColor("#EFF6FF"), Color.parseColor("#DBEAFE"), Color.parseColor("#EEF2FF"))
+                    "cyberpunk" -> intArrayOf(Color.parseColor("#ECFEFF"), Color.parseColor("#F5F3FF"), Color.parseColor("#FDF4FF"))
+                    "crimson" -> intArrayOf(Color.parseColor("#FFF1F2"), Color.parseColor("#FFE4E6"), Color.parseColor("#FFF7ED"))
+                    "matrix" -> intArrayOf(Color.parseColor("#ECFDF5"), Color.parseColor("#D1FAE5"), Color.parseColor("#ECFEFF"))
+                    "sakura" -> intArrayOf(Color.parseColor("#FDF2F8"), Color.parseColor("#FCE7F3"), Color.parseColor("#F5F3FF"))
+                    else -> intArrayOf(Color.parseColor("#F4F8FF"), Color.parseColor("#EEF2FF"), Color.parseColor("#F8FAFC"))
+                }
+            } else {
+                intArrayOf(pr.bgTop, pr.bgMid, pr.bgBot)
+            }
             val grad = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(pr.bgTop, pr.bgMid, pr.bgBot)
+                chipCols
             ).apply {
                 cornerRadius = 12f * density
                 setStroke(
@@ -3748,7 +3790,7 @@ class MainActivity : Activity() {
             addPresetChip(
                 id = pr.id, name = pr.name, bgDr = grad,
                 dotCol = Color.parseColor(pr.accentHex),
-                txtCol = if (pr.light) Color.parseColor("#0F172A") else Color.parseColor("#F1F5F9")
+                txtCol = if (pal.light || pr.light) Color.parseColor("#0F172A") else Color.parseColor("#F1F5F9")
             ) {
                 // Выбор готового стиля НЕ меняет выбранную пользователем «Тему оформления» (тёмная/светлая/система/время).
                 Repo.setCustomAccent(this, Color.parseColor(pr.accentHex))
