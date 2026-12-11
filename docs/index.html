@@ -3358,12 +3358,14 @@ function renderWidgetTab(anim) {
 // =========================================================================
 // ПОДДЕРЖКА (в Настройках): ИИ отвечает сразу, сложные вопросы — лично разработчику
 // =========================================================================
-const APP_WEB_VERSION = "3.0.5";
+const APP_WEB_VERSION = "3.0.6";
+const SUPPORT_EXPIRE_MS = 24 * 60 * 60 * 1000;
 const SUP_IC = `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.93 4.93 4.24 4.24M14.83 14.83l4.24 4.24M14.83 9.17l4.24-4.24M4.93 19.07l4.24-4.24"/></svg>`;
 const SUP_HINTS = ["Не могу войти в Сетевой город", "Не работает виджет", "Как сменить группу", "ИИ долго отвечает"];
 let supportPollTick = 0;
 let supportPollBusy = false;
 let supportLastPollAt = 0;
+let supportClearGen = 0;
 
 function decodeHtmlEntities(raw) {
   if (!raw) return "";
@@ -3412,7 +3414,61 @@ function supportPlatform() {
 }
 function supportPersist() {
   if (state.supportMsgs.length > 50) state.supportMsgs = state.supportMsgs.slice(-50);
-  try { localStorage.setItem("chkpz_support_msgs", JSON.stringify(state.supportMsgs)); } catch (_) {}
+  try {
+    localStorage.setItem("chkpz_support_msgs", JSON.stringify(state.supportMsgs));
+    if (state.supportMsgs.length) {
+      const lastTs = state.supportMsgs[state.supportMsgs.length - 1].ts || Date.now();
+      localStorage.setItem("chkpz_support_last_ts", String(lastTs));
+    } else {
+      localStorage.removeItem("chkpz_support_last_ts");
+    }
+  } catch (_) {}
+}
+function supportPruneExpired() {
+  const now = Date.now();
+  const prevLen = state.supportMsgs.length;
+  let lastTs = 0;
+  try { lastTs = Number(localStorage.getItem("chkpz_support_last_ts") || 0) || 0; } catch (_) {}
+  if (prevLen) {
+    state.supportMsgs = state.supportMsgs.filter(m => {
+      const ts = Number(m && m.ts) || lastTs;
+      return ts > 0 && (now - ts) < SUPPORT_EXPIRE_MS;
+    });
+  }
+  const emptyAfter = state.supportMsgs.length === 0;
+  const expiredThread = supportHasThread() && ((lastTs > 0 && (now - lastTs) >= SUPPORT_EXPIRE_MS) || (prevLen > 0 && emptyAfter));
+  if (expiredThread || (prevLen > 0 && emptyAfter)) {
+    try { localStorage.removeItem("chkpz_support_sent"); } catch (_) {}
+    state.supportUnread = 0;
+    updateSupportBadge();
+  }
+  if (state.supportMsgs.length !== prevLen) {
+    supportPersist();
+    if (state.section === 4) supportRefreshUi(false);
+    return true;
+  }
+  return false;
+}
+function supportClearChat() {
+  if (state.supportBusy) return;
+  supportClearGen++;
+  state.supportMsgs = [];
+  state.supportDraft = "";
+  state.supportStatus = "";
+  state.supportStatusErr = false;
+  state.supportUnread = 0;
+  const ta = document.getElementById("supInput");
+  if (ta) ta.value = "";
+  try {
+    localStorage.removeItem("chkpz_support_msgs");
+    localStorage.removeItem("chkpz_support_sent");
+    localStorage.removeItem("chkpz_support_last_ts");
+    localStorage.removeItem("chkpz_support_unread");
+  } catch (_) {}
+  updateSupportBadge();
+  supportRefreshUi(false);
+  toast("Чат поддержки очищен");
+  supportFetch("/support/clear", { deviceId: supportDevId() }, 10000).catch(() => {});
 }
 function supportHasThread() {
   try { return localStorage.getItem("chkpz_support_sent") === "1"; } catch (_) { return false; }
@@ -3449,12 +3505,16 @@ function supportThreadHtml() {
 
 function renderSupportPanel() {
   const busy = !!state.supportBusy;
+  const hasMsgs = state.supportMsgs.length > 0;
   return `<div class="panel" id="supportPanel">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:10px">
         <h3 style="margin:0"><span style="color:var(--accent);display:flex">${SUP_IC}</span> Поддержка</h3>
-        <button type="button" class="q-chip" id="supRefreshBtn" style="padding:4px 9px;font-size:11px;display:${supportHasThread() ? "inline-flex" : "none"};align-items:center;gap:4px">${IC.refresh}<span>Проверить ответ</span></button>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button type="button" class="q-chip" id="supRefreshBtn" style="padding:4px 9px;font-size:11px;display:${supportHasThread() ? "inline-flex" : "none"};align-items:center;gap:4px">${IC.refresh}<span>Проверить ответ</span></button>
+          <button type="button" class="q-chip" id="supClearBtn" title="Очистить чат поддержки" aria-label="Очистить чат поддержки" style="padding:5px 7px;display:${hasMsgs ? "inline-flex" : "none"};align-items:center;justify-content:center;color:var(--muted)" ${busy ? "disabled" : ""}>${IC.trash}</button>
+        </div>
       </div>
-      <div class="sup-sub">Опишите проблему — ИИ ответит сразу. Если не поможет, отправьте сообщение лично разработчику: ответ придёт сюда.</div>
+      <div class="sup-sub">Опишите проблему — ИИ ответит сразу. Если не поможет, напишите лично разработчику: ответ придёт сюда. Чат автоматически очищается через 24 часа.</div>
       <div class="sup-thread" id="supThread">${supportThreadHtml()}</div>
       <textarea class="sgo-field" id="supInput" rows="3" maxlength="1800" placeholder="Что случилось или что хотите спросить?" style="min-height:70px;resize:none;margin-bottom:8px;font-family:inherit"></textarea>
       <div class="sup-status${state.supportStatusErr ? " err" : ""}" id="supStatus">${esc(state.supportStatus || "")}</div>
@@ -3477,9 +3537,11 @@ function supportRefreshUi(scrollDown) {
     st.classList.toggle("err", !!state.supportStatusErr);
   }
   const busy = !!state.supportBusy;
-  ["supAsk", "supSend"].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = busy; });
+  ["supAsk", "supSend", "supClearBtn"].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = busy; });
   const refBtn = document.getElementById("supRefreshBtn");
   if (refBtn) refBtn.style.display = supportHasThread() ? "inline-flex" : "none";
+  const clrBtn = document.getElementById("supClearBtn");
+  if (clrBtn) clrBtn.style.display = state.supportMsgs.length > 0 ? "inline-flex" : "none";
 }
 function supportSetStatus(text, isErr) {
   state.supportStatus = text || "";
@@ -3616,12 +3678,15 @@ async function supportSendToDev(opts) {
 }
 
 async function supportPoll(force) {
+  supportPruneExpired();
   if (supportPollBusy || !supportHasThread()) return null;
   if (!force && Date.now() - supportLastPollAt < 2500) return null;
+  const gen = supportClearGen;
   supportPollBusy = true;
   supportLastPollAt = Date.now();
   try {
     const j = await supportFetch("/support/thread", { deviceId: supportDevId(), sinceId: state.supportLastOwnerId }, 12000);
+    if (gen !== supportClearGen) return null;
     return supportMergeOwnerReplies(j.owner || []);
   } catch (_) {
     return -1;
@@ -3646,6 +3711,9 @@ function bindSupportPanel(host) {
     else if (n === 0) supportSetStatus("Новых ответов пока нет", false);
     else if (n > 0) supportSetStatus("", false);
   });
+  const clrBtn = host.querySelector("#supClearBtn");
+  if (clrBtn) clrBtn.addEventListener("click", () => { tgHaptic("medium"); supportClearChat(); });
+  supportPruneExpired();
   const th = host.querySelector("#supThread");
   th.addEventListener("click", e => {
     const hint = e.target.closest("[data-supq]");
@@ -3674,10 +3742,12 @@ function supportInit() {
     state.supportLastOwnerId = Number(localStorage.getItem("chkpz_support_last_owner") || 0) || 0;
     state.supportUnread = Number(localStorage.getItem("chkpz_support_unread") || 0) || 0;
   } catch (_) {}
+  supportPruneExpired();
   updateSupportBadge();
   setTimeout(() => supportPoll(true), 1500);
   setInterval(() => {
     if (document.hidden) return;
+    supportPruneExpired();
     supportPollTick++;
     if (state.section === 4 || supportPollTick % 9 === 0) supportPoll();
   }, 5000);

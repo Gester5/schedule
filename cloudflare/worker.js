@@ -16,7 +16,7 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "3.0.6";
+const WORKER_VERSION = "3.0.7";
 const PUBLIC_BRIDGE_URL = "https://chkpz-schedule.netlify.app";
 const BOT_AVATAR_VERSION = "v1";
 const BOT_AVATAR_URLS = [
@@ -2887,7 +2887,7 @@ async function handleTgWebhook(request, env, url, execCtx) {
 
 const SUPPORT_MAX_TEXT = 1800;
 const SUPPORT_MAX_MSGS = 50;
-const SUPPORT_TTL_SEC = 86400 * 90;
+const SUPPORT_TTL_SEC = 86400; // Автоудаление переписки поддержки через 24 часа
 
 const SUPPORT_SYSTEM_PROMPT = [
   "Ты — умная служба поддержки приложения «Расписание ЧКПЗ · ЮУрГУ» (колледж ЮУрГУ · ЧКПЗ, г. Челябинск, ул. Электростальская, 47а). Отвечай по-русски, дружелюбно, точно и по шагам (обычно 3–10 строк), указывая конкретные названия разделов и кнопок. Никогда не выдумывай кнопок, которых нет в карте ниже.",
@@ -2924,7 +2924,7 @@ const SUPPORT_SYSTEM_PROMPT = [
   "• ИИ видит контекст твоей группы, расписания, а если вошёл в «Сетевой» и/или «Эл. ЮУрГУ» — умеет анализировать твои оценки, долги, ДЗ, курсы и дедлайны.",
   "",
   "5) РАЗДЕЛ «НАСТРОЙКИ» (крайняя правая кнопка снизу с иконкой шестерёнки):",
-  "• Самый верхний блок — «Поддержка» (здесь отвечает ИИ и можно написать лично разработчику; красная точка на шестерёнке означает новый ответ от разработчика).",
+  "• Самый верхний блок — «Поддержка» (здесь отвечает ИИ и можно написать лично разработчику; красная точка на шестерёнке означает новый ответ от разработчика; чат можно очистить кнопкой корзины в шапке блока, а также он автоматически очищается через 24 часа).",
   "• Блок «Оформление»: «Готовые стили» (Стандарт, Liquid Glass, Киберпанк, Алый неон, Матрица, Сакура), «Живой фон» (Выкл, Неон, Океан, Сияние, Закат, Космос), «Тема оформления» (Тёмная, Светлая, Как в системе, По времени), «Акцент» (5 цветов + палитра своего цвета), «Фоновое фото» (выбор своего фото, ползунки «Размытие фона» и «Затемнение»), на Android — также «Иконка приложения», «Салют после последней пары» (вкл/выкл + кнопка «Тест»).",
   "• Блок «Telegram-бот @chkpz_schedule_bot» (на сайте/Mini App): синхронизация профиля СГО и Эл. ЮУрГУ с ботом (кнопки «Синхронизировать» и «Отвязать»), чтобы бот отвечал про твои оценки в чатах.",
   "• На Android — блоки «Уведомления» (замены, напоминания за 10 мин до пары) и «Обновление приложения» (версия, кнопка проверки обновлений).",
@@ -3063,7 +3063,7 @@ async function supportNotifyOwner(env, ownerChatId, ticket, contextLines) {
   });
   const mid = res && res.ok && res.result && res.result.message_id;
   if (mid) {
-    await env.BOT_KV.put(`support:msg:${mid}`, ticket.deviceId, { expirationTtl: 86400 * 30 }).catch(() => {});
+    await env.BOT_KV.put(`support:msg:${mid}`, ticket.deviceId, { expirationTtl: SUPPORT_TTL_SEC }).catch(() => {});
     return true;
   }
   return false;
@@ -3071,6 +3071,7 @@ async function supportNotifyOwner(env, ownerChatId, ticket, contextLines) {
 
 async function supportListOwnerReplies(env, deviceId, sinceId, legacyTicket) {
   const seen = new Map();
+  const cutoff = Date.now() - SUPPORT_TTL_SEC * 1000;
   if (env && env.BOT_KV) {
     const prefix = `support:r:${deviceId}:`;
     let cursor = undefined;
@@ -3079,17 +3080,19 @@ async function supportListOwnerReplies(env, deviceId, sinceId, legacyTicket) {
       for (const k of (list.keys || [])) {
         const meta = k.metadata || {};
         const keyId = Number(meta.id) || Number(k.name.slice(prefix.length).split("_").pop()) || 0;
-        if (keyId <= sinceId) continue;
+        const metaTs = Number(meta.ts) || 0;
+        if (keyId <= sinceId || (metaTs > 0 && metaTs < cutoff)) continue;
         if (typeof meta.text === "string" && meta.text.length && !meta.trunc) {
-          seen.set(keyId, { id: keyId, text: meta.text, ts: Number(meta.ts) || 0 });
+          seen.set(keyId, { id: keyId, text: meta.text, ts: metaTs });
         } else {
           try {
             const raw = await env.BOT_KV.get(k.name);
             if (!raw) continue;
             const obj = JSON.parse(raw);
             const oid = Number(obj && obj.id) || keyId;
-            if (oid > sinceId && obj && obj.text) {
-              seen.set(oid, { id: oid, text: String(obj.text), ts: Number(obj.ts) || 0 });
+            const ots = Number(obj && obj.ts) || metaTs;
+            if (oid > sinceId && obj && obj.text && (ots <= 0 || ots >= cutoff)) {
+              seen.set(oid, { id: oid, text: String(obj.text), ts: ots });
             }
           } catch (_) {}
         }
@@ -3100,12 +3103,35 @@ async function supportListOwnerReplies(env, deviceId, sinceId, legacyTicket) {
   }
   if (legacyTicket && Array.isArray(legacyTicket.msgs)) {
     for (const m of legacyTicket.msgs) {
-      if (m && m.from === "owner" && Number(m.id) > sinceId && !seen.has(Number(m.id))) {
-        seen.set(Number(m.id), { id: Number(m.id), text: String(m.text || ""), ts: Number(m.ts) || 0 });
+      const mts = Number(m && m.ts) || 0;
+      if (m && m.from === "owner" && Number(m.id) > sinceId && (mts <= 0 || mts >= cutoff) && !seen.has(Number(m.id))) {
+        seen.set(Number(m.id), { id: Number(m.id), text: String(m.text || ""), ts: mts });
       }
     }
   }
   return [...seen.values()].sort((a, b) => a.id - b.id);
+}
+
+async function handleSupportClear(request, env) {
+  const r = await supportReadJson(request, env, true);
+  if (r.early) return r.early;
+  const { ch, body } = r;
+  const deviceId = supportDeviceId(body.deviceId);
+  if (!deviceId) return jsonResp({ ok: false, error: "Не удалось определить устройство" }, 400, ch);
+  try {
+    await env.BOT_KV.delete(`support:t:${deviceId}`).catch(() => {});
+    const prefix = `support:r:${deviceId}:`;
+    let cursor = undefined;
+    for (let page = 0; page < 4; page++) {
+      const list = await env.BOT_KV.list({ prefix, limit: 100, ...(cursor ? { cursor } : {}) });
+      await Promise.all((list.keys || []).map(k => env.BOT_KV.delete(k.name).catch(() => {})));
+      if (list.list_complete || !list.cursor) break;
+      cursor = list.cursor;
+    }
+    return jsonResp({ ok: true, cleared: true }, 200, ch);
+  } catch (e) {
+    return jsonResp({ ok: false, error: String((e && e.message) || e) }, 502, ch);
+  }
 }
 
 async function handleSupportSend(request, env) {
@@ -3166,11 +3192,13 @@ async function handleSupportThread(request, env) {
     supportListOwnerReplies(env, deviceId, since, null).catch(() => [])
   ]);
   const byId = new Map(freshKeys.map(x => [x.id, x]));
+  const cutoff = Date.now() - SUPPORT_TTL_SEC * 1000;
   if (ticket && Array.isArray(ticket.msgs)) {
     for (const m of ticket.msgs) {
       const oid = Number(m && m.id);
-      if (m && m.from === "owner" && oid > since && !byId.has(oid)) {
-        byId.set(oid, { id: oid, text: String(m.text || ""), ts: Number(m.ts) || 0 });
+      const mts = Number(m && m.ts) || 0;
+      if (m && m.from === "owner" && oid > since && (mts <= 0 || mts >= cutoff) && !byId.has(oid)) {
+        byId.set(oid, { id: oid, text: String(m.text || ""), ts: mts });
       }
     }
   }
@@ -3428,6 +3456,10 @@ export default {
 
     if (url.pathname === "/support/thread") {
       return handleSupportThread(request, env);
+    }
+
+    if (url.pathname === "/support/clear") {
+      return handleSupportClear(request, env);
     }
 
     if (url.pathname === "/tg/setup") {

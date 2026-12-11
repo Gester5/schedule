@@ -58,7 +58,7 @@ class SupportUi(
 ) {
     companion object {
         private const val BASE_URL = "https://chkpz-schedule.netlify.app"
-        private const val USER_AGENT = "chkpz-schedule-android/3.0.5"
+        private const val USER_AGENT = "chkpz-schedule-android/3.0.6"
         private const val PREFS = "chkpz_support"
         private const val K_DEVICE = "deviceId"
         private const val K_FEED = "feed_v1"
@@ -66,10 +66,12 @@ class SupportUi(
         private const val K_HAS_TICKETS = "hasTickets"
         private const val K_UNREAD = "unread"
         private const val K_STATUS = "status"
+        private const val K_LAST_TS = "lastTs"
         private const val MAX_STORED = 50
         private const val MAX_SHOWN = 12
         private const val MAX_INPUT = 1800
         private const val POLL_MS = 8_000L
+        private const val EXPIRE_MS = 24L * 60L * 60L * 1000L
         private val CHIPS = listOf(
             "Не могу войти в Сетевой город",
             "Не работает виджет",
@@ -91,10 +93,12 @@ class SupportUi(
     private var open = false
     private var released = false
     private var pollInFlight = false
+    private var clearGen = 0
 
     private var lastOwnerId: Int = prefs.getInt(K_LAST_OWNER, 0)
     private var hasTickets: Boolean = prefs.getBoolean(K_HAS_TICKETS, false)
     private var status: String = prefs.getString(K_STATUS, "none") ?: "none"
+    private var lastActivityTs: Long = prefs.getLong(K_LAST_TS, 0L)
     var hasUnread: Boolean = prefs.getBoolean(K_UNREAD, false)
         private set
 
@@ -106,10 +110,16 @@ class SupportUi(
     private var statusView: TextView? = null
     private var askBtn: TextView? = null
     private var ownerBtn: TextView? = null
+    private var clearBtn: View? = null
 
     private val pollTick = object : Runnable {
         override fun run() {
             if (!open || released) return
+            if (pruneExpired()) {
+                renderFeed()
+                updateControls()
+                updateStatusLine()
+            }
             if (hasTickets) poll()
             handler.postDelayed(this, POLL_MS)
         }
@@ -117,6 +127,7 @@ class SupportUi(
 
     init {
         loadFeed()
+        pruneExpired()
     }
 
     // =========================================================================
@@ -179,12 +190,64 @@ class SupportUi(
                     .put("model", m.model)
             )
         }
+        lastActivityTs = feed.lastOrNull()?.ts ?: 0L
         prefs.edit()
             .putString(K_FEED, arr.toString())
             .putInt(K_LAST_OWNER, lastOwnerId)
             .putBoolean(K_HAS_TICKETS, hasTickets)
             .putString(K_STATUS, status)
+            .putLong(K_LAST_TS, lastActivityTs)
             .apply()
+    }
+
+    /** Автоочистка сообщений старше 24 часов. Возвращает true, если лента изменилась. */
+    private fun pruneExpired(): Boolean {
+        val now = System.currentTimeMillis()
+        val prevSize = feed.size
+        val fallbackTs = lastActivityTs
+        val it = feed.iterator()
+        while (it.hasNext()) {
+            val m = it.next()
+            val ts = if (m.ts > 0L) m.ts else fallbackTs
+            if (ts <= 0L || now - ts >= EXPIRE_MS) it.remove()
+        }
+        val changed = feed.size != prevSize
+        val threadExpired = hasTickets && (
+            (fallbackTs > 0L && now - fallbackTs >= EXPIRE_MS) ||
+            (prevSize > 0 && feed.isEmpty())
+        )
+        if (changed || threadExpired) {
+            if (feed.isEmpty()) {
+                hasTickets = false
+                status = "none"
+                setUnread(false)
+            }
+            saveFeed()
+            return true
+        }
+        return false
+    }
+
+    /** Ручная очистка чата поддержки локально и на сервере. */
+    private fun clearChat() {
+        if (askBusy || sendBusy) return
+        clearGen++
+        feed.clear()
+        draft = ""
+        input?.setText("")
+        hasTickets = false
+        status = "none"
+        setUnread(false)
+        setError(null)
+        saveFeed()
+        renderFeed()
+        updateControls()
+        updateStatusLine()
+        Toast.makeText(act, "Чат поддержки очищен", Toast.LENGTH_SHORT).show()
+        val id = deviceId()
+        Thread {
+            post("/support/clear", JSONObject().put("deviceId", id))
+        }.start()
     }
 
     private fun setUnread(v: Boolean) {
@@ -203,6 +266,11 @@ class SupportUi(
         if (released || open) return
         open = true
         setUnread(false)
+        if (pruneExpired()) {
+            renderFeed()
+            updateControls()
+            updateStatusLine()
+        }
         if (hasTickets) poll()
         handler.removeCallbacks(pollTick)
         handler.postDelayed(pollTick, POLL_MS)
@@ -228,13 +296,14 @@ class SupportUi(
     private fun poll() {
         if (released || pollInFlight) return
         pollInFlight = true
+        val gen = clearGen
         val id = deviceId()
         val since = lastOwnerId
         Thread {
             val r = post("/support/thread", JSONObject().put("deviceId", id).put("sinceId", since))
             act.runOnUiThread {
                 pollInFlight = false
-                if (released || act.isFinishing || act.isDestroyed) return@runOnUiThread
+                if (released || act.isFinishing || act.isDestroyed || gen != clearGen) return@runOnUiThread
                 handleThread(r)
             }
         }.start()
@@ -271,7 +340,12 @@ class SupportUi(
         val incoming = collectIncomingOwner(j)
         saveFeed()
         if (incoming.isNotEmpty()) {
-            if (open) renderFeed() else setUnread(true)
+            if (open) {
+                renderFeed()
+                updateControls()
+            } else {
+                setUnread(true)
+            }
         }
         if (statusChanged || incoming.isNotEmpty()) updateStatusLine()
     }
@@ -514,11 +588,22 @@ class SupportUi(
             setTextColor(p.text)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setPadding(dp(8), 0, 0, 0)
-        })
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val clr = LinearLayout(act).apply {
+            gravity = Gravity.CENTER
+            background = p.ripple(p.box(p.badgeBg, p.border, 10f, density))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Очистить чат поддержки"
+            setOnClickListener { haptic(this); clearChat() }
+            addView(ImageViewCompat.icon(act, R.drawable.ic_trash, dp(15), p.muted))
+        }
+        clearBtn = clr
+        head.addView(clr, LinearLayout.LayoutParams(dp(32), dp(32)))
         panel.addView(head, lpMatchWrap(bottom = dp(6)))
 
         panel.addView(TextView(act).apply {
-            text = "ИИ ответит сразу, а сложные вопросы можно отправить лично разработчику"
+            text = "ИИ ответит сразу, а сложные вопросы можно отправить разработчику · чат хранится 24 ч"
             textSize = 12f
             setTextColor(p.muted)
         }, lpMatchWrap(bottom = dp(4)))
@@ -650,6 +735,11 @@ class SupportUi(
             text = if (sendBusy) "Отправляю…" else "Написать разработчику"
             alpha = if (busy) 0.55f else 1f
             isEnabled = !busy
+        }
+        clearBtn?.apply {
+            visibility = if (feed.isNotEmpty()) View.VISIBLE else View.GONE
+            isEnabled = !busy
+            alpha = if (busy) 0.45f else 1f
         }
         input?.isEnabled = true
         // Кнопки «Передать разработчику» живут внутри ленты — перерисуем их состояние
