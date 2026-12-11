@@ -803,7 +803,7 @@ class NetSchoolReportsUi(
                 includeFontPadding = false
                 setPadding(dp(4), dp(8), dp(4), dp(8))
                 background = if (on) pal.tabActiveDrawable(10f, density) else null
-                setTextColor(if (on) (if (pal.isMySchool) Color.BLACK else pal.text) else pal.muted)
+                setTextColor(if (on) (if (pal.isMySchool) pal.onAccent else pal.text) else pal.muted)
                 typeface = Typeface.create("sans-serif-medium", if (on) Typeface.BOLD else Typeface.NORMAL)
                 isClickable = true
                 isFocusable = true

@@ -2477,7 +2477,7 @@ class MainActivity : Activity() {
             box.elevation = 0f
             wdTv.setTextColor(if (active) pal.primaryFg else pal.muted)
             dnTv.setTextColor(if (active) pal.primaryFg else pal.text)
-            dayChipDots[d]?.setBackgroundColor(if (active) pal.accent else pal.accent)
+            dayChipDots[d]?.setBackgroundColor(if (active) pal.primaryFg else pal.accent)
             if (active) activeChipView = box
         }
         activeChipView?.let { c ->

@@ -267,7 +267,7 @@ class NetSchoolUi(
             for ((sid, tv) in schoolBtns) {
                 val on = sid == selectedSchoolId
                 tv.background = if (on) pal.tabActiveDrawable(9f, density) else pal.box(pal.surfaceRaised, pal.borderSoft, 9f, density)
-                tv.setTextColor(if (on) pal.text else pal.muted)
+                tv.setTextColor(if (on) (if (pal.isMySchool) pal.onAccent else pal.text) else pal.muted)
                 tv.typeface = Typeface.create("sans-serif-medium", if (on) Typeface.BOLD else Typeface.NORMAL)
             }
         }

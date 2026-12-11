@@ -16,8 +16,12 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "3.0.7";
+const WORKER_VERSION = "3.0.8";
 const PUBLIC_BRIDGE_URL = "https://chkpz-schedule.netlify.app";
+const RELEASE_VERSION_JSON_URL = "https://github.com/Gester5/schedule/releases/latest/download/version.json";
+const RELEASE_GITHUB_API_URL = "https://api.github.com/repos/Gester5/schedule/releases/latest";
+const RELEASE_APK_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk";
+const RELEASE_PAGE_URL = "https://github.com/Gester5/schedule/releases/latest";
 const BOT_AVATAR_VERSION = "v1";
 const BOT_AVATAR_URLS = [
   "https://raw.githubusercontent.com/Gester5/schedule/cafe583/docs/bot-avatar.jpg",
@@ -1731,7 +1735,15 @@ async function handleTgUnlink(request, env) {
 }
 
 async function getUserPrefs(env, chatId) {
-  if (!env || !env.BOT_KV) return { group: DEFAULT_GROUP, notify: false, groupPicked: false, awaitingGroup: false };
+  const def = {
+    group: DEFAULT_GROUP,
+    notify: false,
+    groupPicked: false,
+    awaitingGroup: false,
+    updatesOptOut: false,
+    _exists: false
+  };
+  if (!env || !env.BOT_KV) return def;
   try {
     const raw = await env.BOT_KV.get(`user:${chatId}`);
     if (raw) {
@@ -1740,17 +1752,29 @@ async function getUserPrefs(env, chatId) {
         group: parsed.group || DEFAULT_GROUP,
         notify: !!parsed.notify,
         groupPicked: Boolean(parsed.groupPicked),
-        awaitingGroup: Boolean(parsed.awaitingGroup)
+        awaitingGroup: Boolean(parsed.awaitingGroup),
+        updatesOptOut: Boolean(parsed.updatesOptOut),
+        _exists: true
       };
     }
   } catch (_) {}
-  return { group: DEFAULT_GROUP, notify: false, groupPicked: false, awaitingGroup: false };
+  return def;
 }
 
 async function saveUserPrefs(env, chatId, prefs) {
   if (!env || !env.BOT_KV) return false;
   try {
-    await env.BOT_KV.put(`user:${chatId}`, JSON.stringify(prefs));
+    const clean = {
+      group: (prefs && prefs.group) || DEFAULT_GROUP,
+      notify: Boolean(prefs && prefs.notify),
+      groupPicked: Boolean(prefs && prefs.groupPicked),
+      awaitingGroup: Boolean(prefs && prefs.awaitingGroup),
+      updatesOptOut: Boolean(prefs && prefs.updatesOptOut)
+    };
+    await env.BOT_KV.put(`user:${chatId}`, JSON.stringify(clean), {
+      metadata: { g: clean.group, n: clean.notify ? 1 : 0, o: clean.updatesOptOut ? 1 : 0 }
+    });
+    if (prefs && typeof prefs === "object") prefs._exists = true;
     return true;
   } catch (_) {
     return false;
@@ -1819,7 +1843,8 @@ function buildBotHelpText(botTag, fromName = "") {
     "• <code>/ai вопрос</code> — вопрос ИИ-помощнику",
     "• <code>/grades</code> · <code>/hw</code> · <code>/edu</code> — твои оценки, ДЗ и Эл. ЮУрГУ",
     "• <code>/me</code> — статус подключения СГО и Эл. ЮУрГУ",
-    "• <code>/app</code> — открыть Mini App · <code>/notify</code> — уведомления · <code>/unlink</code> — отвязать данные"
+    "• <code>/app</code> — открыть Mini App · <code>/notify</code> — уведомления о парах",
+    "• <code>/updates</code> — вкл/выкл сообщения об обновлениях · <code>/unlink</code> — отвязать данные"
   ].join("\n");
 }
 
@@ -2289,6 +2314,7 @@ async function runTelegramSetup(env, workerOrigin) {
     { command: "me", description: "Статус привязки СГО и Эл. ЮУрГУ" },
     { command: "app", description: "Открыть Telegram Mini App" },
     { command: "notify", description: "Уведомления о заменах и парах" },
+    { command: "updates", description: "Сообщения о новых версиях (вкл/выкл)" },
     { command: "unlink", description: "Удалить привязанные данные" },
     { command: "help", description: "Все команды и работа в чатах" }
   ];
@@ -2387,10 +2413,20 @@ async function processTgUpdate(update, env, workerOrigin) {
     const chatId = chat && chat.id;
     const isGroup = Boolean(chat && (chat.type === "group" || chat.type === "supergroup"));
     const dataStr = cb.data || "";
-    await tgApi(env, "answerCallbackQuery", { callback_query_id: cb.id }).catch(() => {});
+    const cbToast = dataStr === "optout_upd"
+      ? "Вы отписались от сообщений об обновлениях"
+      : (dataStr === "optin_upd" ? "Сообщения об обновлениях снова включены" : "");
+    await tgApi(env, "answerCallbackQuery", cbToast
+      ? { callback_query_id: cb.id, text: cbToast }
+      : { callback_query_id: cb.id }
+    ).catch(() => {});
     if (!chatId) return;
 
     const prefs = await getUserPrefs(env, chatId);
+    const willMutatePrefs = dataStr.startsWith("setgrp:") || dataStr === "toggle_notify" || dataStr === "optout_upd" || dataStr === "optin_upd";
+    if (!prefs._exists && !willMutatePrefs) {
+      await saveUserPrefs(env, chatId, prefs);
+    }
 
     if (dataStr === "bells") {
       await tgSendSafe(env, {
@@ -2462,6 +2498,42 @@ async function processTgUpdate(update, env, workerOrigin) {
           reply_markup: mainInlineKeyboard(env, workerOrigin, prefs, isGroup, botInfo)
         });
       }
+    } else if (dataStr === "optout_upd" || dataStr === "optin_upd") {
+      const optOut = dataStr === "optout_upd";
+      const alreadySame = prefs._exists && prefs.updatesOptOut === optOut;
+      prefs.updatesOptOut = optOut;
+      await saveUserPrefs(env, chatId, prefs);
+      // Обновляем кнопку отписки прямо под исходным сообщением об обновлении
+      const origKb = cb.message && cb.message.reply_markup && Array.isArray(cb.message.reply_markup.inline_keyboard)
+        ? cb.message.reply_markup.inline_keyboard
+        : null;
+      if (origKb && cb.message.message_id) {
+        const nextBtn = optOut
+          ? { text: "🔔 Снова получать сообщения об обновлениях", callback_data: "optin_upd" }
+          : { text: "🔕 Не получать сообщения об обновлениях", callback_data: "optout_upd" };
+        const updatedKb = origKb.map(row =>
+          Array.isArray(row) && row.some(b => b && (b.callback_data === "optout_upd" || b.callback_data === "optin_upd"))
+            ? [nextBtn]
+            : row
+        );
+        await tgApi(env, "editMessageReplyMarkup", {
+          chat_id: chatId,
+          message_id: cb.message.message_id,
+          reply_markup: { inline_keyboard: updatedKb }
+        }).catch(() => {});
+      }
+      if (!alreadySame) {
+        await tgSendSafe(env, {
+          chat_id: chatId,
+          text: optOut
+            ? "🔕 <b>Сообщения об обновлениях отключены.</b>\nВы больше не будете получать уведомления о новых версиях.\nВернуть их можно в любой момент командой /updates или кнопкой ниже."
+            : "🔔 <b>Сообщения об обновлениях снова включены!</b>\nКогда выйдет новая версия приложения, я пришлю список изменений.",
+          parse_mode: "HTML",
+          reply_markup: optOut
+            ? { inline_keyboard: [[{ text: "🔔 Снова получать сообщения об обновлениях", callback_data: "optin_upd" }]] }
+            : { inline_keyboard: [[{ text: "🔕 Не получать сообщения об обновлениях", callback_data: "optout_upd" }]] }
+        });
+      }
     }
     return;
   }
@@ -2482,7 +2554,7 @@ async function processTgUpdate(update, env, workerOrigin) {
   if (!rawText && !hasPhoto) return;
 
   if (!isGroup && rawText) {
-    const supportHandled = await handleSupportOwnerMessage(env, msg, rawText).catch(() => false);
+    const supportHandled = await handleSupportOwnerMessage(env, msg, rawText, workerOrigin, botInfo).catch(() => false);
     if (supportHandled) return;
   }
 
@@ -2499,6 +2571,9 @@ async function processTgUpdate(update, env, workerOrigin) {
     const targetBot = (cmdParts[1] || "").trim().toLowerCase();
     if (targetBot && botInfo.username && targetBot !== botInfo.username.toLowerCase()) {
       return; // Команда адресована другому боту в чате
+    }
+    if (!prefs._exists) {
+      await saveUserPrefs(env, chatId, prefs);
     }
     const arg = (args[0] || "").trim();
     const restText = rawText.replace(/^\/\S+\s*/i, "").trim();
@@ -2772,6 +2847,36 @@ async function processTgUpdate(update, env, workerOrigin) {
       return;
     }
 
+    if (cmd === "/updates") {
+      if (!env.BOT_KV) {
+        await tgSendSafe(env, {
+          chat_id: chatId,
+          reply_to_message_id: replyToId,
+          text: "ℹ️ Хранилище <code>BOT_KV</code> не подключено.",
+          parse_mode: "HTML"
+        });
+      } else {
+        prefs.updatesOptOut = !prefs.updatesOptOut;
+        await saveUserPrefs(env, chatId, prefs);
+        await tgSendSafe(env, {
+          chat_id: chatId,
+          reply_to_message_id: replyToId,
+          text: prefs.updatesOptOut
+            ? "🔕 <b>Сообщения об обновлениях отключены.</b>\nВы всегда можете включить их снова командой /updates или кнопкой ниже."
+            : "🔔 <b>Сообщения об обновлениях включены!</b>\nКогда выйдет новая версия приложения, я пришлю список изменений.",
+          parse_mode: "HTML",
+          reply_markup: {
+            inline_keyboard: [[
+              prefs.updatesOptOut
+                ? { text: "🔔 Снова получать сообщения об обновлениях", callback_data: "optin_upd" }
+                : { text: "🔕 Не получать сообщения об обновлениях", callback_data: "optout_upd" }
+            ]]
+          }
+        });
+      }
+      return;
+    }
+
     // Неизвестная слэш-команда: в группе молчим, в личке подсказываем
     if (!isGroup) {
       await tgSendSafe(env, {
@@ -2790,6 +2895,9 @@ async function processTgUpdate(update, env, workerOrigin) {
   if (isGroup && !mentionRes.mentioned && !isReplyToBot) {
     // Обычное сообщение в групповом чате — НЕ мешаем и молчим!
     return;
+  }
+  if (!prefs._exists) {
+    await saveUserPrefs(env, chatId, prefs);
   }
 
   const question = mentionRes.mentioned ? mentionRes.cleaned : rawText;
@@ -2895,7 +3003,7 @@ const SUPPORT_SYSTEM_PROMPT = [
   "=== ПЛАТФОРМЫ И ССЫЛКИ ===",
   "• Android-приложение (APK): https://github.com/Gester5/schedule/releases/latest (живые адаптивные виджеты 4×1/4×2/4×3, уведомления о заменах и за 10 мин до пары, автообновление, смена иконки).",
   "• Сайт и iPhone PWA (добавить на экран «Домой» через «Поделиться» → «На экран „Домой“»): https://gester5.github.io/schedule/",
-  "• Telegram-бот и Mini App: @chkpz_schedule_bot (работает в личке и в групповых чатах через @chkpz_schedule_bot + вопрос).",
+  "• Telegram-бот и Mini App: @chkpz_schedule_bot (работает в личке и в групповых чатах через @chkpz_schedule_bot + вопрос; умеет присылать сообщения о новых версиях — их можно включить или отключить командой /updates или кнопкой под сообщением).",
   "• Виджет для iPhone/iPad: через бесплатное приложение Scriptable (скрипт берётся в разделе «Расписание» → вкладка «Виджет»).",
   "• Всё работает в РФ напрямую БЕЗ VPN (через встроенный сервер-мост).",
   "",
@@ -3212,8 +3320,8 @@ async function handleSupportThread(request, env) {
   }, 200, ch);
 }
 
-/** Сообщения владельца в личке бота: /owner <код>, /tickets и ответ (Reply) на обращение. */
-async function handleSupportOwnerMessage(env, msg, rawText) {
+/** Сообщения владельца в личке бота: /owner <код>, /tickets, /global, /announce и ответ (Reply) на обращение. */
+async function handleSupportOwnerMessage(env, msg, rawText, workerOrigin = "", botInfo = null) {
   if (!env || !env.BOT_KV || !msg || !msg.chat || msg.chat.type !== "private") return false;
   const chatId = String(msg.chat.id);
   const owner = await supportGetOwner(env);
@@ -3223,7 +3331,20 @@ async function handleSupportOwnerMessage(env, msg, rawText) {
     const cmd = parts[0].split("@")[0].toLowerCase();
     if (cmd === "/owner") {
       if (owner && owner === chatId) {
-        await tgApi(env, "sendMessage", { chat_id: chatId, text: "✅ Вы уже получаете обращения поддержки. Список открытых: /tickets" });
+        await tgApi(env, "sendMessage", {
+          chat_id: chatId,
+          text: [
+            "✅ <b>Вы — владелец бота и поддержки.</b>",
+            "",
+            "<b>Команды администратора:</b>",
+            "• <code>/tickets</code> — открытые обращения поддержки",
+            "• <code>/global текст</code> — рассылка сообщения всем пользователям и чатам (можно с фото)",
+            "• <code>/announce</code> — разослать уведомление о последнем релизе с кнопкой отписки",
+            "• <code>/announce test</code> — прислать предпросмотр сообщения об обновлении только вам",
+            "• <code>/announce текст</code> — разослать свой текст обновления с кнопками скачивания и отписки"
+          ].join("\n"),
+          parse_mode: "HTML"
+        });
         return true;
       }
       const claim = String((await env.BOT_KV.get("support:claim")) || "");
@@ -3235,7 +3356,7 @@ async function handleSupportOwnerMessage(env, msg, rawText) {
       await env.BOT_KV.delete("support:claim");
       await tgApi(env, "sendMessage", {
         chat_id: chatId,
-        text: "✅ <b>Вы — владелец поддержки.</b>\nОбращения из приложения будут приходить сюда. Чтобы ответить, нажмите Reply на сообщение с обращением.\n/tickets — открытые обращения.",
+        text: "✅ <b>Вы — владелец поддержки и бота.</b>\nОбращения из приложения будут приходить сюда. Чтобы ответить, нажмите Reply на сообщение с обращением.\n\nКоманды: <code>/tickets</code>, <code>/global текст</code>, <code>/announce</code>, <code>/announce test</code>.",
         parse_mode: "HTML"
       });
       await supportSendOpenTickets(env, chatId, 8);
@@ -3244,6 +3365,89 @@ async function handleSupportOwnerMessage(env, msg, rawText) {
     if (cmd === "/tickets" && owner && owner === chatId) {
       const n = await supportSendOpenTickets(env, chatId, 8);
       if (!n) await tgApi(env, "sendMessage", { chat_id: chatId, text: "Открытых обращений нет 🎉" });
+      return true;
+    }
+    if (cmd === "/global" && owner && owner === chatId) {
+      const bodyText = rawText.replace(/^\/global(?:@\S+)?(?:[ \t]+|\r?\n)?/i, "").trim();
+      const hasPhoto = Array.isArray(msg.photo) && msg.photo.length > 0;
+      const photoFileId = hasPhoto ? String(msg.photo[msg.photo.length - 1].file_id || "") : "";
+      if (!bodyText && !photoFileId) {
+        await tgSendSafe(env, {
+          chat_id: chatId,
+          text: [
+            "📢 <b>Глобальная рассылка всем пользователям бота</b>",
+            "",
+            "Отправьте текст после команды:",
+            "<code>/global Всем привет! Важное объявление…</code>",
+            "",
+            "Можно также прикрепить фото с подписью <code>/global текст</code>.",
+            "Для сообщения об обновлении с кнопкой отписки используйте <code>/announce</code> (или <code>/announce test</code> для проверки себе)."
+          ].join("\n"),
+          parse_mode: "HTML"
+        });
+        return true;
+      }
+      const stats = await broadcastGlobalMessage(env, { text: bodyText, photoFileId });
+      await tgSendSafe(env, {
+        chat_id: chatId,
+        reply_to_message_id: msg.message_id,
+        text: stats.total === 0
+          ? "ℹ️ В базе бота пока нет пользователей для рассылки."
+          : `✅ <b>Глобальная рассылка завершена:</b> доставлено <b>${stats.ok}</b> из <b>${stats.total}</b>${stats.fail ? ` (не доставлено: ${stats.fail})` : ""}.`,
+        parse_mode: "HTML"
+      });
+      return true;
+    }
+    if (cmd === "/announce" && owner && owner === chatId) {
+      const argText = rawText.replace(/^\/announce(?:@\S+)?(?:[ \t]+|\r?\n)?/i, "").trim();
+      const isTest = /^test$/i.test(argText);
+      const customText = isTest ? "" : argText;
+      const resolvedBotInfo = botInfo || await getBotInfo(env);
+      const resolvedOrigin = workerOrigin || String(env.WORKER_URL || "").replace(/\/+$/, "");
+      const rel = await fetchLatestReleaseInfo(true);
+      if (!rel && !customText) {
+        await tgSendSafe(env, {
+          chat_id: chatId,
+          text: "❌ Не удалось получить данные последнего релиза GitHub. Попробуйте позже или передайте текст: <code>/announce текст обновления</code>.",
+          parse_mode: "HTML"
+        });
+        return true;
+      }
+      const effectiveRel = rel || {
+        tag: "",
+        version: "",
+        apkUrl: RELEASE_APK_URL,
+        url: RELEASE_PAGE_URL,
+        rawBody: "",
+        notesHtml: ""
+      };
+      if (isTest) {
+        const stats = await broadcastReleaseUpdate(env, effectiveRel, resolvedOrigin, resolvedBotInfo, {
+          previewChatId: chatId
+        });
+        await tgSendSafe(env, {
+          chat_id: chatId,
+          text: stats.ok
+            ? `👀 Это предпросмотр сообщения об обновлении (${escHtml(effectiveRel.tag || "последняя версия")}). Остальным пользователям ничего не отправлено.\nЧтобы разослать всем подписчикам, отправьте <code>/announce</code>.`
+            : "❌ Не удалось отправить предпросмотр.",
+          parse_mode: "HTML"
+        });
+        return true;
+      }
+      if (effectiveRel.tag && !customText) {
+        await env.BOT_KV.put("meta:last_announced_release", effectiveRel.tag).catch(() => {});
+      }
+      const stats = await broadcastReleaseUpdate(env, effectiveRel, resolvedOrigin, resolvedBotInfo, {
+        customText
+      });
+      await tgSendSafe(env, {
+        chat_id: chatId,
+        reply_to_message_id: msg.message_id,
+        text: stats.total === 0
+          ? "ℹ️ В базе бота пока нет пользователей для рассылки."
+          : `🚀 <b>Рассылка обновления ${escHtml(effectiveRel.tag || "")} завершена:</b> доставлено <b>${stats.ok}</b> из <b>${stats.eligible}</b>${stats.skippedOptOut ? `, отписаны: ${stats.skippedOptOut}` : ""}${stats.fail ? `, не доставлено: ${stats.fail}` : ""}.`,
+        parse_mode: "HTML"
+      });
       return true;
     }
     return false;
@@ -3314,13 +3518,415 @@ async function supportSendOpenTickets(env, ownerChatId, limit) {
   return sent;
 }
 
+/** Собирает все чаты и пользователей бота (user:* и опционально tg_profile:*) с пагинацией по BOT_KV. */
+async function listAllBotChats(env, { includeProfiles = true } = {}) {
+  if (!env || !env.BOT_KV) return [];
+  const byChatId = new Map();
+
+  let cursor = undefined;
+  const legacyKeys = [];
+  for (let page = 0; page < 10; page++) {
+    const list = await env.BOT_KV.list({ prefix: "user:", limit: 1000, ...(cursor ? { cursor } : {}) });
+    for (const k of (list.keys || [])) {
+      const cid = String(k.name || "").slice(5).trim();
+      if (!/^-?\d+$/.test(cid)) continue;
+      if (k.metadata && typeof k.metadata === "object" && ("g" in k.metadata || "o" in k.metadata)) {
+        byChatId.set(cid, {
+          chatId: cid,
+          isGroup: Number(cid) < 0,
+          prefs: {
+            group: k.metadata.g || DEFAULT_GROUP,
+            notify: Boolean(k.metadata.n),
+            groupPicked: true,
+            updatesOptOut: Boolean(k.metadata.o)
+          }
+        });
+      } else {
+        legacyKeys.push({ name: k.name, chatId: cid });
+      }
+    }
+    if (list.list_complete || !list.cursor) break;
+    cursor = list.cursor;
+  }
+
+  for (let i = 0; i < legacyKeys.length; i += 20) {
+    const chunk = legacyKeys.slice(i, i + 20);
+    const vals = await Promise.all(chunk.map(item => env.BOT_KV.get(item.name).catch(() => null)));
+    for (let j = 0; j < chunk.length; j++) {
+      const cid = chunk[j].chatId;
+      let parsed = {};
+      try { if (vals[j]) parsed = JSON.parse(vals[j]) || {}; } catch (_) {}
+      byChatId.set(cid, {
+        chatId: cid,
+        isGroup: Number(cid) < 0,
+        prefs: {
+          group: parsed.group || DEFAULT_GROUP,
+          notify: Boolean(parsed.notify),
+          groupPicked: Boolean(parsed.groupPicked),
+          updatesOptOut: Boolean(parsed.updatesOptOut)
+        }
+      });
+    }
+  }
+
+  if (includeProfiles) {
+    // Также подхватываем пользователей Mini App (tg_profile:*), если user:* для них ещё не создан
+    let pCursor = undefined;
+    for (let page = 0; page < 5; page++) {
+      const list = await env.BOT_KV.list({ prefix: "tg_profile:", limit: 1000, ...(pCursor ? { cursor: pCursor } : {}) });
+      for (const k of (list.keys || [])) {
+        const uid = String(k.name || "").slice(11).trim();
+        if (/^\d+$/.test(uid) && !byChatId.has(uid)) {
+          byChatId.set(uid, {
+            chatId: uid,
+            isGroup: false,
+            prefs: {
+              group: DEFAULT_GROUP,
+              notify: false,
+              groupPicked: false,
+              updatesOptOut: false
+            }
+          });
+        }
+      }
+      if (list.list_complete || !list.cursor) break;
+      pCursor = list.cursor;
+    }
+  }
+
+  return [...byChatId.values()];
+}
+
+function compareSemver(a, b) {
+  const pa = String(a || "").replace(/^v/i, "").split(/[^0-9]+/).filter(Boolean).map(Number);
+  const pb = String(b || "").replace(/^v/i, "").split(/[^0-9]+/).filter(Boolean).map(Number);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const na = pa[i] || 0;
+    const nb = pb[i] || 0;
+    if (na > nb) return 1;
+    if (na < nb) return -1;
+  }
+  return 0;
+}
+
+function formatReleaseNotesHtml(rawBody) {
+  let s = String(rawBody || "").replace(/\r\n/g, "\n").trim();
+  if (!s) return "";
+  // Отрезаем стандартный подвал с инструкцией скачивания после "---" (включая случай без ченджлога в начале)
+  const cutPatterns = [
+    /(?:^|\n)\s*---+\s*(?:\n|$)/,
+    /(?:^|\n)###\s*Расписание колледжа/i,
+    /(?:^|\n)\*\*Android:\*\*/i
+  ];
+  for (const re of cutPatterns) {
+    const idx = s.search(re);
+    if (idx >= 0) s = s.slice(0, idx).trim();
+  }
+  if (!s) return "";
+  if (s.length > 2200) {
+    s = s.slice(0, 2190).replace(/\s+\S*$/, "") + "…";
+  }
+
+  const lines = s.split("\n");
+  const out = [];
+  for (let rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      if (out.length && out[out.length - 1] !== "") out.push("");
+      continue;
+    }
+    if (/^`?add\s*\(\+\)`?:?$/i.test(trimmed)) {
+      out.push("<b>➕ Что добавлено:</b>");
+      continue;
+    }
+    if (/^`?fix\s*\(\/\)`?:?$/i.test(trimmed)) {
+      out.push("<b>🛠 Исправления:</b>");
+      continue;
+    }
+    if (/^`?delete\s*\(-\)`?:?$/i.test(trimmed)) {
+      out.push("<b>➖ Удалено:</b>");
+      continue;
+    }
+    const hMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+    if (hMatch) {
+      out.push(`<b>${escHtml(hMatch[1].replace(/\*\*/g, "").trim())}</b>`);
+      continue;
+    }
+    // Экранируем HTML, защищаем `code`, затем конвертируем **bold**
+    let line = escHtml(trimmed);
+    const codeSpans = [];
+    line = line.replace(/`([^`\n]+)`/g, (_, inner) => {
+      const idx = codeSpans.length;
+      codeSpans.push(`<code>${inner}</code>`);
+      return `\u0000C${idx}\u0000`;
+    });
+    line = line.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+    line = line.replace(/\u0000C(\d+)\u0000/g, (_, idx) => codeSpans[Number(idx)] || "");
+    if (/^\+\s+/.test(line)) line = "➕ " + line.slice(2).trim();
+    else if (/^\/\s+/.test(line)) line = "🛠 " + line.slice(2).trim();
+    else if (/^[-*•]\s+/.test(line)) line = "• " + line.slice(2).trim();
+    out.push(line);
+  }
+  while (out.length && out[out.length - 1] === "") out.pop();
+  return out.join("\n").trim();
+}
+
+async function fetchLatestReleaseInfo(preferFullNotes = true) {
+  let verData = null;
+  try {
+    const r = await fetch(`${RELEASE_VERSION_JSON_URL}?t=${Date.now()}`, {
+      headers: { "User-Agent": "chkpz-schedule-worker", "Accept": "application/json" }
+    });
+    if (r.ok) {
+      const j = await r.json().catch(() => null);
+      if (j && j.versionName) {
+        const version = String(j.versionName).replace(/^v/i, "").trim();
+        verData = {
+          tag: `v${version}`,
+          version,
+          apkUrl: String(j.apkUrl || RELEASE_APK_URL).trim(),
+          url: RELEASE_PAGE_URL,
+          rawBody: String(j.notes || "").trim()
+        };
+      }
+    }
+  } catch (_) {}
+
+  let apiData = null;
+  if (preferFullNotes || !verData) {
+    try {
+      const r = await fetch(RELEASE_GITHUB_API_URL, {
+        headers: { "User-Agent": "chkpz-schedule-worker", "Accept": "application/vnd.github+json" }
+      });
+      if (r.ok) {
+        const rel = await r.json().catch(() => null);
+        if (rel && rel.tag_name) {
+          const tag = String(rel.tag_name).trim();
+          const version = tag.replace(/^v/i, "").trim();
+          const apkAsset = Array.isArray(rel.assets)
+            ? rel.assets.find(a => a && typeof a.name === "string" && a.name.toLowerCase().endsWith(".apk"))
+            : null;
+          apiData = {
+            tag,
+            version,
+            apkUrl: (apkAsset && apkAsset.browser_download_url) || RELEASE_APK_URL,
+            url: String(rel.html_url || RELEASE_PAGE_URL),
+            rawBody: String(rel.body || "").trim()
+          };
+        }
+      }
+    } catch (_) {}
+  }
+
+  let chosen = verData;
+  if (apiData && (!chosen || compareSemver(apiData.version, chosen.version) >= 0)) {
+    chosen = {
+      ...apiData,
+      rawBody: apiData.rawBody || (verData ? verData.rawBody : "")
+    };
+  }
+  if (!chosen || !chosen.tag) return null;
+  return {
+    ...chosen,
+    notesHtml: formatReleaseNotesHtml(chosen.rawBody) || (verData && verData.rawBody ? escHtml(verData.rawBody) : "")
+  };
+}
+
+function releaseUpdateKeyboard(env, workerOrigin, botInfo, isGroup, apkUrl, group = "") {
+  return {
+    inline_keyboard: [
+      [
+        { text: "📱 Скачать APK", url: apkUrl || RELEASE_APK_URL },
+        buildOpenAppButton(env, workerOrigin, botInfo, isGroup, "🚀 Открыть Mini App", "", group)
+      ],
+      [
+        { text: "🔕 Не получать сообщения об обновлениях", callback_data: "optout_upd" }
+      ]
+    ]
+  };
+}
+
+function buildReleaseUpdateMessage(rel, customText = "", env = null) {
+  const pwaUrl = (env && env.PWA_URL) || DEFAULT_PWA_URL;
+  const header = rel && rel.tag
+    ? `🚀 <b>Вышло обновление «Расписание ЧКПЗ» ${escHtml(rel.tag)}!</b>`
+    : "🚀 <b>Вышло новое обновление «Расписание ЧКПЗ»!</b>";
+  const bodyHtml = customText
+    ? escHtml(customText.slice(0, 3000))
+    : (rel && rel.notesHtml) || "Улучшена стабильность и исправлены ошибки приложения.";
+  return [
+    header,
+    "",
+    bodyHtml,
+    "",
+    `🌐 <b>Сайт / iPhone:</b> ${escHtml(pwaUrl)}`
+  ].join("\n");
+}
+
+async function sleepMs(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function tgCallWithRetry(fn) {
+  let r = await fn();
+  if (r && !r.ok && Number(r.error_code) === 429) {
+    const waitSec = Math.min(Math.max(Number(r.parameters && r.parameters.retry_after) || 1, 1), 5);
+    await sleepMs(Math.round((waitSec + 0.25) * 1000));
+    r = await fn();
+  }
+  return r;
+}
+
+async function broadcastGlobalMessage(env, { text = "", photoFileId = "" }) {
+  const chats = await listAllBotChats(env, { includeProfiles: true });
+  if (!chats.length) return { total: 0, ok: 0, fail: 0 };
+
+  const cleanText = String(text || "").trim();
+  const textHtml = `📢 <b>Сообщение от разработчика</b>\n\n${escHtml(cleanText.slice(0, 3800))}`;
+  const captionHtml = cleanText
+    ? `📢 <b>Сообщение от разработчика</b>\n\n${escHtml(cleanText.slice(0, 920))}`
+    : "📢 <b>Сообщение от разработчика</b>";
+
+  let ok = 0;
+  let fail = 0;
+  const batchSize = 10;
+  for (let i = 0; i < chats.length; i += batchSize) {
+    const batch = chats.slice(i, i + batchSize);
+    const results = await Promise.all(batch.map(async u => {
+      try {
+        if (photoFileId) {
+          let r = await tgCallWithRetry(() => tgApi(env, "sendPhoto", {
+            chat_id: u.chatId,
+            photo: photoFileId,
+            caption: captionHtml,
+            parse_mode: "HTML"
+          }));
+          if (r && !r.ok && /parse|entities|too long/i.test(String(r.description || ""))) {
+            r = await tgCallWithRetry(() => tgApi(env, "sendPhoto", {
+              chat_id: u.chatId,
+              photo: photoFileId,
+              caption: cleanText ? `Сообщение от разработчика\n\n${cleanText.slice(0, 920)}` : "Сообщение от разработчика"
+            }));
+          }
+          return Boolean(r && r.ok);
+        }
+        const r = await tgCallWithRetry(() => tgSendSafe(env, {
+          chat_id: u.chatId,
+          text: textHtml,
+          parse_mode: "HTML",
+          disable_web_page_preview: true
+        }));
+        return Boolean(r && r.ok);
+      } catch (_) {
+        return false;
+      }
+    }));
+    for (const delivered of results) {
+      if (delivered) ok++;
+      else fail++;
+    }
+    if (i + batchSize < chats.length) await sleepMs(350);
+  }
+  return { total: chats.length, ok, fail };
+}
+
+async function broadcastReleaseUpdate(env, rel, workerOrigin, botInfo, { customText = "", previewChatId = "" } = {}) {
+  const html = buildReleaseUpdateMessage(rel, customText, env);
+  const apkUrl = (rel && rel.apkUrl) || RELEASE_APK_URL;
+
+  if (previewChatId) {
+    const prefs = await getUserPrefs(env, previewChatId);
+    const r = await tgSendSafe(env, {
+      chat_id: previewChatId,
+      text: html,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      reply_markup: releaseUpdateKeyboard(env, workerOrigin, botInfo, false, apkUrl, prefs.group)
+    }).catch(() => null);
+    const delivered = Boolean(r && r.ok);
+    return { total: 1, eligible: 1, ok: delivered ? 1 : 0, fail: delivered ? 0 : 1, skippedOptOut: 0 };
+  }
+
+  const chats = await listAllBotChats(env, { includeProfiles: true });
+  if (!chats.length) return { total: 0, eligible: 0, ok: 0, fail: 0, skippedOptOut: 0 };
+
+  const eligibleChats = [];
+  let skippedOptOut = 0;
+  for (const u of chats) {
+    if (u.prefs && u.prefs.updatesOptOut) skippedOptOut++;
+    else eligibleChats.push(u);
+  }
+
+  let ok = 0;
+  let fail = 0;
+  const batchSize = 10;
+  for (let i = 0; i < eligibleChats.length; i += batchSize) {
+    const batch = eligibleChats.slice(i, i + batchSize);
+    const results = await Promise.all(batch.map(async u => {
+      try {
+        const r = await tgCallWithRetry(() => tgSendSafe(env, {
+          chat_id: u.chatId,
+          text: html,
+          parse_mode: "HTML",
+          disable_web_page_preview: true,
+          reply_markup: releaseUpdateKeyboard(env, workerOrigin, botInfo, u.isGroup, apkUrl, u.prefs.group)
+        }));
+        return Boolean(r && r.ok);
+      } catch (_) {
+        return false;
+      }
+    }));
+    for (const delivered of results) {
+      if (delivered) ok++;
+      else fail++;
+    }
+    if (i + batchSize < eligibleChats.length) await sleepMs(350);
+  }
+
+  return { total: chats.length, eligible: eligibleChats.length, ok, fail, skippedOptOut };
+}
+
+async function checkAndBroadcastReleaseUpdate(env) {
+  if (!env || !env.TG_BOT_TOKEN || !env.BOT_KV) return;
+  const quickRel = await fetchLatestReleaseInfo(false);
+  if (!quickRel || !quickRel.tag) return;
+
+  const prevTag = String((await env.BOT_KV.get("meta:last_announced_release")) || "").trim();
+  if (!prevTag) {
+    // Первый запуск — запоминаем текущий релиз, чтобы не рассылать старую версию
+    await env.BOT_KV.put("meta:last_announced_release", quickRel.tag);
+    return;
+  }
+  if (compareSemver(quickRel.version, prevTag.replace(/^v/i, "")) <= 0) return;
+
+  const fullRel = (await fetchLatestReleaseInfo(true)) || quickRel;
+  if (compareSemver(fullRel.version, prevTag.replace(/^v/i, "")) <= 0) return;
+
+  // Фиксируем версию ДО рассылки, чтобы параллельный крон не отправил дубль
+  await env.BOT_KV.put("meta:last_announced_release", fullRel.tag);
+
+  const workerOrigin = (env.WORKER_URL || "").replace(/\/+$/, "");
+  const botInfo = await getBotInfo(env);
+  const stats = await broadcastReleaseUpdate(env, fullRel, workerOrigin, botInfo);
+
+  const owner = await supportGetOwner(env);
+  if (owner) {
+    await tgSendSafe(env, {
+      chat_id: owner,
+      text: `🚀 <b>Авто-рассылка обновления ${escHtml(fullRel.tag)} завершена:</b> доставлено <b>${stats.ok}</b> из <b>${stats.eligible}</b>${stats.skippedOptOut ? `, отписаны: ${stats.skippedOptOut}` : ""}${stats.fail ? `, не доставлено: ${stats.fail}` : ""}.`,
+      parse_mode: "HTML"
+    }).catch(() => {});
+  }
+}
+
 async function runScheduledNotifications(env) {
   if (!env || !env.TG_BOT_TOKEN || !env.BOT_KV) return;
   const sched = await fetchScheduleJson();
   if (!sched) return;
 
-  const list = await env.BOT_KV.list({ prefix: "user:" });
-  if (!list.keys || !list.keys.length) return;
+  const allChats = await listAllBotChats(env, { includeProfiles: false });
+  if (!allChats.length) return;
 
   const loc = nowLocal();
   const todayIso = isoFromLocal(loc);
@@ -3328,17 +3934,11 @@ async function runScheduledNotifications(env) {
   const workerOrigin = (env.WORKER_URL || "").replace(/\/+$/, "");
 
   const subscribersByGroup = new Map();
-  for (const k of list.keys) {
-    try {
-      const raw = await env.BOT_KV.get(k.name);
-      if (!raw) continue;
-      const u = JSON.parse(raw);
-      if (!u.notify) continue;
-      const chatId = k.name.slice(5);
-      const grp = u.group || DEFAULT_GROUP;
-      if (!subscribersByGroup.has(grp)) subscribersByGroup.set(grp, []);
-      subscribersByGroup.get(grp).push(chatId);
-    } catch (_) {}
+  for (const item of allChats) {
+    if (!item.prefs || !item.prefs.notify) continue;
+    const grp = item.prefs.group || DEFAULT_GROUP;
+    if (!subscribersByGroup.has(grp)) subscribersByGroup.set(grp, []);
+    subscribersByGroup.get(grp).push(item.chatId);
   }
 
   for (const [grp, chatIds] of subscribersByGroup.entries()) {
@@ -3487,8 +4087,13 @@ export default {
 
   async scheduled(event, env, ctx) {
     ctx.waitUntil((async () => {
-      await ensureTelegramSetup(env);
-      await runScheduledNotifications(env);
+      await ensureTelegramSetup(env).catch(() => {});
+      await checkAndBroadcastReleaseUpdate(env).catch(err => {
+        console.error(JSON.stringify({ event: "release_broadcast_error", error: String(err && err.message || err) }));
+      });
+      await runScheduledNotifications(env).catch(err => {
+        console.error(JSON.stringify({ event: "sched_notify_error", error: String(err && err.message || err) }));
+      });
     })());
   }
 };
