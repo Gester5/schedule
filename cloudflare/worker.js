@@ -16,7 +16,7 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "3.0.4";
+const WORKER_VERSION = "3.0.5";
 const PUBLIC_BRIDGE_URL = "https://chkpz-schedule.netlify.app";
 const BOT_AVATAR_VERSION = "v1";
 const BOT_AVATAR_URLS = [
@@ -2481,6 +2481,11 @@ async function processTgUpdate(update, env, workerOrigin) {
   const hasPhoto = Array.isArray(msg.photo) && msg.photo.length > 0;
   if (!rawText && !hasPhoto) return;
 
+  if (!isGroup && rawText) {
+    const supportHandled = await handleSupportOwnerMessage(env, msg, rawText).catch(() => false);
+    if (supportHandled) return;
+  }
+
   const prefs = await getUserPrefs(env, chatId);
   const userProfile = userId ? await getTgProfile(env, userId) : null;
   const effectiveGroup = (userProfile && userProfile.group) || prefs.group || DEFAULT_GROUP;
@@ -2876,6 +2881,312 @@ async function handleTgWebhook(request, env, url, execCtx) {
 // 4. CRON TRIGGER (optional Telegram notifications via BOT_KV)
 // =============================================================================
 
+// =============================================================================
+// 3b. ПОДДЕРЖКА: ИИ отвечает по приложению + обращения лично владельцу в Telegram
+// =============================================================================
+
+const SUPPORT_MAX_TEXT = 1800;
+const SUPPORT_MAX_MSGS = 50;
+const SUPPORT_TTL_SEC = 86400 * 90;
+
+const SUPPORT_SYSTEM_PROMPT = [
+  "Ты — служба поддержки приложения «Расписание ЧКПЗ · ЮУрГУ» (колледж ЮУрГУ, ЧКПЗ). Отвечай по-русски, дружелюбно, кратко (до 8 строк), по шагам. Не выдумывай того, чего не знаешь.",
+  "Где живёт приложение: Android-приложение (APK: https://github.com/Gester5/schedule/releases/latest), сайт и iPhone PWA https://gester5.github.io/schedule/, Telegram-бот @chkpz_schedule_bot и Telegram Mini App, виджет для iPhone через Scriptable.",
+  "Нижняя панель: «Расписание» (внутри Пары, Звонки, Виджет), «Сетевой» (Сетевой Город poo.susu.ru: оценки, дневник, отчёты, лента), «Эл. ЮУрГУ» (edu.susu.ru: курсы и задания), «ИИ» (ИИ-помощник), «Настройки» (оформление, поддержка).",
+  "Частые вопросы:",
+  "• Не входит в Сетевой Город: проверь логин и пароль (как на poo.susu.ru), выбери учебное заведение (Политех.отделение или МпК ЮУрГУ), попробуй позже — сам сайт poo.susu.ru иногда недоступен, обнови приложение до последней версии. Пароли хранятся только на устройстве.",
+  "• Электронный ЮУрГУ: вход логином и паролем Универиса (edu.susu.ru).",
+  "• ИИ долго отвечает или ошибка: подожди пару секунд и повтори, выбери другую модель вверху экрана ИИ, проверь интернет. Работает без VPN.",
+  "• Виджет Android: долгое нажатие на рабочем столе → Виджеты → «Расписание ЧКПЗ» (есть 4×1, 4×2, 4×3 и другие размеры). iPhone: приложение Scriptable и скрипт со страницы «Виджет».",
+  "• Выбрать группу: кнопка с номером группы вверху экрана «Расписание».",
+  "• Тема и стиль: «Настройки» → «Оформление» (тёмная/светлая, акцентный цвет, живой фон, готовые стили).",
+  "• Обновить приложение: Android — баннер обновления или страница релизов на GitHub; сайт — перезагрузить страницу.",
+  "Правила: никогда не проси пароль или токены. Если вопрос не решается по этой информации, это ошибка в приложении, пожелание по функциям или нужна правка — в самом конце ответа добавь отдельным словом маркер [[DEV]] и предложи нажать «Написать разработчику»."
+].join("\n");
+
+function supportDeviceId(v) {
+  const s = String(v || "").trim();
+  return /^[A-Za-z0-9_-]{16,64}$/.test(s) ? s : "";
+}
+
+function supportClip(v, n) {
+  return String(v == null ? "" : v).replace(/\u0000/g, "").trim().slice(0, n);
+}
+
+function supportCleanHistory(arr) {
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  for (const h of arr.slice(-10)) {
+    if (!h || typeof h !== "object") continue;
+    const role = h.role === "assistant" || h.from === "ai" ? "assistant" : "user";
+    const text = supportClip(h.text != null ? h.text : h.content, 700);
+    if (text) out.push({ role, text });
+  }
+  return out;
+}
+
+async function supportGetOwner(env) {
+  if (!env || !env.BOT_KV) return "";
+  try { return String((await env.BOT_KV.get("support:owner")) || "").trim(); } catch (_) { return ""; }
+}
+
+async function supportLoadTicket(env, deviceId) {
+  try {
+    const raw = await env.BOT_KV.get(`support:t:${deviceId}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) { return null; }
+}
+
+async function supportSaveTicket(env, ticket) {
+  ticket.updatedAt = Date.now();
+  await env.BOT_KV.put(`support:t:${ticket.deviceId}`, JSON.stringify(ticket), { expirationTtl: SUPPORT_TTL_SEC });
+}
+
+async function runSupportAi(env, history, text, meta) {
+  if (!env || !env.AI) throw new Error("ИИ временно недоступен");
+  const metaLine = meta && (meta.platform || meta.version || meta.group)
+    ? `\nКонтекст пользователя: платформа ${meta.platform || "?"}, версия ${meta.version || "?"}, группа ${meta.group || "?"}.`
+    : "";
+  const msgs = [{ role: "system", content: SUPPORT_SYSTEM_PROMPT + metaLine }];
+  for (const h of history.slice(-8)) msgs.push({ role: h.role, content: h.text });
+  msgs.push({ role: "user", content: text });
+  let lastErr = null;
+  for (const model of CF_AI_MODELS) {
+    try {
+      const payload = (model.includes("qwen") || model.includes("gemma"))
+        ? { messages: msgs, max_tokens: 700, chat_template_kwargs: { enable_thinking: false } }
+        : { messages: msgs, max_tokens: 700 };
+      const res = await withTimeout(env.AI.run(model, payload), 20000, model);
+      const out = extractAiReply(res);
+      if (out) {
+        const escalate = /\[\[\s*DEV\s*\]\]/i.test(out);
+        const reply = out.replace(/\[\[\s*DEV\s*\]\]/gi, "").replace(/\n{3,}/g, "\n\n").trim();
+        if (reply) return { reply, escalate, modelLabel: AI_MODEL_LABELS[model] || model };
+      }
+    } catch (e) { lastErr = e; }
+  }
+  throw new Error(String((lastErr && lastErr.message) || "Помощник временно недоступен"));
+}
+
+async function supportReadJson(request, env, requireKv) {
+  const ch = corsHeaders(request, env);
+  if (request.method === "OPTIONS") return { early: new Response(null, { status: 204, headers: ch }) };
+  if (!ch["Access-Control-Allow-Origin"]) return { early: jsonResp({ ok: false, error: "Origin not allowed" }, 403, ch) };
+  if (request.method !== "POST") return { early: jsonResp({ ok: false, error: "Method not allowed" }, 405, ch) };
+  if (requireKv && (!env || !env.BOT_KV)) return { early: jsonResp({ ok: false, error: "Поддержка временно недоступна" }, 503, ch) };
+  let body;
+  try { body = await request.json(); } catch (_) { return { early: jsonResp({ ok: false, error: "Некорректный запрос" }, 400, ch) }; }
+  if (!body || typeof body !== "object") return { early: jsonResp({ ok: false, error: "Некорректный запрос" }, 400, ch) };
+  return { ch, body };
+}
+
+async function handleSupportAsk(request, env) {
+  const r = await supportReadJson(request, env, false);
+  if (r.early) return r.early;
+  const { ch, body } = r;
+  const text = supportClip(body.text, SUPPORT_MAX_TEXT);
+  if (!text) return jsonResp({ ok: false, error: "Напишите вопрос" }, 400, ch);
+  try {
+    const out = await runSupportAi(env, supportCleanHistory(body.history), text, {
+      platform: supportClip(body.platform, 24),
+      version: supportClip(body.version, 16),
+      group: supportClip(body.group, 12)
+    });
+    return jsonResp({ ok: true, reply: out.reply, escalate: out.escalate, modelLabel: out.modelLabel }, 200, ch);
+  } catch (e) {
+    return jsonResp({ ok: false, error: String((e && e.message) || e) }, 502, ch);
+  }
+}
+
+function supportTicketCard(ticket, contextLines) {
+  const m = ticket.meta || {};
+  const tg = ticket.tg || null;
+  const who = [tg && (tg.username ? "@" + tg.username : tg.firstName), m.name].filter(Boolean).join(" · ") || "без имени";
+  const lastUser = [...(ticket.msgs || [])].reverse().find(x => x.from === "user");
+  const head = `🆘 <b>Обращение #${escHtml(ticket.id)}</b>\n👤 ${escHtml(who)}\n📱 ${escHtml(m.platform || "?")} · v${escHtml(m.version || "?")} · гр. ${escHtml(m.group || "?")}`;
+  const foot = `\n\n↩️ <i>Ответьте (Reply) на это сообщение — ответ придёт пользователю в приложение.</i>`;
+  let ctxPart = "";
+  if (contextLines && contextLines.length) {
+    const lines = contextLines.slice(-6).map(c => `${c.role === "assistant" ? "🤖" : "🙋"} ${escHtml(String(c.text || "").slice(0, 180))}`);
+    ctxPart = `\n\n<i>Диалог с ИИ-поддержкой:</i>\n` + lines.join("\n");
+  }
+  const budget = Math.max(400, 3500 - head.length - ctxPart.length - foot.length);
+  let msgRaw = String((lastUser && lastUser.text) || "").slice(0, 1800);
+  let msgEsc = escHtml(msgRaw);
+  while (msgEsc.length > budget && msgRaw.length > 60) {
+    msgRaw = msgRaw.slice(0, Math.floor(msgRaw.length * 0.8));
+    msgEsc = escHtml(msgRaw + "…");
+  }
+  return `${head}${ctxPart}\n\n💬 <b>${msgEsc}</b>${foot}`;
+}
+
+async function supportNotifyOwner(env, ownerChatId, ticket, contextLines) {
+  const res = await tgSendSafe(env, {
+    chat_id: ownerChatId,
+    text: supportTicketCard(ticket, contextLines),
+    parse_mode: "HTML"
+  });
+  const mid = res && res.ok && res.result && res.result.message_id;
+  if (mid) {
+    await env.BOT_KV.put(`support:msg:${mid}`, ticket.deviceId, { expirationTtl: 86400 * 30 }).catch(() => {});
+    return true;
+  }
+  return false;
+}
+
+async function handleSupportSend(request, env) {
+  const r = await supportReadJson(request, env, true);
+  if (r.early) return r.early;
+  const { ch, body } = r;
+  const deviceId = supportDeviceId(body.deviceId);
+  const text = supportClip(body.text, SUPPORT_MAX_TEXT);
+  if (!deviceId) return jsonResp({ ok: false, error: "Не удалось определить устройство" }, 400, ch);
+  if (!text) return jsonResp({ ok: false, error: "Напишите сообщение" }, 400, ch);
+
+  let ticket = await supportLoadTicket(env, deviceId);
+  const now = Date.now();
+  if (ticket && ticket.lastUserAt && now - ticket.lastUserAt < 8000) {
+    return jsonResp({ ok: false, error: "Слишком часто — подождите несколько секунд" }, 429, ch);
+  }
+  const isNew = !ticket;
+  if (!ticket) {
+    ticket = { id: Math.floor(now / 1000).toString(36).toUpperCase().slice(-5) + deviceId.slice(0, 2).toUpperCase(), deviceId, createdAt: now, seq: 0, msgs: [], status: "open" };
+  }
+  ticket.meta = {
+    platform: supportClip(body.platform, 24) || "web",
+    version: supportClip(body.version, 16),
+    group: supportClip(body.group, 12),
+    name: supportClip(body.name, 48)
+  };
+  if (body.initData && env.TG_BOT_TOKEN) {
+    const v = await verifyTelegramInitData(body.initData, env.TG_BOT_TOKEN).catch(() => null);
+    if (v && v.ok) ticket.tg = { id: v.user.id, username: v.user.username, firstName: v.user.firstName };
+  }
+  ticket.seq = (ticket.seq || 0) + 1;
+  ticket.msgs.push({ id: ticket.seq, from: "user", text, ts: now });
+  if (ticket.msgs.length > SUPPORT_MAX_MSGS) ticket.msgs = ticket.msgs.slice(-SUPPORT_MAX_MSGS);
+  ticket.status = "open";
+  ticket.lastUserAt = now;
+  await supportSaveTicket(env, ticket);
+
+  let ownerNotified = false;
+  const owner = await supportGetOwner(env);
+  if (owner && env.TG_BOT_TOKEN) {
+    const ctx = isNew || body.withContext ? supportCleanHistory(body.history).slice(-6) : [];
+    ownerNotified = await supportNotifyOwner(env, owner, ticket, ctx).catch(() => false);
+  }
+  return jsonResp({ ok: true, ticketId: ticket.id, ownerNotified }, 200, ch);
+}
+
+async function handleSupportThread(request, env) {
+  const r = await supportReadJson(request, env, true);
+  if (r.early) return r.early;
+  const { ch, body } = r;
+  const deviceId = supportDeviceId(body.deviceId);
+  if (!deviceId) return jsonResp({ ok: false, error: "Не удалось определить устройство" }, 400, ch);
+  const since = Number(body.sinceId) || 0;
+  const ticket = await supportLoadTicket(env, deviceId);
+  if (!ticket) return jsonResp({ ok: true, status: "none", owner: [] }, 200, ch);
+  const owner = (ticket.msgs || [])
+    .filter(m => m.from === "owner" && m.id > since)
+    .map(m => ({ id: m.id, text: m.text, ts: m.ts }));
+  return jsonResp({ ok: true, status: ticket.status || "open", ticketId: ticket.id, owner }, 200, ch);
+}
+
+/** Сообщения владельца в личке бота: /owner <код>, /tickets и ответ (Reply) на обращение. */
+async function handleSupportOwnerMessage(env, msg, rawText) {
+  if (!env || !env.BOT_KV || !msg || !msg.chat || msg.chat.type !== "private") return false;
+  const chatId = String(msg.chat.id);
+  const owner = await supportGetOwner(env);
+
+  if (rawText.startsWith("/")) {
+    const parts = rawText.split(/\s+/);
+    const cmd = parts[0].split("@")[0].toLowerCase();
+    if (cmd === "/owner") {
+      if (owner && owner === chatId) {
+        await tgApi(env, "sendMessage", { chat_id: chatId, text: "✅ Вы уже получаете обращения поддержки. Список открытых: /tickets" });
+        return true;
+      }
+      const claim = String((await env.BOT_KV.get("support:claim")) || "");
+      if (owner || !claim || !parts[1] || !safeEq(parts[1], claim)) {
+        await tgApi(env, "sendMessage", { chat_id: chatId, text: "❌ Неверный код." });
+        return true;
+      }
+      await env.BOT_KV.put("support:owner", chatId);
+      await env.BOT_KV.delete("support:claim");
+      await tgApi(env, "sendMessage", {
+        chat_id: chatId,
+        text: "✅ <b>Вы — владелец поддержки.</b>\nОбращения из приложения будут приходить сюда. Чтобы ответить, нажмите Reply на сообщение с обращением.\n/tickets — открытые обращения.",
+        parse_mode: "HTML"
+      });
+      await supportSendOpenTickets(env, chatId, 8);
+      return true;
+    }
+    if (cmd === "/tickets" && owner && owner === chatId) {
+      const n = await supportSendOpenTickets(env, chatId, 8);
+      if (!n) await tgApi(env, "sendMessage", { chat_id: chatId, text: "Открытых обращений нет 🎉" });
+      return true;
+    }
+    return false;
+  }
+
+  if (owner && owner === chatId && msg.reply_to_message && msg.reply_to_message.message_id) {
+    const deviceId = await env.BOT_KV.get(`support:msg:${msg.reply_to_message.message_id}`);
+    if (!deviceId) return false;
+    const ticket = await supportLoadTicket(env, deviceId);
+    if (!ticket) {
+      await tgApi(env, "sendMessage", { chat_id: chatId, text: "Обращение уже удалено." });
+      return true;
+    }
+    const answer = supportClip(rawText, 3000);
+    ticket.seq = (ticket.seq || 0) + 1;
+    ticket.msgs.push({ id: ticket.seq, from: "owner", text: answer, ts: Date.now() });
+    if (ticket.msgs.length > SUPPORT_MAX_MSGS) ticket.msgs = ticket.msgs.slice(-SUPPORT_MAX_MSGS);
+    ticket.status = "answered";
+    await supportSaveTicket(env, ticket);
+    let pushed = false;
+    if (ticket.tg && ticket.tg.id) {
+      const pr = await tgApi(env, "sendMessage", {
+        chat_id: ticket.tg.id,
+        text: `💬 <b>Ответ разработчика:</b>\n${escHtml(answer)}`,
+        parse_mode: "HTML"
+      }).catch(() => null);
+      pushed = Boolean(pr && pr.ok);
+    }
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      reply_to_message_id: msg.message_id,
+      text: `✅ Ответ отправлен (#${ticket.id})${pushed ? " + в Telegram пользователя" : " — увидит в приложении"}.`
+    });
+    return true;
+  }
+  return false;
+}
+
+async function supportSendOpenTickets(env, ownerChatId, limit) {
+  const tickets = [];
+  let cursor = undefined;
+  for (let page = 0; page < 6; page++) {
+    const list = await env.BOT_KV.list({ prefix: "support:t:", limit: 100, ...(cursor ? { cursor } : {}) });
+    for (const k of (list.keys || [])) {
+      try {
+        const raw = await env.BOT_KV.get(k.name);
+        if (!raw) continue;
+        const t = JSON.parse(raw);
+        if (t && t.status !== "answered") tickets.push(t);
+      } catch (_) {}
+    }
+    if (list.list_complete || !list.cursor) break;
+    cursor = list.cursor;
+  }
+  tickets.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  let sent = 0;
+  for (const t of tickets.slice(0, limit)) {
+    if (await supportNotifyOwner(env, ownerChatId, t, []).catch(() => false)) sent++;
+  }
+  return sent;
+}
+
 async function runScheduledNotifications(env) {
   if (!env || !env.TG_BOT_TOKEN || !env.BOT_KV) return;
   const sched = await fetchScheduleJson();
@@ -2983,6 +3294,7 @@ export default {
         telegramBot: Boolean(env && env.TG_BOT_TOKEN),
         telegramGroupMentions: true,
         telegramProfileSync: true,
+        support: true,
         kvBound: Boolean(env && env.BOT_KV)
       }, 200, ch);
     }
@@ -3005,6 +3317,18 @@ export default {
 
     if (url.pathname === "/ai/transcribe") {
       return handleAiTranscribe(request, env);
+    }
+
+    if (url.pathname === "/support/ask") {
+      return handleSupportAsk(request, env);
+    }
+
+    if (url.pathname === "/support/send") {
+      return handleSupportSend(request, env);
+    }
+
+    if (url.pathname === "/support/thread") {
+      return handleSupportThread(request, env);
     }
 
     if (url.pathname === "/tg/setup") {

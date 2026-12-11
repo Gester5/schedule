@@ -103,5 +103,5 @@ export default async (request) => {
 };
 
 export const config = {
-  path: ["/health", "/ai/*", "/sgo/*", "/tg/*"]
+  path: ["/health", "/ai/*", "/sgo/*", "/tg/*", "/support/*"]
 };

@@ -60,8 +60,8 @@ import java.util.Locale
 
 class MainActivity : Activity() {
 
-    private var mainSection = 0 // 0 = Расписание, 1 = Сетевой город, 2 = ИИ-помощник, 3 = Электронный ЮУрГУ
-    private var activeTab = 0 // 0 = Пары, 1 = Звонки, 2 = Виджет, 3 = Настройки
+    private var mainSection = 0 // 0 = Расписание, 1 = Сетевой город, 2 = ИИ-помощник, 3 = Электронный ЮУрГУ, 4 = Настройки
+    private var activeTab = 0 // 0 = Пары, 1 = Звонки, 2 = Виджет
     private var sgoTab = 0 // 0 = Оценки, 1 = Дневник, 2 = Отчёты, 3 = Лента
     private var sgoSnapshot: SgoSnapshot? = null
     private var sgoBusy = false
@@ -74,6 +74,7 @@ class MainActivity : Activity() {
     private lateinit var sgoReportsUi: NetSchoolReportsUi
     private lateinit var aiUi: AiAssistantUi
     private lateinit var eduUi: EduSusuUi
+    private lateinit var supportUi: SupportUi
     private var eduTab = 0 // 0 = Курсы, 1 = Задания, 2 = Оценки, 3 = Лента
     private var eduSnapshot: EduSusuSnapshot? = null
     private var eduBusy = false
@@ -152,6 +153,10 @@ class MainActivity : Activity() {
     private lateinit var navAi: View
     private lateinit var navAiIc: ImageView
     private lateinit var navAiTxt: TextView
+    private lateinit var navSettings: View
+    private lateinit var navSettingsIc: ImageView
+    private lateinit var navSettingsTxt: TextView
+    private lateinit var navSettingsBadge: View
     private lateinit var aiPinnedBar: FrameLayout
     private lateinit var aiComposerBar: FrameLayout
     private lateinit var pullIndicator: LinearLayout
@@ -211,6 +216,12 @@ class MainActivity : Activity() {
         if (savedInstanceState != null) {
             mainSection = savedInstanceState.getInt("st_mainSection", mainSection)
             activeTab = savedInstanceState.getInt("st_activeTab", activeTab)
+            if (mainSection == 0 && activeTab == 3) {
+                mainSection = 4
+                activeTab = 0
+            } else if (activeTab !in 0..2) {
+                activeTab = 0
+            }
             sgoTab = savedInstanceState.getInt("st_sgoTab", sgoTab)
             eduTab = savedInstanceState.getInt("st_eduTab", eduTab)
             pendingAiAttachKind = savedInstanceState.getString("st_pendingAiAttachKind", null)
@@ -260,6 +271,10 @@ class MainActivity : Activity() {
         navAi = findViewById(R.id.nav_ai)
         navAiIc = findViewById(R.id.nav_ai_ic)
         navAiTxt = findViewById(R.id.nav_ai_txt)
+        navSettings = findViewById(R.id.nav_settings)
+        navSettingsIc = findViewById(R.id.nav_settings_ic)
+        navSettingsTxt = findViewById(R.id.nav_settings_txt)
+        navSettingsBadge = findViewById(R.id.nav_settings_badge)
         aiPinnedBar = findViewById(R.id.ai_pinned_bar)
         aiComposerBar = findViewById(R.id.ai_composer_bar)
         pullIndicator = findViewById(R.id.pull_indicator)
@@ -271,8 +286,7 @@ class MainActivity : Activity() {
         tabViews = listOf(
             Triple(findViewById(R.id.tab_schedule), findViewById(R.id.tab_schedule_ic), findViewById(R.id.tab_schedule_txt)),
             Triple(findViewById(R.id.tab_bells), findViewById(R.id.tab_bells_ic), findViewById(R.id.tab_bells_txt)),
-            Triple(findViewById(R.id.tab_widget), findViewById(R.id.tab_widget_ic), findViewById(R.id.tab_widget_txt)),
-            Triple(findViewById(R.id.tab_settings), findViewById(R.id.tab_settings_ic), findViewById(R.id.tab_settings_txt))
+            Triple(findViewById(R.id.tab_widget), findViewById(R.id.tab_widget_ic), findViewById(R.id.tab_widget_txt))
         )
         // 4 вкладки СГО в порядке: Оценки | Дневник | Отчёты | Лента
         // (0 = Оценки, 1 = Дневник, 2 = Отчёты, 3 = Лента)
@@ -393,6 +407,7 @@ class MainActivity : Activity() {
                 }
             },
             onSendToAi = { prompt ->
+                if (mainSection == 4 && ::supportUi.isInitialized) supportUi.onSectionClosed()
                 mainSection = 2
                 updateBottomDock()
                 updateTabBar()
@@ -402,6 +417,17 @@ class MainActivity : Activity() {
                 aiUi.sendPrompt(prompt)
             }
         )
+        supportUi = SupportUi(
+            act = this,
+            getPal = { pal },
+            haptic = { v -> haptic(v) },
+            getGroup = { Repo.group(this) },
+            getName = { sgoSnapshot?.studentName?.takeIf { sgoSnapshot?.isDemo != true }.orEmpty() },
+            onUnreadChanged = { unread ->
+                navSettingsBadge.visibility = if (unread && mainSection != 4) View.VISIBLE else View.GONE
+            }
+        )
+        navSettingsBadge.visibility = if (supportUi.hasUnread && mainSection != 4) View.VISIBLE else View.GONE
 
         selectedBellGroup = when (LocalDate.now().dayOfWeek) {
             DayOfWeek.TUESDAY -> 1
@@ -460,6 +486,8 @@ class MainActivity : Activity() {
         navEdu.setOnClickListener { switchMainSection(3) }
         attachPressScale(navAi)
         navAi.setOnClickListener { switchMainSection(2) }
+        attachPressScale(navSettings)
+        navSettings.setOnClickListener { switchMainSection(4) }
 
         attachPressScale(btnSgoLogout)
         btnSgoLogout.setOnClickListener { haptic(it); handleSgoExitOrLogout() }
@@ -485,6 +513,7 @@ class MainActivity : Activity() {
         Notifier.scheduleAllCustomReminders(this)
         rootView.post { maybeShowFirstLaunchGroupPicker() }
         refreshNow()
+        supportUi.pollSilentlyOnStart()
         if (Updater.autoCheckEnabled(this)) {
             checkForUpdates(silent = true)
         }
@@ -505,6 +534,7 @@ class MainActivity : Activity() {
         ScheduleWidget.draw(this)
         uiHandler.removeCallbacks(liveTick)
         uiHandler.postDelayed(liveTick, 15_000L)
+        if (mainSection == 4 && ::supportUi.isInitialized) supportUi.onSectionOpened()
         if (Updater.autoCheckEnabled(this) && Updater.shouldAutoCheck(this)) {
             checkForUpdates(silent = true)
         }
@@ -514,6 +544,7 @@ class MainActivity : Activity() {
         super.onPause()
         liveBgView.setRunning(false)
         uiHandler.removeCallbacks(liveTick)
+        if (::supportUi.isInitialized) supportUi.onSectionClosed()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -531,6 +562,7 @@ class MainActivity : Activity() {
         super.onDestroy()
         uiHandler.removeCallbacks(liveTick)
         if (::aiUi.isInitialized) aiUi.release()
+        if (::supportUi.isInitialized) supportUi.release()
     }
 
     @Suppress("DEPRECATION")
@@ -554,6 +586,7 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (readDateFromIntent(intent)) {
+            if (mainSection == 4 && ::supportUi.isInitialized) supportUi.onSectionClosed()
             mainSection = 0
             activeTab = 0
             updateBottomDock()
@@ -1117,6 +1150,7 @@ class MainActivity : Activity() {
         val onSgo = mainSection == 1
         val onAi = mainSection == 2
         val onEdu = mainSection == 3
+        val onSet = mainSection == 4
         val activeFg = if (isNothing) pal.onAccent else pal.accent
         val activeBg = { if (isNothing) pal.primaryBtnBg(20f, density) else pal.box(pillCol, 0, 12f, density) }
 
@@ -1136,8 +1170,13 @@ class MainActivity : Activity() {
         navAiIc.setColorFilter(if (onAi) activeFg else pal.muted)
         navAiTxt.setTextColor(if (onAi) activeFg else pal.muted)
 
+        navSettings.background = if (onSet) activeBg() else null
+        navSettingsIc.setColorFilter(if (onSet) activeFg else pal.muted)
+        navSettingsTxt.setTextColor(if (onSet) activeFg else pal.muted)
+        navSettingsBadge.visibility = if (::supportUi.isInitialized && supportUi.hasUnread && !onSet) View.VISIBLE else View.GONE
+
         if (animate) {
-            val activeNav = when (mainSection) { 1 -> navSgo; 2 -> navAi; 3 -> navEdu; else -> navSchedule }
+            val activeNav = when (mainSection) { 1 -> navSgo; 2 -> navAi; 3 -> navEdu; 4 -> navSettings; else -> navSchedule }
             springPop(activeNav)
         }
     }
@@ -1173,7 +1212,11 @@ class MainActivity : Activity() {
         if (mainSection == 2 && ::aiUi.isInitialized) {
             aiUi.closeOverlays()
         }
-        val dir = if (target > mainSection) 1 else -1
+        if (mainSection == 4 && ::supportUi.isInitialized) {
+            supportUi.onSectionClosed()
+        }
+        val order = { s: Int -> when (s) { 0 -> 0; 1 -> 1; 3 -> 2; 2 -> 3; 4 -> 4; else -> 0 } }
+        val dir = if (order(target) > order(mainSection)) 1 else -1
         mainSection = target
         updateBottomDock()
         updateTabBar()
@@ -1181,6 +1224,9 @@ class MainActivity : Activity() {
         updateHeader()
         val returnToAiChat = (target == 2 && aiUi.messages.isNotEmpty())
         renderCurrentTab(animate = !returnToAiChat, slideDir = dir, autoScrollAi = returnToAiChat)
+        if (mainSection == 4 && ::supportUi.isInitialized) {
+            supportUi.onSectionOpened()
+        }
         if (returnToAiChat) {
             scrollAiToBottom(smooth = false)
         } else {
@@ -1213,6 +1259,7 @@ class MainActivity : Activity() {
             1 -> "Сетевой город"
             2 -> "ИИ-помощник"
             3 -> "Электронный ЮУрГУ"
+            4 -> "Настройки"
             else -> "Расписание"
         }
         btnGroup.visibility = if (inSched) View.VISIBLE else View.GONE
@@ -1260,6 +1307,10 @@ class MainActivity : Activity() {
     }
 
     private fun updateHeader() {
+        if (mainSection == 4) {
+            topSubtitle.text = "Оформление · поддержка · v${Updater.currentVersionName(this)}"
+            return
+        }
         if (mainSection == 3) {
             val snap = eduSnapshot
             topSubtitle.text = if (snap == null) {
@@ -1638,7 +1689,7 @@ class MainActivity : Activity() {
         isCheckingUpdate = true
         if (!silent) {
             updateStatusMsg = "Проверка обновлений…"
-            if (activeTab == 3) renderCurrentTab(animate = false)
+            if (mainSection == 4) renderCurrentTab(animate = false)
         }
         Thread {
             val res = try {
@@ -1648,26 +1699,28 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 isCheckingUpdate = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 val (rel, err) = res
+                val canRedrawUpdate = mainSection == 0 || (mainSection == 4 && (!::supportUi.isInitialized || !supportUi.isInputFocused()))
                 if (rel != null && Updater.isNewer(this, rel)) {
                     availableUpdate = rel
                     updateStatusMsg = "Доступна новая версия v${rel.versionName}"
-                    renderCurrentTab(animate = false)
+                    if (canRedrawUpdate) renderCurrentTab(animate = false, keepScroll = mainSection == 4)
                     val key = "${rel.versionCode}_${rel.versionName}"
-                    if (!isFinishing && !isDestroyed && (!silent || shownUpdateDialogKey != key)) {
+                    if (!silent || shownUpdateDialogKey != key) {
                         shownUpdateDialogKey = key
                         showUpdateDialog(rel)
                     }
                 } else if (err != null) {
                     if (!silent) {
                         updateStatusMsg = "Не удалось проверить обновления ($err)"
-                        if (activeTab == 3) renderCurrentTab(animate = false)
+                        if (mainSection == 4) renderCurrentTab(animate = false, keepScroll = true)
                     }
                 } else {
                     availableUpdate = null
                     if (!silent) {
                         updateStatusMsg = "Установлена последняя версия (v${Updater.currentVersionName(this)})"
-                        if (activeTab == 3) renderCurrentTab(animate = false)
+                        if (mainSection == 4) renderCurrentTab(animate = false, keepScroll = true)
                     }
                 }
             }
@@ -1829,6 +1882,7 @@ class MainActivity : Activity() {
         updStatusTxt = null
         updateSectionChrome()
         val view = when (mainSection) {
+            4 -> buildSettingsTab()
             3 -> {
                 val snap = eduSnapshot
                 if (snap == null) {
@@ -1859,8 +1913,7 @@ class MainActivity : Activity() {
             else -> when (activeTab) {
                 0 -> buildScheduleTab()
                 1 -> buildBellsTab()
-                2 -> buildWidgetTab()
-                else -> buildSettingsTab()
+                else -> buildWidgetTab()
             }
         }
         contentHost.removeAllViews()
@@ -3772,6 +3825,9 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = lpMatchWrap()
         }
+
+        // 0. КАРТОЧКА: ПОДДЕРЖКА (ИИ + личные обращения разработчику)
+        root.addView(supportUi.buildPanel(), lpMatchWrap(bottom = dp(12)))
 
         // 1. КАРТОЧКА: ОФОРМЛЕНИЕ (Готовые стили + Тема + Акцент + Свой фон + Иконка)
         val panelFill = if (CustomBg.hasActiveAppBackdrop(this)) pal.surfaceSoft else pal.surface
