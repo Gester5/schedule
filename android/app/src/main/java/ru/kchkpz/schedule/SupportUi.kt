@@ -58,7 +58,7 @@ class SupportUi(
 ) {
     companion object {
         private const val BASE_URL = "https://chkpz-schedule.netlify.app"
-        private const val USER_AGENT = "chkpz-schedule-android/3.0.4"
+        private const val USER_AGENT = "chkpz-schedule-android/3.0.5"
         private const val PREFS = "chkpz_support"
         private const val K_DEVICE = "deviceId"
         private const val K_FEED = "feed_v1"

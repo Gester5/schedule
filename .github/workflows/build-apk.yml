@@ -29,9 +29,29 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
+      - name: Decode release keystore
+        env:
+          RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_B64" ]; then
+            echo "ERROR: RELEASE_KEYSTORE_B64 secret is not configured!" >&2
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$RELEASE_KEYSTORE_B64" | base64 --decode > android/app/release.keystore
+        shell: bash
       - name: Build
         working-directory: android
+        env:
+          RELEASE_STORE_FILE: release.keystore
+          RELEASE_STORE_PASS: ${{ secrets.RELEASE_STORE_PASS }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASS: ${{ secrets.RELEASE_KEY_PASS }}
         run: gradle assembleRelease --no-daemon
+      - name: Clean up release keystore
+        if: always()
+        run: rm -f android/app/release.keystore
+        shell: bash
       - name: Prepare APK & version.json
         env:
           INPUT_NOTES: ${{ github.event.inputs.notes }}

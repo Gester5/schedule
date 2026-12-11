@@ -1,1 +1,13 @@
 .netlify/
+.env
+.env.*
+*.keystore
+*.jks
+*.p12
+android/keystore.properties
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+__pycache__/
+*.pyc
