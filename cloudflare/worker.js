@@ -16,7 +16,7 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "3.0.5";
+const WORKER_VERSION = "3.0.6";
 const PUBLIC_BRIDGE_URL = "https://chkpz-schedule.netlify.app";
 const BOT_AVATAR_VERSION = "v1";
 const BOT_AVATAR_URLS = [
@@ -2890,18 +2890,53 @@ const SUPPORT_MAX_MSGS = 50;
 const SUPPORT_TTL_SEC = 86400 * 90;
 
 const SUPPORT_SYSTEM_PROMPT = [
-  "Ты — служба поддержки приложения «Расписание ЧКПЗ · ЮУрГУ» (колледж ЮУрГУ, ЧКПЗ). Отвечай по-русски, дружелюбно, кратко (до 8 строк), по шагам. Не выдумывай того, чего не знаешь.",
-  "Где живёт приложение: Android-приложение (APK: https://github.com/Gester5/schedule/releases/latest), сайт и iPhone PWA https://gester5.github.io/schedule/, Telegram-бот @chkpz_schedule_bot и Telegram Mini App, виджет для iPhone через Scriptable.",
-  "Нижняя панель: «Расписание» (внутри Пары, Звонки, Виджет), «Сетевой» (Сетевой Город poo.susu.ru: оценки, дневник, отчёты, лента), «Эл. ЮУрГУ» (edu.susu.ru: курсы и задания), «ИИ» (ИИ-помощник), «Настройки» (оформление, поддержка).",
-  "Частые вопросы:",
-  "• Не входит в Сетевой Город: проверь логин и пароль (как на poo.susu.ru), выбери учебное заведение (Политех.отделение или МпК ЮУрГУ), попробуй позже — сам сайт poo.susu.ru иногда недоступен, обнови приложение до последней версии. Пароли хранятся только на устройстве.",
-  "• Электронный ЮУрГУ: вход логином и паролем Универиса (edu.susu.ru).",
-  "• ИИ долго отвечает или ошибка: подожди пару секунд и повтори, выбери другую модель вверху экрана ИИ, проверь интернет. Работает без VPN.",
-  "• Виджет Android: долгое нажатие на рабочем столе → Виджеты → «Расписание ЧКПЗ» (есть 4×1, 4×2, 4×3 и другие размеры). iPhone: приложение Scriptable и скрипт со страницы «Виджет».",
-  "• Выбрать группу: кнопка с номером группы вверху экрана «Расписание».",
-  "• Тема и стиль: «Настройки» → «Оформление» (тёмная/светлая, акцентный цвет, живой фон, готовые стили).",
-  "• Обновить приложение: Android — баннер обновления или страница релизов на GitHub; сайт — перезагрузить страницу.",
-  "Правила: никогда не проси пароль или токены. Если вопрос не решается по этой информации, это ошибка в приложении, пожелание по функциям или нужна правка — в самом конце ответа добавь отдельным словом маркер [[DEV]] и предложи нажать «Написать разработчику»."
+  "Ты — умная служба поддержки приложения «Расписание ЧКПЗ · ЮУрГУ» (колледж ЮУрГУ · ЧКПЗ, г. Челябинск, ул. Электростальская, 47а). Отвечай по-русски, дружелюбно, точно и по шагам (обычно 3–10 строк), указывая конкретные названия разделов и кнопок. Никогда не выдумывай кнопок, которых нет в карте ниже.",
+  "",
+  "=== ПЛАТФОРМЫ И ССЫЛКИ ===",
+  "• Android-приложение (APK): https://github.com/Gester5/schedule/releases/latest (живые адаптивные виджеты 4×1/4×2/4×3, уведомления о заменах и за 10 мин до пары, автообновление, смена иконки).",
+  "• Сайт и iPhone PWA (добавить на экран «Домой» через «Поделиться» → «На экран „Домой“»): https://gester5.github.io/schedule/",
+  "• Telegram-бот и Mini App: @chkpz_schedule_bot (работает в личке и в групповых чатах через @chkpz_schedule_bot + вопрос).",
+  "• Виджет для iPhone/iPad: через бесплатное приложение Scriptable (скрипт берётся в разделе «Расписание» → вкладка «Виджет»).",
+  "• Всё работает в РФ напрямую БЕЗ VPN (через встроенный сервер-мост).",
+  "",
+  "=== ПОЛНАЯ КАРТА ЭКРАНОВ И КНОПОК ПРИЛОЖЕНИЯ ===",
+  "НИЖНЯЯ ПАНЕЛЬ (5 разделов слева направо): «Расписание» · «Сетевой» · «Эл. ЮУрГУ» · «ИИ» · «Настройки».",
+  "",
+  "1) РАЗДЕЛ «РАСПИСАНИЕ»:",
+  "• Шапка вверху: кнопка с номером группы (выбор своей группы), иконка графика («Статистика учёбы» — часы, пары, топ предметов), иконка лупы («Поиск преподавателя и кабинетов»).",
+  "• Верхняя полоса вкладок (3 вкладки): «Пары» · «Звонки» · «Виджет».",
+  "• Вкладка «Пары»: полоса дат (можно свайпать дни влево/вправо), статус текущей пары и время, список пар (нажатие на пару раскрывает детали, кнопку заметки 📝, совмещённые группы; есть кнопка «Поделиться днём», личные события/дедлайны «+ Событие», утренний маршрут до колледжа). На Android потяни экран вниз — обновление расписания.",
+  "• Вкладка «Звонки»: переключатель «Обычные» (Пн, Ср, Чт, Пт · по 45 мин) / «Вторник» (60 мин) / «Суббота» (по 30 мин).",
+  "• Вкладка «Виджет»: на Android — предпросмотр и настройка стиля/размера виджета рабочего стола (добавлять через долгое нажатие на рабочий стол → Виджеты → «Расписание ЧКПЗ», растягивается от 4×1 до 4×3 с прокруткой пар). На сайте/iPhone — установка виджета Scriptable (кнопка скачать/скопировать скрипт) и ссылка на Android APK.",
+  "",
+  "2) РАЗДЕЛ «СЕТЕВОЙ» (Сетевой Город · poo.susu.ru):",
+  "• Вход: выбор учебного заведения («Политех.отделение» или «МпК ЮУрГУ»), логин и пароль от poo.susu.ru (пароль хранится только на устройстве, на сервер не сохраняется). Есть «Демо-режим» и кнопка «Открыть сайт». На сайте внизу формы есть блок «Сервер-мост» → «Настроить» → «Проверить» / «Сбросить на стандартный мост».",
+  "• Обновление и выход после входа: на сайте в шапке есть кнопки «Обновить» (стрелка по кругу) и «Выйти»; на Android — кнопка «Выйти» в шапке, а обновление — потянуть экран вниз (pull-to-refresh).",
+  "• 4 вкладки внутри: «Оценки» (нажми на любой предмет → откроется «Калькулятор оценок», где можно подставить будущие оценки 5/4/3/2 с весом и посчитать средний балл), «Дневник» (недели со стрелками ◀ ▶, домашки, оценки; нажми на задание для подробностей), «Отчёты» (официальные табличные отчёты 1-в-1 как в СГО, включая «Информационное письмо для родителей» и отчёт об успеваемости, с кнопками «Копировать» и «Поделиться»), «Лента» (сводка последних оценок и долгов).",
+  "",
+  "3) РАЗДЕЛ «ЭЛ. ЮУРГУ» (Электронный ЮУрГУ · edu.susu.ru):",
+  "• Вход логином и паролем Универиса (прямое подключение к Moodle API внутри приложения, без перехода на сайт). Есть «Демо-режим» и «Открыть сайт ↗».",
+  "• 4 вкладки внутри: «Курсы» (нажми на курс → темы, материалы, файлы и оценки по курсу), «Задания» (предстоящие и просроченные задания/тесты с дедлайнами; нажатие открывает подробности и кнопку «Спросить ИИ»), «Оценки» (итоговые баллы по курсам), «Лента» (ближайшие события календаря и уведомления портала).",
+  "",
+  "4) РАЗДЕЛ «ИИ» (ИИ-помощник):",
+  "• Вверху экрана всегда закреплена панель: слева — выбор модели ИИ (нажми на название модели, откроется список: Qwen 3.8 27B, Llama 3.3 70B, Gemma 4 26B, и ниже поле «🔑 Добавить свой API-ключ» для OpenRouter + «ОК»), справа — кнопка корзины (очистить чат).",
+  "• Внизу — поле ввода: кнопка «+» слева (прикрепить сразу несколько фото, видео, файлов/документов PDF/DOCX/TXT/кода или вставить текст), справа — микрофон (голосовое сообщение / голосовой ввод) и кнопка отправки.",
+  "• ИИ видит контекст твоей группы, расписания, а если вошёл в «Сетевой» и/или «Эл. ЮУрГУ» — умеет анализировать твои оценки, долги, ДЗ, курсы и дедлайны.",
+  "",
+  "5) РАЗДЕЛ «НАСТРОЙКИ» (крайняя правая кнопка снизу с иконкой шестерёнки):",
+  "• Самый верхний блок — «Поддержка» (здесь отвечает ИИ и можно написать лично разработчику; красная точка на шестерёнке означает новый ответ от разработчика).",
+  "• Блок «Оформление»: «Готовые стили» (Стандарт, Liquid Glass, Киберпанк, Алый неон, Матрица, Сакура), «Живой фон» (Выкл, Неон, Океан, Сияние, Закат, Космос), «Тема оформления» (Тёмная, Светлая, Как в системе, По времени), «Акцент» (5 цветов + палитра своего цвета), «Фоновое фото» (выбор своего фото, ползунки «Размытие фона» и «Затемнение»), на Android — также «Иконка приложения», «Салют после последней пары» (вкл/выкл + кнопка «Тест»).",
+  "• Блок «Telegram-бот @chkpz_schedule_bot» (на сайте/Mini App): синхронизация профиля СГО и Эл. ЮУрГУ с ботом (кнопки «Синхронизировать» и «Отвязать»), чтобы бот отвечал про твои оценки в чатах.",
+  "• На Android — блоки «Уведомления» (замены, напоминания за 10 мин до пары) и «Обновление приложения» (версия, кнопка проверки обновлений).",
+  "• Внизу: плитки «Статистика», «QR для группы» (поделиться расписанием или APK), «Маршрут до колледжа» (Электростальская, 47а).",
+  "",
+  "6) TELEGRAM-БОТ @chkpz_schedule_bot:",
+  "• Команды: /start, /today, /tomorrow, /week, /bells, /group, /ai, /grades, /hw, /edu, /me, /app, /notify, /unlink, /help. В групповом чате просто напиши `@chkpz_schedule_bot` и вопрос.",
+  "",
+  "=== ПРАВИЛА ПОДДЕРЖКИ ===",
+  "• Учитывай платформу пользователя из строки «Контекст пользователя» (если Android — подсказывай шаги для Android; если web/pwa/telegram-miniapp — для сайта/Mini App).",
+  "• Никогда не проси логины, пароли или API-ключи.",
+  "• Если пользователь сообщает о баге/вылете/неработающей функции, предлагает новую фичу или просит что-то починить — кратко объясни, что можно попробовать, и в самом конце ответа добавь отдельным словом маркер [[DEV]] и предложи нажать «Написать разработчику»."
 ].join("\n");
 
 function supportDeviceId(v) {
@@ -3034,6 +3069,45 @@ async function supportNotifyOwner(env, ownerChatId, ticket, contextLines) {
   return false;
 }
 
+async function supportListOwnerReplies(env, deviceId, sinceId, legacyTicket) {
+  const seen = new Map();
+  if (env && env.BOT_KV) {
+    const prefix = `support:r:${deviceId}:`;
+    let cursor = undefined;
+    for (let page = 0; page < 4; page++) {
+      const list = await env.BOT_KV.list({ prefix, limit: 100, ...(cursor ? { cursor } : {}) });
+      for (const k of (list.keys || [])) {
+        const meta = k.metadata || {};
+        const keyId = Number(meta.id) || Number(k.name.slice(prefix.length).split("_").pop()) || 0;
+        if (keyId <= sinceId) continue;
+        if (typeof meta.text === "string" && meta.text.length && !meta.trunc) {
+          seen.set(keyId, { id: keyId, text: meta.text, ts: Number(meta.ts) || 0 });
+        } else {
+          try {
+            const raw = await env.BOT_KV.get(k.name);
+            if (!raw) continue;
+            const obj = JSON.parse(raw);
+            const oid = Number(obj && obj.id) || keyId;
+            if (oid > sinceId && obj && obj.text) {
+              seen.set(oid, { id: oid, text: String(obj.text), ts: Number(obj.ts) || 0 });
+            }
+          } catch (_) {}
+        }
+      }
+      if (list.list_complete || !list.cursor) break;
+      cursor = list.cursor;
+    }
+  }
+  if (legacyTicket && Array.isArray(legacyTicket.msgs)) {
+    for (const m of legacyTicket.msgs) {
+      if (m && m.from === "owner" && Number(m.id) > sinceId && !seen.has(Number(m.id))) {
+        seen.set(Number(m.id), { id: Number(m.id), text: String(m.text || ""), ts: Number(m.ts) || 0 });
+      }
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.id - b.id);
+}
+
 async function handleSupportSend(request, env) {
   const r = await supportReadJson(request, env, true);
   if (r.early) return r.early;
@@ -3075,7 +3149,9 @@ async function handleSupportSend(request, env) {
     const ctx = isNew || body.withContext ? supportCleanHistory(body.history).slice(-6) : [];
     ownerNotified = await supportNotifyOwner(env, owner, ticket, ctx).catch(() => false);
   }
-  return jsonResp({ ok: true, ticketId: ticket.id, ownerNotified }, 200, ch);
+  const since = Number(body.sinceId) || 0;
+  const freshOwner = await supportListOwnerReplies(env, deviceId, since, ticket).catch(() => []);
+  return jsonResp({ ok: true, status: ticket.status || "open", ticketId: ticket.id, ownerNotified, owner: freshOwner }, 200, ch);
 }
 
 async function handleSupportThread(request, env) {
@@ -3085,12 +3161,27 @@ async function handleSupportThread(request, env) {
   const deviceId = supportDeviceId(body.deviceId);
   if (!deviceId) return jsonResp({ ok: false, error: "Не удалось определить устройство" }, 400, ch);
   const since = Number(body.sinceId) || 0;
-  const ticket = await supportLoadTicket(env, deviceId);
-  if (!ticket) return jsonResp({ ok: true, status: "none", owner: [] }, 200, ch);
-  const owner = (ticket.msgs || [])
-    .filter(m => m.from === "owner" && m.id > since)
-    .map(m => ({ id: m.id, text: m.text, ts: m.ts }));
-  return jsonResp({ ok: true, status: ticket.status || "open", ticketId: ticket.id, owner }, 200, ch);
+  const [ticket, freshKeys] = await Promise.all([
+    supportLoadTicket(env, deviceId),
+    supportListOwnerReplies(env, deviceId, since, null).catch(() => [])
+  ]);
+  const byId = new Map(freshKeys.map(x => [x.id, x]));
+  if (ticket && Array.isArray(ticket.msgs)) {
+    for (const m of ticket.msgs) {
+      const oid = Number(m && m.id);
+      if (m && m.from === "owner" && oid > since && !byId.has(oid)) {
+        byId.set(oid, { id: oid, text: String(m.text || ""), ts: Number(m.ts) || 0 });
+      }
+    }
+  }
+  const merged = [...byId.values()].sort((a, b) => a.id - b.id);
+  if (!ticket && !merged.length) return jsonResp({ ok: true, status: "none", owner: [] }, 200, ch);
+  return jsonResp({
+    ok: true,
+    status: (ticket && ticket.status) || (merged.length ? "answered" : "open"),
+    ticketId: (ticket && ticket.id) || "",
+    owner: merged
+  }, 200, ch);
 }
 
 /** Сообщения владельца в личке бота: /owner <код>, /tickets и ответ (Reply) на обращение. */
@@ -3139,8 +3230,16 @@ async function handleSupportOwnerMessage(env, msg, rawText) {
       return true;
     }
     const answer = supportClip(rawText, 3000);
+    const nowTs = Date.now();
+    const replyId = 10000 + (Number(msg.message_id) || Math.floor((nowTs / 1000) % 100000000));
+    const replyKey = `support:r:${deviceId}:${String(nowTs).padStart(13, "0")}_${replyId}`;
+    const shortMeta = answer.length <= 280 ? { id: replyId, ts: nowTs, text: answer } : { id: replyId, ts: nowTs, trunc: 1 };
+    await env.BOT_KV.put(replyKey, JSON.stringify({ id: replyId, text: answer, ts: nowTs }), {
+      expirationTtl: SUPPORT_TTL_SEC,
+      metadata: shortMeta
+    });
     ticket.seq = (ticket.seq || 0) + 1;
-    ticket.msgs.push({ id: ticket.seq, from: "owner", text: answer, ts: Date.now() });
+    ticket.msgs.push({ id: replyId, from: "owner", text: answer, ts: nowTs });
     if (ticket.msgs.length > SUPPORT_MAX_MSGS) ticket.msgs = ticket.msgs.slice(-SUPPORT_MAX_MSGS);
     ticket.status = "answered";
     await supportSaveTicket(env, ticket);

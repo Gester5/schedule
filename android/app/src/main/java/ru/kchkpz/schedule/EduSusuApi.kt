@@ -407,13 +407,13 @@ object EduSusuStore {
                 val o = arr.optJSONObject(i) ?: continue
                 courses.add(EduCourse(
                     id = o.optInt("id"),
-                    fullName = o.optString("fullName", ""),
-                    shortName = o.optString("shortName", ""),
+                    fullName = EduSusuApi.decodeEntities(o.optString("fullName", "")),
+                    shortName = EduSusuApi.decodeEntities(o.optString("shortName", "")),
                     progress = if (o.isNull("progress")) null else o.optDouble("progress"),
                     completed = o.optBoolean("completed", false),
                     startDate = o.optLong("startDate", 0L),
                     endDate = o.optLong("endDate", 0L),
-                    summary = o.optString("summary", ""),
+                    summary = EduSusuApi.decodeEntities(o.optString("summary", "")),
                     isFavourite = o.optBoolean("isFavourite", false),
                     lastAccess = o.optLong("lastAccess", 0L)
                 ))
@@ -427,8 +427,8 @@ object EduSusuStore {
                 o.optJSONArray("files")?.let { fa -> for (k in 0 until fa.length()) fa.optJSONObject(k)?.let { fls.add(deserializeFile(it)) } }
                 assignments.add(EduAssignment(
                     id = o.optInt("id"), cmId = o.optInt("cmId"), courseId = o.optInt("courseId"),
-                    courseName = o.optString("courseName", ""), name = o.optString("name", ""),
-                    intro = o.optString("intro", ""), dueDate = o.optLong("dueDate", 0L),
+                    courseName = EduSusuApi.decodeEntities(o.optString("courseName", "")), name = EduSusuApi.decodeEntities(o.optString("name", "")),
+                    intro = EduSusuApi.decodeEntities(o.optString("intro", "")), dueDate = o.optLong("dueDate", 0L),
                     allowFrom = o.optLong("allowFrom", 0L),
                     maxGrade = if (o.isNull("maxGrade")) null else o.optDouble("maxGrade"),
                     files = fls
@@ -441,8 +441,8 @@ object EduSusuStore {
                 val o = arr.optJSONObject(i) ?: continue
                 quizzes.add(EduQuiz(
                     id = o.optInt("id"), cmId = o.optInt("cmId"), courseId = o.optInt("courseId"),
-                    courseName = o.optString("courseName", ""), name = o.optString("name", ""),
-                    intro = o.optString("intro", ""), timeOpen = o.optLong("timeOpen", 0L),
+                    courseName = EduSusuApi.decodeEntities(o.optString("courseName", "")), name = EduSusuApi.decodeEntities(o.optString("name", "")),
+                    intro = EduSusuApi.decodeEntities(o.optString("intro", "")), timeOpen = o.optLong("timeOpen", 0L),
                     timeClose = o.optLong("timeClose", 0L), timeLimitSec = o.optInt("timeLimitSec", 0),
                     attempts = o.optInt("attempts", 0),
                     maxGrade = if (o.isNull("maxGrade")) null else o.optDouble("maxGrade")
@@ -454,9 +454,9 @@ object EduSusuStore {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 events.add(EduEvent(
-                    id = o.optInt("id"), name = o.optString("name", ""),
-                    description = o.optString("description", ""), courseId = o.optInt("courseId"),
-                    courseName = o.optString("courseName", ""), moduleName = o.optString("moduleName", ""),
+                    id = o.optInt("id"), name = EduSusuApi.decodeEntities(o.optString("name", "")),
+                    description = EduSusuApi.decodeEntities(o.optString("description", "")), courseId = o.optInt("courseId"),
+                    courseName = EduSusuApi.decodeEntities(o.optString("courseName", "")), moduleName = o.optString("moduleName", ""),
                     timeStart = o.optLong("timeStart", 0L), overdue = o.optBoolean("overdue", false),
                     url = o.optString("url", "")
                 ))
@@ -467,8 +467,8 @@ object EduSusuStore {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 grades.add(EduCourseGrade(
-                    courseId = o.optInt("courseId"), courseName = o.optString("courseName", ""),
-                    grade = o.optString("grade", ""), rawGrade = o.optString("rawGrade", ""),
+                    courseId = o.optInt("courseId"), courseName = EduSusuApi.decodeEntities(o.optString("courseName", "")),
+                    grade = EduSusuApi.decodeEntities(o.optString("grade", "")), rawGrade = o.optString("rawGrade", ""),
                     rank = o.optInt("rank", 0)
                 ))
             }
@@ -478,8 +478,8 @@ object EduSusuStore {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 notifs.add(EduNotification(
-                    id = o.optInt("id"), subject = o.optString("subject", ""),
-                    text = o.optString("text", ""), timeCreated = o.optLong("timeCreated", 0L),
+                    id = o.optInt("id"), subject = EduSusuApi.decodeEntities(o.optString("subject", "")),
+                    text = EduSusuApi.decodeEntities(o.optString("text", "")), timeCreated = o.optLong("timeCreated", 0L),
                     read = o.optBoolean("read", false), contextUrl = o.optString("contextUrl", "")
                 ))
             }
@@ -502,14 +502,14 @@ object EduSusuStore {
                                 mo.optJSONArray("files")?.let { fa -> for (fi in 0 until fa.length()) fa.optJSONObject(fi)?.let { fls.add(deserializeFile(it)) } }
                                 mods.add(EduModule(
                                     id = mo.optInt("id"), instanceId = mo.optInt("instanceId"),
-                                    name = mo.optString("name", ""), modName = mo.optString("modName", ""),
-                                    modPlural = mo.optString("modPlural", ""), description = mo.optString("description", ""),
+                                    name = EduSusuApi.decodeEntities(mo.optString("name", "")), modName = mo.optString("modName", ""),
+                                    modPlural = mo.optString("modPlural", ""), description = EduSusuApi.decodeEntities(mo.optString("description", "")),
                                     url = mo.optString("url", ""), completionState = mo.optInt("completionState", -1),
                                     files = fls
                                 ))
                             }
                         }
-                        secs.add(EduSection(so.optInt("id"), so.optString("name", ""), so.optString("summary", ""), mods))
+                        secs.add(EduSection(so.optInt("id"), EduSusuApi.decodeEntities(so.optString("name", "")), EduSusuApi.decodeEntities(so.optString("summary", "")), mods))
                     }
                 }
                 val gItems = ArrayList<EduGradeItem>()
@@ -517,11 +517,11 @@ object EduSusuStore {
                     for (gi in 0 until ga.length()) {
                         val go = ga.optJSONObject(gi) ?: continue
                         gItems.add(EduGradeItem(
-                            id = go.optInt("id"), itemName = go.optString("itemName", ""),
-                            gradeFormatted = go.optString("gradeFormatted", ""),
+                            id = go.optInt("id"), itemName = EduSusuApi.decodeEntities(go.optString("itemName", "")),
+                            gradeFormatted = EduSusuApi.decodeEntities(go.optString("gradeFormatted", "")),
                             percentageFormatted = go.optString("percentageFormatted", ""),
                             rangeText = go.optString("rangeText", ""),
-                            feedback = go.optString("feedback", "")
+                            feedback = EduSusuApi.decodeEntities(go.optString("feedback", ""))
                         ))
                     }
                 }
@@ -554,16 +554,54 @@ object EduSusuApi {
     private const val REST_URL = "$BASE_URL/webservice/rest/server.php?moodlewsrestformat=json"
     private const val UA = "chkpz-schedule-android/2.9.0"
 
+    private val HEX_ENTITY = Regex("(?i)&#x([0-9a-f]{1,6});")
+    private val DEC_ENTITY = Regex("&#(\\d{1,7});")
+    private val NAMED_ENTITY = Regex("&([a-zA-Z]+);")
+    private val ENTITY_MAP = mapOf(
+        "nbsp" to " ", "quot" to "\"", "apos" to "'", "amp" to "&", "lt" to "<", "gt" to ">",
+        "laquo" to "«", "raquo" to "»", "ldquo" to "“", "rdquo" to "”", "lsquo" to "‘", "rsquo" to "’",
+        "mdash" to "—", "ndash" to "–", "hellip" to "…", "bull" to "•", "middot" to "·",
+        "times" to "×", "divide" to "÷", "plusmn" to "±", "copy" to "©", "reg" to "®", "deg" to "°", "numero" to "№"
+    )
+
+    fun decodeEntities(input: String?): String {
+        if (input.isNullOrEmpty()) return ""
+        if (!input.contains('&')) return input
+        var s: String = input
+        for (pass in 0 until 2) {
+            val next = s
+                .replace(HEX_ENTITY) { m ->
+                    val cp = m.groupValues[1].toIntOrNull(16) ?: -1
+                    when {
+                        cp == 160 -> " "
+                        cp in 32..0x10FFFF -> String(Character.toChars(cp))
+                        else -> " "
+                    }
+                }
+                .replace(DEC_ENTITY) { m ->
+                    val cp = m.groupValues[1].toIntOrNull(10) ?: -1
+                    when {
+                        cp == 160 -> " "
+                        cp in 32..0x10FFFF -> String(Character.toChars(cp))
+                        else -> " "
+                    }
+                }
+                .replace(NAMED_ENTITY) { m ->
+                    ENTITY_MAP[m.groupValues[1].lowercase(Locale.ROOT)] ?: m.value
+                }
+            if (next == s) break
+            s = next
+        }
+        return s
+    }
+
     fun stripHtml(raw: String?): String {
         if (raw.isNullOrBlank() || raw == "null") return ""
-        return raw
+        val stripped = raw
             .replace(Regex("(?i)<br\\s*/?>"), "\n")
             .replace(Regex("(?i)</(p|div|li|tr|h[1-6])>"), "\n")
             .replace(Regex("<[^>]+>"), " ")
-            .replace("&nbsp;", " ").replace("&#160;", " ")
-            .replace("&quot;", "\"").replace("&laquo;", "«").replace("&raquo;", "»")
-            .replace("&mdash;", "—").replace("&ndash;", "–")
-            .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+        return decodeEntities(stripped)
             .replace(Regex("[ \\t]{2,}"), " ")
             .replace(Regex("\\n[ \\t]+"), "\n")
             .replace(Regex("\\n{3,}"), "\n\n")

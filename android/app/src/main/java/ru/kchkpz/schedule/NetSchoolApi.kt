@@ -1327,14 +1327,7 @@ object NetSchoolApi {
     }
 
     private fun cleanHtmlCell(raw: String): String {
-        return raw
-            .replace(Regex("(?is)<[^>]+>"), " ")
-            .replace("&nbsp;", " ")
-            .replace("&quot;", "\"")
-            .replace("&amp;", "&")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&#160;", " ")
+        return EduSusuApi.decodeEntities(raw.replace(Regex("(?is)<[^>]+>"), " "))
             .replace(Regex("\\s+"), " ")
             .trim()
     }
@@ -1697,15 +1690,11 @@ object NetSchoolApi {
 
     private fun stripHtml(raw: String): String {
         if (raw.isBlank() || raw == "null") return ""
-        return raw
+        val stripped = raw
             .replace(Regex("(?i)<br\\s*/?>"), "\n")
             .replace(Regex("(?i)</p>"), "\n")
             .replace(Regex("<[^>]+>"), "")
-            .replace("&nbsp;", " ")
-            .replace("&quot;", "\"")
-            .replace("&amp;", "&")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
+        return EduSusuApi.decodeEntities(stripped)
             .replace(Regex("\\n{3,}"), "\n\n")
             .trim()
     }

@@ -58,7 +58,7 @@ class SupportUi(
 ) {
     companion object {
         private const val BASE_URL = "https://chkpz-schedule.netlify.app"
-        private const val USER_AGENT = "chkpz-schedule-android/3.0.3"
+        private const val USER_AGENT = "chkpz-schedule-android/3.0.4"
         private const val PREFS = "chkpz_support"
         private const val K_DEVICE = "deviceId"
         private const val K_FEED = "feed_v1"
@@ -69,7 +69,7 @@ class SupportUi(
         private const val MAX_STORED = 50
         private const val MAX_SHOWN = 12
         private const val MAX_INPUT = 1800
-        private const val POLL_MS = 30_000L
+        private const val POLL_MS = 8_000L
         private val CHIPS = listOf(
             "Не могу войти в Сетевой город",
             "Не работает виджет",
@@ -240,32 +240,35 @@ class SupportUi(
         }.start()
     }
 
-    private fun handleThread(r: Resp) {
-        val j = r.json ?: return
-        if (r.code !in 200..299 || !j.optBoolean("ok", false)) return
-        val st = j.optString("status", "none")
-        val statusChanged = st != status
-        status = st
-        if (st != "none") hasTickets = true
-
+    private fun collectIncomingOwner(j: JSONObject): List<SupportMsg> {
         val incoming = ArrayList<SupportMsg>()
-        val arr = j.optJSONArray("owner")
-        if (arr != null) {
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val oid = o.optInt("id", 0)
-                val text = o.optString("text", "").trim()
-                if (oid <= 0 || text.isEmpty()) continue
-                if (oid <= lastOwnerId) continue
-                if (feed.any { it.role == "owner" && it.oid == oid }) continue
-                incoming.add(SupportMsg("owner", text, o.optLong("ts", System.currentTimeMillis()), oid))
-            }
+        val arr = j.optJSONArray("owner") ?: return incoming
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val oid = o.optInt("id", 0)
+            val text = o.optString("text", "").trim()
+            if (oid <= 0 || text.isEmpty()) continue
+            if (oid <= lastOwnerId) continue
+            if (feed.any { it.role == "owner" && it.oid == oid }) continue
+            incoming.add(SupportMsg("owner", text, o.optLong("ts", System.currentTimeMillis()), oid))
         }
         incoming.sortBy { it.oid }
         if (incoming.isNotEmpty()) {
             feed.addAll(incoming)
             lastOwnerId = maxOf(lastOwnerId, incoming.maxOf { it.oid })
         }
+        return incoming
+    }
+
+    private fun handleThread(r: Resp) {
+        val j = r.json ?: return
+        if (r.code !in 200..299 || !j.optBoolean("ok", false)) return
+        val st = j.optString("status", "")
+        val statusChanged = st.isNotEmpty() && st != status
+        if (st.isNotEmpty()) status = st
+        if (status != "none") hasTickets = true
+
+        val incoming = collectIncomingOwner(j)
         saveFeed()
         if (incoming.isNotEmpty()) {
             if (open) renderFeed() else setUnread(true)
@@ -404,6 +407,7 @@ class SupportUi(
                             model = j.optString("modelLabel", "").trim()
                         )
                     )
+                    collectIncomingOwner(j)
                     saveFeed()
                     setError(null)
                 } else {
@@ -444,6 +448,7 @@ class SupportUi(
 
         val payload = JSONObject()
             .put("deviceId", id)
+            .put("sinceId", lastOwnerId)
             .put("text", text.take(MAX_INPUT))
             .put("history", jsonHistory(history))
             .put("withContext", fromEscalate || history.isNotEmpty())
@@ -470,6 +475,7 @@ class SupportUi(
                         draft = ""
                         input?.setText("")
                     }
+                    collectIncomingOwner(j)
                     saveFeed()
                     setError(null)
                     Toast.makeText(act, "Отправлено разработчику ✓", Toast.LENGTH_SHORT).show()

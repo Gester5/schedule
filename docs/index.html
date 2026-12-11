@@ -3358,12 +3358,41 @@ function renderWidgetTab(anim) {
 // =========================================================================
 // ПОДДЕРЖКА (в Настройках): ИИ отвечает сразу, сложные вопросы — лично разработчику
 // =========================================================================
-const APP_WEB_VERSION = "3.0.3";
+const APP_WEB_VERSION = "3.0.4";
 const SUP_IC = `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.93 4.93 4.24 4.24M14.83 14.83l4.24 4.24M14.83 9.17l4.24-4.24M4.93 19.07l4.24-4.24"/></svg>`;
 const SUP_HINTS = ["Не могу войти в Сетевой город", "Не работает виджет", "Как сменить группу", "ИИ долго отвечает"];
 let supportPollTick = 0;
 let supportPollBusy = false;
 let supportLastPollAt = 0;
+
+function decodeHtmlEntities(raw) {
+  if (!raw) return "";
+  const named = {
+    nbsp: " ", quot: '"', apos: "'", amp: "&", lt: "<", gt: ">",
+    laquo: "«", raquo: "»", ldquo: "“", rdquo: "”", lsquo: "‘", rsquo: "’",
+    mdash: "—", ndash: "–", hellip: "…", bull: "•", middot: "·",
+    times: "×", divide: "÷", plusmn: "±", copy: "©", reg: "®", deg: "°", numero: "№"
+  };
+  let s = String(raw);
+  for (let pass = 0; pass < 2; pass++) {
+    const next = s
+      .replace(/&#x([0-9a-f]{1,6});/gi, (_, hex) => {
+        const cp = parseInt(hex, 16);
+        return cp === 160 ? " " : (cp >= 32 && cp <= 0x10FFFF) ? String.fromCodePoint(cp) : " ";
+      })
+      .replace(/&#(\d{1,7});/g, (_, dec) => {
+        const cp = parseInt(dec, 10);
+        return cp === 160 ? " " : (cp >= 32 && cp <= 0x10FFFF) ? String.fromCodePoint(cp) : " ";
+      })
+      .replace(/&([a-z]+);/gi, (m, name) => {
+        const rep = named[name.toLowerCase()];
+        return rep !== undefined ? rep : m;
+      });
+    if (next === s) break;
+    s = next;
+  }
+  return s;
+}
 
 function supportDevId() {
   let id = "";
@@ -3421,7 +3450,10 @@ function supportThreadHtml() {
 function renderSupportPanel() {
   const busy = !!state.supportBusy;
   return `<div class="panel" id="supportPanel">
-      <h3><span style="color:var(--accent);display:flex">${SUP_IC}</span> Поддержка</h3>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+        <h3 style="margin:0"><span style="color:var(--accent);display:flex">${SUP_IC}</span> Поддержка</h3>
+        <button type="button" class="q-chip" id="supRefreshBtn" style="padding:4px 9px;font-size:11px;display:${supportHasThread() ? "inline-flex" : "none"};align-items:center;gap:4px">${IC.refresh}<span>Проверить ответ</span></button>
+      </div>
       <div class="sup-sub">Опишите проблему — ИИ ответит сразу. Если не поможет, отправьте сообщение лично разработчику: ответ придёт сюда.</div>
       <div class="sup-thread" id="supThread">${supportThreadHtml()}</div>
       <textarea class="sgo-field" id="supInput" rows="3" maxlength="1800" placeholder="Что случилось или что хотите спросить?" style="min-height:70px;resize:none;margin-bottom:8px;font-family:inherit"></textarea>
@@ -3446,6 +3478,8 @@ function supportRefreshUi(scrollDown) {
   }
   const busy = !!state.supportBusy;
   ["supAsk", "supSend"].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = busy; });
+  const refBtn = document.getElementById("supRefreshBtn");
+  if (refBtn) refBtn.style.display = supportHasThread() ? "inline-flex" : "none";
 }
 function supportSetStatus(text, isErr) {
   state.supportStatus = text || "";
@@ -3511,6 +3545,21 @@ async function supportAsk(presetText) {
   }
 }
 
+function supportMergeOwnerReplies(ownerList) {
+  const fresh = (ownerList || []).filter(o => o && o.id > state.supportLastOwnerId && !state.supportMsgs.some(m => m.from === "owner" && m.oid === o.id));
+  if (!fresh.length) return 0;
+  for (const o of fresh) {
+    state.supportMsgs.push({ from: "owner", text: String(o.text || ""), ts: o.ts || Date.now(), oid: o.id });
+    state.supportLastOwnerId = Math.max(state.supportLastOwnerId, o.id);
+  }
+  try { localStorage.setItem("chkpz_support_last_owner", String(state.supportLastOwnerId)); } catch (_) {}
+  supportPersist();
+  if (state.section === 4) supportRefreshUi(true);
+  else state.supportUnread += fresh.length;
+  updateSupportBadge();
+  return fresh.length;
+}
+
 async function supportSendToDev(opts) {
   opts = opts || {};
   if (state.supportBusy) return;
@@ -3535,6 +3584,7 @@ async function supportSendToDev(opts) {
   try {
     const j = await supportFetch("/support/send", {
       deviceId: supportDevId(),
+      sinceId: state.supportLastOwnerId,
       text: text.slice(0, 1800),
       history: hist,
       withContext: typeof opts.fromAiIndex === "number" || hist.length > 0,
@@ -3552,6 +3602,7 @@ async function supportSendToDev(opts) {
       ts: Date.now()
     });
     try { localStorage.setItem("chkpz_support_sent", "1"); } catch (_) {}
+    if (Array.isArray(j.owner) && j.owner.length) supportMergeOwnerReplies(j.owner);
     state.supportStatus = "";
     state.supportStatusErr = false;
   } catch (e) {
@@ -3565,25 +3616,15 @@ async function supportSendToDev(opts) {
 }
 
 async function supportPoll(force) {
-  if (supportPollBusy || !supportHasThread()) return;
-  if (!force && Date.now() - supportLastPollAt < 8000) return;
+  if (supportPollBusy || !supportHasThread()) return null;
+  if (!force && Date.now() - supportLastPollAt < 2500) return null;
   supportPollBusy = true;
   supportLastPollAt = Date.now();
   try {
     const j = await supportFetch("/support/thread", { deviceId: supportDevId(), sinceId: state.supportLastOwnerId }, 12000);
-    const fresh = (j.owner || []).filter(o => o && o.id > state.supportLastOwnerId);
-    if (fresh.length) {
-      for (const o of fresh) {
-        state.supportMsgs.push({ from: "owner", text: String(o.text || ""), ts: o.ts || Date.now(), oid: o.id });
-        state.supportLastOwnerId = Math.max(state.supportLastOwnerId, o.id);
-      }
-      try { localStorage.setItem("chkpz_support_last_owner", String(state.supportLastOwnerId)); } catch (_) {}
-      supportPersist();
-      if (state.section === 4) supportRefreshUi(true);
-      else state.supportUnread += fresh.length;
-      updateSupportBadge();
-    }
+    return supportMergeOwnerReplies(j.owner || []);
   } catch (_) {
+    return -1;
   } finally {
     supportPollBusy = false;
   }
@@ -3596,6 +3637,15 @@ function bindSupportPanel(host) {
   ta.addEventListener("input", () => { state.supportDraft = ta.value; });
   host.querySelector("#supAsk").addEventListener("click", () => { tgHaptic("light"); supportAsk(); });
   host.querySelector("#supSend").addEventListener("click", () => { tgHaptic("light"); supportSendToDev(); });
+  const refBtn = host.querySelector("#supRefreshBtn");
+  if (refBtn) refBtn.addEventListener("click", async () => {
+    tgHaptic("light");
+    supportSetStatus("Проверяем ответы…", false);
+    const n = await supportPoll(true);
+    if (n === -1) supportSetStatus("Не удалось проверить ответы — проверьте интернет", true);
+    else if (n === 0) supportSetStatus("Новых ответов пока нет", false);
+    else if (n > 0) supportSetStatus("", false);
+  });
   const th = host.querySelector("#supThread");
   th.addEventListener("click", e => {
     const hint = e.target.closest("[data-supq]");
@@ -3625,12 +3675,18 @@ function supportInit() {
     state.supportUnread = Number(localStorage.getItem("chkpz_support_unread") || 0) || 0;
   } catch (_) {}
   updateSupportBadge();
-  setTimeout(supportPoll, 2500);
+  setTimeout(() => supportPoll(true), 1500);
   setInterval(() => {
     if (document.hidden) return;
     supportPollTick++;
-    if (state.section === 4 || supportPollTick % 3 === 0) supportPoll();
-  }, 20000);
+    if (state.section === 4 || supportPollTick % 9 === 0) supportPoll();
+  }, 5000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && supportHasThread()) supportPoll(true);
+  });
+  window.addEventListener("focus", () => {
+    if (supportHasThread()) supportPoll(true);
+  });
 }
 
 function renderSettingsTab(anim) {
@@ -3937,20 +3993,16 @@ function sgoCleanIso(raw) {
 function sgoStripHtml(raw) {
   const s = String(raw || "");
   if (!s || s === "null") return "";
-  return s
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;|&#160;/g, " ")
-    .replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/\n{3,}/g, "\n\n").trim();
+  return decodeHtmlEntities(
+    s.replace(/<br\s*\/?>/gi, "\n")
+     .replace(/<\/p>/gi, "\n")
+     .replace(/<[^>]+>/g, "")
+  ).replace(/\n{3,}/g, "\n\n").trim();
 }
 function sgoCleanCell(raw) {
-  return String(raw || "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;|&#160;/g, " ")
-    .replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/\s+/g, " ").trim();
+  return decodeHtmlEntities(
+    String(raw || "").replace(/<[^>]+>/g, " ")
+  ).replace(/\s+/g, " ").trim();
 }
 function sgoParseWeight(obj) {
   if (!obj || obj.weight === undefined || obj.weight === null) return null;
@@ -8108,18 +8160,36 @@ const EDU_REST_URL = `${EDU_BASE_URL}/webservice/rest/server.php?moodlewsrestfor
 
 function eduStripHtml(raw) {
   if (!raw || raw === "null") return "";
-  return String(raw)
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|tr|h[1-6])>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;|&#160;/g, " ")
-    .replace(/&quot;/g, '"').replace(/&laquo;/g, "«").replace(/&raquo;/g, "»")
-    .replace(/&mdash;/g, "—").replace(/&ndash;/g, "–")
-    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+  return decodeHtmlEntities(
+    String(raw)
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(p|div|li|tr|h[1-6])>/gi, "\n")
+      .replace(/<[^>]+>/g, " ")
+  )
     .replace(/[ \t]{2,}/g, " ")
     .replace(/\n[ \t]+/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+function eduSanitizeSnap(snap) {
+  if (!snap || typeof snap !== "object") return snap;
+  const d = v => typeof v === "string" ? decodeHtmlEntities(v) : v;
+  snap.fullName = d(snap.fullName);
+  snap.siteName = d(snap.siteName);
+  (snap.courses || []).forEach(c => { c.fullName = d(c.fullName); c.summary = d(c.summary); });
+  (snap.assignments || []).forEach(a => { a.name = d(a.name); a.intro = d(a.intro); a.courseName = d(a.courseName); });
+  (snap.quizzes || []).forEach(q => { q.name = d(q.name); q.intro = d(q.intro); q.courseName = d(q.courseName); });
+  (snap.events || []).forEach(e => { e.name = d(e.name); e.description = d(e.description); e.courseName = d(e.courseName); });
+  (snap.courseGrades || []).forEach(g => { g.courseName = d(g.courseName); g.grade = d(g.grade); });
+  (snap.notifications || []).forEach(n => { n.subject = d(n.subject); n.body = d(n.body); });
+  Object.values(snap.courseDetails || {}).forEach(cd => {
+    (cd.sections || []).forEach(sec => {
+      sec.name = d(sec.name); sec.summary = d(sec.summary);
+      (sec.modules || []).forEach(m => { m.name = d(m.name); m.description = d(m.description); });
+    });
+    (cd.gradeItems || []).forEach(gi => { gi.itemName = d(gi.itemName); gi.gradeFormatted = d(gi.gradeFormatted); gi.feedback = d(gi.feedback); });
+  });
+  return snap;
 }
 function eduWithTokenUrl(url, token) {
   if (!url || !token || !/edu\.susu\.ru/i.test(url) || /token=/i.test(url)) return url || "";
@@ -8415,7 +8485,7 @@ function logoutWebEdu() {
   if (wasDemo) {
     let cached = null;
     try { cached = JSON.parse(localStorage.getItem("chkpz_edu_snap_v2") || "null"); } catch (_) {}
-    state.eduSnap = (cached && Array.isArray(cached.courses)) ? cached : null;
+    state.eduSnap = (cached && Array.isArray(cached.courses)) ? eduSanitizeSnap(cached) : null;
     render({ animate: true });
     return;
   }
@@ -10509,6 +10579,7 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+if (state.eduSnap) eduSanitizeSnap(state.eduSnap);
 supportInit();
 applyTheme();
 updateHeader();
