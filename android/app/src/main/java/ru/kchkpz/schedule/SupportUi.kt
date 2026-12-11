@@ -28,6 +28,7 @@ import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /** Одно сообщение локальной ленты поддержки. role: user | ai | owner. */
 private data class SupportMsg(
@@ -84,6 +85,7 @@ class SupportUi(
     private val pal: Palette get() = getPal()
     private val prefs = act.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val handler = Handler(Looper.getMainLooper())
+    private val writeExec = Executors.newSingleThreadExecutor()
 
     private val feed = ArrayList<SupportMsg>()
     private var draft = ""
@@ -245,9 +247,9 @@ class SupportUi(
         updateStatusLine()
         Toast.makeText(act, "Чат поддержки очищен", Toast.LENGTH_SHORT).show()
         val id = deviceId()
-        Thread {
+        writeExec.execute {
             post("/support/clear", JSONObject().put("deviceId", id))
-        }.start()
+        }
     }
 
     private fun setUnread(v: Boolean) {
@@ -291,6 +293,7 @@ class SupportUi(
         released = true
         open = false
         handler.removeCallbacksAndMessages(null)
+        writeExec.shutdown()
     }
 
     private fun poll() {
@@ -530,7 +533,7 @@ class SupportUi(
             .put("version", version)
             .put("group", group)
             .put("name", name)
-        Thread {
+        writeExec.execute {
             val r = post("/support/send", payload)
             act.runOnUiThread {
                 sendBusy = false
@@ -560,7 +563,7 @@ class SupportUi(
                 renderFeed()
                 updateControls()
             }
-        }.start()
+        }
     }
 
     // =========================================================================

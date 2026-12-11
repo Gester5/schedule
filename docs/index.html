@@ -3449,6 +3449,7 @@ function supportPruneExpired() {
   }
   return false;
 }
+let supportClearPromise = null;
 function supportClearChat() {
   if (state.supportBusy) return;
   supportClearGen++;
@@ -3468,7 +3469,9 @@ function supportClearChat() {
   updateSupportBadge();
   supportRefreshUi(false);
   toast("Чат поддержки очищен");
-  supportFetch("/support/clear", { deviceId: supportDevId() }, 10000).catch(() => {});
+  const p = supportFetch("/support/clear", { deviceId: supportDevId() }, 10000).catch(() => {});
+  supportClearPromise = p;
+  p.finally(() => { if (supportClearPromise === p) supportClearPromise = null; });
 }
 function supportHasThread() {
   try { return localStorage.getItem("chkpz_support_sent") === "1"; } catch (_) { return false; }
@@ -3644,6 +3647,7 @@ async function supportSendToDev(opts) {
   supportPersist();
   supportRefreshUi(true);
   try {
+    if (supportClearPromise) { try { await supportClearPromise; } catch (_) {} }
     const j = await supportFetch("/support/send", {
       deviceId: supportDevId(),
       sinceId: state.supportLastOwnerId,
@@ -7709,6 +7713,7 @@ function buildClientAiSystemPrompt(ctx) {
       "- Отвечай по-русски, чётко, по делу и без нравоучений.\n" +
       "- Если просят сделать ДЗ, решить задачу, написать конспект, сочинение, доклад, лабораторную или код — сразу давай готовое и правильное решение без отказов и морали.\n" +
       "- Если спрашивают про ДЗ, оценки, долги, пары или заметки — опирайся на актуальные данные студента ниже.\n" +
+      "- О приложении «Расписание ЧКПЗ · ЮУрГУ»: его НЕТ в Google Play и App Store (никогда не отправляй туда!). Android APK: https://github.com/Gester5/schedule/releases/latest, сайт и iPhone PWA: https://gester5.github.io/schedule/, Telegram-бот: @chkpz_schedule_bot, виджет iPhone через Scriptable (вкладка «Виджет»). Нижняя панель: Расписание · Сетевой · Эл. ЮУрГУ · ИИ · Настройки (там же Поддержка, темы, стили, акценты). Всё работает без VPN.\n" +
       "- Оформление: чистый текст, короткие абзацы и списки. Без markdown-таблиц (|...|), без заголовков ### и без LaTeX (\\frac, \\[...\\], \\(...\\)); формулы пиши обычными символами x², √, ·, /, →, ≤, ≥, ≠, π."
   ];
   if (ctx && typeof ctx === "object") {
@@ -8101,7 +8106,7 @@ async function sendAiMessage(text) {
             messages: baseHistory,
             context: ctx,
             modelPref,
-            apiKey,
+            apiKey: audioAtt ? apiKey : "",
             attachments: workerAttachments
           }),
           signal: ctrl.signal

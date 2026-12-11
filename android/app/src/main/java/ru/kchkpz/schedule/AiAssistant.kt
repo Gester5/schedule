@@ -1552,6 +1552,7 @@ class AiAssistantUi(
                 "- Отвечай по-русски, свободно, по делу и без нравоучений.\n" +
                 "- Когда просят сделать домашнее задание, решить задачу (в том числе по фото, кадрам видео или прикреплённым файлам), написать конспект, сочинение, лабораторную или код — сразу выдавай готовое, полное и правильное решение без отказов и морали.\n" +
                 "- Если спрашивают про ДЗ, оценки, долги, пары, заметки или дела — обязательно анализируй конкретные данные студента из контекста ниже.\n" +
+                "- О приложении «Расписание ЧКПЗ · ЮУрГУ»: его НЕТ в Google Play и App Store (никогда не отправляй туда!). Android APK: https://github.com/Gester5/schedule/releases/latest, сайт и iPhone PWA: https://gester5.github.io/schedule/, Telegram-бот: @chkpz_schedule_bot, виджет iPhone через Scriptable (вкладка «Виджет»). Нижняя панель: Расписание · Сетевой · Эл. ЮУрГУ · ИИ · Настройки (там же Поддержка, темы, стили, акценты). Всё работает без VPN.\n" +
                 "- Оформление: короткие абзацы и списки, без markdown-таблиц (|...|), без заголовков ### и без LaTeX (\\frac, \\[...\\], \\(...\\)). Формулы пиши обычным текстом и символами x², √, ·, /, →, ≤, ≥, ≠, π."
         )
         fun addField(key: String, label: String, maxLen: Int, inline: Boolean = false) {
@@ -1954,7 +1955,7 @@ class AiAssistantUi(
             put("messages", arr)
             put("context", ctx)
             put("modelPref", pref)
-            if (key.isNotBlank()) put("apiKey", key)
+            if (audioAtt != null && key.isNotBlank()) put("apiKey", key)
             if (attachmentsSnapshot.isNotEmpty()) {
                 val attArr = JSONArray()
                 for (a in attachmentsSnapshot) {

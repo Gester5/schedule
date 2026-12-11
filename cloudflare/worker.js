@@ -1,5 +1,5 @@
 /**
- * Расписание ЧКПЗ · Cloudflare Worker (v2.8.0)
+ * Расписание ЧКПЗ · Cloudflare Worker (v3.0.10)
  * 1) Прозрачный stateless HTTPS-мост к https://poo.susu.ru (/sgo/*) для iPhone PWA / Web / Telegram Mini App
  * 2) Бесплатный мультимодальный ИИ-помощник (/ai/chat + /ai/transcribe) с полным контекстом приложения (ДЗ, оценки, долги, пары, заметки):
  *    - Флагман 550B: NVIDIA Nemotron 3 Ultra 550B / Vision Nemotron 3.5 Super VL (OpenRouter :free / NVIDIA NIM, через Worker без VPN из РФ)
@@ -16,7 +16,7 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "3.0.8";
+const WORKER_VERSION = "3.0.10";
 const PUBLIC_BRIDGE_URL = "https://chkpz-schedule.netlify.app";
 const RELEASE_VERSION_JSON_URL = "https://github.com/Gester5/schedule/releases/latest/download/version.json";
 const RELEASE_GITHUB_API_URL = "https://api.github.com/repos/Gester5/schedule/releases/latest";
@@ -710,15 +710,69 @@ async function handleSgoWeightsBatch(request, env) {
 // 1B. FREE CLOUDFLARE WORKERS AI STUDY ASSISTANT (/ai/chat)
 // =============================================================================
 
-function buildAiSystemPrompt(ctx) {
+const APP_KNOWLEDGE_PROMPT = [
+  "=== О ПРИЛОЖЕНИИ «РАСПИСАНИЕ ЧКПЗ · ЮУРГУ» (СТРОГО ПРАВДИВЫЕ ФАКТЫ) ===",
+  "ВАЖНО — ЗАПРЕТ ВЫДУМОК: приложения «Расписание ЧКПЗ · ЮУрГУ» НЕТ в Google Play, НЕТ в App Store, НЕТ в RuStore и AppGallery! НИКОГДА не отправляй людей в Google Play или App Store и не выдумывай несуществующие кнопки/иконки (вроде «иконки человечка» или «профиля в углу»).",
+  "",
+  "=== ПЛАТФОРМЫ И РЕАЛЬНЫЕ ССЫЛКИ ДЛЯ СКАЧИВАНИЯ ===",
+  "• Android (APK): скачивается бесплатно напрямую с GitHub Releases — https://github.com/Gester5/schedule/releases/latest (файл schedule-chkpz.apk, прямая ссылка: https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk). Есть адаптивные виджеты 4×1 / 4×2 / 4×3, уведомления о заменах и за 10 мин до пары, автообновление, смена иконки.",
+  "• iPhone / iPad (iOS) и браузер (PWA): https://gester5.github.io/schedule/ (зеркало: https://chkpz-schedule.netlify.app/). На iPhone устанавливается бесплатно без ПК и без App Store: либо в 1 клик через профиль https://gester5.github.io/schedule/schedule-chkpz.mobileconfig , либо в Safari → «Поделиться» → «На экран „Домой“».",
+  "• Виджет для iPhone/iPad: через бесплатное приложение Scriptable (скрипт schedule-chkpz.js берётся в разделе «Расписание» → вкладка «Виджет» или в релизе на GitHub).",
+  "• Telegram-бот и Mini App: @chkpz_schedule_bot (команды: /start, /today, /tomorrow, /week, /bells, /group, /ai, /grades, /hw, /edu, /me, /app, /notify, /updates, /unlink, /help; в групповых чатах отвечай на @chkpz_schedule_bot + вопрос; сообщения о новых версиях приходят только в личном чате с ботом и отключаются кнопкой под сообщением или командой /updates).",
+  "• Без VPN: всё (расписание, Сетевой город, Эл. ЮУрГУ, ИИ-помощник и поддержка) работает в РФ напрямую БЕЗ VPN через встроенный сервер-мост.",
+  "",
+  "=== ПОЛНАЯ КАРТА ЭКРАНОВ И КНОПОК ПРИЛОЖЕНИЯ ===",
+  "НИЖНЯЯ ПАНЕЛЬ (5 разделов слева направо): «Расписание» · «Сетевой» · «Эл. ЮУрГУ» · «ИИ» · «Настройки».",
+  "",
+  "1) РАЗДЕЛ «РАСПИСАНИЕ»:",
+  "• Шапка вверху: кнопка с номером группы (выбор своей группы), иконка графика («Статистика учёбы» — часы, пары, топ предметов), иконка лупы («Поиск преподавателя и кабинетов»).",
+  "• Верхняя полоса вкладок (3 вкладки): «Пары» · «Звонки» · «Виджет».",
+  "• Вкладка «Пары»: полоса дат (свайп дней влево/вправо), статус текущей пары и время, список пар (нажатие раскрывает детали, кнопку заметки 📝, совмещённые группы; есть «Поделиться днём», личные дела/дедлайны [«+ Событие» на Android / «Добавить личное дело на этот день» на сайте], утренний маршрут до колледжа — г. Челябинск, ул. Электростальская, 47а). На Android потяни экран вниз — обновление расписания.",
+  "• Вкладка «Звонки»: «Обычные» (Пн, Ср, Чт, Пт · по 45 мин) / «Вторник» (60 мин) / «Суббота» (по 30 мин).",
+  "• Вкладка «Виджет»: на Android — предпросмотр и настройка виджета рабочего стола (добавлять через долгое нажатие на рабочий стол → Виджеты → «Расписание ЧКПЗ», растягивается от 4×1 до 4×3 с прокруткой пар). На сайте/iPhone — установка виджета Scriptable и ссылка на Android APK.",
+  "",
+  "2) РАЗДЕЛ «СЕТЕВОЙ» (Сетевой Город · poo.susu.ru):",
+  "• Вход: выбор учебного заведения («Политех.отделение» / «Политех.отделение МпК» или «МпК ЮУрГУ»), логин и пароль от poo.susu.ru (пароль хранится только на устройстве, на сервер не сохраняется). Есть «Демо-режим» и «Открыть сайт». На сайте внизу формы — блок «Сервер-мост».",
+  "• 4 вкладки внутри: «Оценки» (сводка оценок, последние отметки и долги; нажатие на предмет открывает «Калькулятор оценок» с подстановкой 5/4/3/2 и весов), «Дневник» (недели со стрелками ◀ ▶, домашки, оценки), «Отчёты» (официальные табличные отчёты 1-в-1 как в СГО, включая «Информационное письмо для родителей», с кнопками «Копировать» и «Поделиться»), «Лента» (карточка студента, объявления колледжа и сообщения СГО).",
+  "",
+  "3) РАЗДЕЛ «ЭЛ. ЮУРГУ» (Электронный ЮУрГУ · edu.susu.ru):",
+  "• Вход логином и паролем Универиса (прямое подключение к Moodle API внутри приложения). Есть «Демо-режим» и «Открыть сайт ↗».",
+  "• 4 вкладки внутри: «Курсы» (темы, материалы, файлы и оценки по курсу), «Задания» (предстоящие и просроченные задания/тесты с дедлайнами и кнопкой «Спросить ИИ»), «Оценки», «Лента».",
+  "",
+  "4) РАЗДЕЛ «ИИ» (ИИ-помощник):",
+  "• Вверху закреплена панель выбора модели ИИ (Qwen 3.8 27B, Llama 3.3 70B, Gemma 4 26B и ниже поле «🔑 Добавить свой API-ключ» для OpenRouter + «ОК»); очистить чат можно кнопкой корзины (справа в верхней панели на сайте и в шапке экрана на Android).",
+  "• Внизу — поле ввода: кнопка «+» слева (прикрепить сразу несколько фото, видео, файлов PDF/DOCX/TXT/кода или вставить текст), справа — микрофон (голосовое) и кнопка отправки.",
+  "",
+  "5) РАЗДЕЛ «НАСТРОЙКИ» (крайняя правая кнопка снизу с иконкой шестерёнки):",
+  "• В самом верху — «Поддержка» (отвечает ИИ + кнопка «Написать разработчику»; красная точка на шестерёнке означает новый ответ разработчика; есть кнопка корзины для очистки чата + автоудаление переписки через 24 часа).",
+  "• Блок «Оформление»: «Готовые стили» (Стандарт, Liquid Glass, Киберпанк, Алый неон, Матрица, Сакура), «Живой фон» (Выкл, Неон, Океан, Сияние, Закат, Космос), «Тема оформления» (Тёмная, Светлая, Как в системе, По времени), «Акцент» (5 цветов + своя палитра), «Фоновое фото» (своё фото, «Размытие фона» и «Затемнение»), на Android — «Иконка приложения», «Салют после последней пары».",
+  "• Блок «Telegram-бот @chkpz_schedule_bot» (на сайте/Mini App): синхронизация СГО и Эл. ЮУрГУ с ботом («Синхронизировать» / «Отвязать»).",
+  "• На Android — блоки «Уведомления» и «Обновление приложения». Внизу — плитки «Статистика», «QR для группы», «Маршрут до колледжа»."
+].join("\n");
+
+const APP_KNOWLEDGE_COMPACT = [
+  "О приложении «Расписание ЧКПЗ · ЮУрГУ» (СТРОГО ПРАВДИВЫЕ ФАКТЫ):",
+  "• Приложения НЕТ в Google Play, НЕТ в App Store, НЕТ в RuStore! НИКОГДА не отправляй людей в Google Play / App Store и не выдумывай несуществующие кнопки.",
+  "• Android APK: https://github.com/Gester5/schedule/releases/latest (файл schedule-chkpz.apk). iPhone / Web PWA: https://gester5.github.io/schedule/ (зеркало https://chkpz-schedule.netlify.app/; установка на iPhone в 1 клик через https://gester5.github.io/schedule/schedule-chkpz.mobileconfig или Safari → «Поделиться» → «На экран „Домой“»). Виджет на iPhone — через Scriptable (вкладка «Виджет»).",
+  "• Telegram-бот и Mini App: @chkpz_schedule_bot (команды /start, /today, /tomorrow, /week, /bells, /group, /ai, /grades, /hw, /edu, /me, /app, /notify, /updates, /unlink, /help; в чатах — @chkpz_schedule_bot + вопрос; уведомления об обновлениях приходят только в личку с ботом). Всё работает в РФ без VPN.",
+  "• Нижняя панель (5 кнопок): «Расписание» (Пары/Звонки/Виджет), «Сетевой» (Оценки+калькулятор/Дневник/Отчёты/Лента), «Эл. ЮУрГУ» (Курсы/Задания/Оценки/Лента), «ИИ» (модели Qwen 3.8 27B / Llama 3.3 70B / Gemma 4 26B сверху, файлы/фото/голос снизу), «Настройки» (сверху «Поддержка» с ИИ и разработчиком + очистка и автоудаление через 24ч; ниже «Оформление»: Готовые стили, Живой фон, Тема оформления [Тёмная/Светлая/Как в системе/По времени], Акцент, Фоновое фото)."
+].join("\n");
+
+function isAppHelpQuestion(text) {
+  return /(?:приложен|скачат|установ|apk|апк|айфон|iphone|ios|андроид|android|виджет|scriptable|настройк|поддержк|разработч|темн|тёмн|светл|тема\b|тему\b|стил[ьяе]|liquid\s*glass|акцент|обои|кнопк|раздел|вкладк|сетев|эл\.?\s*юургу|бот[аеу]?|команд|обновлен|vpn|впн|mini\s*app|pwa|мост|калькулятор|отч[её]т|очист)/i.test(String(text || ""));
+}
+
+function buildAiSystemPrompt(ctx, userText = "") {
+  const appBlock = isAppHelpQuestion(userText) ? APP_KNOWLEDGE_PROMPT : APP_KNOWLEDGE_COMPACT;
   const parts = [
-    "Ты максимально умный, прямой и полезный личный ИИ-ассистент внутри приложения «Расписание ЧКПЗ» (колледж ЮУрГУ · ЧКПЗ).",
+    "Ты максимально умный, прямой и полезный личный ИИ-ассистент приложения и Telegram-бота «Расписание ЧКПЗ · ЮУрГУ» (колледж ЮУрГУ · ЧКПЗ, г. Челябинск).",
     "Правила работы:\n" +
       "- Отвечай по-русски, свободно, по делу и без нравоучений.\n" +
       "- Когда просят сделать домашнее задание, решить задачу, написать сочинение, конспект, доклад, лабораторную, код или перевести текст — ВСЕГДА сразу выдавай готовое, полное и правильное решение (и при желании короткое пояснение), никогда не отказывай в помощи с ДЗ и не читай морали.\n" +
-      "- Можешь свободно помогать с любыми повседневными, учебными, техническими и творческими задачами.\n" +
-      "- У тебя есть полный доступ к актуальным данным студента из приложения ниже (расписание, текущая/следующая пара, заметки, личные дела, домашние задания из дневника СГО, оценки с весами, долги/точки и объявления). Если спрашивают про ДЗ, оценки, долги или пары — всегда анализируй и перечисляй конкретные данные из контекста ниже.\n" +
-      "- Оформление: пиши чистым, легко читаемым текстом с короткими абзацами и списками. Не используй markdown-таблицы (|...|), не используй решётки заголовков (###) и не используй LaTeX (\\frac, \\[...\\], \\(...\\)). Формулы пиши обычным текстом и символами x², √, ·, /, →, ≤, ≥, ≠, π."
+      "- Если спрашивают про само приложение, где его скачать, как установить на Android/iPhone, где какая кнопка, тема, стиль, виджет, Сетевой город, Эл. ЮУрГУ, поддержка или команды бота — отвечай СТРОГО по карте приложения ниже, указывая реальные ссылки и точные названия разделов/кнопок. НИКОГДА не отправляй людей в Google Play или App Store!\n" +
+      "- У тебя есть полный доступ к актуальным данным студента из контекста ниже (расписание, текущая/следующая пара, заметки, личные дела, домашние задания из дневника СГО, оценки с весами, долги/точки, курсы Эл. ЮУрГУ и объявления). Если спрашивают про ДЗ, оценки, долги или пары — всегда анализируй и перечисляй конкретные данные из контекста ниже.\n" +
+      "- Оформление: пиши чистым, легко читаемым текстом с короткими абзацами и списками. Не используй markdown-таблицы (|...|), не используй решётки заголовков (###) и не используй LaTeX (\\frac, \\[...\\], \\(...\\)). Формулы пиши обычным текстом и символами x², √, ·, /, →, ≤, ≥, ≠, π.",
+    appBlock
   ];
   if (ctx && typeof ctx === "object") {
     if (ctx.nowText) parts.push(`Текущие дата и время: ${String(ctx.nowText).slice(0, 120)}.`);
@@ -910,7 +964,7 @@ async function transcribeAudioWithWorkersAi(env, audioBase64, language = "ru") {
   try {
     const res = await withTimeout(
       env.AI.run(CF_WHISPER_TURBO, { audio: cleanB64, language: lang }),
-      18000,
+      12000,
       CF_WHISPER_TURBO
     );
     const text = extractWhisperTranscript(res);
@@ -924,7 +978,7 @@ async function transcribeAudioWithWorkersAi(env, audioBase64, language = "ru") {
     if (bytes.length > 0) {
       const res = await withTimeout(
         env.AI.run(CF_WHISPER_BASE, { audio: [...bytes] }),
-        18000,
+        10000,
         CF_WHISPER_BASE
       );
       const text = extractWhisperTranscript(res);
@@ -982,6 +1036,14 @@ async function callExternalOpenAi(endpoint, apiKey, model, messages, extraHeader
 }
 
 async function runWorkersAi(env, messages, ctx, opts = {}) {
+  const maxBudgetMs = Number(opts.maxBudgetMs) > 0 ? Number(opts.maxBudgetMs) : 0;
+  const deadlineMs = maxBudgetMs ? (Date.now() + maxBudgetMs) : 0;
+  const budgetTimeout = (defaultMs) => {
+    if (!deadlineMs) return defaultMs;
+    const rem = deadlineMs - Date.now();
+    return rem >= 2500 ? Math.min(defaultMs, rem) : 0;
+  };
+
   const rawAttachments = Array.isArray(opts.attachments) ? opts.attachments.slice(0, 12) : [];
   const validAttachments = rawAttachments.filter(a => a && typeof a === "object");
 
@@ -1112,7 +1174,7 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
     }
   }
 
-  const systemPrompt = buildAiSystemPrompt(ctx);
+  const systemPrompt = buildAiSystemPrompt(ctx, lastUserText);
   const historyBeforeLast = cleanMsgs.slice(0, -1);
   const hasImages = images.length > 0;
 
@@ -1140,18 +1202,12 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
 
   const userKey = String(opts.apiKey || "").trim();
   const modelPref = String(opts.modelPref || "qwen38").trim().toLowerCase();
-  const maxBudgetMs = Number(opts.maxBudgetMs) > 0 ? Number(opts.maxBudgetMs) : 0;
-  const deadlineMs = maxBudgetMs ? (Date.now() + maxBudgetMs) : 0;
-  const budgetTimeout = (defaultMs) => {
-    if (!deadlineMs) return defaultMs;
-    const rem = deadlineMs - Date.now();
-    return rem >= 2500 ? Math.min(defaultMs, rem) : 0;
-  };
 
-  const orKey = (userKey.startsWith("sk-or-") ? userKey : "") || (userKey.length > 20 ? userKey : "") || (env && env.OPENROUTER_API_KEY) || "";
+  // В OpenRouter отправляем только реальный ключ формата sk-or-... (без случайных строк)
+  const orKey = (userKey.startsWith("sk-or-") ? userKey : "") || (env && env.OPENROUTER_API_KEY) || "";
   let lastErr = null;
 
-  // 1) Личный API-ключ OpenRouter (если задан пользователем)
+  // 1) Личный API-ключ OpenRouter (если задан; ограничиваем бюджет, чтобы всегда оставалось время для Workers AI)
   if (orKey) {
     const orQueue = hasImages
       ? OPENROUTER_VISION_MODELS
@@ -1161,10 +1217,13 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
           ? ["google/gemma-3-27b-it:free", "openrouter/free"]
           : OPENROUTER_MODELS);
     const orMsgs = hasImages ? visionMessages : textOnlyMessages;
-    const orTimeout = hasImages ? 32000 : 26000;
+    const orRem = deadlineMs ? Math.max(0, deadlineMs - Date.now()) : 24000;
+    const orCapMs = Math.min(hasImages ? 13000 : 10500, Math.floor(orRem * 0.45));
+    const orDeadline = Date.now() + orCapMs;
     for (const model of orQueue) {
-      const tMs = budgetTimeout(orTimeout);
-      if (!tMs) break;
+      const remOr = orDeadline - Date.now();
+      const tMs = budgetTimeout(Math.min(hasImages ? 13000 : 10500, remOr));
+      if (!tMs || remOr < 2500) break;
       try {
         const res = await callExternalOpenAi(
           "https://openrouter.ai/api/v1/chat/completions",
@@ -1196,15 +1255,21 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
     cfQueue = [...CF_AI_MODELS];
   }
 
-  for (const model of cfQueue) {
+  for (let i = 0; i < cfQueue.length; i++) {
+    const model = cfQueue[i];
     const useVision = hasImages && model === CF_VISION_MODEL;
-    const tMs = budgetTimeout(useVision ? 26000 : 20000);
+    const isQwen = model.includes("qwen");
+    // Qwen 3.8: 15с хватает для полноценного ответа, оставляя >= 8.5с на быстрые Llama 3.3 (~2–5с) и Gemma 4 внутри 23.5–25.5с бюджета
+    const perModelMs = useVision ? 22000 : (isQwen ? 15000 : 9500);
+    const tMs = budgetTimeout(perModelMs);
     if (!tMs) break;
     try {
       const msgsForModel = useVision ? visionMessages : textOnlyMessages;
-      const payload = (model.includes("qwen") || model.includes("gemma"))
-        ? { messages: msgsForModel, max_tokens: 1400, chat_template_kwargs: { enable_thinking: false } }
-        : { messages: msgsForModel, max_tokens: 1400 };
+      const payload = isQwen
+        ? { messages: msgsForModel, max_tokens: 900, chat_template_kwargs: { enable_thinking: false } }
+        : (model.includes("gemma")
+            ? { messages: msgsForModel, max_tokens: 1100, chat_template_kwargs: { enable_thinking: false } }
+            : { messages: msgsForModel, max_tokens: 1300 });
       const res = await withTimeout(env.AI.run(model, payload), tMs, model);
       const text = extractAiReply(res);
       if (text) {
@@ -1215,6 +1280,7 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
           transcript
         };
       }
+      lastErr = new Error(`${model}: empty reply`);
     } catch (e) {
       lastErr = e;
     }
@@ -1243,11 +1309,14 @@ async function handleAiChat(request, env) {
     const msgs = Array.isArray(body.messages)
       ? body.messages
       : (typeof body.prompt === "string" ? [{ role: "user", content: body.prompt }] : []);
+    const atts = Array.isArray(body.attachments) ? body.attachments : [];
+    const hasHeavyMedia = atts.some(a => a && (a.audioBase64 || a.dataUrl || a.image || (Array.isArray(a.images) && a.images.length)));
     const out = await runWorkersAi(env, msgs, body.context || null, {
       apiKey: body.apiKey || "",
       modelPref: body.modelPref || "auto",
-      attachments: Array.isArray(body.attachments) ? body.attachments : [],
-      language: body.language || "ru"
+      attachments: atts,
+      language: body.language || "ru",
+      maxBudgetMs: hasHeavyMedia ? 30000 : 23500
     });
     return jsonResp({
       ok: true,
@@ -2211,8 +2280,8 @@ async function runTgAiQuery({ env, workerOrigin, botInfo, chatId, replyToId, use
     : [];
 
   try {
-    // Бюджет 22с, чтобы безопасно уложиться в 30с пост-ответный лимит waitUntil и успеть отправить фоллбэк/ошибку
-    const out = await runWorkersAi(env, [{ role: "user", content: promptText }], ctx, { attachments, maxBudgetMs: 22000 });
+    // Бюджет 25.5с: хватает на Qwen 3.8 (до 15с) + мгновенный резерв Llama 3.3 / Gemma 4, укладываясь в 30с waitUntil
+    const out = await runWorkersAi(env, [{ role: "user", content: promptText }], ctx, { attachments, maxBudgetMs: 25500 });
     const rawReply = String(out.reply || "Не удалось сформировать ответ.");
     const notes = [];
     if (missingWarnings.length) notes.push(`ℹ️ ${escHtml(missingWarnings.join("; "))}`);
@@ -2318,7 +2387,7 @@ async function runTelegramSetup(env, workerOrigin) {
     { command: "unlink", description: "Удалить привязанные данные" },
     { command: "help", description: "Все команды и работа в чатах" }
   ];
-  const groupCommands = privateCommands.filter(c => c.command !== "notify");
+  const groupCommands = privateCommands.filter(c => c.command !== "notify" && c.command !== "updates");
 
   const [meRes, whRes, menuRes, cmdPrivRes, cmdGrpRes, avatarRes] = await Promise.all([
     tgApi(env, "getMe", {}),
@@ -2848,6 +2917,15 @@ async function processTgUpdate(update, env, workerOrigin) {
     }
 
     if (cmd === "/updates") {
+      if (isGroup) {
+        await tgSendSafe(env, {
+          chat_id: chatId,
+          reply_to_message_id: replyToId,
+          text: "ℹ️ Сообщения об обновлениях приходят только в личном чате с ботом — в групповые чаты они не отправляются.",
+          parse_mode: "HTML"
+        });
+        return;
+      }
       if (!env.BOT_KV) {
         await tgSendSafe(env, {
           chat_id: chatId,
@@ -3000,46 +3078,7 @@ const SUPPORT_TTL_SEC = 86400; // Автоудаление переписки п
 const SUPPORT_SYSTEM_PROMPT = [
   "Ты — умная служба поддержки приложения «Расписание ЧКПЗ · ЮУрГУ» (колледж ЮУрГУ · ЧКПЗ, г. Челябинск, ул. Электростальская, 47а). Отвечай по-русски, дружелюбно, точно и по шагам (обычно 3–10 строк), указывая конкретные названия разделов и кнопок. Никогда не выдумывай кнопок, которых нет в карте ниже.",
   "",
-  "=== ПЛАТФОРМЫ И ССЫЛКИ ===",
-  "• Android-приложение (APK): https://github.com/Gester5/schedule/releases/latest (живые адаптивные виджеты 4×1/4×2/4×3, уведомления о заменах и за 10 мин до пары, автообновление, смена иконки).",
-  "• Сайт и iPhone PWA (добавить на экран «Домой» через «Поделиться» → «На экран „Домой“»): https://gester5.github.io/schedule/",
-  "• Telegram-бот и Mini App: @chkpz_schedule_bot (работает в личке и в групповых чатах через @chkpz_schedule_bot + вопрос; умеет присылать сообщения о новых версиях — их можно включить или отключить командой /updates или кнопкой под сообщением).",
-  "• Виджет для iPhone/iPad: через бесплатное приложение Scriptable (скрипт берётся в разделе «Расписание» → вкладка «Виджет»).",
-  "• Всё работает в РФ напрямую БЕЗ VPN (через встроенный сервер-мост).",
-  "",
-  "=== ПОЛНАЯ КАРТА ЭКРАНОВ И КНОПОК ПРИЛОЖЕНИЯ ===",
-  "НИЖНЯЯ ПАНЕЛЬ (5 разделов слева направо): «Расписание» · «Сетевой» · «Эл. ЮУрГУ» · «ИИ» · «Настройки».",
-  "",
-  "1) РАЗДЕЛ «РАСПИСАНИЕ»:",
-  "• Шапка вверху: кнопка с номером группы (выбор своей группы), иконка графика («Статистика учёбы» — часы, пары, топ предметов), иконка лупы («Поиск преподавателя и кабинетов»).",
-  "• Верхняя полоса вкладок (3 вкладки): «Пары» · «Звонки» · «Виджет».",
-  "• Вкладка «Пары»: полоса дат (можно свайпать дни влево/вправо), статус текущей пары и время, список пар (нажатие на пару раскрывает детали, кнопку заметки 📝, совмещённые группы; есть кнопка «Поделиться днём», личные события/дедлайны «+ Событие», утренний маршрут до колледжа). На Android потяни экран вниз — обновление расписания.",
-  "• Вкладка «Звонки»: переключатель «Обычные» (Пн, Ср, Чт, Пт · по 45 мин) / «Вторник» (60 мин) / «Суббота» (по 30 мин).",
-  "• Вкладка «Виджет»: на Android — предпросмотр и настройка стиля/размера виджета рабочего стола (добавлять через долгое нажатие на рабочий стол → Виджеты → «Расписание ЧКПЗ», растягивается от 4×1 до 4×3 с прокруткой пар). На сайте/iPhone — установка виджета Scriptable (кнопка скачать/скопировать скрипт) и ссылка на Android APK.",
-  "",
-  "2) РАЗДЕЛ «СЕТЕВОЙ» (Сетевой Город · poo.susu.ru):",
-  "• Вход: выбор учебного заведения («Политех.отделение» или «МпК ЮУрГУ»), логин и пароль от poo.susu.ru (пароль хранится только на устройстве, на сервер не сохраняется). Есть «Демо-режим» и кнопка «Открыть сайт». На сайте внизу формы есть блок «Сервер-мост» → «Настроить» → «Проверить» / «Сбросить на стандартный мост».",
-  "• Обновление и выход после входа: на сайте в шапке есть кнопки «Обновить» (стрелка по кругу) и «Выйти»; на Android — кнопка «Выйти» в шапке, а обновление — потянуть экран вниз (pull-to-refresh).",
-  "• 4 вкладки внутри: «Оценки» (нажми на любой предмет → откроется «Калькулятор оценок», где можно подставить будущие оценки 5/4/3/2 с весом и посчитать средний балл), «Дневник» (недели со стрелками ◀ ▶, домашки, оценки; нажми на задание для подробностей), «Отчёты» (официальные табличные отчёты 1-в-1 как в СГО, включая «Информационное письмо для родителей» и отчёт об успеваемости, с кнопками «Копировать» и «Поделиться»), «Лента» (сводка последних оценок и долгов).",
-  "",
-  "3) РАЗДЕЛ «ЭЛ. ЮУРГУ» (Электронный ЮУрГУ · edu.susu.ru):",
-  "• Вход логином и паролем Универиса (прямое подключение к Moodle API внутри приложения, без перехода на сайт). Есть «Демо-режим» и «Открыть сайт ↗».",
-  "• 4 вкладки внутри: «Курсы» (нажми на курс → темы, материалы, файлы и оценки по курсу), «Задания» (предстоящие и просроченные задания/тесты с дедлайнами; нажатие открывает подробности и кнопку «Спросить ИИ»), «Оценки» (итоговые баллы по курсам), «Лента» (ближайшие события календаря и уведомления портала).",
-  "",
-  "4) РАЗДЕЛ «ИИ» (ИИ-помощник):",
-  "• Вверху экрана всегда закреплена панель: слева — выбор модели ИИ (нажми на название модели, откроется список: Qwen 3.8 27B, Llama 3.3 70B, Gemma 4 26B, и ниже поле «🔑 Добавить свой API-ключ» для OpenRouter + «ОК»), справа — кнопка корзины (очистить чат).",
-  "• Внизу — поле ввода: кнопка «+» слева (прикрепить сразу несколько фото, видео, файлов/документов PDF/DOCX/TXT/кода или вставить текст), справа — микрофон (голосовое сообщение / голосовой ввод) и кнопка отправки.",
-  "• ИИ видит контекст твоей группы, расписания, а если вошёл в «Сетевой» и/или «Эл. ЮУрГУ» — умеет анализировать твои оценки, долги, ДЗ, курсы и дедлайны.",
-  "",
-  "5) РАЗДЕЛ «НАСТРОЙКИ» (крайняя правая кнопка снизу с иконкой шестерёнки):",
-  "• Самый верхний блок — «Поддержка» (здесь отвечает ИИ и можно написать лично разработчику; красная точка на шестерёнке означает новый ответ от разработчика; чат можно очистить кнопкой корзины в шапке блока, а также он автоматически очищается через 24 часа).",
-  "• Блок «Оформление»: «Готовые стили» (Стандарт, Liquid Glass, Киберпанк, Алый неон, Матрица, Сакура), «Живой фон» (Выкл, Неон, Океан, Сияние, Закат, Космос), «Тема оформления» (Тёмная, Светлая, Как в системе, По времени), «Акцент» (5 цветов + палитра своего цвета), «Фоновое фото» (выбор своего фото, ползунки «Размытие фона» и «Затемнение»), на Android — также «Иконка приложения», «Салют после последней пары» (вкл/выкл + кнопка «Тест»).",
-  "• Блок «Telegram-бот @chkpz_schedule_bot» (на сайте/Mini App): синхронизация профиля СГО и Эл. ЮУрГУ с ботом (кнопки «Синхронизировать» и «Отвязать»), чтобы бот отвечал про твои оценки в чатах.",
-  "• На Android — блоки «Уведомления» (замены, напоминания за 10 мин до пары) и «Обновление приложения» (версия, кнопка проверки обновлений).",
-  "• Внизу: плитки «Статистика», «QR для группы» (поделиться расписанием или APK), «Маршрут до колледжа» (Электростальская, 47а).",
-  "",
-  "6) TELEGRAM-БОТ @chkpz_schedule_bot:",
-  "• Команды: /start, /today, /tomorrow, /week, /bells, /group, /ai, /grades, /hw, /edu, /me, /app, /notify, /unlink, /help. В групповом чате просто напиши `@chkpz_schedule_bot` и вопрос.",
+  APP_KNOWLEDGE_PROMPT,
   "",
   "=== ПРАВИЛА ПОДДЕРЖКИ ===",
   "• Учитывай платформу пользователя из строки «Контекст пользователя» (если Android — подсказывай шаги для Android; если web/pwa/telegram-miniapp — для сайта/Mini App).",
@@ -3094,18 +3133,24 @@ async function runSupportAi(env, history, text, meta) {
   for (const h of history.slice(-8)) msgs.push({ role: h.role, content: h.text });
   msgs.push({ role: "user", content: text });
   let lastErr = null;
+  const deadlineMs = Date.now() + 21000;
   for (const model of CF_AI_MODELS) {
+    const rem = deadlineMs - Date.now();
+    if (rem < 2500) break;
+    const perMs = model.includes("qwen") ? 11500 : 8000;
+    const tMs = Math.min(perMs, rem);
     try {
       const payload = (model.includes("qwen") || model.includes("gemma"))
-        ? { messages: msgs, max_tokens: 700, chat_template_kwargs: { enable_thinking: false } }
-        : { messages: msgs, max_tokens: 700 };
-      const res = await withTimeout(env.AI.run(model, payload), 20000, model);
+        ? { messages: msgs, max_tokens: 650, chat_template_kwargs: { enable_thinking: false } }
+        : { messages: msgs, max_tokens: 650 };
+      const res = await withTimeout(env.AI.run(model, payload), tMs, model);
       const out = extractAiReply(res);
       if (out) {
         const escalate = /\[\[\s*DEV\s*\]\]/i.test(out);
         const reply = out.replace(/\[\[\s*DEV\s*\]\]/gi, "").replace(/\n{3,}/g, "\n\n").trim();
         if (reply) return { reply, escalate, modelLabel: AI_MODEL_LABELS[model] || model };
       }
+      lastErr = new Error(`${model}: empty reply`);
     } catch (e) { lastErr = e; }
   }
   throw new Error(String((lastErr && lastErr.message) || "Помощник временно недоступен"));
@@ -3339,9 +3384,9 @@ async function handleSupportOwnerMessage(env, msg, rawText, workerOrigin = "", b
             "<b>Команды администратора:</b>",
             "• <code>/tickets</code> — открытые обращения поддержки",
             "• <code>/global текст</code> — рассылка сообщения всем пользователям и чатам (можно с фото)",
-            "• <code>/announce</code> — разослать уведомление о последнем релизе с кнопкой отписки",
+            "• <code>/announce</code> — разослать уведомление о последнем релизе в личку подписчикам (не в групповые чаты)",
             "• <code>/announce test</code> — прислать предпросмотр сообщения об обновлении только вам",
-            "• <code>/announce текст</code> — разослать свой текст обновления с кнопками скачивания и отписки"
+            "• <code>/announce текст</code> — разослать свой текст обновления в личку с кнопками скачивания и отписки"
           ].join("\n"),
           parse_mode: "HTML"
         });
@@ -3753,7 +3798,7 @@ function buildReleaseUpdateMessage(rel, customText = "", env = null) {
     ? `🚀 <b>Вышло обновление «Расписание ЧКПЗ» ${escHtml(rel.tag)}!</b>`
     : "🚀 <b>Вышло новое обновление «Расписание ЧКПЗ»!</b>";
   const bodyHtml = customText
-    ? escHtml(customText.slice(0, 3000))
+    ? escHtml(customText.slice(0, 2500)).slice(0, 3200)
     : (rel && rel.notesHtml) || "Улучшена стабильность и исправлены ошибки приложения.";
   return [
     header,
@@ -3778,21 +3823,24 @@ async function tgCallWithRetry(fn) {
   return r;
 }
 
-async function broadcastGlobalMessage(env, { text = "", photoFileId = "" }) {
+async function broadcastGlobalMessage(env, { text = "", photoFileId = "", maxSends = 38 }) {
   const chats = await listAllBotChats(env, { includeProfiles: true });
-  if (!chats.length) return { total: 0, ok: 0, fail: 0 };
+  if (!chats.length) return { total: 0, ok: 0, fail: 0, capped: 0 };
 
   const cleanText = String(text || "").trim();
-  const textHtml = `📢 <b>Сообщение от разработчика</b>\n\n${escHtml(cleanText.slice(0, 3800))}`;
+  const textHtml = `📢 <b>Сообщение от разработчика</b>\n\n${escHtml(cleanText.slice(0, 3400))}`;
+  const captionBody = escHtml(cleanText.slice(0, 820)).slice(0, 940);
   const captionHtml = cleanText
-    ? `📢 <b>Сообщение от разработчика</b>\n\n${escHtml(cleanText.slice(0, 920))}`
+    ? `📢 <b>Сообщение от разработчика</b>\n\n${captionBody}`
     : "📢 <b>Сообщение от разработчика</b>";
 
+  const targets = chats.slice(0, maxSends);
+  const capped = Math.max(0, chats.length - targets.length);
   let ok = 0;
   let fail = 0;
   const batchSize = 10;
-  for (let i = 0; i < chats.length; i += batchSize) {
-    const batch = chats.slice(i, i + batchSize);
+  for (let i = 0; i < targets.length; i += batchSize) {
+    const batch = targets.slice(i, i + batchSize);
     const results = await Promise.all(batch.map(async u => {
       try {
         if (photoFileId) {
@@ -3806,7 +3854,7 @@ async function broadcastGlobalMessage(env, { text = "", photoFileId = "" }) {
             r = await tgCallWithRetry(() => tgApi(env, "sendPhoto", {
               chat_id: u.chatId,
               photo: photoFileId,
-              caption: cleanText ? `Сообщение от разработчика\n\n${cleanText.slice(0, 920)}` : "Сообщение от разработчика"
+              caption: cleanText ? `Сообщение от разработчика\n\n${cleanText.slice(0, 850)}` : "Сообщение от разработчика"
             }));
           }
           return Boolean(r && r.ok);
@@ -3826,12 +3874,12 @@ async function broadcastGlobalMessage(env, { text = "", photoFileId = "" }) {
       if (delivered) ok++;
       else fail++;
     }
-    if (i + batchSize < chats.length) await sleepMs(350);
+    if (i + batchSize < targets.length) await sleepMs(350);
   }
-  return { total: chats.length, ok, fail };
+  return { total: chats.length, ok, fail, capped };
 }
 
-async function broadcastReleaseUpdate(env, rel, workerOrigin, botInfo, { customText = "", previewChatId = "" } = {}) {
+async function broadcastReleaseUpdate(env, rel, workerOrigin, botInfo, { customText = "", previewChatId = "", excludeIds = null, maxSends = 32 } = {}) {
   const html = buildReleaseUpdateMessage(rel, customText, env);
   const apkUrl = (rel && rel.apkUrl) || RELEASE_APK_URL;
 
@@ -3845,24 +3893,33 @@ async function broadcastReleaseUpdate(env, rel, workerOrigin, botInfo, { customT
       reply_markup: releaseUpdateKeyboard(env, workerOrigin, botInfo, false, apkUrl, prefs.group)
     }).catch(() => null);
     const delivered = Boolean(r && r.ok);
-    return { total: 1, eligible: 1, ok: delivered ? 1 : 0, fail: delivered ? 0 : 1, skippedOptOut: 0 };
+    return { total: 1, eligible: 1, ok: delivered ? 1 : 0, fail: delivered ? 0 : 1, skippedOptOut: 0, remaining: 0, processedIds: [String(previewChatId)] };
   }
 
   const chats = await listAllBotChats(env, { includeProfiles: true });
-  if (!chats.length) return { total: 0, eligible: 0, ok: 0, fail: 0, skippedOptOut: 0 };
+  if (!chats.length) return { total: 0, eligible: 0, ok: 0, fail: 0, skippedOptOut: 0, remaining: 0, processedIds: [] };
 
+  const skipSet = excludeIds instanceof Set ? excludeIds : new Set();
   const eligibleChats = [];
   let skippedOptOut = 0;
   for (const u of chats) {
-    if (u.prefs && u.prefs.updatesOptOut) skippedOptOut++;
-    else eligibleChats.push(u);
+    // Сообщения об обновлениях отправляются ТОЛЬКО в личку с ботом (не в групповые чаты)
+    if (u.isGroup) continue;
+    if (u.prefs && u.prefs.updatesOptOut) { skippedOptOut++; continue; }
+    if (skipSet.has(String(u.chatId))) continue;
+    eligibleChats.push(u);
   }
+
+  // Защита от лимита 50 subrequests Free-тарифа Cloudflare Workers: отправляем порцией до maxSends, остаток дошлёт следующий крон-тик
+  const toSend = eligibleChats.slice(0, maxSends);
+  const remaining = Math.max(0, eligibleChats.length - toSend.length);
+  const processedIds = [];
 
   let ok = 0;
   let fail = 0;
   const batchSize = 10;
-  for (let i = 0; i < eligibleChats.length; i += batchSize) {
-    const batch = eligibleChats.slice(i, i + batchSize);
+  for (let i = 0; i < toSend.length; i += batchSize) {
+    const batch = toSend.slice(i, i + batchSize);
     const results = await Promise.all(batch.map(async u => {
       try {
         const r = await tgCallWithRetry(() => tgSendSafe(env, {
@@ -3870,21 +3927,22 @@ async function broadcastReleaseUpdate(env, rel, workerOrigin, botInfo, { customT
           text: html,
           parse_mode: "HTML",
           disable_web_page_preview: true,
-          reply_markup: releaseUpdateKeyboard(env, workerOrigin, botInfo, u.isGroup, apkUrl, u.prefs.group)
+          reply_markup: releaseUpdateKeyboard(env, workerOrigin, botInfo, false, apkUrl, u.prefs.group)
         }));
-        return Boolean(r && r.ok);
+        return { id: String(u.chatId), delivered: Boolean(r && r.ok) };
       } catch (_) {
-        return false;
+        return { id: String(u.chatId), delivered: false };
       }
     }));
-    for (const delivered of results) {
-      if (delivered) ok++;
+    for (const item of results) {
+      processedIds.push(item.id);
+      if (item.delivered) ok++;
       else fail++;
     }
-    if (i + batchSize < eligibleChats.length) await sleepMs(350);
+    if (i + batchSize < toSend.length) await sleepMs(350);
   }
 
-  return { total: chats.length, eligible: eligibleChats.length, ok, fail, skippedOptOut };
+  return { total: chats.length, eligible: eligibleChats.length, ok, fail, skippedOptOut, remaining, processedIds };
 }
 
 async function checkAndBroadcastReleaseUpdate(env) {
@@ -3898,25 +3956,47 @@ async function checkAndBroadcastReleaseUpdate(env) {
     await env.BOT_KV.put("meta:last_announced_release", quickRel.tag);
     return;
   }
-  if (compareSemver(quickRel.version, prevTag.replace(/^v/i, "")) <= 0) return;
+
+  // Проверяем, есть ли незавершённая порционная рассылка (если пользователей > 32)
+  let pendingState = null;
+  try {
+    const rawState = await env.BOT_KV.get("meta:release_broadcast_state");
+    if (rawState) pendingState = JSON.parse(rawState);
+  } catch (_) {}
+
+  const isResume = Boolean(pendingState && pendingState.tag === quickRel.tag && Array.isArray(pendingState.sentIds));
+  if (!isResume && compareSemver(quickRel.version, prevTag.replace(/^v/i, "")) <= 0) return;
 
   const fullRel = (await fetchLatestReleaseInfo(true)) || quickRel;
-  if (compareSemver(fullRel.version, prevTag.replace(/^v/i, "")) <= 0) return;
+  if (!isResume && compareSemver(fullRel.version, prevTag.replace(/^v/i, "")) <= 0) return;
 
-  // Фиксируем версию ДО рассылки, чтобы параллельный крон не отправил дубль
-  await env.BOT_KV.put("meta:last_announced_release", fullRel.tag);
-
+  const prevSent = new Set(isResume ? pendingState.sentIds.map(String) : []);
   const workerOrigin = (env.WORKER_URL || "").replace(/\/+$/, "");
   const botInfo = await getBotInfo(env);
-  const stats = await broadcastReleaseUpdate(env, fullRel, workerOrigin, botInfo);
+  const stats = await broadcastReleaseUpdate(env, fullRel, workerOrigin, botInfo, {
+    excludeIds: prevSent,
+    maxSends: 32
+  });
 
-  const owner = await supportGetOwner(env);
-  if (owner) {
-    await tgSendSafe(env, {
-      chat_id: owner,
-      text: `🚀 <b>Авто-рассылка обновления ${escHtml(fullRel.tag)} завершена:</b> доставлено <b>${stats.ok}</b> из <b>${stats.eligible}</b>${stats.skippedOptOut ? `, отписаны: ${stats.skippedOptOut}` : ""}${stats.fail ? `, не доставлено: ${stats.fail}` : ""}.`,
-      parse_mode: "HTML"
-    }).catch(() => {});
+  for (const id of stats.processedIds) prevSent.add(id);
+
+  if (stats.remaining > 0) {
+    await env.BOT_KV.put(
+      "meta:release_broadcast_state",
+      JSON.stringify({ tag: fullRel.tag, sentIds: [...prevSent] }),
+      { expirationTtl: 86400 }
+    );
+  } else {
+    await env.BOT_KV.put("meta:last_announced_release", fullRel.tag);
+    if (isResume) await env.BOT_KV.delete("meta:release_broadcast_state").catch(() => {});
+    const owner = await supportGetOwner(env);
+    if (owner) {
+      await tgSendSafe(env, {
+        chat_id: owner,
+        text: `🚀 <b>Авто-рассылка обновления ${escHtml(fullRel.tag)} завершена:</b> доставлено <b>${stats.ok}</b> из <b>${stats.eligible}</b>${stats.skippedOptOut ? `, отписаны: ${stats.skippedOptOut}` : ""}${stats.fail ? `, не доставлено: ${stats.fail}` : ""}.`,
+        parse_mode: "HTML"
+      }).catch(() => {});
+    }
   }
 }
 
