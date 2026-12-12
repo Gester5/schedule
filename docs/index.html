@@ -26,6 +26,7 @@
     --bg2: #0B0B0D;
     --card: #141417;
     --card-solid: #141417;
+    --surface: #1A1A20;
     --raised: #1D1D22;
     --tab-active: #26262C;
     --dock-bg: rgba(17, 17, 20, 0.94);
@@ -56,6 +57,7 @@
     --bg2: #F5F5F4;
     --card: #FFFFFF;
     --card-solid: #FFFFFF;
+    --surface: #F4F4F1;
     --raised: #ECECE9;
     --tab-active: #FFFFFF;
     --dock-bg: rgba(255, 255, 255, 0.94);
@@ -570,6 +572,7 @@
     --bg2: #030509;
     --card: rgba(12, 16, 28, 0.62);
     --card-solid: rgba(10, 14, 24, 0.96);
+    --surface: rgba(18, 24, 38, 0.88);
     --raised: rgba(18, 24, 38, 0.56);
     --badge-bg: rgba(255, 255, 255, 0.08);
     --tab-active: rgba(255, 255, 255, 0.14);
@@ -808,6 +811,7 @@
     --bg2: #EEF6FF;
     --card: rgba(255, 255, 255, 0.62);
     --card-solid: rgba(246, 250, 255, 0.96);
+    --surface: rgba(248, 252, 255, 0.92);
     --raised: rgba(255, 255, 255, 0.56);
     --badge-bg: rgba(255, 255, 255, 0.64);
     --tab-active: rgba(255, 255, 255, 0.92);
@@ -906,6 +910,7 @@
     --bg: #000000;
     --card: #070709;
     --card-solid: #070709;
+    --surface: #101014;
     --modal-bg: #000000;
     --raised: #0C0C10;
     --badge-bg: #111115;
@@ -1262,7 +1267,36 @@
     cursor: pointer; text-align: center; transition: transform .12s var(--ease);
   }
   .sgo-calc-btn:active { transform: scale(.95); }
-  .sgo-w-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 7px; }
+  .sgo-w-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+  .sgo-w-inp {
+    width: 64px; height: 32px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--badge-bg); color: var(--text); font: 700 13.5px/1 var(--font-mono);
+    text-align: center; outline: none; padding: 0 6px; -moz-appearance: textfield;
+  }
+  .sgo-w-inp::-webkit-outer-spin-button, .sgo-w-inp::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .sgo-w-inp:focus { border-color: var(--accent); }
+  .sgo-w-range-wrap { padding: 4px 0 2px; }
+  .sgo-w-slider {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 99px;
+    background: linear-gradient(90deg, var(--accent) 0%, var(--accent) var(--pct, 18%), var(--track) var(--pct, 18%), var(--track) 100%);
+    outline: none; cursor: pointer; margin: 6px 0 4px; touch-action: pan-y;
+  }
+  .sgo-w-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%;
+    background: var(--surface); border: 3px solid var(--accent);
+    box-shadow: 0 2px 6px rgba(0,0,0,.32); cursor: grab; transition: transform .12s var(--ease);
+  }
+  .sgo-w-slider:active::-webkit-slider-thumb { transform: scale(1.16); cursor: grabbing; }
+  .sgo-w-slider::-moz-range-thumb {
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--surface); border: 3px solid var(--accent);
+    box-shadow: 0 2px 6px rgba(0,0,0,.32); cursor: grab;
+  }
+  .sgo-w-ticks {
+    display: flex; justify-content: space-between; font: 500 10.5px/1 var(--font-mono);
+    color: var(--dim); padding: 0 2px; margin-bottom: 6px;
+  }
+  .sgo-w-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 4px; }
   .sgo-w-btn {
     border-radius: 8px; border: 1px solid var(--border); background: var(--badge-bg);
     color: var(--text2); font: 600 12px/1 var(--font-mono); padding: 7px 0; cursor: pointer;
@@ -1908,10 +1942,92 @@
   .sgo-rep-kv:last-child { border-bottom: 0; }
   .sgo-rep-kv span:first-child { color: var(--muted); }
   .sgo-rep-kv b { text-align: right; color: var(--text); font-weight: 600; }
+
+  /* #25 Сравнение со средним баллом группы */
+  .sgo-cmp-box { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--border-soft); }
+  .sgo-cmp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
+  .sgo-cmp-title { font-size: 12px; font-weight: 600; color: var(--text2); }
+  .sgo-cmp-pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+  .sgo-cmp-pill.up { background: rgba(16,185,129,.16); color: #34D399; }
+  .sgo-cmp-pill.down { background: rgba(244,63,94,.16); color: #FB7185; }
+  .sgo-cmp-pill.eq { background: var(--badge-bg); color: var(--text2); }
+  body.light .sgo-cmp-pill.up { color: #059669; }
+  body.light .sgo-cmp-pill.down { color: #E11D48; }
+  .sgo-cmp-track { position: relative; height: 8px; border-radius: 999px; background: var(--raised); border: 1px solid var(--border-soft); overflow: visible; margin: 8px 0 6px; }
+  .sgo-cmp-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width .35s ease; }
+  .sgo-cmp-marker { position: absolute; top: -4px; width: 3px; height: 14px; border-radius: 2px; background: var(--text); transform: translateX(-50%); box-shadow: 0 0 0 2px var(--surface); }
+  .sgo-cmp-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+  .sgo-subj-cmp { font-size: 10.5px; font-weight: 600; margin-left: 6px; padding: 1px 6px; border-radius: 6px; vertical-align: middle; }
+  .sgo-subj-cmp.up { background: rgba(16,185,129,.14); color: #34D399; }
+  .sgo-subj-cmp.down { background: rgba(244,63,94,.14); color: #FB7185; }
+  .sgo-subj-cmp.eq { background: var(--badge-bg); color: var(--muted); }
+  body.light .sgo-subj-cmp.up { color: #059669; }
+  body.light .sgo-subj-cmp.down { color: #E11D48; }
+
+  /* #41/#42/#44 Режим ИИ, ветки чатов и пресеты Конспект / Шпаргалка */
+  .ai-pinned-bar { flex-direction: column; align-items: stretch; gap: 7px; }
+  .ai-pinned-row1 { display: flex; align-items: flex-start; gap: 8px; width: 100%; }
+  .ai-pinned-row1 .ai-model-box { flex: 1; min-width: 0; }
+  .ai-subbar { display: flex; align-items: center; gap: 6px; width: 100%; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .ai-subbar::-webkit-scrollbar { display: none; }
+  .ai-mode-seg { display: inline-flex; padding: 2px; border-radius: 11px; background: var(--surface); border: 1px solid var(--border); flex-shrink: 0; }
+  .ai-mode-btn { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; padding: 5px 9px; border-radius: 8px; cursor: pointer; white-space: nowrap; transition: background .16s, color .16s; }
+  .ai-mode-btn.on { background: var(--primary-bg); color: var(--primary-fg); }
+  .ai-thread-pill { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border-soft); background: var(--surface); color: var(--text2); font: inherit; font-size: 11.5px; font-weight: 500; padding: 5px 10px; border-radius: 10px; cursor: pointer; white-space: nowrap; flex-shrink: 0; max-width: 150px; }
+  .ai-thread-pill span.atp-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ai-thread-pill.on { border-color: var(--accent); background: var(--raised); color: var(--text); font-weight: 600; }
+  .ai-thread-pill .atp-x { font-size: 13px; line-height: 1; opacity: .55; padding: 0 2px; }
+  .ai-thread-pill .atp-x:hover { opacity: 1; color: #F87171; }
+  .ai-thread-new { border: 1px dashed var(--border); background: transparent; color: var(--accent); font: inherit; font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 10px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+  .ai-preset-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; flex-wrap: wrap; }
+  .ai-preset-btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); background: var(--raised); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; padding: 6px 11px; border-radius: 11px; cursor: pointer; transition: transform .12s, border-color .15s; }
+  .ai-preset-btn:active { transform: scale(.97); }
+  .ai-preset-btn.on { border-color: var(--accent); background: var(--primary-bg); color: var(--primary-fg); }
+
+  /* #91 Экран блокировки PIN / Биометрия */
+  #appLockOverlay { position: fixed; inset: 0; z-index: 9990; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 24px; background: var(--bg); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); }
+  #appLockOverlay.open { display: flex; }
+  .lock-card { width: 100%; max-width: 320px; text-align: center; }
+  .lock-ic { width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 16px; display: grid; place-items: center; background: var(--raised); border: 1px solid var(--border); color: var(--accent); }
+  .lock-title { font-size: 19px; font-weight: 700; margin-bottom: 4px; }
+  .lock-sub { font-size: 12.5px; color: var(--muted); min-height: 18px; margin-bottom: 18px; }
+  .lock-dots { display: flex; justify-content: center; gap: 14px; margin-bottom: 24px; }
+  .lock-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border); background: transparent; transition: background .15s, border-color .15s, transform .15s; }
+  .lock-dot.on { background: var(--accent); border-color: var(--accent); transform: scale(1.1); }
+  .lock-dots.shake { animation: lockShake .36s ease; }
+  @keyframes lockShake { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-8px)} 40%,80%{transform:translateX(8px)} }
+  .lock-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; max-width: 264px; margin: 0 auto; }
+  .lock-key { height: 60px; border-radius: 18px; border: 1px solid var(--border-soft); background: var(--surface); color: var(--text); font: inherit; font-size: 22px; font-weight: 600; cursor: pointer; display: grid; place-items: center; transition: transform .1s, background .12s; -webkit-tap-highlight-color: transparent; }
+  .lock-key:active { transform: scale(.93); background: var(--raised); }
+  .lock-key.aux { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .lock-key.bio { color: var(--accent); font-size: 13px; }
 </style>
 </head>
 <body>
 <div id="bgLayer"><div id="bgImg"></div><div id="bgDim"></div></div>
+<div id="appLockOverlay" aria-modal="true" role="dialog">
+  <div class="lock-card">
+    <div class="lock-ic" id="lockIconBox"><svg class="ic" style="font-size:24px" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+    <div class="lock-title" id="lockTitle">Введите PIN-код</div>
+    <div class="lock-sub" id="lockSub">Расписание ЧКПЗ · ЮУрГУ</div>
+    <div class="lock-dots" id="lockDots"><i class="lock-dot"></i><i class="lock-dot"></i><i class="lock-dot"></i><i class="lock-dot"></i></div>
+    <div class="lock-pad" id="lockPad">
+      <button type="button" class="lock-key" data-lkey="1">1</button>
+      <button type="button" class="lock-key" data-lkey="2">2</button>
+      <button type="button" class="lock-key" data-lkey="3">3</button>
+      <button type="button" class="lock-key" data-lkey="4">4</button>
+      <button type="button" class="lock-key" data-lkey="5">5</button>
+      <button type="button" class="lock-key" data-lkey="6">6</button>
+      <button type="button" class="lock-key" data-lkey="7">7</button>
+      <button type="button" class="lock-key" data-lkey="8">8</button>
+      <button type="button" class="lock-key" data-lkey="9">9</button>
+      <button type="button" class="lock-key bio" id="lockBioBtn" data-lkey="bio">Face ID</button>
+      <button type="button" class="lock-key" data-lkey="0">0</button>
+      <button type="button" class="lock-key aux" data-lkey="del">⌫</button>
+    </div>
+    <button type="button" class="btn-ghost" id="lockCancelBtn" style="margin-top:16px;display:none;color:var(--muted)">Отмена</button>
+  </div>
+</div>
 <canvas id="liveBgCanvas"></canvas>
 <canvas id="confettiCanvas"></canvas>
 <div class="app">
@@ -2428,12 +2544,69 @@ try {
   if (Array.isArray(arr)) savedAiMsgs = arr.slice(-20);
 } catch (_) {}
 
+// #42 Несколько отдельных веток/чатов ИИ (с автомиграцией старого chkpz_ai_chat)
+function loadSavedAiThreads() {
+  try {
+    const raw = JSON.parse(localStorage.getItem("chkpz_ai_threads_v1") || "null");
+    if (raw && Array.isArray(raw.threads) && raw.threads.length) {
+      const threads = raw.threads
+        .filter(t => t && typeof t.id === "string" && Array.isArray(t.messages))
+        .slice(0, 12)
+        .map(t => ({
+          id: t.id,
+          title: String(t.title || "Чат").slice(0, 32),
+          messages: t.messages.slice(-24),
+          updatedAt: Number(t.updatedAt || Date.now())
+        }));
+      if (threads.length) {
+        const activeId = threads.some(t => t.id === raw.activeId) ? raw.activeId : threads[0].id;
+        return { activeId, threads };
+      }
+    }
+  } catch (_) {}
+  const initId = "t_main";
+  return {
+    activeId: initId,
+    threads: [{ id: initId, title: "Основной", messages: savedAiMsgs.slice(), updatedAt: Date.now() }]
+  };
+}
+const initAiStore = loadSavedAiThreads();
+const initAiActive = initAiStore.threads.find(t => t.id === initAiStore.activeId) || initAiStore.threads[0];
+
+// #91 Настройки блокировки входа (по умолчанию ВЫКЛЮЧЕНА!)
+function loadAppLockCfg() {
+  try {
+    const raw = JSON.parse(localStorage.getItem("chkpz_lock_v1") || "null");
+    if (raw && typeof raw === "object") {
+      return {
+        enabled: Boolean(raw.enabled && raw.pinHash),
+        scope: raw.scope === "private" ? "private" : "all",
+        pinHash: String(raw.pinHash || ""),
+        pinSalt: String(raw.pinSalt || ""),
+        bioEnabled: Boolean(raw.bioEnabled && raw.bioCredId),
+        bioCredId: String(raw.bioCredId || "")
+      };
+    }
+  } catch (_) {}
+  return { enabled: false, scope: "all", pinHash: "", pinSalt: "", bioEnabled: false, bioCredId: "" };
+}
+let appLockCfg = loadAppLockCfg();
+let appLockUnlocked = !appLockCfg.enabled;
+let appLockHiddenAt = 0;
+
+let savedSgoBench = null;
+try {
+  const b = JSON.parse(localStorage.getItem("chkpz_sgo_bench_v1") || "null");
+  if (b && b.group && (Date.now() - Number(b.ts || 0)) < 24 * 3600 * 1000) savedSgoBench = b;
+} catch (_) {}
+
 let state = {
   section: qsSec === "sgo" ? 1 : qsSec === "ai" ? 2 : qsSec === "edu" ? 3 : qsSec === "settings" ? 4 : 0, // 0 = Расписание, 1 = Сетевой город, 2 = ИИ-помощник, 3 = Эл. ЮУрГУ, 4 = Настройки
   tab: 0,
   supportMsgs: [], supportDraft: "", supportBusy: "", supportStatus: "", supportStatusErr: false, supportUnread: 0, supportLastOwnerId: 0,
   sgoTab: 0,
   sgoSnap: savedSgoSnap,
+  sgoGroupBench: savedSgoBench,
   sgoBusy: false,
   sgoBusyMsg: "",
   sgoError: "",
@@ -2462,7 +2635,11 @@ let state = {
   eduCourseSubTab: 0,
   eduCourseBusy: false,
   eduCourseError: "",
-  aiMessages: savedAiMsgs,
+  aiThreads: initAiStore.threads,
+  aiThreadId: initAiStore.activeId,
+  aiMessages: initAiActive.messages,
+  aiMode: localStorage.getItem("chkpz_ai_mode") === "tutor" ? "tutor" : "direct",
+  aiPendingPreset: "",
   aiBusy: false,
   aiError: "",
   aiDraft: "",
@@ -3358,7 +3535,7 @@ function renderWidgetTab(anim) {
 // =========================================================================
 // ПОДДЕРЖКА (в Настройках): ИИ отвечает сразу, сложные вопросы — лично разработчику
 // =========================================================================
-const APP_WEB_VERSION = "3.0.7";
+const APP_WEB_VERSION = "3.1.0";
 const SUPPORT_EXPIRE_MS = 24 * 60 * 60 * 1000;
 const SUP_IC = `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.93 4.93 4.24 4.24M14.83 14.83l4.24 4.24M14.83 9.17l4.24-4.24M4.93 19.07l4.24-4.24"/></svg>`;
 const SUP_HINTS = ["Не могу войти в Сетевой город", "Не работает виджет", "Как сменить группу", "ИИ долго отвечает"];
@@ -3842,6 +4019,8 @@ function renderSettingsTab(anim) {
         </div>
       </div>
     </div>
+
+    ${renderAppLockSettingsPanel()}
 
     ${tgHasInitData() ? `<div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.spark}</span> Telegram-бот @chkpz_schedule_bot</h3>
@@ -5210,7 +5389,7 @@ function sgoComputeModel(snap) {
     if (![...bySubj.keys()].some(x => normSubj(x) === k)) bySubj.set(os.subject.trim(), []);
   }
   const subjects = [...bySubj.entries()].map(([subject, list]) => {
-    const sorted = [...list].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+    const sorted = [...list].sort((a, b) => String(b.dateIso || "").localeCompare(String(a.dateIso || "")) || ((b.id || 0) - (a.id || 0)));
     // В средний балл идут ТОЛЬКО числовые оценки 5/4/3/2 — «точки» (isDuty) исключены!
     let wSum = 0, wTot = 0, sSum = 0, sCnt = 0, numCnt = 0, dutyCnt = 0;
     for (const m of sorted) {
@@ -5389,10 +5568,148 @@ function renderSgoDemoBanner(snap) {
   </div>`;
 }
 
+// #25 Анонимное сравнение среднего балла со средним баллом группы
+let sgoBenchInFlightKey = "";
+async function sha256HexClient(str) {
+  try {
+    if (window.crypto && crypto.subtle) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, "0")).join("");
+    }
+  } catch (_) {}
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  return (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
+}
+
+function sgoNormBenchSubj(s) {
+  return String(s || "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
+function sgoDemoGroupBenchmark(snap, model) {
+  const bySubject = {};
+  const offsets = [-0.28, -0.15, 0.12, -0.32, -0.18, 0.08, -0.22, -0.10, 0.05, -0.25];
+  (model.subjects || []).forEach((s, idx) => {
+    if (s.weightedAvg === null) return;
+    const g = Math.max(2.6, Math.min(4.85, Math.round((s.weightedAvg + offsets[idx % offsets.length]) * 100) / 100));
+    bySubject[sgoNormBenchSubj(s.subject)] = { avg: g, count: 19 };
+  });
+  const baseGpa = model.gpa !== null ? Math.max(2.8, Math.min(4.7, Math.round((model.gpa - 0.23) * 100) / 100)) : 3.74;
+  return {
+    group: state.group || "182",
+    sampleCount: 19,
+    groupOverallAvg: baseGpa,
+    bySubject,
+    isDemo: true,
+    ts: Date.now()
+  };
+}
+
+async function sgoSyncGroupBenchmark(snap, model) {
+  if (!snap || !model || model.gpa === null) return;
+  if (snap.isDemo) {
+    state.sgoGroupBench = sgoDemoGroupBenchmark(snap, model);
+    return;
+  }
+  const grp = String((snap.className || "").match(/\d{2,4}[а-яa-z]?/i)?.[0] || state.group || "").trim();
+  if (!grp) return;
+  const sig = `${grp}|${model.gpa.toFixed(2)}|${(model.subjects || []).length}`;
+  if (sgoBenchInFlightKey === sig) return;
+  if (state.sgoGroupBench && !state.sgoGroupBench.isDemo && state.sgoGroupBench.sig === sig && (Date.now() - Number(state.sgoGroupBench.ts || 0)) < 15 * 60 * 1000) {
+    return;
+  }
+  const proxy = getSgoProxyUrl();
+  if (!proxy) return;
+  sgoBenchInFlightKey = sig;
+  try {
+    const idSeed = `chkpz-sgo-bench-v1|${grp.toLowerCase()}|${String(snap.studentName || (savedSgoCreds && savedSgoCreds.username) || supportDevId()).trim().toLowerCase()}`;
+    const studentHash = (await sha256HexClient(idSeed)).slice(0, 32);
+    const subjects = {};
+    for (const s of (model.subjects || [])) {
+      if (s.weightedAvg !== null) subjects[s.subject] = Number(s.weightedAvg.toFixed(2));
+    }
+    const r = await fetch(`${proxy}/sgo/group-benchmark`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ group: grp, studentHash, overallAvg: Number(model.gpa.toFixed(2)), subjects })
+    });
+    const j = await r.json().catch(() => null);
+    if (r.ok && j && j.ok) {
+      const curSnap = state.sgoSnap;
+      const curGrp = curSnap ? String((curSnap.className || "").match(/\d{2,4}[а-яa-z]?/i)?.[0] || state.group || "").trim() : "";
+      if (!curSnap || curSnap.isDemo || curGrp.toLowerCase() !== grp.toLowerCase()) return;
+      state.sgoGroupBench = {
+        group: j.group || grp,
+        sampleCount: Number(j.sampleCount || 0),
+        groupOverallAvg: typeof j.groupOverallAvg === "number" ? j.groupOverallAvg : null,
+        bySubject: (j.bySubject && typeof j.bySubject === "object") ? j.bySubject : {},
+        sig,
+        isDemo: false,
+        ts: Date.now()
+      };
+      try { localStorage.setItem("chkpz_sgo_bench_v1", JSON.stringify(state.sgoGroupBench)); } catch (_) {}
+      if (state.section === 1 && state.sgoTab === 0) render({ animate: false, keepScroll: true });
+    }
+  } catch (_) {
+  } finally {
+    if (sgoBenchInFlightKey === sig) sgoBenchInFlightKey = "";
+  }
+}
+
+function renderSgoGroupCompareHtml(snap, gpa, bench) {
+  if (gpa === null) return "";
+  const grpLbl = (bench && bench.group) || state.group || "группы";
+  const pct = v => Math.max(4, Math.min(100, ((Number(v) - 2.0) / 3.0) * 100));
+  if (bench && typeof bench.groupOverallAvg === "number") {
+    const gAvg = bench.groupOverallAvg;
+    const diff = Math.round((gpa - gAvg) * 100) / 100;
+    const cls = diff > 0.02 ? "up" : (diff < -0.02 ? "down" : "eq");
+    const sign = diff > 0 ? "+" : "";
+    const statusTxt = diff > 0.02 ? `${sign}${diff.toFixed(2)} выше группы` : (diff < -0.02 ? `${diff.toFixed(2)} ниже группы` : "На уровне группы");
+    return `<div class="sgo-cmp-box">
+      <div class="sgo-cmp-head">
+        <span class="sgo-cmp-title">Сравнение с группой ${esc(grpLbl)}</span>
+        <span class="sgo-cmp-pill ${cls}">${esc(statusTxt)}</span>
+      </div>
+      <div class="sgo-cmp-track" title="Полоса — твой балл, метка — средний балл группы">
+        <div class="sgo-cmp-fill" style="width:${pct(gpa).toFixed(1)}%"></div>
+        <div class="sgo-cmp-marker" style="left:${pct(gAvg).toFixed(1)}%"></div>
+      </div>
+      <div class="sgo-cmp-meta">
+        <span>Ты: <b style="color:var(--text)">${gpa.toFixed(2)}</b> · Группа: <b style="color:var(--text)">${gAvg.toFixed(2)}</b></span>
+        <span>${bench.isDemo ? "демо-группа" : `анонимно · ${bench.sampleCount} студ.`}</span>
+      </div>
+    </div>`;
+  }
+  const n = bench ? Number(bench.sampleCount || 0) : 0;
+  return `<div class="sgo-cmp-box">
+    <div class="sgo-cmp-head">
+      <span class="sgo-cmp-title">Сравнение с группой ${esc(grpLbl)}</span>
+      <span class="sgo-cmp-pill eq">${n >= 1 ? "Ждём 2+ студ." : "Анонимно"}</span>
+    </div>
+    <div style="font-size:11.5px;color:var(--muted);line-height:1.4">Средний балл группы появится автоматически, как только в «Сетевой» зайдут хотя бы 2 студента из группы ${esc(grpLbl)} (данные обезличены).</div>
+  </div>`;
+}
+
 function renderSgoGrades(anim) {
   const snap = state.sgoSnap;
   const m = sgoComputeModel(snap);
   const { subjects, allMarks, gpa, counts, debts } = m;
+  if (snap.isDemo) {
+    state.sgoGroupBench = sgoDemoGroupBenchmark(snap, m);
+  } else if (gpa !== null) {
+    sgoSyncGroupBenchmark(snap, m);
+  }
+  const curBenchGrp = String((snap.className || "").match(/\d{2,4}[а-яa-z]?/i)?.[0] || state.group || "").trim().toLowerCase();
+  const bench = state.sgoGroupBench
+    && (!!state.sgoGroupBench.isDemo === !!snap.isDemo)
+    && (!curBenchGrp || String(state.sgoGroupBench.group || "").trim().toLowerCase() === curBenchGrp)
+    ? state.sgoGroupBench
+    : null;
   const totalNums = counts.reduce((a, b) => a + b, 0);
   const gpaCls = sgoGradeCls(gpa);
   const barColors = ["#22C55E", "#3B82F6", "#EAB308", "#EF4444"];
@@ -5415,6 +5732,7 @@ function renderSgoGrades(anim) {
       </div>
       <div class="sgo-stack-bar">${counts.map((c, i) => c > 0 ? `<i style="flex:${c};background:${barColors[i]}"></i>` : "").join("")}</div>
       <div class="sgo-legend">${counts.map((c, i) => `<span class="sgo-leg-item" style="${c === 0 ? "opacity:.45" : ""}"><i style="background:${barColors[i]}"></i>${barLbl[i]}: ${c}</span>`).join("")}</div>
+      ${renderSgoGroupCompareHtml(snap, gpa, bench)}
     </div>`;
 
   if (recent.length) {
@@ -5437,10 +5755,19 @@ function renderSgoGrades(anim) {
   for (const s of subjects) {
     const a = s.weightedAvg;
     const termBadge = s.termMark ? `<span class="sgo-term-pill ${sgoGradeCls(s.termMark)}">Итог ${esc(s.termMark)}</span>` : "";
+    let grpSubjHtml = "";
+    if (a !== null && bench && bench.bySubject) {
+      const gRec = bench.bySubject[sgoNormBenchSubj(s.subject)];
+      if (gRec && typeof gRec.avg === "number") {
+        const d = Math.round((a - gRec.avg) * 100) / 100;
+        const c = d > 0.02 ? "up" : (d < -0.02 ? "down" : "eq");
+        grpSubjHtml = `<span class="sgo-subj-cmp ${c}">гр. ${gRec.avg.toFixed(2)}</span>`;
+      }
+    }
     html += `<div class="sgo-subj" data-sgosubj="${esc(s.subject)}">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
         <div style="min-width:0">
-          <div style="font-size:14.5px;font-weight:600">${esc(s.subject)}${termBadge}</div>
+          <div style="font-size:14.5px;font-weight:600">${esc(s.subject)}${termBadge}${grpSubjHtml}</div>
           <div style="font-size:11.5px;color:${s.dutyCount ? "#F87171" : "var(--muted)"};margin-top:2px">${s.numericCount} оц.${s.dutyCount ? ` · долгов: ${s.dutyCount}` : ""}</div>
         </div>
         <span class="mono ${sgoGradeCls(a)}-txt" style="font-size:15px;font-weight:600">${a !== null ? a.toFixed(2) : "—"}</span>
@@ -6414,42 +6741,61 @@ function openSgoCalc(subjName) {
 function renderSgoCalcBody() {
   if (!sgoCalcCtx) return;
   const { s, todayIso, sim, weight } = sgoCalcCtx;
-  let wSum = 0, wTot = 0;
+  let wSum = 0, wTot = 0, sSum = 0, sCnt = 0;
   for (const m of s.marks) {
     const eff = m.numericMark;
-    if (eff !== null && eff >= 1 && eff <= 5 && m.weight > 0) { wSum += eff * m.weight; wTot += m.weight; }
+    if (eff !== null && eff >= 1 && eff <= 5) {
+      sSum += eff; sCnt++;
+      if (m.weight > 0) { wSum += eff * m.weight; wTot += m.weight; }
+    }
   }
-  // Калибровка базы калькулятора под официальный балл poo.susu.ru, как в Android
+  // Калибровка базы калькулятора под официальный балл poo.susu.ru или простое среднее при weight===0
   if (s.officialAvg !== null && s.officialAvg !== undefined) {
     if (wTot <= 0) { wTot = Math.max(10, s.numericCount * 10); wSum = s.officialAvg * wTot; }
     else if (s.calcAvg !== null && Math.abs(s.calcAvg - s.officialAvg) > 0.005) { wSum = s.officialAvg * wTot; }
+  } else if (wTot <= 0 && sCnt > 0) {
+    wTot = sCnt * 10;
+    wSum = sSum * 10;
   }
   for (const m of sim) { wSum += m.v * m.w; wTot += m.w; }
-  const avg = wTot > 0 ? wSum / wTot : null;
+  const avg = (sim.length === 0 && s.officialAvg !== null && s.officialAvg !== undefined)
+    ? s.officialAvg
+    : (wTot > 0 ? wSum / wTot : (sCnt > 0 ? sSum / sCnt : null));
   const cls = sgoGradeCls(avg);
-  const needMarks = (target, addMark) => Math.max(1, Math.ceil((target * wTot - wSum) / (weight * (addMark - target)) - 1e-9));
-  const wSuffix = weight === 10 ? "" : ` (вес ${weight})`;
-  let goal = "Нажимайте +5 / +4, чтобы прикинуть балл";
-  if (avg !== null) {
-    if (avg >= 4.5) goal = "Идёт на «5» — уверенный запас";
-    else if (avg >= 3.5) goal = `Идёт на «4» · до «5» (4.50) нужно пятёрок${wSuffix}: ${needMarks(4.5, 5)}`;
-    else if (avg >= 2.5) goal = `Идёт на «3» · до «4» (3.50)${wSuffix}: ${needMarks(3.5, 5)}×«5» или ${needMarks(3.5, 4)}×«4»`;
-    else goal = `До «3» (2.50)${wSuffix}: ${needMarks(2.5, 5)}×«5» или ${needMarks(2.5, 4)}×«4»`;
-  }
+  const calcGoalText = (curW) => {
+    const wSafe = Math.max(1, Math.min(50, Math.round(Number(curW) || 10)));
+    const needMarks = (target, addMark) => Math.max(1, Math.ceil((target * wTot - wSum) / (wSafe * (addMark - target)) - 1e-9));
+    const wSuffix = wSafe === 10 ? "" : ` (вес ${wSafe})`;
+    if (avg === null) return "Нажимайте +5 / +4, чтобы прикинуть балл";
+    if (avg >= 4.5) return "Идёт на «5» — уверенный запас";
+    if (avg >= 3.5) return `Идёт на «4» · до «5» (4.50) нужно пятёрок${wSuffix}: ${needMarks(4.5, 5)}`;
+    if (avg >= 2.5) return `Идёт на «3» · до «4» (3.50)${wSuffix}: ${needMarks(3.5, 5)}×«5» или ${needMarks(3.5, 4)}×«4»`;
+    return `До «3» (2.50)${wSuffix}: ${needMarks(2.5, 5)}×«5» или ${needMarks(2.5, 4)}×«4»`;
+  };
+  const safeW = Math.max(1, Math.min(50, Math.round(Number(weight) || 10)));
+  sgoCalcCtx.weight = safeW;
+  const pct = (((safeW - 1) / 49) * 100).toFixed(2);
   const body = document.getElementById("sgoCalcBody");
   body.innerHTML = `
     <div style="background:var(--badge-bg);border:1px solid var(--border);border-radius:14px;padding:14px;text-align:center;margin-bottom:10px">
       <div class="sgo-gpa-val ${cls}-txt" style="font-size:32px">${avg !== null ? avg.toFixed(2) : "—"}</div>
       ${s.termMark ? `<div style="margin-top:4px"><span class="sgo-term-pill ${sgoGradeCls(s.termMark)}">Итог за период: ${esc(s.termMark)}</span></div>` : ""}
-      <div style="font-size:12px;color:var(--text2);margin-top:5px">${esc(goal)}</div>
+      <div id="sgoCalcGoal" style="font-size:12px;color:var(--text2);margin-top:5px">${esc(calcGoalText(safeW))}</div>
     </div>
     ${sim.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center">
       ${sim.map((m, i) => `<button data-rmsim="${i}" style="border:0;background:none;padding:0;cursor:pointer">${sgoMarkHtml("+" + m.v, m.w, false)}</button>`).join("")}
       <button id="sgoSimReset" style="border:1px solid var(--border);background:var(--badge-bg);color:var(--muted);border-radius:9px;padding:5px 9px;font:600 11.5px/1 inherit;cursor:pointer">Сброс</button>
     </div>` : ""}
-    <div style="font-size:11.5px;color:var(--muted)">Вес оценки:</div>
+    <div class="sgo-w-head">
+      <label for="sgoWInput" style="font-size:12px;color:var(--muted)">Вес оценки (1–50)</label>
+      <input id="sgoWInput" class="sgo-w-inp" type="number" min="1" max="50" inputmode="numeric" value="${safeW}" aria-label="Вес оценки от 1 до 50">
+    </div>
+    <div class="sgo-w-range-wrap">
+      <input id="sgoWSlider" class="sgo-w-slider" type="range" min="1" max="50" step="1" value="${safeW}" style="--pct:${pct}%" aria-label="Шкала веса оценки">
+      <div class="sgo-w-ticks"><span>1</span><span>10</span><span>25</span><span>50</span></div>
+    </div>
     <div class="sgo-w-row">
-      ${[10, 20, 30, 40, 50].map(w => `<button class="sgo-w-btn${weight === w ? " on" : ""}" data-simw="${w}">${w}</button>`).join("")}
+      ${[10, 20, 30, 40, 50].map(w => `<button type="button" class="sgo-w-btn${safeW === w ? " on" : ""}" data-simw="${w}">${w}</button>`).join("")}
     </div>
     <div class="sgo-calc-btns">
       <button class="sgo-calc-btn g5" data-addsim="5">+5</button>
@@ -6466,7 +6812,41 @@ function renderSgoCalcBody() {
       ${sgoMarkHtml(m.markText, m.weight, m.isDuty, true)}
     </div>`).join("")}`;
 
-  body.querySelectorAll("[data-simw]").forEach(b => b.addEventListener("click", () => { sgoCalcCtx.weight = Number(b.dataset.simw); renderSgoCalcBody(); }));
+  const wInput = document.getElementById("sgoWInput");
+  const wSlider = document.getElementById("sgoWSlider");
+  const goalEl = document.getElementById("sgoCalcGoal");
+  const syncWeightUi = (rawVal, keepInput = false) => {
+    const clamped = Math.max(1, Math.min(50, Math.round(Number(rawVal) || 10)));
+    sgoCalcCtx.weight = clamped;
+    if (wSlider) {
+      wSlider.value = String(clamped);
+      wSlider.style.setProperty("--pct", `${(((clamped - 1) / 49) * 100).toFixed(2)}%`);
+    }
+    if (wInput && !keepInput) wInput.value = String(clamped);
+    if (goalEl) goalEl.textContent = calcGoalText(clamped);
+    body.querySelectorAll("[data-simw]").forEach(b => b.classList.toggle("on", Number(b.dataset.simw) === clamped));
+  };
+  if (wSlider) {
+    wSlider.addEventListener("input", () => syncWeightUi(wSlider.value, false));
+  }
+  if (wInput) {
+    wInput.addEventListener("input", () => {
+      const cleaned = String(wInput.value || "").replace(/[^\d]/g, "");
+      if (!cleaned) return;
+      const rawN = parseInt(cleaned, 10);
+      const n = Math.max(1, Math.min(50, rawN));
+      if (Number.isFinite(n)) {
+        if (rawN > 50) wInput.value = "50";
+        else if (rawN < 1) wInput.value = "1";
+        syncWeightUi(n, true);
+      }
+    });
+    wInput.addEventListener("blur", () => {
+      const n = parseInt(String(wInput.value || ""), 10);
+      syncWeightUi(Number.isFinite(n) && n >= 1 ? Math.min(50, n) : sgoCalcCtx.weight, false);
+    });
+  }
+  body.querySelectorAll("[data-simw]").forEach(b => b.addEventListener("click", () => syncWeightUi(Number(b.dataset.simw), false)));
   body.querySelectorAll("[data-addsim]").forEach(b => b.addEventListener("click", () => {
     if (sgoCalcCtx.sim.length < 20) { sgoCalcCtx.sim.push({ v: Number(b.dataset.addsim), w: sgoCalcCtx.weight }); renderSgoCalcBody(); }
   }));
@@ -6625,11 +7005,13 @@ function logoutWebSgo() {
   if (sgoSession.at) sgoRequest("/webapi/auth/logout", { method: "POST", body: "" }).catch(() => {});
   sgoSession.cookies = {}; sgoSession.at = ""; sgoSession.studentId = -1; sgoSession.yearId = -1;
   state.sgoSnap = null; state.sgoExtraWeeks = {}; state.sgoError = ""; state.sgoTab = 0;
+  state.sgoGroupBench = null; sgoBenchInFlightKey = "";
   state.sgoReportId = null; state.sgoReportWeek = null; state.sgoReportPeriod = "all";
   state.sgoDraftPass = "";
   savedSgoCreds = null;
   localStorage.removeItem("chkpz_sgo_snap_v2");
   localStorage.removeItem("chkpz_sgo_creds");
+  localStorage.removeItem("chkpz_sgo_bench_v1");
   tgSyncProfileToBot(true);
   render({ animate: true });
 }
@@ -7370,9 +7752,83 @@ function setAiAttachPopover(open) {
   if (btn) btn.classList.toggle("pop-open", state.aiAttachOpen);
   if (state.aiAttachOpen) setAiModelDropdown(false);
 }
+function aiActiveThread() {
+  if (!Array.isArray(state.aiThreads) || !state.aiThreads.length) {
+    state.aiThreads = [{ id: "t_main", title: "Основной", messages: state.aiMessages || [], updatedAt: Date.now() }];
+    state.aiThreadId = "t_main";
+  }
+  let t = state.aiThreads.find(x => x.id === state.aiThreadId);
+  if (!t) {
+    t = state.aiThreads[0];
+    state.aiThreadId = t.id;
+  }
+  state.aiMessages = t.messages;
+  return t;
+}
+function aiCreateThread(customTitle = "") {
+  if (state.aiBusy) return;
+  if (state.aiThreads.length >= 12) { toast("Максимум 12 веток — удалите старую"); return; }
+  const id = "t_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const title = String(customTitle || `Чат ${state.aiThreads.length + 1}`).trim().slice(0, 32) || "Новый чат";
+  const th = { id, title, messages: [], updatedAt: Date.now() };
+  state.aiThreads.push(th);
+  state.aiThreadId = id;
+  state.aiMessages = th.messages;
+  state.aiAttachments = [];
+  state.aiDraft = "";
+  state.aiError = "";
+  state.aiPendingPreset = "";
+  saveAiHistory();
+  tgHaptic("light");
+  render({ animate: true });
+}
+function aiSwitchThread(id) {
+  if (state.aiBusy || state.aiThreadId === id) return;
+  const th = state.aiThreads.find(x => x.id === id);
+  if (!th) return;
+  state.aiThreadId = th.id;
+  state.aiMessages = th.messages;
+  state.aiAttachments = [];
+  state.aiDraft = "";
+  state.aiError = "";
+  state.aiPendingPreset = "";
+  saveAiHistory();
+  tgHaptic("light");
+  render({ animate: false });
+  if (state.aiMessages.length) scrollAiToBottom(false);
+  else window.scrollTo({ top: 0, behavior: "auto" });
+}
+function aiDeleteThread(id) {
+  if (state.aiBusy) return;
+  if (state.aiThreads.length <= 1) {
+    const th = aiActiveThread();
+    th.messages.length = 0;
+    th.title = "Основной";
+    state.aiMessages = th.messages;
+    state.aiAttachments = [];
+    state.aiDraft = "";
+    state.aiError = "";
+    saveAiHistory();
+    toast("Чат очищен");
+    render({ animate: true });
+    return;
+  }
+  state.aiThreads = state.aiThreads.filter(x => x.id !== id);
+  if (state.aiThreadId === id) {
+    const next = state.aiThreads[state.aiThreads.length - 1];
+    state.aiThreadId = next.id;
+    state.aiMessages = next.messages;
+  }
+  state.aiError = "";
+  saveAiHistory();
+  tgHaptic("light");
+  toast("Ветка удалена");
+  render({ animate: true });
+}
 function renderAiPinnedModelBar() {
   const aiPin = document.getElementById("aiPinnedBar");
   if (!aiPin || state.section !== 2) return;
+  const curThread = aiActiveThread();
   const rowsHtml = AI_MODEL_OPTIONS.map(o => {
     const on = state.aiModelPref === o.id;
     return `<button type="button" class="ai-model-row${on ? " on" : ""}" data-aimodel="${o.id}">
@@ -7383,9 +7839,14 @@ function renderAiPinnedModelBar() {
     </button>`;
   }).join("");
   const clearBtnHtml = state.aiMessages.length
-    ? `<button type="button" class="ai-pinned-clear" id="aiPinnedClearBtn" title="Очистить чат" aria-label="Очистить чат ИИ"><svg class="ic" style="font-size:17px" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>`
+    ? `<button type="button" class="ai-pinned-clear" id="aiPinnedClearBtn" title="Очистить текущий чат" aria-label="Очистить чат ИИ"><svg class="ic" style="font-size:17px" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>`
     : "";
-  aiPin.innerHTML = `<div class="ai-model-box${state.aiModelOpen ? " open" : ""}" id="aiModelBox">
+  const threadsHtml = state.aiThreads.map(t => {
+    const on = t.id === curThread.id;
+    const closeHtml = state.aiThreads.length > 1 ? `<span class="atp-x" data-aith-del="${esc(t.id)}" title="Удалить ветку">×</span>` : "";
+    return `<button type="button" class="ai-thread-pill${on ? " on" : ""}" data-aith="${esc(t.id)}" title="${esc(t.title)}"><span class="atp-t">${esc(t.title)}</span>${closeHtml}</button>`;
+  }).join("");
+  aiPin.innerHTML = `<div class="ai-pinned-row1"><div class="ai-model-box${state.aiModelOpen ? " open" : ""}" id="aiModelBox">
     <button type="button" class="ai-model-head" id="aiModelPillBtn" aria-expanded="${state.aiModelOpen ? "true" : "false"}" aria-label="Выбрать модель ИИ">
       <span class="amp-ic">${IC.spark}</span>
       <span class="amp-name">${esc(aiActiveModelLabel())}</span>
@@ -7403,15 +7864,27 @@ function renderAiPinnedModelBar() {
         </div>
       </div>
     </div>
-  </div>${clearBtnHtml}`;
+  </div>${clearBtnHtml}</div>
+  <div class="ai-subbar">
+    <div class="ai-mode-seg" role="group" aria-label="Режим ИИ">
+      <button type="button" class="ai-mode-btn${state.aiMode !== "tutor" ? " on" : ""}" data-aimode="direct">⚡ Ответ</button>
+      <button type="button" class="ai-mode-btn${state.aiMode === "tutor" ? " on" : ""}" data-aimode="tutor">🎓 Репетитор</button>
+    </div>
+    ${threadsHtml}
+    <button type="button" class="ai-thread-new" id="aiNewThreadBtn">+ Чат</button>
+  </div>`;
   const clearBtn = document.getElementById("aiPinnedClearBtn");
   if (clearBtn) clearBtn.addEventListener("click", e => {
     e.stopPropagation();
+    if (state.aiBusy) return;
     if (state.aiRecording) aiStopVoiceRecording(false);
-    state.aiMessages = [];
+    const th = aiActiveThread();
+    th.messages.length = 0;
+    state.aiMessages = th.messages;
     state.aiAttachments = [];
     state.aiDraft = "";
     state.aiError = "";
+    state.aiPendingPreset = "";
     state.aiModelOpen = false;
     state.aiAttachOpen = false;
     saveAiHistory();
@@ -7419,6 +7892,29 @@ function renderAiPinnedModelBar() {
     toast("Чат очищен");
     render({ animate: true });
     window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+  aiPin.querySelectorAll("[data-aimode]").forEach(btn => btn.addEventListener("click", e => {
+    e.stopPropagation();
+    const next = btn.dataset.aimode === "tutor" ? "tutor" : "direct";
+    if (state.aiMode === next) return;
+    state.aiMode = next;
+    localStorage.setItem("chkpz_ai_mode", next);
+    tgHaptic("light");
+    toast(next === "tutor" ? "Режим репетитора: объясняет шаг за шагом" : "Режим «Ответ»: сразу готовое решение");
+    render({ animate: false, keepScroll: true });
+  }));
+  aiPin.querySelectorAll("[data-aith-del]").forEach(x => x.addEventListener("click", e => {
+    e.stopPropagation();
+    aiDeleteThread(x.dataset.aithDel);
+  }));
+  aiPin.querySelectorAll("[data-aith]").forEach(btn => btn.addEventListener("click", e => {
+    e.stopPropagation();
+    aiSwitchThread(btn.dataset.aith);
+  }));
+  const newThBtn = document.getElementById("aiNewThreadBtn");
+  if (newThBtn) newThBtn.addEventListener("click", e => {
+    e.stopPropagation();
+    aiCreateThread();
   });
   const head = document.getElementById("aiModelPillBtn");
   if (head) head.addEventListener("click", e => {
@@ -7552,7 +8048,7 @@ function buildAiContext() {
 
     // 3) Оценки, средний балл и последние отметки
     const lines = m.subjects.slice(0, 20).map(s => {
-      const recent = (s.marks || []).slice(-6).map(x => x.weight > 0 ? `${x.markText}(в${x.weight})` : x.markText).join(",");
+      const recent = (s.marks || []).slice(0, 6).map(x => x.weight > 0 ? `${x.markText}(в${x.weight})` : x.markText).join(",");
       return `${s.subject}: ср. ${s.weightedAvg !== null ? s.weightedAvg.toFixed(2) : "—"}${s.termMark ? ` (итог ${s.termMark})` : ""}${s.dutyCount ? `, долгов: ${s.dutyCount}` : ""}${recent ? ` [${recent}]` : ""}`;
     });
     if (m.gpa !== null) lines.unshift(`${demoPrefix}Общий средний балл: ${m.gpa.toFixed(2)}, долгов: ${(m.debts || []).length}`);
@@ -7585,7 +8081,22 @@ function formatAiMd(raw) {
   return s;
 }
 function saveAiHistory() {
-  try { localStorage.setItem("chkpz_ai_chat", JSON.stringify(state.aiMessages.slice(-20))); } catch (_) {}
+  try {
+    const th = aiActiveThread();
+    th.messages = (state.aiMessages || []).slice(-24);
+    th.updatedAt = Date.now();
+    state.aiMessages = th.messages;
+    localStorage.setItem("chkpz_ai_threads_v1", JSON.stringify({
+      activeId: state.aiThreadId,
+      threads: state.aiThreads.slice(0, 12).map(t => ({
+        id: t.id,
+        title: t.title,
+        messages: (t.messages || []).slice(-24),
+        updatedAt: t.updatedAt || Date.now()
+      }))
+    }));
+    localStorage.setItem("chkpz_ai_chat", JSON.stringify(th.messages.slice(-20)));
+  } catch (_) {}
 }
 function scrollAiToBottom(smooth = false) {
   if (state.section !== 2 || !state.aiMessages.length) return;
@@ -7608,7 +8119,9 @@ function renderAiChat(anim) {
     { h: "Сделай мою домашку", s: hasSgo ? "Из дневника СГО" : "Готовые решения", q: "Посмотри все мои актуальные домашние задания из дневника Сетевого города и выдай готовые решения по каждому пункту." },
     { h: "Разбери долги и оценки", s: hasSgo ? "Веса и точки СГО" : "Поднять балл", q: "Проанализируй мои текущие оценки с весами и просроченные долги из Сетевого города. Что нужно закрыть первым, чтобы максимально поднять средний балл?" },
     { h: "Анализ Эл. ЮУрГУ", s: hasEdu ? "Курсы и задания edu.susu.ru" : "Войди в Эл. ЮУрГУ", q: "Проанализируй мои курсы, задания, дедлайны и оценки из Электронного ЮУрГУ (edu.susu.ru): что нужно сдать в первую очередь и как выполнить?" },
-    { h: "План на неделю", s: `Пары гр. ${state.group} и дела`, q: "Проанализируй моё расписание на ближайшую неделю, личные дела и заметки: где самый нагруженный день и к чему готовиться заранее?" }
+    { h: "План на неделю", s: `Пары гр. ${state.group} и дела`, q: "Проанализируй моё расписание на ближайшую неделю, личные дела и заметки: где самый нагруженный день и к чему готовиться заранее?" },
+    { h: "📝 Конспект из фото/PDF", s: "Структура + тезисы", preset: "summary" },
+    { h: "🔖 Шпаргалка к зачёту", s: "Только формулы и суть", preset: "cheatsheet" }
   ];
   let html = `<div class="pane ai-wrap${anim ? " anim" : ""}" id="aiWrapPane">`;
 
@@ -7618,12 +8131,14 @@ function renderAiChat(anim) {
         <div class="ai-hero-ic">${IC.spark}</div>
         <div>
           <div style="font-size:16px;font-weight:700">ИИ-помощник</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">Видит ДЗ, оценки, долги, фото, видео, файлы и голос</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">${state.aiMode === "tutor" ? "🎓 Режим репетитора — объясняет шаг за шагом" : "⚡ Режим ответа — ДЗ, конспекты, фото, PDF и оценки"}</div>
         </div>
       </div>
-      <div style="font-size:12.5px;color:var(--text2);line-height:1.45">Решает домашку и задачи по фото, разбирает DOCX/PDF и код, анализирует оценки и долги Сетевого города. Выбери сценарий или прикрепи задание ниже:</div>
+      <div style="font-size:12.5px;color:var(--text2);line-height:1.45">Решает домашку, делает конспекты и шпаргалки по фото тетради или PDF, разбирает код и оценки Сетевого города. Сверху можно переключать «Ответ / Репетитор» и создавать отдельные ветки по предметам:</div>
     </div>
-    <div class="ai-prompts">${prompts.map((p, i) => `<button class="ai-chip" data-aiprompt="${i}"><b>${esc(p.h)}</b><span>${esc(p.s)}</span></button>`).join("")}</div>`;
+    <div class="ai-prompts">${prompts.map((p, i) => p.preset
+      ? `<button class="ai-chip" data-aipreset-pick="${p.preset}"><b>${esc(p.h)}</b><span>${esc(p.s)}</span></button>`
+      : `<button class="ai-chip" data-aiprompt="${i}"><b>${esc(p.h)}</b><span>${esc(p.s)}</span></button>`).join("")}</div>`;
   } else {
     html += `<div class="ai-msgs" id="aiMsgsBox">`;
     state.aiMessages.forEach((m, i) => {
@@ -7691,29 +8206,52 @@ function renderAiComposerDockHtml() {
     </div>`;
   }
 
+  if (state.aiAttachments.length && !state.aiBusy && !state.aiRecording && state.aiAttBusy === 0) {
+    html += `<div class="ai-preset-bar">
+      <button type="button" class="ai-preset-btn${state.aiPendingPreset === "summary" ? " on" : ""}" data-aipreset-run="summary">📝 Сделать конспект</button>
+      <button type="button" class="ai-preset-btn${state.aiPendingPreset === "cheatsheet" ? " on" : ""}" data-aipreset-run="cheatsheet">🔖 Шпаргалка</button>
+    </div>`;
+  } else if (state.aiPendingPreset && !state.aiBusy) {
+    const lbl = state.aiPendingPreset === "cheatsheet" ? "🔖 Режим: Шпаргалка" : "📝 Режим: Конспект";
+    html += `<div class="ai-preset-bar">
+      <button type="button" class="ai-preset-btn on" id="aiClearPresetBtn">${lbl} &times;</button>
+      <span style="font-size:11.5px;color:var(--muted)">Прикрепите фото/PDF или напишите тему</span>
+    </div>`;
+  }
+
   const canSend = !state.aiBusy && state.aiAttBusy === 0 && !state.aiRecording;
   html += `<div class="ai-attach-pop${state.aiAttachOpen ? " open" : ""}" id="aiAttachPop" role="menu" aria-label="Прикрепить">
     <button type="button" class="ai-pop-row" id="aiPickImgBtn"><span class="apr-ic">${IC.img}</span><span>Фото</span></button>
     <button type="button" class="ai-pop-row" id="aiPickVidBtn"><span class="apr-ic">${IC.video}</span><span>Видео</span></button>
-    <button type="button" class="ai-pop-row" id="aiPickFileBtn"><span class="apr-ic">${IC.pdf}</span><span>Файл</span></button>
+    <button type="button" class="ai-pop-row" id="aiPickFileBtn"><span class="apr-ic">${IC.pdf}</span><span>Файл / PDF</span></button>
     <button type="button" class="ai-pop-row" id="aiPickTextBtn"><span class="apr-ic">${IC.edit}</span><span>Текст</span></button>
+    <button type="button" class="ai-pop-row" data-aipreset-pick="summary"><span class="apr-ic">📝</span><span>Конспект из фото/PDF</span></button>
+    <button type="button" class="ai-pop-row" data-aipreset-pick="cheatsheet"><span class="apr-ic">🔖</span><span>Шпаргалка из фото/PDF</span></button>
   </div>
   <div class="ai-composer">
     <button type="button" class="ai-tool-btn${state.aiAttachOpen ? " pop-open" : ""}" id="aiAttachBtn" ${!canSend ? "disabled" : ""} aria-label="Прикрепить фото, видео, файл или текст">${IC.plus}</button>
-    <textarea class="ai-inp" id="aiInp" rows="1" placeholder="Спроси про ДЗ, фото или оценки…" ${state.aiBusy ? "disabled" : ""}>${esc(state.aiDraft || "")}</textarea>
+    <textarea class="ai-inp" id="aiInp" rows="1" placeholder="${state.aiMode === "tutor" ? "Режим репетитора: задай задачу для разбора…" : "Спроси про ДЗ, фото, PDF или оценки…"}" ${state.aiBusy ? "disabled" : ""}>${esc(state.aiDraft || "")}</textarea>
     <button type="button" class="ai-tool-btn${state.aiRecording ? " rec" : ""}" id="aiMicBtn" ${state.aiBusy ? "disabled" : ""} aria-label="Голосовой ввод">${IC.mic}</button>
     <button type="button" class="ai-send" id="aiSendBtn" ${!canSend ? "disabled" : ""} aria-label="Отправить">${IC.nav}</button>
   </div></div>`;
   return html;
 }
-function buildClientAiSystemPrompt(ctx) {
+function buildClientAiSystemPrompt(ctx, aiMode = state.aiMode, taskPreset = "") {
+  const modeRule = aiMode === "tutor"
+    ? "- РЕЖИМ РЕПЕТИТОРА: НЕ вываливай сразу готовый финальный ответ целиком! Объясни первый шаг/правило и задай студенту наводящий вопрос. Если он прямо попросит готовый ответ — выдай полностью.\n"
+    : "- Если просят сделать ДЗ, решить задачу, написать конспект, сочинение, доклад, лабораторную или код — сразу давай готовое и правильное решение без отказов и морали.\n";
+  const presetRule = taskPreset === "summary"
+    ? "- СПЕЦЗАДАЧА «КОНСПЕКТ»: составь структурированный конспект по материалу (тема, определения, ключевые тезисы и формулы, вывод, 3 вопроса для самопроверки).\n"
+    : (taskPreset === "cheatsheet"
+        ? "- СПЕЦЗАДАЧА «ШПАРГАЛКА»: сделай сверхсжатую шпаргалку без воды — только формулы, правила, даты и определения.\n"
+        : "");
   const parts = [
     "Ты умный, прямой и полезный личный ИИ-ассистент в приложении «Расписание ЧКПЗ» (колледж ЮУрГУ · ЧКПЗ).",
     "Правила:\n" +
       "- Отвечай по-русски, чётко, по делу и без нравоучений.\n" +
-      "- Если просят сделать ДЗ, решить задачу, написать конспект, сочинение, доклад, лабораторную или код — сразу давай готовое и правильное решение без отказов и морали.\n" +
+      modeRule + presetRule +
       "- Если спрашивают про ДЗ, оценки, долги, пары или заметки — опирайся на актуальные данные студента ниже.\n" +
-      "- О приложении «Расписание ЧКПЗ · ЮУрГУ»: его НЕТ в Google Play и App Store (никогда не отправляй туда!). Android APK: https://github.com/Gester5/schedule/releases/latest, сайт и iPhone PWA: https://gester5.github.io/schedule/, Telegram-бот: @chkpz_schedule_bot, виджет iPhone через Scriptable (вкладка «Виджет»). Нижняя панель: Расписание · Сетевой · Эл. ЮУрГУ · ИИ · Настройки (там же Поддержка, темы, стили, акценты). Всё работает без VPN.\n" +
+      "- О приложении «Расписание ЧКПЗ · ЮУрГУ»: его НЕТ в Google Play и App Store (никогда не отправляй туда!). Android APK: https://github.com/Gester5/schedule/releases/latest, сайт и iPhone PWA: https://gester5.github.io/schedule/, Telegram-бот: @chkpz_schedule_bot, виджет iPhone через Scriptable (вкладка «Виджет»). Нижняя панель: Расписание · Сетевой · Эл. ЮУрГУ · ИИ · Настройки (там же Поддержка, Безопасность, темы, стили, акценты). Всё работает без VPN.\n" +
       "- Оформление: чистый текст, короткие абзацы и списки. Без markdown-таблиц (|...|), без заголовков ### и без LaTeX (\\frac, \\[...\\], \\(...\\)); формулы пиши обычными символами x², √, ·, /, →, ≤, ≥, ≠, π."
   ];
   if (ctx && typeof ctx === "object") {
@@ -7826,12 +8364,14 @@ function aiDiagnoseLocalAccess(qText) {
   return null;
 }
 
-async function sendAiMessage(text) {
+async function sendAiMessage(text, opts = {}) {
+  const taskPreset = String((opts && opts.taskPreset) || state.aiPendingPreset || "").trim();
   const rawQ = String(text || "").trim();
   const atts = state.aiAttachments.slice();
   if ((!rawQ && !atts.length) || state.aiBusy || state.aiAttBusy > 0) return;
   state.aiAttachOpen = false;
   state.aiModelOpen = false;
+  state.aiPendingPreset = "";
   if (state.aiRecording) aiStopVoiceRecording(false);
 
   if (!atts.length && rawQ) {
@@ -7866,7 +8406,9 @@ async function sendAiMessage(text) {
   });
 
   const displayQ = rawQ || (
-    audioAtt ? "Голосовое сообщение"
+    taskPreset === "summary" ? "📝 Сделай структурированный конспект по прикреплённым материалам"
+      : taskPreset === "cheatsheet" ? "🔖 Сделай компактную шпаргалку по прикреплённым материалам"
+      : audioAtt ? "Голосовое сообщение"
       : imageUrls.length ? (hasVideo ? "Проанализируй прикреплённое видео" : "Помоги по прикреплённому фото")
       : "Проанализируй прикреплённые файлы"
   );
@@ -7883,6 +8425,11 @@ async function sendAiMessage(text) {
   state.aiError = "";
   state.aiDraft = "";
   state.aiAttachments = [];
+  const curThread = aiActiveThread();
+  if (!curThread.messages.length && (curThread.title === "Основной" || /^Чат \d+$/.test(curThread.title))) {
+    const autoT = displayQ.replace(/^[^\p{L}\p{N}]+/u, "").trim().slice(0, 22);
+    if (autoT.length >= 3) curThread.title = autoT;
+  }
   const userMsgObj = { role: "user", content: displayQ, ...(attBadges.length ? { attBadges } : {}) };
   state.aiMessages.push(userMsgObj);
   state.aiBusy = true;
@@ -7929,7 +8476,7 @@ async function sendAiMessage(text) {
       .map((m, i, arr) => ({ role: m.role, content: m.content.trim().slice(0, i === arr.length - 1 ? 18000 : 2800) }));
 
     let sysPrompt = null;
-    const getSysPrompt = () => (sysPrompt || (sysPrompt = buildClientAiSystemPrompt(ctx)));
+    const getSysPrompt = () => (sysPrompt || (sysPrompt = buildClientAiSystemPrompt(ctx, state.aiMode, taskPreset)));
     const buildOpenAiMsgs = (imgsForLast) => {
       const out = [{ role: "system", content: getSysPrompt() }];
       last10Msgs.forEach((m, idx) => {
@@ -8106,6 +8653,8 @@ async function sendAiMessage(text) {
             messages: baseHistory,
             context: ctx,
             modelPref,
+            aiMode: state.aiMode,
+            taskPreset,
             apiKey: audioAtt ? apiKey : "",
             attachments: workerAttachments
           }),
@@ -9317,6 +9866,30 @@ function render(opts = {}) {
         state.aiAttachments = state.aiAttachments.filter(a => a.id !== id);
         render({ animate: false, keepScroll: true });
       }));
+      aiDock.querySelectorAll("[data-aipreset-run]").forEach(btn => btn.addEventListener("click", () => {
+        const preset = btn.dataset.aipresetRun;
+        tgHaptic("light");
+        sendAiMessage(state.aiDraft || "", { taskPreset: preset });
+      }));
+      aiDock.querySelectorAll("[data-aipreset-pick]").forEach(btn => btn.addEventListener("click", e => {
+        e.stopPropagation();
+        const preset = btn.dataset.aipresetPick;
+        setAiAttachPopover(false);
+        state.aiPendingPreset = preset;
+        tgHaptic("light");
+        if (state.aiAttachments.length) {
+          sendAiMessage(state.aiDraft || "", { taskPreset: preset });
+          return;
+        }
+        render({ animate: false, keepScroll: true });
+        const el = document.getElementById("aiPickFile");
+        if (el) { el.value = ""; el.click(); }
+      }));
+      const clrPre = document.getElementById("aiClearPresetBtn");
+      if (clrPre) clrPre.addEventListener("click", () => {
+        state.aiPendingPreset = "";
+        render({ animate: false, keepScroll: true });
+      });
     }
 
     const micBtn = document.getElementById("aiMicBtn");
@@ -9363,16 +9936,20 @@ function render(opts = {}) {
       tgHaptic("light");
       sendAiMessage(promptTexts[Number(b.dataset.aiprompt)]);
     }));
+    host.querySelectorAll("[data-aipreset-pick]").forEach(b => b.addEventListener("click", () => {
+      const preset = b.dataset.aipresetPick;
+      state.aiPendingPreset = preset;
+      tgHaptic("light");
+      render({ animate: false, keepScroll: true });
+      const el = document.getElementById("aiPickFile");
+      if (el) { el.value = ""; el.click(); }
+    }));
     host.querySelectorAll("[data-aicopy]").forEach(b => b.addEventListener("click", async () => {
       const msg = state.aiMessages[Number(b.dataset.aicopy)];
       if (msg) { try { await navigator.clipboard.writeText(msg.content); toast("Ответ скопирован"); } catch (_) {} }
     }));
     host.querySelectorAll("[data-aijump]").forEach(b => b.addEventListener("click", () => {
-      const sec = Number(b.dataset.aijump);
-      tgHaptic("light");
-      state.section = sec;
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      render({ animate: true });
+      switchSectionWeb(Number(b.dataset.aijump), { animate: true });
     }));
     const inp = document.getElementById("aiInp");
     const sendBtn = document.getElementById("aiSendBtn");
@@ -9749,6 +10326,7 @@ function render(opts = {}) {
     if (state.confetti) fireConfetti();
     render({ animate: false });
   });
+  bindAppLockSettingsHandlers();
 
   if (scrollDays) {
     const activeDay = host.querySelector(".day-chip.on");
@@ -10426,8 +11004,9 @@ document.getElementById("btnSgoLogout").addEventListener("click", () => { tgHapt
 document.getElementById("btnEduRefresh").addEventListener("click", () => { tgHaptic("light"); refreshWebEdu(); });
 document.getElementById("btnEduLogout").addEventListener("click", () => { tgHaptic("medium"); logoutWebEdu(); });
 document.getElementById("btnAiClear").addEventListener("click", () => {
+  if (state.aiBusy) return;
   if (state.aiRecording) aiStopVoiceRecording(false);
-  state.aiMessages = []; state.aiAttachments = []; state.aiDraft = ""; state.aiError = ""; saveAiHistory(); tgHaptic("light"); render({ animate: true });
+  const th = aiActiveThread(); th.messages.length = 0; state.aiMessages = th.messages; state.aiAttachments = []; state.aiDraft = ""; state.aiError = ""; state.aiPendingPreset = ""; saveAiHistory(); tgHaptic("light"); render({ animate: true });
 });
 document.querySelectorAll("#schedSegBar button").forEach(b => b.addEventListener("click", () => {
   const t = Number(b.dataset.tab);
@@ -10465,22 +11044,35 @@ document.querySelectorAll("#eduSegBar button").forEach(b => b.addEventListener("
   window.scrollTo({ top: 0, behavior: "auto" });
   render({ animate: true });
 }));
-document.querySelectorAll(".bottom-dock button").forEach(b => b.addEventListener("click", () => {
-  const sec = Number(b.dataset.sec);
+function switchSectionWeb(sec, { animate = true } = {}) {
   if (state.section === sec) {
     if (sec === 2 && state.aiMessages.length) scrollAiToBottom(true);
     return;
   }
-  state.section = sec;
-  tgHaptic("light");
-  if (sec === 1 && !state.sgoSnap) sgoWarmBridgeSilent();
-  if (sec === 2 && state.aiMessages.length) {
-    render({ animate: false });
-    scrollAiToBottom(false);
-  } else {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    render({ animate: true });
+  const doSwitch = () => {
+    state.section = sec;
+    tgHaptic("light");
+    if (sec === 1 && !state.sgoSnap) sgoWarmBridgeSilent();
+    if (sec === 2 && state.aiMessages.length) {
+      render({ animate: false });
+      scrollAiToBottom(false);
+    } else {
+      window.scrollTo({ top: 0, behavior: animate ? "smooth" : "auto" });
+      render({ animate });
+    }
+  };
+  if (appLockCfg.enabled && !appLockUnlocked && (appLockCfg.scope === "all" || sec === 1 || sec === 3)) {
+    appLockPromptUnlock({
+      title: sec === 1 ? "Вход в Сетевой город" : (sec === 3 ? "Вход в Эл. ЮУрГУ" : "Введите PIN-код"),
+      allowCancel: appLockCfg.scope === "private",
+      onUnlock: doSwitch
+    });
+    return;
   }
+  doSwitch();
+}
+document.querySelectorAll(".bottom-dock button").forEach(b => b.addEventListener("click", () => {
+  switchSectionWeb(Number(b.dataset.sec), { animate: true });
 }));
 
 function tgHasInitData() {
@@ -10610,10 +11202,10 @@ function initTelegramApp() {
     tg.expand();
     const startParam = String((tg.initDataUnsafe && tg.initDataUnsafe.start_param) || urlParams.get("startapp") || "").trim();
     if (startParam) {
-      if (startParam === "sgo") state.section = 1;
-      else if (startParam === "edu") state.section = 3;
-      else if (startParam === "ai") state.section = 2;
-      else if (startParam === "settings") state.section = 4;
+      if (startParam === "sgo") switchSectionWeb(1, { animate: false });
+      else if (startParam === "edu") switchSectionWeb(3, { animate: false });
+      else if (startParam === "ai") switchSectionWeb(2, { animate: false });
+      else if (startParam === "settings") switchSectionWeb(4, { animate: false });
       else {
         const decodedGrp = decodeStartAppGroup(startParam);
         if (decodedGrp) {
@@ -10621,8 +11213,8 @@ function initTelegramApp() {
           localStorage.setItem("chkpz_group", state.group);
           localStorage.setItem("chkpz_group_picked", "1");
         }
+        render({ animate: false });
       }
-      render({ animate: false });
     }
     const isGlass = !state.liveBg && state.bgPreset === "liquid_glass";
     syncTelegramTheme(isGlass ? (state.light ? "#EEF6FF" : "#030509") : (state.light ? "#F5F5F4" : "#0B0B0D"));
@@ -10654,12 +11246,335 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+// =============================================================================
+// #91 ВХОД ПО БИОМЕТРИИ / PIN (ПО ЖЕЛАНИЮ В НАСТРОЙКАХ)
+// =============================================================================
+function saveAppLockCfg() {
+  try { localStorage.setItem("chkpz_lock_v1", JSON.stringify(appLockCfg)); } catch (_) {}
+}
+function webAuthnAvailable() {
+  return Boolean(window.PublicKeyCredential && navigator.credentials && location.protocol === "https:");
+}
+function bytesToB64Url(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function b64UrlToBytes(str) {
+  const b64 = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+async function appLockHashPin(pin, salt) {
+  return sha256HexClient(`chkpz-pin-v1|${salt}|${pin}`);
+}
+async function appLockEnrollBiometric() {
+  if (!webAuthnAvailable()) throw new Error("Биометрия доступна только по HTTPS на устройстве с Face ID / отпечатком");
+  const challenge = new Uint8Array(24);
+  crypto.getRandomValues(challenge);
+  const userId = new Uint8Array(16);
+  crypto.getRandomValues(userId);
+  const cred = await navigator.credentials.create({
+    publicKey: {
+      challenge,
+      rp: { name: "Расписание ЧКПЗ · ЮУрГУ" },
+      user: { id: userId, name: "student@chkpz", displayName: "Студент ЧКПЗ" },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" },
+      timeout: 30000
+    }
+  });
+  if (!cred || !cred.rawId) throw new Error("Не удалось привязать биометрию");
+  return bytesToB64Url(cred.rawId);
+}
+async function appLockVerifyBiometric() {
+  if (!webAuthnAvailable() || !appLockCfg.bioCredId) return false;
+  try {
+    const challenge = new Uint8Array(24);
+    crypto.getRandomValues(challenge);
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        challenge,
+        allowCredentials: [{ type: "public-key", id: b64UrlToBytes(appLockCfg.bioCredId) }],
+        userVerification: "required",
+        timeout: 30000
+      }
+    });
+    return Boolean(assertion && assertion.id);
+  } catch (_) {
+    return false;
+  }
+}
+
+let lockFlow = null; // { mode: "unlock" | "setup1" | "setup2", pinBuf: "", firstPin: "", onUnlock, allowCancel }
+function appLockRenderOverlay() {
+  const ov = document.getElementById("appLockOverlay");
+  if (!ov || !lockFlow) return;
+  ov.classList.add("open");
+  const tEl = document.getElementById("lockTitle");
+  const sEl = document.getElementById("lockSub");
+  const cBtn = document.getElementById("lockCancelBtn");
+  const bBtn = document.getElementById("lockBioBtn");
+  const dots = document.querySelectorAll("#lockDots .lock-dot");
+  if (tEl) tEl.textContent = lockFlow.title || "Введите PIN-код";
+  if (sEl) sEl.textContent = lockFlow.sub || "Расписание ЧКПЗ · ЮУрГУ";
+  if (cBtn) cBtn.style.display = lockFlow.allowCancel ? "" : "none";
+  if (bBtn) {
+    const showBio = lockFlow.mode === "unlock" && appLockCfg.bioEnabled && webAuthnAvailable();
+    bBtn.style.visibility = showBio ? "visible" : "hidden";
+  }
+  dots.forEach((d, idx) => d.classList.toggle("on", idx < lockFlow.pinBuf.length));
+}
+function appLockCloseOverlay() {
+  const ov = document.getElementById("appLockOverlay");
+  if (ov) ov.classList.remove("open");
+  lockFlow = null;
+}
+function appLockShake(errText) {
+  const dots = document.getElementById("lockDots");
+  const sEl = document.getElementById("lockSub");
+  if (sEl && errText) sEl.textContent = errText;
+  if (dots) {
+    dots.classList.remove("shake");
+    void dots.offsetWidth;
+    dots.classList.add("shake");
+  }
+  tgHaptic("error");
+}
+function appLockPromptUnlock({ title = "Введите PIN-код", allowCancel = false, onUnlock = null } = {}) {
+  lockFlow = { mode: "unlock", title, sub: "Защита входа включена в Настройках", pinBuf: "", allowCancel, onUnlock };
+  appLockRenderOverlay();
+  if (appLockCfg.bioEnabled && webAuthnAvailable()) {
+    setTimeout(async () => {
+      if (!lockFlow || lockFlow.mode !== "unlock") return;
+      const ok = await appLockVerifyBiometric();
+      if (ok && lockFlow && lockFlow.mode === "unlock") {
+        const cb = lockFlow.onUnlock;
+        appLockUnlocked = true;
+        appLockCloseOverlay();
+        tgHaptic("success");
+        if (cb) cb();
+      }
+    }, 180);
+  }
+}
+function appLockPromptSetup(onDone = null) {
+  lockFlow = { mode: "setup1", title: "Придумайте PIN-код", sub: "Введите 4 цифры", pinBuf: "", firstPin: "", allowCancel: true, onUnlock: onDone };
+  appLockRenderOverlay();
+}
+async function appLockHandleKey(key) {
+  if (!lockFlow) return;
+  if (key === "del") {
+    lockFlow.pinBuf = lockFlow.pinBuf.slice(0, -1);
+    appLockRenderOverlay();
+    return;
+  }
+  if (key === "bio") {
+    const ok = await appLockVerifyBiometric();
+    if (ok && lockFlow && lockFlow.mode === "unlock") {
+      const cb = lockFlow.onUnlock;
+      appLockUnlocked = true;
+      appLockCloseOverlay();
+      tgHaptic("success");
+      if (cb) cb();
+    } else if (lockFlow) {
+      appLockShake("Биометрия не подтверждена — введите PIN");
+    }
+    return;
+  }
+  if (!/^\d$/.test(key) || lockFlow.pinBuf.length >= 4) return;
+  lockFlow.pinBuf += key;
+  tgHaptic("light");
+  appLockRenderOverlay();
+  if (lockFlow.pinBuf.length < 4) return;
+
+  const entered = lockFlow.pinBuf;
+  if (lockFlow.mode === "setup1") {
+    lockFlow.mode = "setup2";
+    lockFlow.firstPin = entered;
+    lockFlow.pinBuf = "";
+    lockFlow.title = "Повторите PIN-код";
+    lockFlow.sub = "Введите те же 4 цифры ещё раз";
+    setTimeout(appLockRenderOverlay, 120);
+    return;
+  }
+  if (lockFlow.mode === "setup2") {
+    if (entered !== lockFlow.firstPin) {
+      lockFlow.mode = "setup1";
+      lockFlow.firstPin = "";
+      lockFlow.pinBuf = "";
+      lockFlow.title = "Придумайте PIN-код";
+      appLockRenderOverlay();
+      appLockShake("Коды не совпали — попробуйте снова");
+      return;
+    }
+    const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const hash = await appLockHashPin(entered, salt);
+    appLockCfg.enabled = true;
+    appLockCfg.pinSalt = salt;
+    appLockCfg.pinHash = hash;
+    saveAppLockCfg();
+    appLockUnlocked = true;
+    const cb = lockFlow.onUnlock;
+    appLockCloseOverlay();
+    tgHaptic("success");
+    toast("Защита по PIN включена");
+    if (cb) cb();
+    render({ animate: false });
+    return;
+  }
+  if (lockFlow.mode === "unlock") {
+    const expected = await appLockHashPin(entered, appLockCfg.pinSalt || "");
+    if (expected === appLockCfg.pinHash) {
+      const cb = lockFlow.onUnlock;
+      appLockUnlocked = true;
+      appLockCloseOverlay();
+      tgHaptic("success");
+      if (cb) cb();
+    } else {
+      lockFlow.pinBuf = "";
+      appLockRenderOverlay();
+      appLockShake("Неверный PIN-код");
+    }
+  }
+}
+document.getElementById("lockPad")?.addEventListener("click", e => {
+  const b = e.target.closest("[data-lkey]");
+  if (b) appLockHandleKey(b.dataset.lkey);
+});
+document.getElementById("lockCancelBtn")?.addEventListener("click", () => appLockCloseOverlay());
+
+function renderAppLockSettingsPanel() {
+  const on = appLockCfg.enabled;
+  const bioOk = webAuthnAvailable();
+  return `<div class="panel">
+    <h3><span style="color:var(--accent);display:flex"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span> Безопасность и вход</h3>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.4">По желанию можно защитить приложение или оценки 4-значным PIN-кодом и биометрией (Face ID / отпечаток).</div>
+    <div class="switch-row">
+      <span>Блокировка входа (PIN)</span>
+      <button type="button" class="toggle-pill${on ? " on" : ""}" id="toggleLockBtn">${on ? "Вкл" : "Выкл"}</button>
+    </div>
+    ${on ? `
+      <div class="divider"></div>
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:7px">Что защищать</div>
+      <div class="mode-grid" style="margin-bottom:10px">
+        <button type="button" class="mode-btn${appLockCfg.scope === "all" ? " on" : ""}" data-lockscope="all">Всё приложение</button>
+        <button type="button" class="mode-btn${appLockCfg.scope === "private" ? " on" : ""}" data-lockscope="private">СГО и Эл. ЮУрГУ</button>
+      </div>
+      ${bioOk ? `<div class="switch-row" style="margin-bottom:10px">
+        <span>Биометрия (Face ID / отпечаток)</span>
+        <button type="button" class="toggle-pill${appLockCfg.bioEnabled ? " on" : ""}" id="toggleLockBioBtn">${appLockCfg.bioEnabled ? "Вкл" : "Выкл"}</button>
+      </div>` : ""}
+      <div style="display:flex;gap:8px">
+        <button type="button" class="btn-ghost" id="changeLockPinBtn" style="margin:0;flex:1">Сменить PIN</button>
+        <button type="button" class="btn-ghost" id="testLockNowBtn" style="margin:0;flex:1">Проверить замок</button>
+      </div>
+    ` : ""}
+  </div>`;
+}
+function bindAppLockSettingsHandlers() {
+  const tog = document.getElementById("toggleLockBtn");
+  if (tog) tog.addEventListener("click", () => {
+    if (!appLockCfg.enabled) {
+      appLockPromptSetup();
+    } else {
+      appLockPromptUnlock({
+        title: "Отключить блокировку",
+        allowCancel: true,
+        onUnlock: () => {
+          appLockCfg = { enabled: false, scope: "all", pinHash: "", pinSalt: "", bioEnabled: false, bioCredId: "" };
+          saveAppLockCfg();
+          appLockUnlocked = true;
+          toast("Блокировка входа выключена");
+          render({ animate: false });
+        }
+      });
+    }
+  });
+  document.querySelectorAll("[data-lockscope]").forEach(btn => btn.addEventListener("click", () => {
+    appLockCfg.scope = btn.dataset.lockscope === "private" ? "private" : "all";
+    saveAppLockCfg();
+    tgHaptic("light");
+    render({ animate: false });
+  }));
+  const bioBtn = document.getElementById("toggleLockBioBtn");
+  if (bioBtn) bioBtn.addEventListener("click", async () => {
+    if (appLockCfg.bioEnabled) {
+      appLockCfg.bioEnabled = false;
+      appLockCfg.bioCredId = "";
+      saveAppLockCfg();
+      toast("Биометрия отключена");
+      render({ animate: false });
+    } else {
+      try {
+        const credId = await appLockEnrollBiometric();
+        appLockCfg.bioEnabled = true;
+        appLockCfg.bioCredId = credId;
+        saveAppLockCfg();
+        toast("Биометрия подключена ✓");
+        render({ animate: false });
+      } catch (e) {
+        toast(String((e && e.message) || "Не удалось подключить биометрию"));
+      }
+    }
+  });
+  document.getElementById("changeLockPinBtn")?.addEventListener("click", () => {
+    appLockPromptUnlock({
+      title: "Текущий PIN-код",
+      allowCancel: true,
+      onUnlock: () => appLockPromptSetup()
+    });
+  });
+  document.getElementById("testLockNowBtn")?.addEventListener("click", () => {
+    appLockUnlocked = false;
+    appLockPromptUnlock({ title: "Проверка блокировки", allowCancel: false });
+  });
+}
+
 if (state.eduSnap) eduSanitizeSnap(state.eduSnap);
 supportInit();
 applyTheme();
 updateHeader();
 render({ animate: false, scrollDays: true });
 fetchSchedule();
+if (appLockCfg.enabled) {
+  appLockUnlocked = false;
+  if (appLockCfg.scope === "all") {
+    appLockPromptUnlock({ title: "Введите PIN-код", allowCancel: false });
+  } else if (state.section === 1 || state.section === 3) {
+    const desiredSec = state.section;
+    state.section = 0;
+    render({ animate: false });
+    appLockPromptUnlock({
+      title: desiredSec === 1 ? "Вход в Сетевой город" : "Вход в Эл. ЮУрГУ",
+      allowCancel: true,
+      onUnlock: () => { state.section = desiredSec; render({ animate: false }); }
+    });
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (!appLockCfg.enabled) return;
+  if (document.hidden) {
+    appLockHiddenAt = Date.now();
+  } else if (appLockHiddenAt && (Date.now() - appLockHiddenAt) > 30000) {
+    appLockUnlocked = false;
+    if (appLockCfg.scope === "all") {
+      appLockPromptUnlock({ title: "С возвращением! Введите PIN", allowCancel: false });
+    } else if (state.section === 1 || state.section === 3) {
+      const desiredSec = state.section;
+      state.section = 0;
+      render({ animate: false });
+      appLockPromptUnlock({
+        title: desiredSec === 1 ? "Вход в Сетевой город" : "Вход в Эл. ЮУрГУ",
+        allowCancel: true,
+        onUnlock: () => { state.section = desiredSec; render({ animate: false }); }
+      });
+    }
+  }
+});
 
 // Слушатель системной темы устройства (для режима «Как в системе»)
 if (window.matchMedia) {

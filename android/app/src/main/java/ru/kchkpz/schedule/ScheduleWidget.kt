@@ -198,6 +198,7 @@ class ScheduleWidget : AppWidgetProvider() {
 
         fun draw(context: Context, note: String? = null, loading: Boolean = false) {
             try {
+            BellCountdownWidget.draw(context)
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, ScheduleWidget::class.java))
             if (ids.isEmpty()) return

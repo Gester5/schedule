@@ -7,7 +7,7 @@
 // 3. Запустите один раз — откроется расписание, где можно выбрать группу, тему и посмотреть превью.
 // 4. Добавьте виджет Scriptable на экран «Домой» (2×2, 4×2, 4×4, iPad 8×4) или экран блокировки
 //    → удерживайте виджет → «Изменить виджет» → Script: «Расписание ЧКПЗ».
-//    (В поле Parameter можно указать группу и опции, например: «182», «285 завтра», «182 светлая».)
+//    (В поле Parameter можно указать группу и опции, например: «182», «182 звонок», «285 завтра», «182 светлая».)
 
 const DATA_MIRRORS = [
   "https://gester5.github.io/schedule/schedule.json",
@@ -24,8 +24,8 @@ const SCRIPT_URLS = [
 ];
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "3.0.7";
-const SCRIPT_CODE = 53;
+const SCRIPT_VERSION = "3.1.0";
+const SCRIPT_CODE = 54;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000;
 
 const ACCENTS = [
@@ -126,7 +126,7 @@ function setActiveDayOffset(offset, todayIso) {
 }
 
 function parseWidgetParameter(raw) {
-  const res = { group: "", dayOffset: null, themeOverride: null, compactOverride: null };
+  const res = { group: "", dayOffset: null, themeOverride: null, compactOverride: null, bellMode: null };
   const txt = String(raw || "").trim();
   if (!txt) return res;
   const grpMatch = txt.match(/\b(\d{3}[а-яa-z]?)\b/i);
@@ -143,6 +143,7 @@ function parseWidgetParameter(raw) {
   else if (low.includes("темн") || low.includes("тёмн") || low.includes("dark") || low.includes("oled")) res.themeOverride = "dark";
 
   if (low.includes("компакт") || low.includes("compact")) res.compactOverride = true;
+  if (low.includes("звонок") || low.includes("bell") || low.includes("таймер") || low.includes("countdown")) res.bellMode = true;
   return res;
 }
 
@@ -1579,7 +1580,112 @@ function buildExtraLargeWidget(v, data, pal, cfg, tapUrl) {
   return w;
 }
 
-function buildWidget(v, family, pal, cfg, data, forceCompact) {
+/** Компактный режим «До звонка» (2×2): крупный живой таймер до конца пары, шкала прогресса и кабинет. */
+function buildBellCountdownWidget(v, pal, tapUrl) {
+  const w = new ListWidget();
+  w.url = tapUrl;
+  w.refreshAfterDate = v.nextRefreshDate;
+  applyBackground(w, pal);
+  w.setPadding(12, 13, 11, 13);
+
+  const l = v.lessons.length ? (v.lessons[v.focusIdx] || v.lessons[0]) : null;
+  const st = v.status;
+
+  // Верхняя строка: статус + кабинет/группа
+  const top = w.addStack();
+  top.layoutHorizontally();
+  top.centerAlignContent();
+  const badgeTxt = !l
+    ? (v.relative ? v.relative.charAt(0).toUpperCase() + v.relative.slice(1) : v.weekdayShort)
+    : (st && st.kind === "NOW") ? `Идёт ${l.n}-я пара`
+    : (st && (st.kind === "BREAK" || st.kind === "RECESS")) ? "Перемена"
+    : (st && st.kind === "BEFORE") ? `До ${l.n}-й пары`
+    : (st && st.kind === "DONE") ? "На сегодня всё"
+    : `${v.relative ? v.relative.charAt(0).toUpperCase() + v.relative.slice(1) : v.weekdayShort} · ${l.n}-я`;
+  const bT = top.addText(badgeTxt);
+  bT.font = Font.semiboldSystemFont(10.5);
+  bT.textColor = pal.accent;
+  bT.lineLimit = 1;
+  bT.minimumScaleFactor = 0.8;
+  top.addSpacer();
+
+  const rmTxt = (l && l.room && (!st || st.kind !== "DONE")) ? `каб. ${l.room}` : v.group;
+  const rmPill = top.addStack();
+  rmPill.backgroundColor = pal.pill;
+  rmPill.borderColor = pal.border;
+  rmPill.borderWidth = 0.8;
+  rmPill.cornerRadius = 5;
+  rmPill.setPadding(1.5, 5, 1.5, 5);
+  const rmT = rmPill.addText(rmTxt);
+  rmT.font = monoFont(9.5, true);
+  rmT.textColor = pal.text2;
+  rmT.lineLimit = 1;
+
+  w.addSpacer(6);
+
+  // Главный крупный таймер до звонка
+  const hasLiveTimer = Boolean(l && st && st.targetDate && (st.useTimer || st.useRelative) && st.kind !== "DONE");
+  if (hasLiveTimer) {
+    const dt = w.addDate(st.targetDate);
+    if (st.useTimer) dt.applyTimerStyle();
+    else dt.applyRelativeStyle();
+    dt.font = monoFont(24, true);
+    dt.textColor = (st.kind === "NOW" || st.kind === "BREAK" || st.kind === "RECESS") ? pal.accent : pal.text;
+    dt.lineLimit = 1;
+    dt.minimumScaleFactor = 0.65;
+  } else {
+    const bigTxt = !l ? "Пар нет" : (st && st.kind === "DONE") ? "Пары всё" : (l.startText || "—");
+    const bigT = w.addText(bigTxt);
+    bigT.font = monoFont(22, true);
+    bigT.textColor = pal.text;
+    bigT.lineLimit = 1;
+    bigT.minimumScaleFactor = 0.72;
+  }
+
+  if (l && st && st.endLabel && st.kind !== "DONE") {
+    const eT = w.addText(st.endLabel);
+    eT.font = monoFont(10, false);
+    eT.textColor = pal.muted;
+    eT.lineLimit = 1;
+  }
+
+  w.addSpacer(4);
+
+  // Предмет
+  const subjTxt = !l ? (v.message || "Выходной") : (st && st.kind === "DONE") ? "Можно отдыхать" : l.subject;
+  const subjT = w.addText(subjTxt);
+  subjT.font = Font.semiboldSystemFont(12);
+  subjT.textColor = pal.text;
+  subjT.lineLimit = 2;
+  subjT.minimumScaleFactor = 0.82;
+
+  // Шкала прогресса
+  if (st && st.progress >= 0) {
+    w.addSpacer(6);
+    const bw = safeBarWidth("small");
+    const barImg = w.addImage(drawProgressBar(st.progress, bw, 4, pal));
+    barImg.imageSize = new Size(bw, 4);
+  }
+
+  w.addSpacer();
+
+  // Следующая пара снизу
+  if (v.nextIdx >= 0 && v.lessons[v.nextIdx] && (!st || st.kind !== "DONE")) {
+    const nl = v.lessons[v.nextIdx];
+    const fT = w.addText(`Далее: ${nl.n}. ${nl.subject}${nl.room ? " · " + nl.room : ""}`);
+    fT.font = Font.mediumSystemFont(9.5);
+    fT.textColor = pal.muted;
+    fT.lineLimit = 1;
+  } else if (l && st && st.kind !== "DONE") {
+    const fT = w.addText(`${v.weekdayShort}, ${v.dateShort} · гр. ${v.group}`);
+    fT.font = Font.mediumSystemFont(9.5);
+    fT.textColor = pal.dim;
+    fT.lineLimit = 1;
+  }
+  return w;
+}
+
+function buildWidget(v, family, pal, cfg, data, forceCompact, bellMode) {
   if (family === "accessoryRectangular") return buildLockRectangular(v);
   if (family === "accessoryInline") return buildLockInline(v);
   if (family === "accessoryCircular") return buildLockCircular(v);
@@ -1589,7 +1695,10 @@ function buildWidget(v, family, pal, cfg, data, forceCompact) {
     ? makeScriptUrl({ action: "menu", group: v.group })
     : openPwaUrl(v.group);
 
-  if (family === "small") return buildSmallWidget(v, pal, tapUrl);
+  if (family === "small") {
+    if (bellMode === true || (bellMode !== false && cfg && cfg.smallBellMode)) return buildBellCountdownWidget(v, pal, tapUrl);
+    return buildSmallWidget(v, pal, tapUrl);
+  }
   if (family === "large") return buildLargeWidget(v, pal, cfg, tapUrl);
   if (family === "extraLarge") return buildExtraLargeWidget(v, data, pal, cfg, tapUrl);
   return buildMediumWidget(v, pal, cfg, tapUrl, forceCompact);
@@ -1732,6 +1841,7 @@ async function pickStyleInteractive() {
 async function previewWidgetPicker(v, pal, cfg, data) {
   const a = new Alert();
   a.title = "Превью виджета";
+  a.addAction("До звонка (2×2 таймер)");
   a.addAction("Маленький (2×2)");
   a.addAction("Средний (4×2)");
   a.addAction("Большой (4×4)");
@@ -1740,12 +1850,13 @@ async function previewWidgetPicker(v, pal, cfg, data) {
   a.addAction("Экран блокировки (круг)");
   a.addCancelAction("Отмена");
   const idx = await a.presentSheet();
-  if (idx === 0) await buildWidget(v, "small", pal, cfg, data).presentSmall();
-  else if (idx === 1) await buildWidget(v, "medium", pal, cfg, data).presentMedium();
-  else if (idx === 2) await buildWidget(v, "large", pal, cfg, data).presentLarge();
-  else if (idx === 3) await buildWidget(v, "accessoryRectangular", pal, cfg, data).presentAccessoryRectangular();
-  else if (idx === 4) await buildWidget(v, "accessoryInline", pal, cfg, data).presentAccessoryInline();
-  else if (idx === 5) await buildWidget(v, "accessoryCircular", pal, cfg, data).presentAccessoryCircular();
+  if (idx === 0) await buildWidget(v, "small", pal, cfg, data, false, true).presentSmall();
+  else if (idx === 1) await buildWidget(v, "small", pal, cfg, data, false, false).presentSmall();
+  else if (idx === 2) await buildWidget(v, "medium", pal, cfg, data).presentMedium();
+  else if (idx === 3) await buildWidget(v, "large", pal, cfg, data).presentLarge();
+  else if (idx === 4) await buildWidget(v, "accessoryRectangular", pal, cfg, data).presentAccessoryRectangular();
+  else if (idx === 5) await buildWidget(v, "accessoryInline", pal, cfg, data).presentAccessoryInline();
+  else if (idx === 6) await buildWidget(v, "accessoryCircular", pal, cfg, data).presentAccessoryCircular();
 }
 
 async function runInteractiveDashboard(initialData, initialOffline, initialSyncMs, initialGroup, autoUpd) {
@@ -1873,6 +1984,12 @@ async function runInteractiveDashboard(initialData, initialOffline, initialSyncM
       await previewWidgetPicker(curV, curPal, curCfg, data);
     });
 
+    addMenuRow("Режим виджета 2×2", cfg.smallBellMode ? "До звонка (крупный таймер)" : "Обычная карточка пары", async () => {
+      saveCfg({ smallBellMode: !cfg.smallBellMode });
+      populate();
+      table.reload();
+    });
+
     addMenuRow("Расписание звонков", "Будни, среда (кл. час), суббота", async () => {
       await showBellsTable();
     });
@@ -1939,7 +2056,7 @@ if (config.runsInWidget) {
   const pal = makePalette(cfgInit, parsedParam.themeOverride);
   const dayOffset = parsedParam.dayOffset !== null ? parsedParam.dayOffset : getActiveDayOffset(cfgInit, todayIsoNow);
   const view = resolveView(data, activeGroup, dayOffset, offline, syncMs);
-  const widget = buildWidget(view, config.widgetFamily || "medium", pal, cfgInit, data, parsedParam.compactOverride);
+  const widget = buildWidget(view, config.widgetFamily || "medium", pal, cfgInit, data, parsedParam.compactOverride, parsedParam.bellMode);
   Script.setWidget(widget);
   Script.complete();
 } else {

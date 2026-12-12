@@ -514,6 +514,18 @@ class MainActivity : Activity() {
         rootView.post { maybeShowFirstLaunchGroupPicker() }
         refreshNow()
         supportUi.pollSilentlyOnStart()
+        if (AppLock.needsSectionUnlock(this, mainSection)) {
+            if (AppLock.scope(this) == "private") {
+                mainSection = 0
+                updateBottomDock(animate = false)
+                updateTabBar()
+                updateSectionChrome()
+                updateHeader()
+                renderCurrentTab(animate = false)
+            } else {
+                AppLock.ensureUnlocked(this, pal, { v -> haptic(v) }, allowCancel = false, subtitle = "Введите PIN или подтвердите биометрией") {}
+            }
+        }
         if (Updater.autoCheckEnabled(this)) {
             checkForUpdates(silent = true)
         }
@@ -521,6 +533,15 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        AppLock.onAppResumed(this, pal) { v -> haptic(v) }
+        if (AppLock.needsSectionUnlock(this, mainSection) && AppLock.scope(this) == "private") {
+            mainSection = 0
+            updateBottomDock(animate = false)
+            updateTabBar()
+            updateSectionChrome()
+            updateHeader()
+            renderCurrentTab(animate = false)
+        }
         // Если включена авто-тема (система / время суток) и режим сменился — плавно перекрашиваем UI
         if (pal.light != Theme.current(this).light) {
             applyChromeTheme()
@@ -542,6 +563,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        AppLock.onAppPaused()
         liveBgView.setRunning(false)
         uiHandler.removeCallbacks(liveTick)
         if (::supportUi.isInitialized) supportUi.onSectionClosed()
@@ -563,6 +585,7 @@ class MainActivity : Activity() {
         uiHandler.removeCallbacks(liveTick)
         if (::aiUi.isInitialized) aiUi.release()
         if (::supportUi.isInitialized) supportUi.release()
+        AppLock.dismissActive()
     }
 
     @Suppress("DEPRECATION")
@@ -730,6 +753,7 @@ class MainActivity : Activity() {
         }
         for (intent in candidates) {
             try {
+                AppLock.suppressRelockBriefly()
                 startActivityForResult(intent, REQ_AI_ATTACH)
                 return
             } catch (_: Exception) {}
@@ -777,6 +801,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun pickBackgroundPhoto() {
         try {
+            AppLock.suppressRelockBriefly()
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "image/*"
@@ -784,6 +809,7 @@ class MainActivity : Activity() {
             startActivityForResult(intent, REQ_PICK_BG)
         } catch (_: Exception) {
             try {
+                AppLock.suppressRelockBriefly()
                 startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), REQ_PICK_BG)
             } catch (_: Exception) {
                 Toast.makeText(this, "Не удалось открыть галерею", Toast.LENGTH_SHORT).show()
@@ -1208,6 +1234,18 @@ class MainActivity : Activity() {
             if (target == 2 && aiUi.messages.isNotEmpty()) scrollAiToBottom(smooth = true)
             return
         }
+        if (AppLock.needsSectionUnlock(this, target)) {
+            AppLock.ensureUnlocked(
+                act = this,
+                pal = pal,
+                haptic = { v -> haptic(v) },
+                allowCancel = AppLock.scope(this) == "private",
+                subtitle = if (target == 1) "Доступ к Сетевому городу" else if (target == 3) "Доступ к Эл. ЮУрГУ" else "Подтвердите вход"
+            ) {
+                switchMainSection(target)
+            }
+            return
+        }
         haptic(bottomDock)
         if (mainSection == 2 && ::aiUi.isInitialized) {
             aiUi.closeOverlays()
@@ -1401,6 +1439,7 @@ class MainActivity : Activity() {
         val snap = sgoSnapshot
         if (snap == null) return
         sgoReportsUi.reset()
+        sgoUi.clearGroupBenchCache()
         if (snap.isDemo) {
             sgoSnapshot = NetSchoolStore.loadSnapshot(this)
             sgoLoginError = null
@@ -3754,7 +3793,50 @@ class MainActivity : Activity() {
         })
         attachPressScale(pinBtn)
         pinBtn.setOnClickListener { requestPinWidget() }
-        root.addView(pinBtn, lpMatchWrap(bottom = dp(14)))
+        root.addView(pinBtn, lpMatchWrap(bottom = dp(10)))
+
+        // #81: Компактный виджет «До звонка» (2×1 / 2×2)
+        val bellCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = pal.ripple(pal.box(
+                if (CustomBg.hasActiveAppBackdrop(this@MainActivity)) pal.surfaceSoft else pal.surface,
+                pal.border,
+                16f,
+                density
+            ))
+            setPadding(dp(14), dp(12), dp(12), dp(12))
+            isClickable = true
+            isFocusable = true
+        }
+        bellCard.addView(iconView(R.drawable.ic_clock, 20, pal.accent))
+        val bellInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(11), 0, dp(8), 0)
+        }
+        bellInfo.addView(TextView(this).apply {
+            text = "Виджет «До звонка» (2×1 / 2×2)"
+            textSize = 13.5f
+            setTextColor(pal.text)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        })
+        bellInfo.addView(TextView(this).apply {
+            text = "Крупные минуты до конца пары, шкала и кабинет"
+            textSize = 11.5f
+            setTextColor(pal.muted)
+        })
+        bellCard.addView(bellInfo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bellCard.addView(TextView(this).apply {
+            text = "Добавить"
+            textSize = 12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(pal.accent)
+            background = pal.box(pal.accentAlpha(if (pal.light) 0x16 else 0x22), pal.accentAlpha(0x52), 10f, density)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+        })
+        attachPressScale(bellCard)
+        bellCard.setOnClickListener { haptic(it); requestPinBellWidget() }
+        root.addView(bellCard, lpMatchWrap(bottom = dp(14)))
 
         // Карточка параметров виджета
         val panelFill = if (CustomBg.hasActiveAppBackdrop(this)) pal.surfaceSoft else pal.surface
@@ -4413,6 +4495,14 @@ class MainActivity : Activity() {
         panel.addView(confRow, lpMatchWrap())
 
         root.addView(panel, lpMatchWrap(bottom = dp(14)))
+
+        // 1.5 КАРТОЧКА: БЕЗОПАСНОСТЬ И ВХОД (PIN / биометрия, по желанию)
+        root.addView(
+            AppLock.buildSettingsCard(this, pal, panelFill, { v -> haptic(v) }) {
+                renderCurrentTab(animate = false)
+            },
+            lpMatchWrap(bottom = dp(14))
+        )
 
         // 2. КАРТОЧКА: СТАТИСТИКА И QR-КОД ДЛЯ ОДНОГРУППНИКОВ
         root.addView(buildExtrasPanel(), lpMatchWrap(bottom = dp(14)))
@@ -5790,6 +5880,20 @@ class MainActivity : Activity() {
             Toast.makeText(
                 this,
                 "Удерживайте пустое место на рабочем столе → Виджеты → Расписание ЧКПЗ",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun requestPinBellWidget() {
+        val mgr = AppWidgetManager.getInstance(this)
+        val provider = ComponentName(this, BellCountdownWidget::class.java)
+        if (mgr.isRequestPinAppWidgetSupported) {
+            mgr.requestPinAppWidget(provider, null, null)
+        } else {
+            Toast.makeText(
+                this,
+                "Удерживайте пустое место на рабочем столе → Виджеты → До звонка · ЧКПЗ",
                 Toast.LENGTH_LONG
             ).show()
         }

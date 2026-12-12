@@ -107,6 +107,13 @@ data class AiModelSpec(
     val title: String
 )
 
+data class AiThread(
+    val id: String,
+    var title: String,
+    var updatedAt: Long,
+    val messages: ArrayList<AiChatMsg> = ArrayList()
+)
+
 private class MicIconDrawable(
     private val strokeColor: Int,
     private val strokeWidthRatio: Float = 2f / 24f
@@ -278,13 +285,17 @@ class AiAssistantUi(
         private const val OPENROUTER_FREE_MODEL = "openrouter/free"
         private const val POLLINATIONS_FAST_MODEL = "openai-fast"
         private const val POLLINATIONS_STD_MODEL = "openai"
-        private const val APP_USER_AGENT = "chkpz-schedule-android/3.0.7"
+        private const val APP_USER_AGENT = "chkpz-schedule-android/3.1.0"
         private const val WORKER_COOLDOWN_MS = 45_000L
         @Volatile private var workerBlockedUntilMs: Long = 0L
         private const val PREFS = "chkpz_ai_prefs"
         private const val KEY_HISTORY = "history_v1"
+        private const val KEY_THREADS = "threads_v1"
+        private const val KEY_ACTIVE_THREAD = "active_thread_v1"
+        private const val KEY_AI_MODE = "ai_mode"
         private const val KEY_API_KEY = "user_api_key"
         private const val KEY_MODEL_PREF = "model_pref"
+        private const val MAX_THREADS = 12
 
         private const val MAX_ATTACHMENTS = 10
         private const val MAX_IMAGE_DIM = 1024
@@ -314,6 +325,9 @@ class AiAssistantUi(
 
     val messages = ArrayList<AiChatMsg>()
     val pendingAttachments = ArrayList<AiAttachment>()
+    private val threads = ArrayList<AiThread>()
+    private var activeThreadId: String = "main"
+    private var pendingPreset: String = "" // "" | "summary" | "cheatsheet"
 
     var busy: Boolean = false
         private set
@@ -392,6 +406,113 @@ class AiAssistantUi(
         else -> "Qwen 3.8 27B"
     }
 
+    // #41: Режим ИИ («direct» — готовый ответ / «tutor» — пошаговый репетитор)
+    fun aiMode(): String {
+        val raw = act.getSharedPreferences(PREFS, 0).getString(KEY_AI_MODE, "direct") ?: "direct"
+        return if (raw == "tutor") "tutor" else "direct"
+    }
+
+    fun setAiMode(mode: String) {
+        val clean = if (mode == "tutor") "tutor" else "direct"
+        act.getSharedPreferences(PREFS, 0).edit().putString(KEY_AI_MODE, clean).apply()
+    }
+
+    // #42: Несколько отдельных чатов/веток ИИ
+    private fun activeThread(): AiThread {
+        val existing = threads.firstOrNull { it.id == activeThreadId }
+        if (existing != null) return existing
+        if (threads.isEmpty()) {
+            threads.add(AiThread("main", "Основной", System.currentTimeMillis()))
+        }
+        activeThreadId = threads.first().id
+        return threads.first()
+    }
+
+    private fun syncMessagesFromActiveThread() {
+        val t = activeThread()
+        messages.clear()
+        messages.addAll(t.messages)
+    }
+
+    private fun syncMessagesToActiveThread() {
+        val t = activeThread()
+        t.messages.clear()
+        t.messages.addAll(messages)
+        t.updatedAt = System.currentTimeMillis()
+    }
+
+    fun createNewThread() {
+        if (busy || isRecording) return
+        syncMessagesToActiveThread()
+        val id = "t_${System.currentTimeMillis()}_${(100..999).random()}"
+        val num = threads.size + 1
+        val title = if (num == 1) "Основной" else "Чат $num"
+        threads.add(0, AiThread(id, title, System.currentTimeMillis()))
+        while (threads.size > MAX_THREADS) {
+            threads.removeAt(threads.lastIndex)
+        }
+        activeThreadId = id
+        pendingAttachments.clear()
+        thumbCache.clear()
+        pendingPreset = ""
+        draftText = ""
+        errorMsg = null
+        syncMessagesFromActiveThread()
+        saveHistory()
+        onStateChanged()
+    }
+
+    fun switchThread(id: String) {
+        if (busy || isRecording || id == activeThreadId) return
+        if (threads.none { it.id == id }) return
+        syncMessagesToActiveThread()
+        activeThreadId = id
+        pendingAttachments.clear()
+        thumbCache.clear()
+        pendingPreset = ""
+        draftText = ""
+        errorMsg = null
+        syncMessagesFromActiveThread()
+        saveHistory()
+        onStateChanged()
+        onScrollBottom()
+    }
+
+    fun deleteThread(id: String) {
+        if (busy || isRecording) return
+        if (threads.size <= 1) {
+            clearHistory()
+            return
+        }
+        val idx = threads.indexOfFirst { it.id == id }
+        if (idx < 0) return
+        val wasActive = (id == activeThreadId)
+        threads.removeAt(idx)
+        if (wasActive) {
+            activeThreadId = threads.first().id
+            pendingAttachments.clear()
+            thumbCache.clear()
+            pendingPreset = ""
+            draftText = ""
+            errorMsg = null
+            syncMessagesFromActiveThread()
+        }
+        saveHistory()
+        onStateChanged()
+    }
+
+    fun activatePresetAndPick(preset: String) {
+        if (busy || isRecording) return
+        pendingPreset = preset
+        errorMsg = null
+        if (pendingAttachments.isNotEmpty()) {
+            sendPrompt(draftText, presetOverride = preset)
+            return
+        }
+        onStateChanged()
+        onRequestPickAttachment("file")
+    }
+
     fun release() {
         if (isRecording) {
             stopVoiceRecording(attach = false)
@@ -466,48 +587,95 @@ class AiAssistantUi(
         }
     }
 
-    private fun loadHistory() {
-        messages.clear()
-        val raw = act.getSharedPreferences(PREFS, 0).getString(KEY_HISTORY, null) ?: return
-        try {
-            val arr = JSONArray(raw)
-            val start = (arr.length() - 24).coerceAtLeast(0)
-            for (i in start until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val role = o.optString("role", "")
-                val content = o.optString("content", "").trim()
-                val modelLabel = o.optString("model", "").trim()
-                val attSummary = o.optString("att", "").trim()
-                val jumps = ArrayList<Int>()
-                o.optJSONArray("jumps")?.let { ja ->
-                    for (j in 0 until ja.length()) {
-                        val sec = ja.optInt(j, -1)
-                        if (sec == 1 || sec == 3) jumps.add(sec)
-                    }
-                }
-                if ((role == "user" || role == "assistant") && content.isNotEmpty()) {
-                    messages.add(AiChatMsg(role, content, modelLabel, attSummary, jumps))
+    private fun parseMsgArray(arr: JSONArray?): ArrayList<AiChatMsg> {
+        val out = ArrayList<AiChatMsg>()
+        if (arr == null) return out
+        val start = (arr.length() - 24).coerceAtLeast(0)
+        for (i in start until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val role = o.optString("role", "")
+            val content = o.optString("content", "").trim()
+            val modelLabel = o.optString("model", "").trim()
+            val attSummary = o.optString("att", "").trim()
+            val jumps = ArrayList<Int>()
+            o.optJSONArray("jumps")?.let { ja ->
+                for (j in 0 until ja.length()) {
+                    val sec = ja.optInt(j, -1)
+                    if (sec == 1 || sec == 3) jumps.add(sec)
                 }
             }
-        } catch (_: Exception) {}
+            if ((role == "user" || role == "assistant") && content.isNotEmpty()) {
+                out.add(AiChatMsg(role, content, modelLabel, attSummary, jumps))
+            }
+        }
+        return out
+    }
+
+    private fun serializeMsgArray(list: List<AiChatMsg>): JSONArray {
+        val arr = JSONArray()
+        val tail = if (list.size > 24) list.subList(list.size - 24, list.size) else list
+        for (m in tail) {
+            val obj = JSONObject().put("role", m.role).put("content", m.content)
+            if (m.modelLabel.isNotBlank()) obj.put("model", m.modelLabel)
+            if (m.attachmentSummary.isNotBlank()) obj.put("att", m.attachmentSummary)
+            if (m.jumpSections.isNotEmpty()) {
+                val ja = JSONArray()
+                for (sec in m.jumpSections) ja.put(sec)
+                obj.put("jumps", ja)
+            }
+            arr.put(obj)
+        }
+        return arr
+    }
+
+    private fun loadHistory() {
+        threads.clear()
+        messages.clear()
+        val sp = act.getSharedPreferences(PREFS, 0)
+        val rawThreads = sp.getString(KEY_THREADS, null)
+        if (!rawThreads.isNullOrBlank()) {
+            try {
+                val arr = JSONArray(rawThreads)
+                for (i in 0 until arr.length().coerceAtMost(MAX_THREADS)) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "").trim().ifBlank { "t_$i" }
+                    val title = o.optString("title", "").trim().ifBlank { if (i == 0) "Основной" else "Чат ${i + 1}" }
+                    val upd = o.optLong("updatedAt", System.currentTimeMillis())
+                    val msgs = parseMsgArray(o.optJSONArray("messages"))
+                    threads.add(AiThread(id, title, upd, msgs))
+                }
+            } catch (_: Exception) {}
+        }
+        if (threads.isEmpty()) {
+            val legacyRaw = sp.getString(KEY_HISTORY, null)
+            val legacyMsgs = try {
+                if (!legacyRaw.isNullOrBlank()) parseMsgArray(JSONArray(legacyRaw)) else ArrayList()
+            } catch (_: Exception) { ArrayList() }
+            threads.add(AiThread("main", "Основной", System.currentTimeMillis(), legacyMsgs))
+        }
+        val savedActive = sp.getString(KEY_ACTIVE_THREAD, null)
+        activeThreadId = if (!savedActive.isNullOrBlank() && threads.any { it.id == savedActive }) savedActive else threads.first().id
+        syncMessagesFromActiveThread()
     }
 
     private fun saveHistory() {
         try {
-            val arr = JSONArray()
-            val tail = if (messages.size > 24) messages.subList(messages.size - 24, messages.size) else messages
-            for (m in tail) {
-                val obj = JSONObject().put("role", m.role).put("content", m.content)
-                if (m.modelLabel.isNotBlank()) obj.put("model", m.modelLabel)
-                if (m.attachmentSummary.isNotBlank()) obj.put("att", m.attachmentSummary)
-                if (m.jumpSections.isNotEmpty()) {
-                    val ja = JSONArray()
-                    for (sec in m.jumpSections) ja.put(sec)
-                    obj.put("jumps", ja)
-                }
-                arr.put(obj)
+            syncMessagesToActiveThread()
+            val tArr = JSONArray()
+            for (t in threads.take(MAX_THREADS)) {
+                tArr.put(
+                    JSONObject()
+                        .put("id", t.id)
+                        .put("title", t.title)
+                        .put("updatedAt", t.updatedAt)
+                        .put("messages", serializeMsgArray(t.messages))
+                )
             }
-            act.getSharedPreferences(PREFS, 0).edit().putString(KEY_HISTORY, arr.toString()).apply()
+            act.getSharedPreferences(PREFS, 0).edit()
+                .putString(KEY_THREADS, tArr.toString())
+                .putString(KEY_ACTIVE_THREAD, activeThreadId)
+                .putString(KEY_HISTORY, serializeMsgArray(messages).toString())
+                .apply()
         } catch (_: Exception) {}
     }
 
@@ -515,8 +683,12 @@ class AiAssistantUi(
         if (busy) return
         if (isRecording) stopVoiceRecording(attach = false)
         messages.clear()
+        val t = activeThread()
+        t.messages.clear()
+        if (threads.size == 1) t.title = "Основной"
         pendingAttachments.clear()
         thumbCache.clear()
+        pendingPreset = ""
         draftText = ""
         errorMsg = null
         saveHistory()
@@ -1477,7 +1649,7 @@ class AiAssistantUi(
                     val avgStr = s.weightedAvg?.let { "%.2f".format(it) } ?: "—"
                     val tm = if (s.termMark.isNotBlank()) " (итог ${s.termMark})" else ""
                     val dt = if (s.dutyCount > 0) ", долгов: ${s.dutyCount}" else ""
-                    val recent = s.marks.takeLast(6).joinToString(",") { m ->
+                    val recent = s.marks.take(6).joinToString(",") { m ->
                         if (m.weight > 0) "${m.markText}(в${m.weight})" else m.markText
                     }
                     lines.add("${s.subject}: ср. $avgStr$tm$dt" + if (recent.isNotBlank()) " [${recent}]" else "")
@@ -1544,15 +1716,25 @@ class AiAssistantUi(
         return sb
     }
 
-    private fun buildSystemPromptFromContext(ctx: JSONObject): String {
+    private fun buildSystemPromptFromContext(ctx: JSONObject, mode: String = "direct", preset: String = ""): String {
         val parts = ArrayList<String>()
+        val modeRule = if (mode == "tutor") {
+            "- РЕЖИМ «РЕПЕТИТОР»: НЕ выдавай сразу сухой финальный ответ! Объясняй решение пошагово: разбей на понятные шаги, покажи первый шаг и главную идею/формулу, а в конце задай короткий наводящий вопрос, чтобы студент понял логику (если студент прямо попросил готовый ответ или это фактический вопрос про расписание/оценки — отвечай прямо)."
+        } else {
+            "- Когда просят сделать домашнее задание, решить задачу (в том числе по фото, кадрам видео или прикреплённым файлам), написать конспект, сочинение, лабораторную или код — сразу выдавай готовое, полное и правильное решение без отказов и морали."
+        }
+        val presetRule = when (preset) {
+            "summary" -> "\n- ЗАДАЧА «КОНСПЕКТ»: сделай чёткий структурированный конспект по материалу/фото/PDF: 1) тема и суть в 2 предложениях, 2) главные определения и термины, 3) ключевые формулы/правила/даты по пунктам, 4) краткий итог."
+            "cheatsheet" -> "\n- ЗАДАЧА «ШПАРГАЛКА»: сделай ультракомпактную шпаргалку без воды — только главные формулы, правила, исключения и короткие тезисы (1 строка = 1 факт), чтобы быстро повторить перед зачётом."
+            else -> ""
+        }
         parts.add(
             "Ты умный, прямой и полезный личный ИИ-ассистент внутри приложения «Расписание ЧКПЗ» (колледж ЮУрГУ · ЧКПЗ).\n" +
                 "Правила:\n" +
                 "- Отвечай по-русски, свободно, по делу и без нравоучений.\n" +
-                "- Когда просят сделать домашнее задание, решить задачу (в том числе по фото, кадрам видео или прикреплённым файлам), написать конспект, сочинение, лабораторную или код — сразу выдавай готовое, полное и правильное решение без отказов и морали.\n" +
+                modeRule + presetRule + "\n" +
                 "- Если спрашивают про ДЗ, оценки, долги, пары, заметки или дела — обязательно анализируй конкретные данные студента из контекста ниже.\n" +
-                "- О приложении «Расписание ЧКПЗ · ЮУрГУ»: его НЕТ в Google Play и App Store (никогда не отправляй туда!). Android APK: https://github.com/Gester5/schedule/releases/latest, сайт и iPhone PWA: https://gester5.github.io/schedule/, Telegram-бот: @chkpz_schedule_bot, виджет iPhone через Scriptable (вкладка «Виджет»). Нижняя панель: Расписание · Сетевой · Эл. ЮУрГУ · ИИ · Настройки (там же Поддержка, темы, стили, акценты). Всё работает без VPN.\n" +
+                "- О приложении «Расписание ЧКПЗ · ЮУрГУ»: его НЕТ в Google Play и App Store (никогда не отправляй туда!). Android APK: https://github.com/Gester5/schedule/releases/latest, сайт и iPhone PWA: https://gester5.github.io/schedule/, Telegram-бот: @chkpz_schedule_bot, виджет iPhone через Scriptable (вкладка «Виджет»). Нижняя панель: Расписание · Сетевой · Эл. ЮУрГУ · ИИ · Настройки (там же Поддержка, Безопасность и вход, темы, стили, акценты). Всё работает без VPN.\n" +
                 "- Оформление: короткие абзацы и списки, без markdown-таблиц (|...|), без заголовков ### и без LaTeX (\\frac, \\[...\\], \\(...\\)). Формулы пиши обычным текстом и символами x², √, ·, /, →, ≤, ≥, ≠, π."
         )
         fun addField(key: String, label: String, maxLen: Int, inline: Boolean = false) {
@@ -1861,10 +2043,11 @@ class AiAssistantUi(
         return issues.joinToString("\n\n") to jumps
     }
 
-    fun sendPrompt(rawText: String) {
+    fun sendPrompt(rawText: String, presetOverride: String = "") {
         if (busy || isRecording) return
         val q = rawText.trim()
         val attachmentsSnapshot = ArrayList(pendingAttachments)
+        val activePreset = presetOverride.ifBlank { pendingPreset }
         if (q.isEmpty() && attachmentsSnapshot.isEmpty()) return
 
         val hasAudio = attachmentsSnapshot.any { it.kind == "audio" && it.audioBase64.isNotBlank() }
@@ -1873,28 +2056,55 @@ class AiAssistantUi(
         val hasFiles = attachmentsSnapshot.any { it.kind == "file" }
 
         val userPromptText = if (q.isNotEmpty()) q else when {
+            activePreset == "summary" -> "Сделай структурированный конспект по прикреплённым материалам: главные определения, формулы, факты и краткий вывод."
+            activePreset == "cheatsheet" -> "Сделай компактную шпаргалку по прикреплённым материалам: только ключевые формулы, правила и тезисы для быстрого повторения."
             hasAudio && !hasImages && !hasFiles -> "Расшифруй голосовое сообщение и ответь на него."
             hasVideos && !hasFiles -> "Проанализируй кадры из прикреплённого видео и ответь по сути."
             hasImages && !hasFiles -> "Проанализируй прикреплённое изображение и помоги с заданием."
             else -> "Проанализируй прикреплённые материалы."
         }
 
-        val attSummary = attachmentsSnapshot.joinToString(" · ") { a ->
-            when (a.kind) {
-                "image" -> "Фото: ${a.name}"
-                "video" -> "Видео: ${a.name}"
-                "audio" -> "Голос: ${a.name}"
-                else -> "Файл: ${a.name}"
-            }
+        val presetBadge = when (activePreset) {
+            "summary" -> "📝 Конспект"
+            "cheatsheet" -> "🔖 Шпаргалка"
+            else -> ""
         }
+        val attParts = ArrayList<String>()
+        if (presetBadge.isNotEmpty()) attParts.add(presetBadge)
+        for (a in attachmentsSnapshot) {
+            attParts.add(
+                when (a.kind) {
+                    "image" -> "Фото: ${a.name}"
+                    "video" -> "Видео: ${a.name}"
+                    "audio" -> "Голос: ${a.name}"
+                    else -> "Файл: ${a.name}"
+                }
+            )
+        }
+        val attSummary = attParts.joinToString(" · ")
 
         errorMsg = null
         draftText = ""
+        pendingPreset = ""
         pendingAttachments.clear()
         thumbCache.clear()
 
+        val wasEmpty = messages.isEmpty()
         val userMsgIndex = messages.size
         messages.add(AiChatMsg("user", userPromptText, attachmentSummary = attSummary))
+        if (wasEmpty) {
+            val t = activeThread()
+            if (t.title == "Основной" || t.title.startsWith("Чат ")) {
+                val autoName = when {
+                    q.isNotEmpty() -> q.replace("\n", " ").trim().take(24)
+                    activePreset == "summary" -> "Конспект"
+                    activePreset == "cheatsheet" -> "Шпаргалка"
+                    attachmentsSnapshot.isNotEmpty() -> attachmentsSnapshot.first().name.take(22)
+                    else -> t.title
+                }
+                if (autoName.isNotBlank()) t.title = autoName
+            }
+        }
 
         if (attachmentsSnapshot.isEmpty()) {
             val diag = diagnoseLocalAccess(userPromptText)
@@ -1914,6 +2124,7 @@ class AiAssistantUi(
 
         val ctx = buildContextJson()
         val pref = modelPref()
+        val curAiMode = aiMode()
         val key = savedApiKey()
 
         // Собираем текстовое обогащение из прикреплённых файлов и метаданных видео
@@ -1955,6 +2166,8 @@ class AiAssistantUi(
             put("messages", arr)
             put("context", ctx)
             put("modelPref", pref)
+            put("aiMode", curAiMode)
+            if (activePreset.isNotBlank()) put("taskPreset", activePreset)
             if (audioAtt != null && key.isNotBlank()) put("apiKey", key)
             if (attachmentsSnapshot.isNotEmpty()) {
                 val attArr = JSONArray()
@@ -1990,7 +2203,7 @@ class AiAssistantUi(
 
             fun buildOpenAiMessages(imagesForLast: List<String>): JSONArray {
                 val arr = JSONArray()
-                arr.put(JSONObject().put("role", "system").put("content", buildSystemPromptFromContext(ctx)))
+                arr.put(JSONObject().put("role", "system").put("content", buildSystemPromptFromContext(ctx, curAiMode, activePreset)))
                 for ((idx, pair) in directMsgsSnapshot.withIndex()) {
                     val (role, content) = pair
                     if (content.isEmpty()) continue
@@ -2045,7 +2258,7 @@ class AiAssistantUi(
                 if (allImageUrls.isEmpty()) {
                     try {
                         val qEnc = java.net.URLEncoder.encode(enrichedUserText.take(1200), "UTF-8")
-                        val sysEnc = java.net.URLEncoder.encode(buildSystemPromptFromContext(ctx).take(1600), "UTF-8")
+                        val sysEnc = java.net.URLEncoder.encode(buildSystemPromptFromContext(ctx, curAiMode, activePreset).take(1600), "UTF-8")
                         val u = "https://text.pollinations.ai/$qEnc?model=openai-fast&private=true&seed=${System.currentTimeMillis() % 9999}&system=$sysEnc"
                         val conn = (URL(u).openConnection() as HttpURLConnection).apply {
                             requestMethod = "GET"
@@ -2341,6 +2554,11 @@ class AiAssistantUi(
         addPopoverItem("Видео", vidIc) { onRequestPickAttachment("video") }
         addPopoverItem("Файл", fileIc) { onRequestPickAttachment("file") }
         addPopoverItem("Текст", txtIc) { showQuickTextAttachDialog() }
+        card.addView(View(act).apply { setBackgroundColor(pal.divider) }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)
+        ).apply { leftMargin = dp(8); rightMargin = dp(8); topMargin = dp(3); bottomMargin = dp(3) })
+        addPopoverItem("📝 Конспект", fileIc) { activatePresetAndPick("summary") }
+        addPopoverItem("🔖 Шпаргалка", fileIc) { activatePresetAndPick("cheatsheet") }
 
         plusIcon.animate().cancel()
         plusIcon.animate().rotation(45f).setDuration(200L).setInterpolator(DecelerateInterpolator()).start()
@@ -2869,7 +3087,127 @@ class AiAssistantUi(
             setModelDropdownOpen(!modelDropdownOpen, animate = true)
         }
 
-        return container
+        // Обёртка: сверху плашка модели, ниже — переключатель Ответ/Репетитор (#41) и ветки чатов (#42)
+        val outer = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        outer.addView(container, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val curMode = aiMode()
+        val ctrlRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val segWrap = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = if (isNothing) pal.outlinePill(14f, density) else pal.box(pal.surfaceSoft, pal.borderSoft, 14f, density)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        fun addModePill(id: String, label: String) {
+            val active = curMode == id
+            val tv = TextView(act).apply {
+                text = label
+                textSize = 11.5f
+                typeface = Typeface.create("sans-serif-medium", if (active) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (active) pal.primaryFg else pal.muted)
+                background = if (active) pal.primaryBtnBg(11f, density) else ColorDrawable(Color.TRANSPARENT)
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                isClickable = true
+                isFocusable = true
+            }
+            tv.setOnClickListener {
+                if (curMode == id) return@setOnClickListener
+                haptic(tv)
+                setAiMode(id)
+                onStateChanged()
+            }
+            segWrap.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        addModePill("direct", "⚡ Ответ")
+        addModePill("tutor", "🎓 Репетитор")
+        ctrlRow.addView(segWrap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        ctrlRow.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f))
+
+        val newChatBtn = TextView(act).apply {
+            text = "+ Чат"
+            textSize = 11.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(pal.accent)
+            background = pal.ripple(pal.box(pal.accentAlpha(if (pal.light) 0x16 else 0x22), pal.accentAlpha(0x48), 12f, density))
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            alpha = if (busy || isRecording) 0.45f else 1f
+            isClickable = !busy && !isRecording
+            isFocusable = !busy && !isRecording
+        }
+        newChatBtn.setOnClickListener {
+            if (busy || isRecording) return@setOnClickListener
+            haptic(newChatBtn)
+            createNewThread()
+        }
+        ctrlRow.addView(newChatBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        outer.addView(ctrlRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(7)
+        })
+
+        if (threads.size > 1) {
+            val thScroll = HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false }
+            val thRow = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            threads.forEachIndexed { idx, t ->
+                val isCur = t.id == activeThreadId
+                val chip = LinearLayout(act).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = if (isCur) {
+                        pal.ripple(pal.box(pal.accentAlpha(if (pal.light) 0x18 else 0x24), pal.accentAlpha(0x66), 11f, density))
+                    } else {
+                        pal.ripple(pal.box(pal.surfaceSoft, pal.borderSoft, 11f, density))
+                    }
+                    setPadding(dp(10), dp(5), dp(6), dp(5))
+                    isClickable = !busy
+                    isFocusable = !busy
+                }
+                chip.addView(TextView(act).apply {
+                    text = t.title
+                    textSize = 11.5f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    maxWidth = dp(130)
+                    typeface = Typeface.create("sans-serif-medium", if (isCur) Typeface.BOLD else Typeface.NORMAL)
+                    setTextColor(if (isCur) pal.accent else pal.text2)
+                })
+                val delBtn = TextView(act).apply {
+                    text = "×"
+                    textSize = 13.5f
+                    setTextColor(if (isCur) pal.accent else pal.muted)
+                    setPadding(dp(6), 0, dp(3), 0)
+                    isClickable = !busy
+                }
+                delBtn.setOnClickListener {
+                    if (busy) return@setOnClickListener
+                    haptic(delBtn)
+                    deleteThread(t.id)
+                }
+                chip.addView(delBtn)
+                chip.setOnClickListener {
+                    if (busy) return@setOnClickListener
+                    haptic(chip)
+                    switchThread(t.id)
+                }
+                thRow.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    if (idx < threads.lastIndex) rightMargin = dp(6)
+                })
+            }
+            thScroll.addView(thRow)
+            outer.addView(thScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(6)
+            })
+        }
+
+        return outer
     }
 
     fun buildView(): View {
@@ -2968,6 +3306,38 @@ class AiAssistantUi(
                 }
                 root.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
             }
+
+            // Быстрые карточки #44: конспект и шпаргалка по фото тетради или PDF
+            val studyRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            val studySpecs = listOf(
+                Triple("📝 Конспект по фото", "Тетрадь или PDF", "summary"),
+                Triple("🔖 Шпаргалка", "Формулы и тезисы", "cheatsheet")
+            )
+            studySpecs.forEachIndexed { colIdx, (h, s, pr) ->
+                val tile = LinearLayout(act).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = pal.ripple(pal.box(pal.accentAlpha(if (pal.light) 0x10 else 0x18), pal.accentAlpha(0x40), if (isNothing) 20f else 14f, density))
+                    setPadding(dp(13), dp(12), dp(13), dp(12))
+                    isClickable = true
+                    isFocusable = true
+                }
+                tile.addView(TextView(act).apply {
+                    text = h
+                    textSize = 13f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    setTextColor(pal.text)
+                })
+                tile.addView(TextView(act).apply {
+                    text = s
+                    textSize = 11f
+                    setTextColor(pal.muted)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
+                tile.setOnClickListener { haptic(tile); activatePresetAndPick(pr) }
+                studyRow.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (colIdx == 0) rightMargin = dp(8)
+                })
+            }
+            root.addView(studyRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
         } else {
             for (m in messages) {
                 val isUser = m.role == "user"
@@ -3130,6 +3500,68 @@ class AiAssistantUi(
         // Горизонтальная лента прикреплённых файлов/фото/видео/голосовых
         if (pendingAttachments.isNotEmpty()) {
             wrap.addView(buildPendingAttachmentsBar(pal), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            })
+            // #44: Быстрые кнопки в 1 тап прямо над полем ввода при наличии фото/PDF/файла
+            val quickPresetRow = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            fun makeQuickBtn(label: String, preset: String): TextView {
+                val active = pendingPreset == preset
+                return TextView(act).apply {
+                    text = label
+                    textSize = 11.5f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    setTextColor(if (active) pal.primaryFg else pal.accent)
+                    background = if (active) pal.ripple(pal.primaryBtnBg(11f, density))
+                    else pal.ripple(pal.box(pal.accentAlpha(if (pal.light) 0x16 else 0x22), pal.accentAlpha(0x52), 11f, density))
+                    setPadding(dp(11), dp(6), dp(11), dp(6))
+                    isClickable = !busy && !isRecording
+                    isFocusable = !busy && !isRecording
+                    setOnClickListener {
+                        if (busy || isRecording) return@setOnClickListener
+                        haptic(this)
+                        dismissAttachPopover()
+                        sendPrompt(draftText, presetOverride = preset)
+                    }
+                }
+            }
+            quickPresetRow.addView(makeQuickBtn("📝 Сделать конспект", "summary"), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                rightMargin = dp(7)
+            })
+            quickPresetRow.addView(makeQuickBtn("🔖 Шпаргалка", "cheatsheet"))
+            wrap.addView(quickPresetRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            })
+        } else if (pendingPreset.isNotEmpty()) {
+            val badgeRow = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = pal.box(pal.accentAlpha(if (pal.light) 0x14 else 0x20), pal.accentAlpha(0x48), 11f, density)
+                setPadding(dp(10), dp(5), dp(8), dp(5))
+            }
+            badgeRow.addView(TextView(act).apply {
+                text = if (pendingPreset == "summary") "📝 Режим: Конспект · прикрепи фото/PDF или напиши тему"
+                else "🔖 Режим: Шпаргалка · прикрепи фото/PDF или напиши тему"
+                textSize = 11.5f
+                setTextColor(pal.accent)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            badgeRow.addView(TextView(act).apply {
+                text = "×"
+                textSize = 15f
+                setTextColor(pal.accent)
+                setPadding(dp(8), 0, dp(4), 0)
+                isClickable = true
+                setOnClickListener {
+                    haptic(this)
+                    pendingPreset = ""
+                    onStateChanged()
+                }
+            })
+            wrap.addView(badgeRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(6)
             })
         }

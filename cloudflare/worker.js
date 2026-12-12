@@ -1,5 +1,5 @@
 /**
- * Расписание ЧКПЗ · Cloudflare Worker (v3.0.10)
+ * Расписание ЧКПЗ · Cloudflare Worker (v3.1.0)
  * 1) Прозрачный stateless HTTPS-мост к https://poo.susu.ru (/sgo/*) для iPhone PWA / Web / Telegram Mini App
  * 2) Бесплатный мультимодальный ИИ-помощник (/ai/chat + /ai/transcribe) с полным контекстом приложения (ДЗ, оценки, долги, пары, заметки):
  *    - Флагман 550B: NVIDIA Nemotron 3 Ultra 550B / Vision Nemotron 3.5 Super VL (OpenRouter :free / NVIDIA NIM, через Worker без VPN из РФ)
@@ -16,7 +16,7 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "3.0.10";
+const WORKER_VERSION = "3.1.0";
 const PUBLIC_BRIDGE_URL = "https://chkpz-schedule.netlify.app";
 const RELEASE_VERSION_JSON_URL = "https://github.com/Gester5/schedule/releases/latest/download/version.json";
 const RELEASE_GITHUB_API_URL = "https://api.github.com/repos/Gester5/schedule/releases/latest";
@@ -706,6 +706,121 @@ async function handleSgoWeightsBatch(request, env) {
   return jsonResp({ ok: true, weights }, 200, ch);
 }
 
+/**
+ * Анонимное сравнение среднего балла студента со средним баллом своей группы (#25).
+ * На сервер отправляется ТОЛЬКО солёный анонимный хэш (без ФИО, логина и пароля) и числовые средние баллы.
+ * Групповое среднее отдаётся только при наличии >= 2 разных студентов в группе.
+ */
+async function handleSgoGroupBenchmark(request, env) {
+  const ch = corsHeaders(request, env);
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: ch });
+  if (!ch["Access-Control-Allow-Origin"]) return jsonResp({ ok: false, error: "Origin not allowed" }, 403, ch);
+  if (request.method !== "POST") return jsonResp({ ok: false, error: "Method not allowed" }, 405, ch);
+  if (!env || !env.BOT_KV) return jsonResp({ ok: true, sampleCount: 0, groupOverallAvg: null, bySubject: {} }, 200, ch);
+
+  let body;
+  try { body = await request.json(); } catch (_) { return jsonResp({ ok: false, error: "Invalid JSON" }, 400, ch); }
+  const rawGroup = String((body && body.group) || "").trim().replace(/\s+/g, "").slice(0, 16);
+  const groupKey = rawGroup.toLowerCase();
+  if (!groupKey || !/^[0-9a-zа-яё_-]{2,16}$/i.test(groupKey)) {
+    return jsonResp({ ok: false, error: "Invalid group" }, 400, ch);
+  }
+  const studentHash = String((body && body.studentHash) || "").trim().toLowerCase();
+  const validHash = /^[a-f0-9]{16,64}$/.test(studentHash) ? studentHash : "";
+  const rawAvg = Number(body && body.overallAvg);
+  const overallAvg = Number.isFinite(rawAvg) && rawAvg >= 1.0 && rawAvg <= 5.0
+    ? Math.round(rawAvg * 100) / 100
+    : null;
+
+  const cleanSubjs = {};
+  if (body && body.subjects && typeof body.subjects === "object") {
+    let count = 0;
+    for (const [k, v] of Object.entries(body.subjects)) {
+      if (count >= 30) break;
+      const sk = String(k || "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim().slice(0, 80);
+      const sv = Number(v);
+      if (sk && Number.isFinite(sv) && sv >= 1.0 && sv <= 5.0) {
+        cleanSubjs[sk] = Math.round(sv * 100) / 100;
+        count++;
+      }
+    }
+  }
+
+  const kvKey = `sgo:grpavg:${groupKey}`;
+  let bucket = { entries: {} };
+  try {
+    const raw = await env.BOT_KV.get(kvKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.entries && typeof parsed.entries === "object") bucket = parsed;
+    }
+  } catch (_) {}
+
+  const now = Date.now();
+  const maxAgeMs = 45 * 86400 * 1000;
+  let dirty = false;
+  for (const [h, e] of Object.entries(bucket.entries)) {
+    if (!e || typeof e !== "object" || !Number.isFinite(Number(e.o)) || (now - Number(e.ts || 0)) > maxAgeMs) {
+      delete bucket.entries[h];
+      dirty = true;
+    }
+  }
+
+  if (validHash && overallAvg !== null) {
+    const prev = bucket.entries[validHash];
+    const nextStr = JSON.stringify({ o: overallAvg, s: cleanSubjs });
+    const prevStr = prev ? JSON.stringify({ o: prev.o, s: prev.s || {} }) : "";
+    const stale = !prev || (now - Number(prev.ts || 0)) > 12 * 3600 * 1000;
+    if (nextStr !== prevStr || stale) {
+      bucket.entries[validHash] = { o: overallAvg, s: cleanSubjs, ts: now };
+      dirty = true;
+    }
+    const keys = Object.keys(bucket.entries);
+    if (keys.length > 80) {
+      keys.sort((a, b) => Number(bucket.entries[a].ts || 0) - Number(bucket.entries[b].ts || 0));
+      for (const drop of keys.slice(0, keys.length - 80)) {
+        delete bucket.entries[drop];
+        dirty = true;
+      }
+    }
+  }
+
+  if (dirty) {
+    await env.BOT_KV.put(kvKey, JSON.stringify(bucket), { expirationTtl: 86400 * 45 }).catch(() => {});
+  }
+
+  const active = Object.values(bucket.entries).filter(e => e && Number.isFinite(Number(e.o)));
+  const sampleCount = active.length;
+  let groupOverallAvg = null;
+  const bySubject = {};
+
+  if (sampleCount >= 2) {
+    let sum = 0;
+    const subjSums = {};
+    const subjCnts = {};
+    for (const e of active) {
+      sum += Number(e.o);
+      if (e.s && typeof e.s === "object") {
+        for (const [sk, sv] of Object.entries(e.s)) {
+          const n = Number(sv);
+          if (Number.isFinite(n) && n >= 1.0 && n <= 5.0) {
+            subjSums[sk] = (subjSums[sk] || 0) + n;
+            subjCnts[sk] = (subjCnts[sk] || 0) + 1;
+          }
+        }
+      }
+    }
+    groupOverallAvg = Math.round((sum / sampleCount) * 100) / 100;
+    for (const [sk, cnt] of Object.entries(subjCnts)) {
+      if (cnt >= 2) {
+        bySubject[sk] = { avg: Math.round((subjSums[sk] / cnt) * 100) / 100, count: cnt };
+      }
+    }
+  }
+
+  return jsonResp({ ok: true, group: rawGroup, sampleCount, groupOverallAvg, bySubject }, 200, ch);
+}
+
 // =============================================================================
 // 1B. FREE CLOUDFLARE WORKERS AI STUDY ASSISTANT (/ai/chat)
 // =============================================================================
@@ -729,22 +844,23 @@ const APP_KNOWLEDGE_PROMPT = [
   "• Верхняя полоса вкладок (3 вкладки): «Пары» · «Звонки» · «Виджет».",
   "• Вкладка «Пары»: полоса дат (свайп дней влево/вправо), статус текущей пары и время, список пар (нажатие раскрывает детали, кнопку заметки 📝, совмещённые группы; есть «Поделиться днём», личные дела/дедлайны [«+ Событие» на Android / «Добавить личное дело на этот день» на сайте], утренний маршрут до колледжа — г. Челябинск, ул. Электростальская, 47а). На Android потяни экран вниз — обновление расписания.",
   "• Вкладка «Звонки»: «Обычные» (Пн, Ср, Чт, Пт · по 45 мин) / «Вторник» (60 мин) / «Суббота» (по 30 мин).",
-  "• Вкладка «Виджет»: на Android — предпросмотр и настройка виджета рабочего стола (добавлять через долгое нажатие на рабочий стол → Виджеты → «Расписание ЧКПЗ», растягивается от 4×1 до 4×3 с прокруткой пар). На сайте/iPhone — установка виджета Scriptable и ссылка на Android APK.",
+  "• Вкладка «Виджет»: на Android — предпросмотр и настройка виджета рабочего стола (основной адаптивный виджет 4×1–4×3 + компактный виджет «До звонка» 2×1/2×2 с крупным обратным отсчётом минут до конца пары). На сайте/iPhone — установка виджета Scriptable (включая компактный режим «До звонка») и ссылка на Android APK.",
   "",
   "2) РАЗДЕЛ «СЕТЕВОЙ» (Сетевой Город · poo.susu.ru):",
   "• Вход: выбор учебного заведения («Политех.отделение» / «Политех.отделение МпК» или «МпК ЮУрГУ»), логин и пароль от poo.susu.ru (пароль хранится только на устройстве, на сервер не сохраняется). Есть «Демо-режим» и «Открыть сайт». На сайте внизу формы — блок «Сервер-мост».",
-  "• 4 вкладки внутри: «Оценки» (сводка оценок, последние отметки и долги; нажатие на предмет открывает «Калькулятор оценок» с подстановкой 5/4/3/2 и весов), «Дневник» (недели со стрелками ◀ ▶, домашки, оценки), «Отчёты» (официальные табличные отчёты 1-в-1 как в СГО, включая «Информационное письмо для родителей», с кнопками «Копировать» и «Поделиться»), «Лента» (карточка студента, объявления колледжа и сообщения СГО).",
+  "• 4 вкладки внутри: «Оценки» (сводка оценок, анонимное сравнение своего среднего балла со средним по группе, последние отметки и долги; нажатие на предмет открывает «Калькулятор оценок» с подстановкой 5/4/3/2 и весов), «Дневник» (недели со стрелками ◀ ▶, домашки, оценки), «Отчёты» (официальные табличные отчёты 1-в-1 как в СГО, включая «Информационное письмо для родителей», с кнопками «Копировать» и «Поделиться»), «Лента» (карточка студента, объявления колледжа и сообщения СГО).",
   "",
   "3) РАЗДЕЛ «ЭЛ. ЮУРГУ» (Электронный ЮУрГУ · edu.susu.ru):",
   "• Вход логином и паролем Универиса (прямое подключение к Moodle API внутри приложения). Есть «Демо-режим» и «Открыть сайт ↗».",
   "• 4 вкладки внутри: «Курсы» (темы, материалы, файлы и оценки по курсу), «Задания» (предстоящие и просроченные задания/тесты с дедлайнами и кнопкой «Спросить ИИ»), «Оценки», «Лента».",
   "",
   "4) РАЗДЕЛ «ИИ» (ИИ-помощник):",
-  "• Вверху закреплена панель выбора модели ИИ (Qwen 3.8 27B, Llama 3.3 70B, Gemma 4 26B и ниже поле «🔑 Добавить свой API-ключ» для OpenRouter + «ОК»); очистить чат можно кнопкой корзины (справа в верхней панели на сайте и в шапке экрана на Android).",
-  "• Внизу — поле ввода: кнопка «+» слева (прикрепить сразу несколько фото, видео, файлов PDF/DOCX/TXT/кода или вставить текст), справа — микрофон (голосовое) и кнопка отправки.",
+  "• Вверху закреплена панель: выбор модели ИИ (Qwen 3.8 27B, Llama 3.3 70B, Gemma 4 26B и ниже поле «🔑 Добавить свой API-ключ» для OpenRouter + «ОК»), переключатель режима «⚡ Ответ / 🎓 Репетитор» (готовое решение или пошаговое объяснение), переключение и создание отдельных веток/чатов по предметам; очистить чат можно кнопкой корзины (справа в верхней панели на сайте и в шапке экрана на Android).",
+  "• Внизу — поле ввода: кнопка «+» слева (прикрепить сразу несколько фото, видео, файлов PDF/DOCX/TXT/кода, вставить текст, а также генераторы «📝 Конспект» и «🔖 Шпаргалка» из фото тетради или PDF), справа — микрофон (голосовое) и кнопка отправки.",
   "",
   "5) РАЗДЕЛ «НАСТРОЙКИ» (крайняя правая кнопка снизу с иконкой шестерёнки):",
   "• В самом верху — «Поддержка» (отвечает ИИ + кнопка «Написать разработчику»; красная точка на шестерёнке означает новый ответ разработчика; есть кнопка корзины для очистки чата + автоудаление переписки через 24 часа).",
+  "• Блок «Безопасность и вход» — по желанию включается блокировка по биометрии (отпечаток / Face ID) и 4-значному PIN-коду (на всё приложение или только на Сетевой город и Эл. ЮУрГУ).",
   "• Блок «Оформление»: «Готовые стили» (Стандарт, Liquid Glass, Киберпанк, Алый неон, Матрица, Сакура), «Живой фон» (Выкл, Неон, Океан, Сияние, Закат, Космос), «Тема оформления» (Тёмная, Светлая, Как в системе, По времени), «Акцент» (5 цветов + своя палитра), «Фоновое фото» (своё фото, «Размытие фона» и «Затемнение»), на Android — «Иконка приложения», «Салют после последней пары».",
   "• Блок «Telegram-бот @chkpz_schedule_bot» (на сайте/Mini App): синхронизация СГО и Эл. ЮУрГУ с ботом («Синхронизировать» / «Отвязать»).",
   "• На Android — блоки «Уведомления» и «Обновление приложения». Внизу — плитки «Статистика», «QR для группы», «Маршрут до колледжа»."
@@ -762,13 +878,21 @@ function isAppHelpQuestion(text) {
   return /(?:приложен|скачат|установ|apk|апк|айфон|iphone|ios|андроид|android|виджет|scriptable|настройк|поддержк|разработч|темн|тёмн|светл|тема\b|тему\b|стил[ьяе]|liquid\s*glass|акцент|обои|кнопк|раздел|вкладк|сетев|эл\.?\s*юургу|бот[аеу]?|команд|обновлен|vpn|впн|mini\s*app|pwa|мост|калькулятор|отч[её]т|очист)/i.test(String(text || ""));
 }
 
-function buildAiSystemPrompt(ctx, userText = "") {
+function buildAiSystemPrompt(ctx, userText = "", aiMode = "direct", taskPreset = "") {
   const appBlock = isAppHelpQuestion(userText) ? APP_KNOWLEDGE_PROMPT : APP_KNOWLEDGE_COMPACT;
+  const modeRule = aiMode === "tutor"
+    ? "- РЕЖИМ РЕПЕТИТОРА: НЕ вываливай сразу готовый финальный ответ целиком! Сначала кратко объясни суть задачи или правила, покажи 1-й шаг (или нужную формулу) и задай студенту понятный наводящий вопрос для следующего шага. Проверяй его ответы, хвали за верные ходы и мягко поправляй ошибки. Если студент прямо просит «покажи готовый ответ» или «реши целиком» — тогда выдай полное решение с пояснениями."
+    : "- Когда просят сделать домашнее задание, решить задачу, написать сочинение, конспект, доклад, лабораторную, код или перевести текст — ВСЕГДА сразу выдавай готовое, полное и правильное решение (и при желании короткое пояснение), никогда не отказывай в помощи с ДЗ и не читай морали.";
+  const presetRule = taskPreset === "summary"
+    ? "\n- СПЕЦЗАДАЧА «КОНСПЕКТ»: по прикреплённым фото тетради/доски, PDF, файлам или тексту составь чёткий, аккуратный структурированный конспект: 1) Тема и главная мысль, 2) Ключевые определения и термины, 3) Основные тезисы / формулы / даты по пунктам, 4) Краткий вывод, 5) 3 вопроса для самопроверки. Не придумывай факты, которых нет в материале, но если на фото часть текста обрезана — аккуратно отметь это."
+    : (taskPreset === "cheatsheet"
+        ? "\n- СПЕЦЗАДАЧА «ШПАРГАЛКА»: по прикреплённым фото тетради/доски, PDF, файлам или тексту сделай максимально сжатую, плотную шпаргалку к контрольной/зачёту — БЕЗ воды и вводных фраз! Только точные формулы, правила, определения, даты, схемы и короткие маркеры, чтобы всё можно было окинуть одним взглядом."
+        : "");
   const parts = [
     "Ты максимально умный, прямой и полезный личный ИИ-ассистент приложения и Telegram-бота «Расписание ЧКПЗ · ЮУрГУ» (колледж ЮУрГУ · ЧКПЗ, г. Челябинск).",
     "Правила работы:\n" +
       "- Отвечай по-русски, свободно, по делу и без нравоучений.\n" +
-      "- Когда просят сделать домашнее задание, решить задачу, написать сочинение, конспект, доклад, лабораторную, код или перевести текст — ВСЕГДА сразу выдавай готовое, полное и правильное решение (и при желании короткое пояснение), никогда не отказывай в помощи с ДЗ и не читай морали.\n" +
+      modeRule + presetRule + "\n" +
       "- Если спрашивают про само приложение, где его скачать, как установить на Android/iPhone, где какая кнопка, тема, стиль, виджет, Сетевой город, Эл. ЮУрГУ, поддержка или команды бота — отвечай СТРОГО по карте приложения ниже, указывая реальные ссылки и точные названия разделов/кнопок. НИКОГДА не отправляй людей в Google Play или App Store!\n" +
       "- У тебя есть полный доступ к актуальным данным студента из контекста ниже (расписание, текущая/следующая пара, заметки, личные дела, домашние задания из дневника СГО, оценки с весами, долги/точки, курсы Эл. ЮУрГУ и объявления). Если спрашивают про ДЗ, оценки, долги или пары — всегда анализируй и перечисляй конкретные данные из контекста ниже.\n" +
       "- Оформление: пиши чистым, легко читаемым текстом с короткими абзацами и списками. Не используй markdown-таблицы (|...|), не используй решётки заголовков (###) и не используй LaTeX (\\frac, \\[...\\], \\(...\\)). Формулы пиши обычным текстом и символами x², √, ·, /, →, ≤, ≥, ≠, π.",
@@ -1174,7 +1298,10 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
     }
   }
 
-  const systemPrompt = buildAiSystemPrompt(ctx, lastUserText);
+  const aiMode = String(opts.aiMode || "direct").trim().toLowerCase() === "tutor" ? "tutor" : "direct";
+  const rawPreset = String(opts.taskPreset || "").trim().toLowerCase();
+  const taskPreset = (rawPreset === "summary" || rawPreset === "cheatsheet") ? rawPreset : "";
+  const systemPrompt = buildAiSystemPrompt(ctx, lastUserText, aiMode, taskPreset);
   const historyBeforeLast = cleanMsgs.slice(0, -1);
   const hasImages = images.length > 0;
 
@@ -1265,11 +1392,12 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
     if (!tMs) break;
     try {
       const msgsForModel = useVision ? visionMessages : textOnlyMessages;
+      const qwenCap = taskPreset ? 1150 : 900;
       const payload = isQwen
-        ? { messages: msgsForModel, max_tokens: 900, chat_template_kwargs: { enable_thinking: false } }
+        ? { messages: msgsForModel, max_tokens: qwenCap, chat_template_kwargs: { enable_thinking: false } }
         : (model.includes("gemma")
-            ? { messages: msgsForModel, max_tokens: 1100, chat_template_kwargs: { enable_thinking: false } }
-            : { messages: msgsForModel, max_tokens: 1300 });
+            ? { messages: msgsForModel, max_tokens: taskPreset ? 1300 : 1100, chat_template_kwargs: { enable_thinking: false } }
+            : { messages: msgsForModel, max_tokens: 1400 });
       const res = await withTimeout(env.AI.run(model, payload), tMs, model);
       const text = extractAiReply(res);
       if (text) {
@@ -1314,6 +1442,8 @@ async function handleAiChat(request, env) {
     const out = await runWorkersAi(env, msgs, body.context || null, {
       apiKey: body.apiKey || "",
       modelPref: body.modelPref || "auto",
+      aiMode: body.aiMode || "direct",
+      taskPreset: body.taskPreset || "",
       attachments: atts,
       language: body.language || "ru",
       maxBudgetMs: hasHeavyMedia ? 30000 : 23500
@@ -4090,6 +4220,7 @@ export default {
         sgoProxy: true,
         sgoFullSync: true,
         sgoWeightsBatch: true,
+        sgoGroupBenchmark: true,
         aiEnabled: Boolean(env && env.AI),
         aiMultimodal: true,
         aiTranscribe: Boolean(env && env.AI),
@@ -4112,6 +4243,10 @@ export default {
 
     if (url.pathname === "/sgo/weights-batch") {
       return handleSgoWeightsBatch(request, env);
+    }
+
+    if (url.pathname === "/sgo/group-benchmark") {
+      return handleSgoGroupBenchmark(request, env);
     }
 
     if (url.pathname.startsWith("/sgo/")) {

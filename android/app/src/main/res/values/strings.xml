@@ -3,4 +3,5 @@
     <string name="app_name">Расписание ЧКПЗ</string>
     <string name="widget_desc">Расписание пар групп колледжа ЮУрГУ · ЧКПЗ</string>
     <string name="widget_mini_desc">Компактная полоска с текущей или ближайшей парой</string>
+    <string name="widget_bell_desc">Компактный виджет 2×1 / 2×2: минуты до звонка и кабинет</string>
 </resources>

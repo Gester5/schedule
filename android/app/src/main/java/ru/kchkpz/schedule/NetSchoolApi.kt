@@ -269,7 +269,7 @@ data class SgoSnapshot(
             }
         }
         return bySubj.entries.map { (subj, list) ->
-            val sorted = list.sortedBy { it.dateIso }
+            val sorted = list.sortedWith(compareByDescending<SgoMarkItem> { it.dateIso }.thenByDescending { it.id })
             // Формула Сетевого города: ТОЛЬКО числовые оценки 5/4/3/2 («точки» не учитываются)
             // с реальными весами (10 / 20 / 30 / 40 / 50; вес 0 исключается из расчёта)
             var wSum = 0.0

@@ -2,14 +2,19 @@ package ru.kchkpz.schedule
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.text.Editable
+import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -22,9 +27,16 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -33,6 +45,7 @@ import java.time.temporal.TemporalAdjusters
 import java.util.Date
 import java.util.Locale
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
  * Современный UI Сетевого города в стиле awwe:
@@ -62,6 +75,315 @@ class NetSchoolUi(
 
     private val pal: Palette get() = getPal()
     private val cardFill: Int get() = if (hasBackdrop()) pal.surfaceSoft else pal.surface
+
+    private data class SgoGroupBench(
+        val group: String,
+        val sampleCount: Int,
+        val groupOverallAvg: Double?,
+        val bySubject: Map<String, Double>,
+        val isDemo: Boolean = false
+    )
+
+    @Volatile private var cachedBench: SgoGroupBench? = null
+    @Volatile private var lastBenchKey: String = ""
+    @Volatile private var lastBenchFetchMs: Long = 0L
+    @Volatile private var benchEpoch: Long = 0L
+
+    fun clearGroupBenchCache() {
+        benchEpoch++
+        cachedBench = null
+        lastBenchKey = ""
+        lastBenchFetchMs = 0L
+        try {
+            act.getSharedPreferences("chkpz_sgo_bench_v1", Context.MODE_PRIVATE).edit().clear().apply()
+        } catch (_: Exception) {}
+    }
+
+    private fun normBenchSubj(s: String): String =
+        s.lowercase(Locale.ROOT).replace('ё', 'е').replace(Regex("\\s+"), " ").trim().take(80)
+
+    private fun resolveBenchGroup(snap: SgoSnapshot): String {
+        val m = Regex("\\d{2,4}[а-яa-z]?", RegexOption.IGNORE_CASE).find(snap.className)
+        val raw = (m?.value ?: Repo.group(act)).trim().replace(Regex("\\s+"), "")
+        return raw.take(16)
+    }
+
+    private fun sha256Hex(src: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(src.toByteArray(Charsets.UTF_8))
+        val sb = StringBuilder(digest.size * 2)
+        for (b in digest) sb.append(String.format(Locale.US, "%02x", b.toInt() and 0xFF))
+        return sb.toString()
+    }
+
+    private fun demoGroupBench(snap: SgoSnapshot, summaries: List<SgoSubjectSummary>, gpa: Double?): SgoGroupBench {
+        val grp = resolveBenchGroup(snap).ifBlank { "113" }
+        val base = ((gpa ?: 4.15) - 0.27).coerceIn(2.6, 4.7)
+        val gAvg = (base * 100.0).roundToInt() / 100.0
+        val byS = LinkedHashMap<String, Double>()
+        summaries.forEachIndexed { idx, s ->
+            val w = s.weightedAvg ?: return@forEachIndexed
+            val delta = when (idx % 4) {
+                0 -> -0.32
+                1 -> 0.14
+                2 -> -0.18
+                else -> -0.02
+            }
+            byS[normBenchSubj(s.subject)] = (((w + delta).coerceIn(2.4, 4.9)) * 100.0).roundToInt() / 100.0
+        }
+        return SgoGroupBench(grp, 19, gAvg, byS, isDemo = true)
+    }
+
+    private fun loadSavedBench(group: String): SgoGroupBench? {
+        val sp = act.getSharedPreferences("chkpz_sgo_bench_v1", Context.MODE_PRIVATE)
+        val raw = sp.getString("bench_${group.lowercase(Locale.ROOT)}", null) ?: return null
+        return try {
+            val j = JSONObject(raw)
+            val sampleCount = j.optInt("sampleCount", 0)
+            val gAvg = if (j.isNull("groupOverallAvg")) null else j.optDouble("groupOverallAvg").takeIf { it.isFinite() }
+            val byS = LinkedHashMap<String, Double>()
+            val obj = j.optJSONObject("bySubject")
+            if (obj != null) {
+                val it = obj.keys()
+                while (it.hasNext()) {
+                    val k = it.next()
+                    val v = obj.optJSONObject(k)?.optDouble("avg", Double.NaN)
+                        ?: obj.optDouble(k, Double.NaN)
+                    if (v.isFinite()) byS[k] = v
+                }
+            }
+            SgoGroupBench(group, sampleCount, gAvg, byS, isDemo = false)
+        } catch (_: Exception) { null }
+    }
+
+    private fun saveBench(group: String, json: JSONObject) {
+        try {
+            act.getSharedPreferences("chkpz_sgo_bench_v1", Context.MODE_PRIVATE)
+                .edit()
+                .putString("bench_${group.lowercase(Locale.ROOT)}", json.toString())
+                .apply()
+        } catch (_: Exception) {}
+    }
+
+    private fun syncGroupBenchmarkAsync(
+        snap: SgoSnapshot,
+        summaries: List<SgoSubjectSummary>,
+        gpa: Double?,
+        onReady: (SgoGroupBench) -> Unit
+    ) {
+        if (snap.isDemo) {
+            val d = demoGroupBench(snap, summaries, gpa)
+            cachedBench = d
+            onReady(d)
+            return
+        }
+        val group = resolveBenchGroup(snap)
+        if (group.length < 2 || gpa == null || !gpa.isFinite()) return
+
+        val mem = cachedBench
+        if (mem != null && !mem.isDemo && mem.group.equals(group, ignoreCase = true)) {
+            onReady(mem)
+        } else {
+            val disk = loadSavedBench(group)
+            if (disk != null) {
+                cachedBench = disk
+                onReady(disk)
+            }
+        }
+
+        val reqKey = "$group|${String.format(Locale.US, "%.2f", gpa)}|${summaries.size}"
+        val now = System.currentTimeMillis()
+        if (reqKey == lastBenchKey && (now - lastBenchFetchMs) < 10 * 60 * 1000L && cachedBench != null) {
+            return
+        }
+        lastBenchKey = reqKey
+        lastBenchFetchMs = now
+
+        val hashSeed = "chkpz-sgo-bench-v1|${group.lowercase(Locale.ROOT)}|${snap.studentName.ifBlank { "student" }.trim().lowercase(Locale.ROOT)}"
+        val studentHash = sha256Hex(hashSeed).take(32)
+        val subjObj = JSONObject()
+        for (s in summaries.take(30)) {
+            val v = s.weightedAvg ?: continue
+            if (v in 1.0..5.0) {
+                subjObj.put(normBenchSubj(s.subject), (v * 100.0).roundToInt() / 100.0)
+            }
+        }
+        val myEpoch = benchEpoch
+        val payload = JSONObject().apply {
+            put("group", group)
+            put("studentHash", studentHash)
+            put("overallAvg", (gpa * 100.0).roundToInt() / 100.0)
+            put("subjects", subjObj)
+        }.toString()
+
+        Thread {
+            val urls = listOf(
+                "https://chkpz-schedule.netlify.app/sgo/group-benchmark",
+                "https://chkpz-schedule-worker.gester5.workers.dev/sgo/group-benchmark"
+            )
+            var result: SgoGroupBench? = null
+            for (u in urls) {
+                try {
+                    val conn = (URL(u).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 7000
+                        readTimeout = 9000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                        setRequestProperty("Accept", "application/json")
+                        setRequestProperty("User-Agent", "chkpz-schedule-android/3.1.0")
+                    }
+                    conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val txt = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } } ?: ""
+                    conn.disconnect()
+                    if (code in 200..299 && txt.isNotBlank()) {
+                        val j = JSONObject(txt)
+                        if (j.optBoolean("ok", false)) {
+                            val sc = j.optInt("sampleCount", 0)
+                            val gAvg = if (j.isNull("groupOverallAvg")) null else j.optDouble("groupOverallAvg").takeIf { it.isFinite() }
+                            val byS = LinkedHashMap<String, Double>()
+                            val obj = j.optJSONObject("bySubject")
+                            if (obj != null) {
+                                val it = obj.keys()
+                                while (it.hasNext()) {
+                                    val k = it.next()
+                                    val v = obj.optJSONObject(k)?.optDouble("avg", Double.NaN)
+                                        ?: obj.optDouble(k, Double.NaN)
+                                    if (v.isFinite()) byS[k] = v
+                                }
+                            }
+                            if (myEpoch != benchEpoch) return@Thread
+                            saveBench(group, j)
+                            result = SgoGroupBench(group, sc, gAvg, byS, isDemo = false)
+                            break
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+            val parsed = result ?: return@Thread
+            if (myEpoch != benchEpoch) return@Thread
+            cachedBench = parsed
+            if (!act.isFinishing && !act.isDestroyed) {
+                act.runOnUiThread {
+                    if (myEpoch == benchEpoch) onReady(parsed)
+                }
+            }
+        }.start()
+    }
+
+    private fun renderGroupBenchInto(host: LinearLayout, snap: SgoSnapshot, gpa: Double?, bench: SgoGroupBench?) {
+        host.removeAllViews()
+        if (gpa == null || !gpa.isFinite()) {
+            host.visibility = View.GONE
+            return
+        }
+        val group = bench?.group?.ifBlank { resolveBenchGroup(snap) } ?: resolveBenchGroup(snap)
+        if (group.length < 2) {
+            host.visibility = View.GONE
+            return
+        }
+        host.visibility = View.VISIBLE
+
+        host.addView(View(act).apply { setBackgroundColor(pal.divider) }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)
+        ).apply { topMargin = dp(12); bottomMargin = dp(10) })
+
+        val head = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(TextView(act).apply {
+            text = if (bench?.isDemo == true) "Сравнение с группой $group (демо)" else "Сравнение с группой $group"
+            textSize = 12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(pal.text2)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
+
+        val gAvg = bench?.groupOverallAvg
+        if (bench != null && gAvg != null && bench.sampleCount >= 2) {
+            val diff = ((gpa - gAvg) * 100.0).roundToInt() / 100.0
+            val deltaCol = when {
+                diff > 0.02 -> Color.parseColor("#22C55E")
+                diff < -0.02 -> Color.parseColor("#EF4444")
+                else -> Color.parseColor("#3B82F6")
+            }
+            val deltaTxt = when {
+                diff > 0.02 -> String.format(Locale.US, "+%.2f выше", diff)
+                diff < -0.02 -> String.format(Locale.US, "%.2f ниже", diff)
+                else -> "Вровень"
+            }
+            head.addView(TextView(act).apply {
+                text = deltaTxt
+                textSize = 11f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                setTextColor(gradeTextColor(deltaCol))
+                background = pal.box(alphaCol(deltaCol, if (pal.light) 0x1A else 0x24), alphaCol(deltaCol, 0x55), 7f, density)
+                setPadding(dp(7), dp(2), dp(7), dp(2))
+            })
+            host.addView(head, lpMatchWrap(bottom = dp(8)))
+
+            // Визуальная полоса сравнения (2.0 .. 5.0): твоя шкала + вертикальная риска среднего по группе
+            val trackFrame = FrameLayout(act)
+            val trackBg = View(act).apply {
+                background = pal.box(pal.track, 0, 99f, density)
+            }
+            trackFrame.addView(trackBg, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8), Gravity.CENTER_VERTICAL))
+
+            val myFrac = (((gpa - 2.0) / 3.0).coerceIn(0.03, 1.0)).toFloat()
+            val grpFrac = (((gAvg - 2.0) / 3.0).coerceIn(0.03, 0.97)).toFloat()
+            val myBar = View(act).apply {
+                background = pal.box(gradeColor(gpa), 0, 99f, density)
+            }
+            val grpMark = View(act).apply {
+                background = pal.box(pal.text, 0, 2f, density)
+            }
+            trackFrame.addView(myBar, FrameLayout.LayoutParams(dp(12), dp(8), Gravity.CENTER_VERTICAL or Gravity.START))
+            trackFrame.addView(grpMark, FrameLayout.LayoutParams(dp(3), dp(14), Gravity.CENTER_VERTICAL or Gravity.START))
+            trackFrame.post {
+                val w = trackFrame.width
+                if (w > 0) {
+                    myBar.layoutParams = (myBar.layoutParams as FrameLayout.LayoutParams).apply {
+                        width = (w * myFrac).toInt().coerceAtLeast(dp(8))
+                    }
+                    grpMark.layoutParams = (grpMark.layoutParams as FrameLayout.LayoutParams).apply {
+                        leftMargin = ((w - dp(3)) * grpFrac).toInt().coerceIn(0, (w - dp(3)).coerceAtLeast(0))
+                    }
+                }
+            }
+            host.addView(trackFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(16)).apply { bottomMargin = dp(6) })
+
+            val foot = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            foot.addView(TextView(act).apply {
+                text = String.format(Locale.US, "Ты: %.2f", gpa)
+                textSize = 11.5f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                setTextColor(pal.text)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            foot.addView(TextView(act).apply {
+                text = String.format(Locale.US, "Группа: %.2f · %d студ.", gAvg, bench.sampleCount)
+                textSize = 11.5f
+                typeface = Typeface.MONOSPACE
+                setTextColor(pal.muted)
+                gravity = Gravity.END
+            })
+            host.addView(foot, lpMatchWrap())
+        } else {
+            host.addView(head, lpMatchWrap(bottom = dp(4)))
+            val cnt = bench?.sampleCount ?: 0
+            host.addView(TextView(act).apply {
+                text = if (bench == null) {
+                    "Подтягиваем анонимный средний балл группы…"
+                } else {
+                    "Анонимно · для показа среднего группы нужны минимум 2 студента (сейчас $cnt)"
+                }
+                textSize = 11.5f
+                setTextColor(pal.muted)
+            }, lpMatchWrap())
+        }
+    }
 
     private val monthsGen = arrayOf(
         "января", "февраля", "марта", "апреля", "мая", "июня",
@@ -612,6 +934,13 @@ class NetSchoolUi(
             legendRow.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
         hero.addView(legendRow, lpMatchWrap())
+
+        // Блок #25: анонимное сравнение со средним баллом группы
+        val benchHost = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        hero.addView(benchHost, lpMatchWrap())
         root.addView(hero, lpMatchWrap(bottom = dp(16)))
 
         // --- ПОСЛЕДНИЕ ОЦЕНКИ (горизонтальная лента) ---
@@ -695,6 +1024,7 @@ class NetSchoolUi(
         })
         root.addView(headRow, lpMatchWrap(bottom = dp(8)))
 
+        val subjBenchViews = HashMap<String, Pair<Double, TextView>>()
         if (summaries.isEmpty()) {
             root.addView(buildEmptyBox("Оценок за этот семестр пока нет"), lpMatchWrap())
         } else {
@@ -705,7 +1035,7 @@ class NetSchoolUi(
                 elevation = if (pal.light) dp(1).toFloat() else 0f
             }
             summaries.forEachIndexed { idx, s ->
-                ledger.addView(buildSubjectCard(s), lpMatchWrap())
+                ledger.addView(buildSubjectCard(s, subjBenchViews), lpMatchWrap())
                 if (idx < summaries.lastIndex) {
                     ledger.addView(View(act).apply { setBackgroundColor(pal.divider) }, LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)
@@ -714,10 +1044,40 @@ class NetSchoolUi(
             }
             root.addView(ledger, lpMatchWrap(bottom = dp(10)))
         }
+
+        // Обновляем блок сравнения с группой и мини-бейджи «гр. X.XX» по предметам
+        fun applyBenchUi(b: SgoGroupBench?) {
+            renderGroupBenchInto(benchHost, snap, gpa, b)
+            if (b != null && b.sampleCount >= 2) {
+                for ((normKey, pair) in subjBenchViews) {
+                    val (myAvg, badgeTv) = pair
+                    val gAvg = b.bySubject[normKey]
+                    if (gAvg != null && gAvg in 1.0..5.0) {
+                        val d = ((myAvg - gAvg) * 100.0).roundToInt() / 100.0
+                        val c = when {
+                            d > 0.02 -> Color.parseColor("#22C55E")
+                            d < -0.02 -> Color.parseColor("#EF4444")
+                            else -> Color.parseColor("#3B82F6")
+                        }
+                        badgeTv.text = String.format(Locale.US, "гр. %.2f", gAvg)
+                        badgeTv.setTextColor(gradeTextColor(c))
+                        badgeTv.background = pal.box(alphaCol(c, if (pal.light) 0x16 else 0x20), alphaCol(c, 0x45), 6f, density)
+                        badgeTv.visibility = View.VISIBLE
+                    } else {
+                        badgeTv.visibility = View.GONE
+                    }
+                }
+            }
+        }
+        applyBenchUi(cachedBench?.takeIf { it.isDemo == snap.isDemo && it.group.equals(resolveBenchGroup(snap), ignoreCase = true) })
+        syncGroupBenchmarkAsync(snap, summaries, gpa) { b -> applyBenchUi(b) }
         return root
     }
 
-    private fun buildSubjectCard(s: SgoSubjectSummary): View {
+    private fun buildSubjectCard(
+        s: SgoSubjectSummary,
+        subjBenchViews: MutableMap<String, Pair<Double, TextView>>? = null
+    ): View {
         val card = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             background = pal.ripple(ColorDrawable(Color.TRANSPARENT))
@@ -749,12 +1109,29 @@ class NetSchoolUi(
                 }
             }
         }
-        titleCol.addView(TextView(act).apply {
+        val metaRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, 0)
+        }
+        metaRow.addView(TextView(act).apply {
             text = meta
             textSize = 11.5f
             setTextColor(if (s.dutyCount > 0) gradeTextColor(Color.parseColor("#EF4444")) else pal.muted)
-            setPadding(0, dp(2), 0, 0)
         })
+        if (s.weightedAvg != null && subjBenchViews != null) {
+            val grpPill = TextView(act).apply {
+                textSize = 10f
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                setPadding(dp(5), dp(1), dp(5), dp(1))
+                visibility = View.GONE
+            }
+            metaRow.addView(grpPill, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = dp(6) })
+            subjBenchViews[normBenchSubj(s.subject)] = s.weightedAvg to grpPill
+        }
+        titleCol.addView(metaRow)
         top.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         // Средневзвешенный балл (и итоговая оценка за период, если уже выставлена) справа
@@ -982,17 +1359,66 @@ class NetSchoolUi(
             }
         }
 
-        // Выбор веса виртуальной оценки (шкала Сетевого города: 10, 20, 30, 40, 50)
+        // Выбор веса виртуальной оценки (1..50: поле ввода + интерактивная шкала + быстрые кнопки)
+        var syncingWeight = false
+        val wHead = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        wHead.addView(TextView(act).apply {
+            text = "Вес оценки (1–50)"
+            textSize = 12f
+            setTextColor(pal.muted)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val weightEdit = EditText(act).apply {
+            setText(simWeight.toString())
+            textSize = 13.5f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextColor(pal.text)
+            gravity = Gravity.CENTER
+            inputType = InputType.TYPE_CLASS_NUMBER
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            filters = arrayOf(InputFilter.LengthFilter(2))
+            background = pal.box(pal.badgeBg, pal.border, 9f, density)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            setSelectAllOnFocus(true)
+        }
+        wHead.addView(weightEdit, LinearLayout.LayoutParams(dp(58), dp(32)))
+        card.addView(wHead, lpMatchWrap(bottom = dp(6)))
+
+        val weightSeek = SeekBar(act).apply {
+            max = 49 // 0..49 -> вес 1..50
+            progress = (simWeight - 1).coerceIn(0, 49)
+            progressTintList = ColorStateList.valueOf(pal.accent)
+            thumbTintList = ColorStateList.valueOf(pal.accent)
+            progressBackgroundTintList = ColorStateList.valueOf(pal.track)
+        }
+        card.addView(weightSeek, lpMatchWrap(bottom = dp(2)))
+
+        val ticksRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(4), 0, dp(4), 0)
+        }
+        listOf("1", "10", "25", "50").forEachIndexed { idx, lbl ->
+            ticksRow.addView(TextView(act).apply {
+                text = lbl
+                textSize = 10f
+                typeface = Typeface.MONOSPACE
+                setTextColor(pal.dim)
+                gravity = when (idx) {
+                    0 -> Gravity.START
+                    3 -> Gravity.END
+                    else -> Gravity.CENTER
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        card.addView(ticksRow, lpMatchWrap(bottom = dp(8)))
+
         val wRow = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        wRow.addView(TextView(act).apply {
-            text = "Вес:"
-            textSize = 12f
-            setTextColor(pal.muted)
-            setPadding(0, 0, dp(6), 0)
-        })
         val weights = listOf(10, 20, 30, 40, 50)
         val wBtns = ArrayList<Pair<Int, TextView>>()
         fun updateWBtns() {
@@ -1003,6 +1429,54 @@ class NetSchoolUi(
                 tv.typeface = Typeface.create(Typeface.MONOSPACE, if (on) Typeface.BOLD else Typeface.NORMAL)
             }
         }
+        fun applySimWeight(raw: Int, fromEdit: Boolean = false, fromSeek: Boolean = false) {
+            val w = raw.coerceIn(1, 50)
+            simWeight = w
+            syncingWeight = true
+            try {
+                if (!fromSeek && weightSeek.progress != w - 1) weightSeek.progress = w - 1
+                if (!fromEdit && weightEdit.text.toString() != w.toString()) {
+                    weightEdit.setText(w.toString())
+                    weightEdit.setSelection(weightEdit.text.length)
+                }
+            } finally {
+                syncingWeight = false
+            }
+            updateWBtns()
+            updateCalc()
+        }
+        weightSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (syncingWeight) return
+                applySimWeight(progress + 1, fromEdit = false, fromSeek = true)
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                sb?.let { haptic(it) }
+            }
+        })
+        weightEdit.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(cs: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(cs: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(ed: Editable?) {
+                if (syncingWeight) return
+                val raw = ed?.toString()?.trim()?.toIntOrNull() ?: return
+                val clamped = raw.coerceIn(1, 50)
+                if (raw > 50 || raw < 1) {
+                    syncingWeight = true
+                    val txt = clamped.toString()
+                    weightEdit.setText(txt)
+                    weightEdit.setSelection(txt.length)
+                    syncingWeight = false
+                }
+                applySimWeight(clamped, fromEdit = true, fromSeek = false)
+            }
+        })
+        weightEdit.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus && weightEdit.text.toString().trim().toIntOrNull() == null) {
+                applySimWeight(simWeight, fromEdit = false, fromSeek = false)
+            }
+        }
         weights.forEachIndexed { idx, wv ->
             val tv = TextView(act).apply {
                 text = wv.toString()
@@ -1010,7 +1484,7 @@ class NetSchoolUi(
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 setPadding(dp(4), dp(7), dp(4), dp(7))
-                setOnClickListener { haptic(it); simWeight = wv; updateWBtns(); updateCalc() }
+                setOnClickListener { haptic(it); applySimWeight(wv) }
             }
             wBtns.add(wv to tv)
             wRow.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -1067,7 +1541,7 @@ class NetSchoolUi(
                 setPadding(0, dp(14), 0, dp(14))
             })
         } else {
-            for (m in s.marks.reversed()) {
+            for (m in s.marks) {
                 val row = LinearLayout(act).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
