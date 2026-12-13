@@ -16,7 +16,7 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "3.1.0";
+const WORKER_VERSION = "3.2.1";
 const PUBLIC_BRIDGE_URL = "https://chkpz-schedule.netlify.app";
 const RELEASE_VERSION_JSON_URL = "https://github.com/Gester5/schedule/releases/latest/download/version.json";
 const RELEASE_GITHUB_API_URL = "https://api.github.com/repos/Gester5/schedule/releases/latest";
@@ -300,6 +300,27 @@ function sgoFormBody(obj) {
   return Object.entries(obj).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v ?? ""))}`).join("&");
 }
 
+function sgoUrlEncCp1251(str) {
+  const bytes = sgoCp1251Bytes(str);
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    if ((b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || (b >= 0x30 && b <= 0x39) ||
+        b === 0x2D || b === 0x5F || b === 0x2E || b === 0x2A) {
+      out += String.fromCharCode(b);
+    } else if (b === 0x20) {
+      out += "+";
+    } else {
+      out += "%" + b.toString(16).toUpperCase().padStart(2, "0");
+    }
+  }
+  return out;
+}
+
+function sgoFormBodyCp1251(obj) {
+  return Object.entries(obj).map(([k, v]) => `${sgoUrlEncCp1251(k)}=${sgoUrlEncCp1251(String(v ?? ""))}`).join("&");
+}
+
 function sgoSafeParse(txt) {
   try { return JSON.parse(txt); } catch (_) { return null; }
 }
@@ -334,10 +355,10 @@ async function sgoInternalFetch(jarObj, atToken, path, opts = {}) {
   const method = opts.method || "GET";
   const headers = new Headers();
   headers.set("User-Agent", SGO_UA);
-  headers.set("Referer", SGO_PORTAL_URL);
+  headers.set("Referer", opts.referer || SGO_PORTAL_URL);
   headers.set("Origin", SGO_ORIGIN);
   headers.set("X-Requested-With", "XMLHttpRequest");
-  headers.set("Accept", "application/json, text/plain, */*");
+  headers.set("Accept", "application/json, text/plain, text/html, */*");
   const ck = jarObj.header();
   if (ck) headers.set("Cookie", ck);
   if (atToken && opts.useAuth !== false) headers.set("at", atToken);
@@ -355,7 +376,18 @@ async function sgoInternalFetch(jarObj, atToken, path, opts = {}) {
     const res = await fetch(SGO_ORIGIN + path, { method, headers, body, redirect: "manual", signal: ctrl.signal });
     jarObj.capture(res.headers);
     const loc = res.headers.get("Location") || "";
-    const text = await res.text();
+    const rawBuf = new Uint8Array(await res.arrayBuffer());
+    const ct = String(res.headers.get("content-type") || "").toLowerCase();
+    let headAscii = "";
+    const headLen = Math.min(rawBuf.length, 2048);
+    for (let i = 0; i < headLen; i++) headAscii += String.fromCharCode(rawBuf[i]);
+    const isCp1251 = ct.includes("1251") || /windows-1251|cp1251/i.test(headAscii);
+    let text = "";
+    try {
+      text = new TextDecoder(isCp1251 ? "windows-1251" : "utf-8").decode(rawBuf);
+    } catch (_) {
+      text = new TextDecoder("utf-8").decode(rawBuf);
+    }
     const isSecWarn = (res.status === 200 && text.length < 1500 && /SecurityWarning\.asp/i.test(text)) ||
       (res.status >= 300 && res.status < 400 && /SecurityWarning\.asp/i.test(loc));
     if (opts.allowSecRetry !== false && atToken && opts.useAuth !== false && isSecWarn) {
@@ -372,6 +404,495 @@ async function sgoInternalFetch(jarObj, atToken, path, opts = {}) {
     return { code: res.status, body: text, location: loc };
   } finally {
     clearTimeout(tmr);
+  }
+}
+
+function sgoDecodeEntities(raw) {
+  return String(raw || "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&quot;/gi, "\"")
+    .replace(/&#0?39;|&apos;/gi, "'")
+    .replace(/&laquo;/gi, "«")
+    .replace(/&raquo;/gi, "»")
+    .replace(/&ndash;/gi, "–")
+    .replace(/&mdash;/gi, "—")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&")
+    .replace(/&#(\d+);/g, (_, n) => { const c = Number(n); return c > 0 && c < 0x10ffff ? String.fromCodePoint(c) : ""; })
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => { const c = parseInt(h, 16); return c > 0 && c < 0x10ffff ? String.fromCodePoint(c) : ""; });
+}
+
+function sgoCleanHtmlCell(raw) {
+  return sgoDecodeEntities(String(raw || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+}
+
+function sgoNormSubjKey(s) {
+  return String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9 ]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
+function sgoExtractAspFormFields(html) {
+  const out = {};
+  let altMarkChoice = null;
+  const parseAttrs = raw => {
+    const m = {};
+    const re = /([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>/]+))/gi;
+    let am;
+    while ((am = re.exec(raw)) !== null) {
+      m[am[1].toLowerCase()] = sgoDecodeEntities(am[2] || am[3] || am[4] || "");
+    }
+    return m;
+  };
+  const inpRe = /<input\b([^>]*)>/gi;
+  let im;
+  while ((im = inpRe.exec(html)) !== null) {
+    const raw = im[1];
+    const a = parseAttrs(raw);
+    const name = String(a.name || "").trim();
+    if (!name) continue;
+    const type = String(a.type || "text").toLowerCase();
+    if (type === "submit" || type === "button" || type === "image" || type === "reset") continue;
+    if ((type === "checkbox" || type === "radio") && !/\bchecked\b/i.test(raw)) continue;
+    out[name] = a.value !== undefined ? a.value : (type === "checkbox" ? "on" : "");
+  }
+  const selRe = /<select\b([^>]*)>([\s\S]*?)<\/select>/gi;
+  let sm;
+  while ((sm = selRe.exec(html)) !== null) {
+    const sa = parseAttrs(sm[1]);
+    const name = String(sa.name || "").trim();
+    if (!name) continue;
+    const optRe = /<option\b([^>]*)>([\s\S]*?)<\/option>/gi;
+    let om, firstVal = null, selVal = null, curVal = null;
+    while ((om = optRe.exec(sm[2])) !== null) {
+      const oa = parseAttrs(om[1]);
+      const oVal = oa.value !== undefined ? oa.value : sgoCleanHtmlCell(om[2]);
+      const oTxt = sgoCleanHtmlCell(om[2]).toLowerCase();
+      if (firstVal === null) firstVal = oVal;
+      if (/\bselected\b/i.test(om[1])) selVal = oVal;
+      if (curVal === null && (oTxt.includes("средневзвеш") || oTxt.includes("текущ"))) curVal = oVal;
+    }
+    const defVal = selVal !== null ? selVal : firstVal;
+    if (curVal !== null && defVal !== null && curVal !== defVal) {
+      out[name] = curVal;
+      altMarkChoice = [name, defVal];
+    } else if (defVal !== null) {
+      out[name] = defVal;
+    }
+  }
+  return { fields: out, altMarkChoice };
+}
+
+function sgoExpandHtmlTableGrid(tableBody) {
+  const rowRe = /<tr([^>]*)>([\s\S]*?)<\/tr>/gi;
+  const cellRe = /<t[dh]([^>]*)>([\s\S]*?)<\/t[dh]>/gi;
+  const rawRows = [];
+  let rm;
+  while ((rm = rowRe.exec(tableBody)) !== null) rawRows.push({ attrs: rm[1].toLowerCase(), body: rm[2] });
+  const grid = [];
+  for (let ri = 0; ri < rawRows.length; ri++) {
+    while (grid.length <= ri) grid.push([]);
+    let col = 0, cm;
+    cellRe.lastIndex = 0;
+    while ((cm = cellRe.exec(rawRows[ri].body)) !== null) {
+      const cAttrs = cm[1], txt = sgoCleanHtmlCell(cm[2]);
+      const cs = Math.max(1, Math.min(32, Number((cAttrs.match(/\bcolspan\s*=\s*['"]?(\d+)/i) || [])[1] || 1)));
+      const rs = Math.max(1, Math.min(16, Number((cAttrs.match(/\browspan\s*=\s*['"]?(\d+)/i) || [])[1] || 1)));
+      while (col < grid[ri].length && grid[ri][col] !== undefined) col++;
+      for (let dr = 0; dr < rs; dr++) {
+        const tr = ri + dr;
+        while (grid.length <= tr) grid.push([]);
+        for (let dc = 0; dc < cs; dc++) grid[tr][col + dc] = txt;
+      }
+      col += cs;
+    }
+  }
+  return rawRows.map((r, i) => ({ attrs: r.attrs, cells: (grid[i] || []).map(x => x || "") })).filter(r => r.cells.length >= 2);
+}
+
+function sgoExtractBalancedBrackets(src, openIdx) {
+  if (openIdx < 0 || openIdx >= src.length || src[openIdx] !== "[") return null;
+  let depth = 0, quote = null, esc = false;
+  for (let i = openIdx; i < src.length; i++) {
+    const ch = src[i];
+    if (esc) { esc = false; continue; }
+    if (quote) {
+      if (ch === "\\") esc = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === "\"") quote = ch;
+    else if (ch === "[") depth++;
+    else if (ch === "]") {
+      depth--;
+      if (depth === 0) return src.slice(openIdx + 1, i);
+    }
+  }
+  return null;
+}
+
+function sgoParseClassAverageHtml(html) {
+  if (!html || typeof html !== "string") return null;
+  const parseGradeNum = raw => {
+    const s = String(raw || "").trim();
+    const cleaned = s.replace(",", ".");
+    const m = cleaned.match(/^\s*(\d+(?:\.\d{1,2})?)\s*$/) || s.match(/(\d+[.,]\d{1,2})/);
+    if (!m) return null;
+    const v = Number(m[1].replace(",", "."));
+    return Number.isFinite(v) && v >= 1.0 && v <= 5.0 ? Math.round(v * 100) / 100 : null;
+  };
+  const isTotalLbl = s => {
+    const t = String(s || "").trim().toLowerCase();
+    return t.startsWith("итого") || t.startsWith("всего") || t.startsWith("средний балл") || t.startsWith("ср. балл");
+  };
+  const isClassLbl = s => {
+    const low = String(s || "").toLowerCase();
+    return (low.includes("класс") || low.includes("групп") || low.includes("средний балл по")) &&
+      !low.includes("ученик") && !low.includes("обучающ") && !low.includes("студент");
+  };
+  const isStudentLbl = s => {
+    const low = String(s || "").toLowerCase();
+    return low.includes("ученик") || low.includes("обучающ") || low.includes("студент");
+  };
+
+  let bestMap = null, bestOverall = null, bestRank = -1;
+  const consider = (m, ov, bonus) => {
+    const sz = Object.keys(m).length;
+    if (!sz && ov === null) return;
+    const rank = sz * 10 + (ov !== null ? 3 : 0) + bonus;
+    if (rank > bestRank) { bestRank = rank; bestMap = m; bestOverall = ov; }
+  };
+
+  const tableRe = /<table([^>]*)>([\s\S]*?)<\/table>/gi;
+  let tm;
+  while ((tm = tableRe.exec(html)) !== null) {
+    const tAttrs = tm[1].toLowerCase();
+    const rows = sgoExpandHtmlTableGrid(tm[2]);
+    if (rows.length < 2) continue;
+    const bonus = (tAttrs.includes("chart-table") ? 20 : 0) + (tAttrs.includes("table-print") ? 10 : 0);
+
+    // Формат A: горизонтальная chart-table
+    const isChart = tAttrs.includes("chart-table") || rows.some(r => r.attrs.includes("chart-labels-row") || r.attrs.includes("chart-data-row"));
+    if (isChart) {
+      const labelRow = (rows.find(r => r.attrs.includes("chart-labels-row")) || rows[0]).cells;
+      const dataRows = rows.filter(r => r.attrs.includes("chart-data-row")).map(r => r.cells);
+      const dRows = dataRows.length ? dataRows : rows.slice(1).map(r => r.cells);
+      const classRow = dRows.find(r => isClassLbl(r[0])) || (dRows.length >= 2 ? dRows[1] : null);
+      if (classRow && labelRow.length >= 2) {
+        const m = {}; let ov = null;
+        const n = Math.min(labelRow.length, classRow.length);
+        for (let ci = 1; ci < n; ci++) {
+          const hdr = labelRow[ci], score = parseGradeNum(classRow[ci]);
+          if (!hdr || score === null) continue;
+          if (isTotalLbl(hdr)) ov = score;
+          else { const k = sgoNormSubjKey(hdr); if (k) m[k] = score; }
+        }
+        consider(m, ov, bonus + 15);
+      }
+    }
+
+    // Формат B: вертикальная таблица (с развёрнутыми rowspan/colspan!)
+    let hdrIdx = -1, subjCol = 0, clsCol = -1;
+    for (let ri = 0; ri < Math.min(4, rows.length); ri++) {
+      const cells = rows[ri].cells;
+      const sIdx = cells.findIndex(c => c.toLowerCase().includes("предмет"));
+      const cIdx = cells.findIndex(c => isClassLbl(c));
+      if (cIdx >= 0) {
+        hdrIdx = ri; subjCol = sIdx >= 0 ? sIdx : 0; clsCol = cIdx;
+        if (clsCol !== subjCol) break;
+      }
+    }
+    if (hdrIdx >= 0 && clsCol >= 0 && clsCol !== subjCol) {
+      const m = {}; let ov = null;
+      for (let ri = hdrIdx + 1; ri < rows.length; ri++) {
+        const cells = rows[ri].cells;
+        if (subjCol >= cells.length || clsCol >= cells.length) continue;
+        const name = cells[subjCol], score = parseGradeNum(cells[clsCol]);
+        if (!name || score === null) continue;
+        if (isTotalLbl(name)) ov = score;
+        else { const k = sgoNormSubjKey(name); if (k) m[k] = score; }
+      }
+      consider(m, ov, bonus + 5);
+    }
+
+    // Запасная горизонтальная таблица без chart-* классов
+    if (rows.length >= 3 && rows.length <= 6 && rows[0].cells.length >= 3) {
+      if (isStudentLbl(rows[1].cells[0]) && isClassLbl(rows[2].cells[0])) {
+        const hdrs = rows[0].cells, r2 = rows[2].cells;
+        const m = {}; let ov = null;
+        const n = Math.min(hdrs.length, r2.length);
+        for (let ci = 1; ci < n; ci++) {
+          const hdr = hdrs[ci], score = parseGradeNum(r2[ci]);
+          if (!hdr || score === null) continue;
+          if (isTotalLbl(hdr)) ov = score;
+          else { const k = sgoNormSubjKey(hdr); if (k) m[k] = score; }
+        }
+        consider(m, ov, bonus);
+      }
+    }
+  }
+
+  // Формат C: Highcharts / JS-массивы categories + series с балансировкой скобок
+  if (!bestMap && bestOverall === null) {
+    const catM = /\bcategories\s*:\s*\[/i.exec(html);
+    if (catM) {
+      const catInner = sgoExtractBalancedBrackets(html, catM.index + catM[0].length - 1);
+      if (catInner) {
+        const cats = [];
+        const qRe = /(?:'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)")/g;
+        let qm;
+        while ((qm = qRe.exec(catInner)) !== null) {
+          const raw = (qm[1] || qm[2] || "").replace(/\\'/g, "'").replace(/\\"/g, "\"");
+          cats.push(sgoDecodeEntities(raw).trim());
+        }
+        const serM = /\bseries\s*:\s*\[/i.exec(html);
+        const serInner = serM ? (sgoExtractBalancedBrackets(html, serM.index + serM[0].length - 1) || html) : html;
+        const series = [];
+        const nameRe = /\bname\s*:\s*(?:'([^']*)'|"([^"]*)")/gi;
+        const dataRe = /\bdata\s*:\s*\[/gi;
+        let nm;
+        while ((nm = nameRe.exec(serInner)) !== null) {
+          const sName = nm[1] || nm[2] || "";
+          dataRe.lastIndex = nameRe.lastIndex;
+          const dm = dataRe.exec(serInner);
+          if (!dm || (dm.index - nameRe.lastIndex) > 600) continue;
+          const dInner = sgoExtractBalancedBrackets(serInner, dm.index + dm[0].length - 1);
+          if (dInner !== null) series.push({ name: sName, data: dInner });
+        }
+        const clsSer = series.find(s => isClassLbl(s.name)) || (series.length >= 2 && isStudentLbl(series[0].name) ? series[1] : null);
+        if (clsSer && cats.length) {
+          const m = {}; let ov = null;
+          const nums = clsSer.data.split(",").map(parseGradeNum);
+          const n = Math.min(cats.length, nums.length);
+          for (let i = 0; i < n; i++) {
+            if (nums[i] === null || !cats[i]) continue;
+            if (isTotalLbl(cats[i])) ov = nums[i];
+            else { const k = sgoNormSubjKey(cats[i]); if (k) m[k] = nums[i]; }
+          }
+          consider(m, ov, 0);
+        }
+      }
+    }
+  }
+
+  const bySubject = bestMap || {};
+  const vals = Object.values(bySubject);
+  if (!vals.length && bestOverall === null) return null;
+  const overallGpa = bestOverall !== null
+    ? bestOverall
+    : Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100;
+  return { overallGpa, bySubject };
+}
+
+async function sgoRunSignalRReportHtml(jarObj, sess, reportId, reqBody) {
+  const connData = '[{"name":"queuehub"}]';
+  const verQs = sess.ver ? `&_=${encodeURIComponent(sess.ver)}` : "";
+  const negR = await sgoInternalFetch(jarObj, sess.at, `/webapi/signalr/negotiate?clientProtocol=1.5&connectionData=${encodeURIComponent(connData)}&at=${encodeURIComponent(sess.at)}${verQs}`, { timeoutMs: 5500 }).catch(() => ({ code: 0, body: "" }));
+  const negJ = negR.code === 200 ? sgoSafeParse(negR.body) : null;
+  const connToken = String(negJ?.ConnectionToken || "").trim();
+  const connId = String(negJ?.ConnectionId || "").trim();
+  if (!connToken) return "";
+
+  const vp = String(sess.serverVersion || "5.23").split(".").map(Number);
+  const isV24 = (vp[0] || 0) > 5 || ((vp[0] || 0) === 5 && (vp[1] || 0) >= 24);
+  const qEps = isV24 ? [`/webapi/v2/reports/${reportId}/queue`, `/webapi/reports/${reportId}/queue`] : [`/webapi/reports/${reportId}/queue`, `/webapi/v2/reports/${reportId}/queue`];
+  let taskId = -1;
+  for (const ep of qEps) {
+    const qr = await sgoInternalFetch(jarObj, sess.at, ep, { method: "POST", body: reqBody, contentType: "application/json; charset=UTF-8", timeoutMs: 6500 }).catch(() => ({ code: 0, body: "" }));
+    const qj = qr.code === 200 ? sgoSafeParse(qr.body) : null;
+    if (qj && Number(qj.taskId) > 0) { taskId = Number(qj.taskId); break; }
+  }
+  if (taskId <= 0) return "";
+
+  const srQs = `transport=longPolling&clientProtocol=1.5&connectionData=${encodeURIComponent(connData)}&connectionToken=${encodeURIComponent(connToken)}&tid=${encodeURIComponent(connId.slice(0, 1) || "1")}&at=${encodeURIComponent(sess.at)}${verQs}`;
+  const connR = await sgoInternalFetch(jarObj, sess.at, `/webapi/signalr/connect?${srQs}`, { method: "POST", body: "", timeoutMs: 6500 }).catch(() => ({ code: 0, body: "" }));
+  const connJ = connR.code === 200 ? sgoSafeParse(connR.body) : null;
+  if (!connJ) return "";
+  let msgId = connJ.C || "";
+  const startR = await sgoInternalFetch(jarObj, sess.at, `/webapi/signalr/start?${srQs}`, { timeoutMs: 5500 }).catch(() => ({ code: 0, body: "" }));
+  if (startR.code !== 200) return "";
+
+  const sendPayload = JSON.stringify({ I: 0, H: "queuehub", M: "StartTask", A: isV24 ? [taskId, "report-v2"] : [taskId] });
+  await sgoInternalFetch(jarObj, sess.at, `/webapi/signalr/send?${srQs}`, { method: "POST", body: `data=${encodeURIComponent(sendPayload)}`, timeoutMs: 5500 }).catch(() => {});
+
+  let fileCode = "";
+  const deadline = Date.now() + 8500;
+  try {
+    for (let i = 0; i < 6 && Date.now() < deadline; i++) {
+      const pollR = await sgoInternalFetch(jarObj, sess.at, `/webapi/signalr/poll?${srQs}`, {
+        method: "POST", body: sgoFormBody({ messageId: msgId }), timeoutMs: 6000
+      }).catch(() => ({ code: 0, body: "" }));
+      const pj2 = pollR.code === 200 ? sgoSafeParse(pollR.body) : null;
+      if (!pj2) break;
+      if (pj2.C) msgId = pj2.C;
+      let failed = false;
+      for (const mo of (pj2.M || [])) {
+        const mn = String(mo.M || "").toLowerCase();
+        if (mn === "complete") { fileCode = String(mo.A?.[0]?.Data || mo.A?.[0]?.data || "").trim(); break; }
+        if (mn === "error") { failed = true; break; }
+      }
+      if (fileCode || failed) break;
+    }
+  } finally {
+    sgoInternalFetch(jarObj, sess.at, `/webapi/signalr/abort?${srQs}`, { method: "POST", body: "", timeoutMs: 2000 }).catch(() => {});
+  }
+  if (!fileCode) return "";
+  const fr = await sgoInternalFetch(jarObj, sess.at, `/webapi/files/${fileCode}`, { timeoutMs: 7500 }).catch(() => ({ code: 0, body: "" }));
+  return (fr.code === 200 && fr.body) ? fr.body : "";
+}
+
+async function sgoFetchOfficialClassAverage(jarObj, sess, termStartIso, termEndIso, pclidHint = "") {
+  if (!sess.at || Number(sess.studentId) <= 0 || Number(sess.yearId) <= 0) return null;
+  const fmtRuDate = isoStr => {
+    const m = String(isoStr || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${Number(m[3])}.${Number(m[2])}.${m[1]}` : "";
+  };
+  const adt = fmtRuDate(termStartIso);
+  const ddt = fmtRuDate(termEndIso);
+
+  // 1. Классический быстрый ASP-канал (2 POST-запроса без SignalR)
+  try {
+    const initObj = {
+      AT: sess.at,
+      ...(sess.ver ? { VER: sess.ver } : {}),
+      RPNAME: "Средний балл",
+      RPTID: "StudentAverageMark",
+      LoginType: "0",
+      SID: String(sess.studentId),
+      ...(pclidHint ? { PCLID: pclidHint } : {}),
+      ...(adt ? { ADT: adt } : {}),
+      ...(ddt ? { DDT: ddt } : {})
+    };
+    const setupR = await sgoInternalFetch(jarObj, sess.at, "/asp/Reports/ReportStudentAverageMark.asp", {
+      method: "POST",
+      body: sgoFormBodyCp1251(initObj),
+      contentType: "application/x-www-form-urlencoded; charset=windows-1251",
+      referer: `${SGO_ORIGIN}/asp/Reports/Reports.asp`,
+      timeoutMs: 6500
+    }).catch(() => ({ code: 0, body: "" }));
+    if (setupR.code === 200 && setupR.body) {
+      const { fields, altMarkChoice } = sgoExtractAspFormFields(setupR.body);
+      const postObj = Object.assign({}, fields, {
+        AT: sess.at,
+        RPTID: "StudentAverageMark",
+        SID: String(sess.studentId)
+      });
+      if (!postObj.VER && sess.ver) postObj.VER = sess.ver;
+      if (!postObj.LoginType) postObj.LoginType = "0";
+      if (pclidHint && !postObj.PCLID) postObj.PCLID = pclidHint;
+      if (adt && !postObj.ADT) postObj.ADT = adt;
+      if (ddt && !postObj.DDT) postObj.DDT = ddt;
+
+      const repR = await sgoInternalFetch(jarObj, sess.at, "/asp/Reports/StudentAverageMark.asp", {
+        method: "POST",
+        body: sgoFormBodyCp1251(postObj),
+        contentType: "application/x-www-form-urlencoded; charset=windows-1251",
+        referer: `${SGO_ORIGIN}/asp/Reports/ReportStudentAverageMark.asp`,
+        timeoutMs: 7500
+      }).catch(() => ({ code: 0, body: "" }));
+      if (repR.code === 200 && repR.body) {
+        const parsed = sgoParseClassAverageHtml(repR.body);
+        if (parsed) return parsed;
+      }
+      if (altMarkChoice) {
+        const altObj = Object.assign({}, postObj, { [altMarkChoice[0]]: altMarkChoice[1] });
+        const repR2 = await sgoInternalFetch(jarObj, sess.at, "/asp/Reports/StudentAverageMark.asp", {
+          method: "POST",
+          body: sgoFormBodyCp1251(altObj),
+          contentType: "application/x-www-form-urlencoded; charset=windows-1251",
+          referer: `${SGO_ORIGIN}/asp/Reports/ReportStudentAverageMark.asp`,
+          timeoutMs: 7500
+        }).catch(() => ({ code: 0, body: "" }));
+        if (repR2.code === 200 && repR2.body) {
+          const parsed2 = sgoParseClassAverageHtml(repR2.body);
+          if (parsed2) return parsed2;
+        }
+      }
+    }
+  } catch (_) {}
+
+  // 2. WebAPI + SignalR 1.5 канал (/webapi/reports/studentaveragemark или автопоиск по /webapi/reports)
+  try {
+    let reportId = "", meta = null;
+    for (const cand of ["studentaveragemark", "StudentAverageMark"]) {
+      for (const pfx of ["/webapi/reports/", "/webapi/v2/reports/"]) {
+        const r = await sgoInternalFetch(jarObj, sess.at, pfx + cand, { timeoutMs: 4500 }).catch(() => ({ code: 0, body: "" }));
+        const j = r.code === 200 ? sgoSafeParse(r.body) : null;
+        if (j && Array.isArray(j.filterSources)) { reportId = cand; meta = j; break; }
+      }
+      if (meta) break;
+    }
+    if (!meta) {
+      const lr = await sgoInternalFetch(jarObj, sess.at, "/webapi/reports", { timeoutMs: 4500 }).catch(() => ({ code: 0, body: "" }));
+      const groups = lr.code === 200 ? sgoSafeParse(lr.body) : null;
+      if (Array.isArray(groups)) {
+        outer: for (const g of groups) {
+          for (const ro of (g?.reports || [])) {
+            const rid = String(ro?.id || "").trim();
+            const rname = String(ro?.name || ro?.title || "").toLowerCase();
+            const low = rid.toLowerCase();
+            if (rid && (low.includes("average") || rname.includes("средний балл")) && !low.includes("dyn") && !rname.includes("динамик") && !low.includes("teacher")) {
+              const r = await sgoInternalFetch(jarObj, sess.at, `/webapi/reports/${rid}`, { timeoutMs: 4500 }).catch(() => ({ code: 0, body: "" }));
+              const j = r.code === 200 ? sgoSafeParse(r.body) : null;
+              if (j && Array.isArray(j.filterSources)) { reportId = rid; meta = j; break outer; }
+            }
+          }
+        }
+      }
+    }
+    if (!meta || !Array.isArray(meta.filterSources)) return null;
+    const selectedData = [];
+    let hasPeriod = false;
+    for (const f of meta.filterSources) {
+      const fid = String(f?.filterId || "").trim();
+      if (!fid) continue;
+      const ro = f.defaultRange || f.range;
+      if (ro || fid.toLowerCase() === "period") {
+        const sIso = sgoCleanIsoDate(ro?.start) || termStartIso;
+        const eIso = sgoCleanIsoDate(ro?.end) || termEndIso;
+        if (sIso && eIso) {
+          selectedData.push({ filterId: fid, filterValue: `${sIso}T00:00 - ${eIso}T00:00` });
+          hasPeriod = true;
+        }
+        continue;
+      }
+      const items = Array.isArray(f.items) ? f.items : [];
+      let val = (f.defaultValue && String(f.defaultValue) !== "null") ? String(f.defaultValue).trim() : "";
+      let txt = "";
+      if (items.length) {
+        const pref = (/mark|type/i.test(fid))
+          ? items.find(it => /средневзвеш|текущ/i.test(String(it?.title || "")))
+          : null;
+        if (pref) {
+          val = String(pref.value || val).trim();
+          txt = String(pref.title || "").trim();
+        } else {
+          if (!val) val = String(items[0]?.value || "").trim();
+          const hit = items.find(it => String(it?.value || "").trim() === val);
+          if (hit) txt = String(hit.title || "").trim();
+        }
+      }
+      if (fid.toLowerCase() === "sid" && !val) val = String(sess.studentId);
+      if ((fid.toLowerCase() === "pclid" || fid.toLowerCase() === "pclid_iup") && !val && pclidHint) {
+        val = fid.toLowerCase() === "pclid_iup" ? `${pclidHint}_0` : pclidHint;
+      }
+      if (val) selectedData.push(txt ? { filterId: fid, filterValue: val, filterText: txt } : { filterId: fid, filterValue: val });
+    }
+    if (!hasPeriod && termStartIso && termEndIso) {
+      selectedData.push({ filterId: "period", filterValue: `${termStartIso}T00:00 - ${termEndIso}T00:00` });
+    }
+    const reqBody = JSON.stringify({
+      params: [
+        { name: "DATEFORMAT", value: sess.serverDateFormat || "d.M.yy" },
+        { name: "SCHOOLYEARID", value: String(sess.yearId) },
+        { name: "SERVERTIMEZONE", value: 5 },
+        { name: "FULLSCHOOLNAME", value: sess.schoolFullName || sess.schoolName || "" }
+      ],
+      selectedData
+    });
+    const html = await sgoRunSignalRReportHtml(jarObj, sess, reportId, reqBody);
+    return html ? sgoParseClassAverageHtml(html) : null;
+  } catch (_) {
+    return null;
   }
 }
 
@@ -499,7 +1020,9 @@ async function handleSgoFullSync(request, env) {
     if (Array.isArray(trj)) sess.assignTypes = trj;
 
     // 3. Официальный отчёт успеваемости (SignalR внутри датацентра) + параллельно дневник/долги/объявления/почта
-    let officialHtml = "", termStart = "", termEnd = "", officialTermName = "";
+    let officialHtml = "", termStart = "", termEnd = "", officialTermName = "", officialPclid = "";
+    let resolvePclid;
+    const pclidReady = new Promise(r => { resolvePclid = r; });
     const fetchOfficial = async () => {
       if (sess.studentId <= 0 || sess.yearId <= 0) return;
       let meta = null;
@@ -518,6 +1041,8 @@ async function handleSgoFullSync(request, env) {
       };
       const sidVal = pickV(findF("SID")) || String(sess.studentId);
       const pclidVal = pickV(findF("PCLID", "PCLID_IUP")).split("_")[0].trim();
+      officialPclid = pclidVal;
+      if (resolvePclid) resolvePclid(pclidVal);
       const termF = findF("TERMID");
       const termVal = pickV(termF);
       officialTermName = String((termF?.items || []).find(x => String(x.value || "").trim() === termVal)?.title || "").trim();
@@ -624,18 +1149,36 @@ async function handleSgoFullSync(request, env) {
     // чтобы медленный SignalR / reports/studenttotal на poo.susu.ru никогда не вешал вход в Mini App!
     const finalStart = fallbackStartIso;
     const finalEnd = fallbackEndIso;
+    const todayIso = isoFromLocal(locNow);
     const diaryQs = `studentId=${sess.studentId}&yearId=${sess.yearId}&weekStart=${finalStart}&weekEnd=${finalEnd}&withLaAssigns=true&withPastMandatory=true`;
     const officialRace = Promise.race([
       fetchOfficial().catch(() => {}),
       new Promise(r => setTimeout(r, 4500))
     ]);
-    const [, diaryR, overdueR, annR, mailR] = await Promise.all([
+    // Изолированный cookie-jar для ASP-отчёта «Средний балл» (не конфликтует с WebAPI/SignalR) + ожидание pclid до 600мс
+    let classAvgRes = null;
+    const classAvgJar = createSgoJar(jarObj.jar);
+    const classAvgRace = Promise.race([
+      (async () => {
+        const pclidHint = await Promise.race([pclidReady, new Promise(r => setTimeout(() => r(""), 600))]);
+        const res = await sgoFetchOfficialClassAverage(classAvgJar, sess, termStart || finalStart, todayIso, pclidHint || "");
+        if (res) classAvgRes = res;
+      })().catch(() => {}),
+      new Promise(r => setTimeout(r, 4500))
+    ]);
+    const [, , diaryR, overdueR, annR, mailR] = await Promise.all([
       officialRace,
+      classAvgRace,
       sgoInternalFetch(jarObj, sess.at, `/webapi/student/diary?${diaryQs}`, { timeoutMs: 9000 }).catch(() => ({ code: 0, body: "" })),
       sgoInternalFetch(jarObj, sess.at, `/webapi/student/diary/pastMandatory?studentId=${sess.studentId}&yearId=${sess.yearId}&weekStart=${finalStart}&weekEnd=${finalEnd}`, { timeoutMs: 6500 }).catch(() => ({ code: 0, body: "" })),
       sgoInternalFetch(jarObj, sess.at, "/webapi/announcements?take=20", { timeoutMs: 5500 }).catch(() => ({ code: 0, body: "" })),
       sgoInternalFetch(jarObj, sess.at, "/webapi/mail/messages?folder=1&page=1&pageSize=12", { timeoutMs: 5500 }).catch(() => ({ code: 0, body: "" }))
     ]);
+    const diaryParsed = diaryR.code === 200 ? sgoSafeParse(diaryR.body) : null;
+    // Серверная запись верифицированного официального среднего всей группы в KV (без доверия клиентским POST)
+    if (classAvgRes && diaryParsed && diaryParsed.className) {
+      await sgoSaveVerifiedOfficialClassAvg(env, diaryParsed.className, classAvgRes).catch(() => {});
+    }
 
     return jsonResp({
       ok: true,
@@ -644,6 +1187,7 @@ async function handleSgoFullSync(request, env) {
       ver: sess.ver,
       studentId: sess.studentId,
       yearId: sess.yearId,
+      pclid: officialPclid,
       schoolName: sess.schoolName,
       schoolFullName: sess.schoolFullName,
       studentName: sess.studentName,
@@ -654,7 +1198,9 @@ async function handleSgoFullSync(request, env) {
       termEnd: finalEnd,
       officialTermName,
       officialHtml,
-      diaryJson: diaryR.code === 200 ? sgoSafeParse(diaryR.body) : null,
+      classOverallGpa: classAvgRes ? classAvgRes.overallGpa : null,
+      classSubjectGpas: classAvgRes ? classAvgRes.bySubject : {},
+      diaryJson: diaryParsed,
       overduesJson: overdueR.code === 200 ? sgoSafeParse(overdueR.body) : null,
       announcementsJson: annR.code === 200 ? sgoSafeParse(annR.body) : null,
       mailsJson: mailR.code === 200 ? sgoSafeParse(mailR.body) : null
@@ -706,10 +1252,101 @@ async function handleSgoWeightsBatch(request, env) {
   return jsonResp({ ok: true, weights }, 200, ch);
 }
 
+/** Серверное сохранение верифицированного официального среднего балла всей группы в KV (только после ответа poo.susu.ru). */
+async function sgoSaveVerifiedOfficialClassAvg(env, rawClassName, classAvgRes) {
+  if (!env || !env.BOT_KV || !classAvgRes) return;
+  const m = String(rawClassName || "").match(/\d{2,4}[а-яa-z]?/i);
+  const groupKey = m ? m[0].trim().toLowerCase() : "";
+  if (!groupKey || !/^[0-9a-zа-яё_-]{2,16}$/i.test(groupKey)) return;
+  const subjs = {};
+  if (classAvgRes.bySubject && typeof classAvgRes.bySubject === "object") {
+    let cnt = 0;
+    for (const [k, v] of Object.entries(classAvgRes.bySubject)) {
+      if (cnt >= 40) break;
+      const sk = sgoNormSubjKey(k);
+      const sv = Number(v);
+      if (sk && Number.isFinite(sv) && sv >= 1.0 && sv <= 5.0) { subjs[sk] = Math.round(sv * 100) / 100; cnt++; }
+    }
+  }
+  const vals = Object.values(subjs);
+  const oNum = Number(classAvgRes.overallGpa);
+  const overall = (Number.isFinite(oNum) && oNum >= 1.0 && oNum <= 5.0)
+    ? Math.round(oNum * 100) / 100
+    : (vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null);
+  if (overall === null) return;
+  const kvKey = `sgo:grpavg:${groupKey}`;
+  let bucket = { entries: {} };
+  try {
+    const raw = await env.BOT_KV.get(kvKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        bucket = parsed;
+        if (!bucket.entries || typeof bucket.entries !== "object") bucket.entries = {};
+      }
+    }
+  } catch (_) {}
+  bucket.official = { o: overall, s: subjs, ts: Date.now() };
+  await env.BOT_KV.put(kvKey, JSON.stringify(bucket), { expirationTtl: 86400 * 45 }).catch(() => {});
+}
+
 /**
- * Анонимное сравнение среднего балла студента со средним баллом своей группы (#25).
- * На сервер отправляется ТОЛЬКО солёный анонимный хэш (без ФИО, логина и пароля) и числовые средние баллы.
- * Групповое среднее отдаётся только при наличии >= 2 разных студентов в группе.
+ * Отдельная асинхронная догрузка официального отчёта «Средний балл» всей группы из poo.susu.ru
+ * по уже живой сессии (если full-sync не успел получить отчёт за 4.5с).
+ */
+async function handleSgoClassAverage(request, env) {
+  const ch = corsHeaders(request, env);
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: ch });
+  if (!ch["Access-Control-Allow-Origin"]) return jsonResp({ ok: false, error: "Origin not allowed" }, 403, ch);
+  if (request.method !== "POST") return jsonResp({ ok: false, error: "Method not allowed" }, 405, ch);
+  let req;
+  try { req = await request.json(); } catch (_) { return jsonResp({ ok: false, error: "Invalid JSON" }, 400, ch); }
+  const at = String(req.at || "").trim();
+  const studentId = Number(req.studentId || 0);
+  const yearId = Number(req.yearId || 0);
+  if (!at || studentId <= 0 || yearId <= 0) return jsonResp({ ok: false, error: "Missing session" }, 400, ch);
+  const jarObj = createSgoJar(req.cookies);
+  const sess = {
+    at,
+    ver: String(req.ver || "").trim(),
+    studentId,
+    yearId,
+    schoolName: String(req.schoolName || "").trim(),
+    schoolFullName: String(req.schoolFullName || req.schoolName || "").trim(),
+    serverDateFormat: String(req.serverDateFormat || "d.M.yy").trim(),
+    serverVersion: String(req.serverVersion || "5.23").trim()
+  };
+  const locNow = nowLocal();
+  const defStart = locNow.getUTCMonth() >= 8 ? `${locNow.getUTCFullYear()}-09-01`
+    : (locNow.getUTCMonth() === 0 && locNow.getUTCDate() <= 10 ? `${locNow.getUTCFullYear() - 1}-09-01` : `${locNow.getUTCFullYear()}-01-01`);
+  const termStart = sgoCleanIsoDate(req.termStart) || defStart;
+  const termEnd = sgoCleanIsoDate(req.termEnd) || isoFromLocal(locNow);
+  const pclid = String(req.pclid || "").trim();
+  const [res, initR] = await Promise.all([
+    sgoFetchOfficialClassAverage(createSgoJar(jarObj.jar), sess, termStart, termEnd, pclid).catch(() => null),
+    sgoInternalFetch(jarObj, at, "/webapi/student/diary/init", { timeoutMs: 5000 }).catch(() => ({ code: 0, body: "" }))
+  ]);
+  if (res && initR.code === 200) {
+    const ij = sgoSafeParse(initR.body);
+    const list = Array.isArray(ij?.students) ? ij.students : (ij?.students && typeof ij.students === "object" ? Object.values(ij.students) : []);
+    const picked = list.find(s => Number(s?.studentId) === studentId) || list[0];
+    if (picked && picked.className) {
+      await sgoSaveVerifiedOfficialClassAvg(env, picked.className, res).catch(() => {});
+    }
+  }
+  return jsonResp({
+    ok: true,
+    isOfficialClass: Boolean(res && (res.overallGpa !== null || Object.keys(res.bySubject || {}).length > 0)),
+    classOverallGpa: res ? res.overallGpa : null,
+    classSubjectGpas: res ? res.bySubject : {},
+    cookies: jarObj.jar
+  }, 200, ch);
+}
+
+/**
+ * Сравнение среднего балла студента со всей группой (#25).
+ * Приоритет №1: официальный средний балл ВСЕЙ группы из отчёта «Средний балл» (poo.susu.ru),
+ * кэшируется на 24ч без персональных данных. Фоллбэк: анонимная выборка пользователей приложения.
  */
 async function handleSgoGroupBenchmark(request, env) {
   const ch = corsHeaders(request, env);
@@ -737,7 +1374,7 @@ async function handleSgoGroupBenchmark(request, env) {
     let count = 0;
     for (const [k, v] of Object.entries(body.subjects)) {
       if (count >= 30) break;
-      const sk = String(k || "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim().slice(0, 80);
+      const sk = sgoNormSubjKey(k);
       const sv = Number(v);
       if (sk && Number.isFinite(sv) && sv >= 1.0 && sv <= 5.0) {
         cleanSubjs[sk] = Math.round(sv * 100) / 100;
@@ -791,6 +1428,27 @@ async function handleSgoGroupBenchmark(request, env) {
 
   const active = Object.values(bucket.entries).filter(e => e && Number.isFinite(Number(e.o)));
   const sampleCount = active.length;
+
+  // Приоритет №1: свежий (< 24ч) официальный средний балл ВСЕЙ группы из Сетевого города
+  const off = bucket.official;
+  if (off && typeof off === "object" && Number.isFinite(Number(off.o)) && (now - Number(off.ts || 0)) < 24 * 3600 * 1000) {
+    const offBySubj = {};
+    if (off.s && typeof off.s === "object") {
+      for (const [sk, sv] of Object.entries(off.s)) {
+        const n = Number(sv);
+        if (Number.isFinite(n) && n >= 1.0 && n <= 5.0) offBySubj[sk] = { avg: n, count: 0 };
+      }
+    }
+    return jsonResp({
+      ok: true,
+      group: rawGroup,
+      isOfficialClass: true,
+      sampleCount,
+      groupOverallAvg: Number(off.o),
+      bySubject: offBySubj
+    }, 200, ch);
+  }
+
   let groupOverallAvg = null;
   const bySubject = {};
 
@@ -818,7 +1476,7 @@ async function handleSgoGroupBenchmark(request, env) {
     }
   }
 
-  return jsonResp({ ok: true, group: rawGroup, sampleCount, groupOverallAvg, bySubject }, 200, ch);
+  return jsonResp({ ok: true, group: rawGroup, isOfficialClass: false, sampleCount, groupOverallAvg, bySubject }, 200, ch);
 }
 
 // =============================================================================
@@ -4243,6 +4901,10 @@ export default {
 
     if (url.pathname === "/sgo/weights-batch") {
       return handleSgoWeightsBatch(request, env);
+    }
+
+    if (url.pathname === "/sgo/class-average") {
+      return handleSgoClassAverage(request, env);
     }
 
     if (url.pathname === "/sgo/group-benchmark") {

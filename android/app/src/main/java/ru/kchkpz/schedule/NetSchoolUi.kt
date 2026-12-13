@@ -81,19 +81,24 @@ class NetSchoolUi(
         val sampleCount: Int,
         val groupOverallAvg: Double?,
         val bySubject: Map<String, Double>,
-        val isDemo: Boolean = false
+        val isDemo: Boolean = false,
+        val isOfficialClass: Boolean = false
     )
 
     @Volatile private var cachedBench: SgoGroupBench? = null
     @Volatile private var lastBenchKey: String = ""
+    @Volatile private var inFlightBenchKey: String = ""
     @Volatile private var lastBenchFetchMs: Long = 0L
     @Volatile private var benchEpoch: Long = 0L
+    @Volatile private var latestBenchReady: ((SgoGroupBench) -> Unit)? = null
 
     fun clearGroupBenchCache() {
         benchEpoch++
         cachedBench = null
         lastBenchKey = ""
+        inFlightBenchKey = ""
         lastBenchFetchMs = 0L
+        latestBenchReady = null
         try {
             act.getSharedPreferences("chkpz_sgo_bench_v1", Context.MODE_PRIVATE).edit().clear().apply()
         } catch (_: Exception) {}
@@ -133,12 +138,32 @@ class NetSchoolUi(
         return SgoGroupBench(grp, 19, gAvg, byS, isDemo = true)
     }
 
+    private fun officialClassBenchFromSnap(snap: SgoSnapshot): SgoGroupBench? {
+        if (snap.isDemo) return null
+        val hasAvg = snap.classOverallGpa != null && snap.classOverallGpa in 1.0..5.0
+        if (!hasAvg && snap.classSubjectGpas.isEmpty()) return null
+        val grp = resolveBenchGroup(snap)
+        if (grp.length < 2) return null
+        val overall = snap.classOverallGpa ?: if (snap.classSubjectGpas.isNotEmpty()) {
+            (snap.classSubjectGpas.values.average() * 100.0).roundToInt() / 100.0
+        } else null
+        return SgoGroupBench(
+            group = grp,
+            sampleCount = 0,
+            groupOverallAvg = overall,
+            bySubject = snap.classSubjectGpas,
+            isDemo = false,
+            isOfficialClass = true
+        )
+    }
+
     private fun loadSavedBench(group: String): SgoGroupBench? {
         val sp = act.getSharedPreferences("chkpz_sgo_bench_v1", Context.MODE_PRIVATE)
         val raw = sp.getString("bench_${group.lowercase(Locale.ROOT)}", null) ?: return null
         return try {
             val j = JSONObject(raw)
             val sampleCount = j.optInt("sampleCount", 0)
+            val isOff = j.optBoolean("isOfficialClass", false)
             val gAvg = if (j.isNull("groupOverallAvg")) null else j.optDouble("groupOverallAvg").takeIf { it.isFinite() }
             val byS = LinkedHashMap<String, Double>()
             val obj = j.optJSONObject("bySubject")
@@ -151,7 +176,7 @@ class NetSchoolUi(
                     if (v.isFinite()) byS[k] = v
                 }
             }
-            SgoGroupBench(group, sampleCount, gAvg, byS, isDemo = false)
+            SgoGroupBench(group, sampleCount, gAvg, byS, isDemo = false, isOfficialClass = isOff)
         } catch (_: Exception) { null }
     }
 
@@ -179,24 +204,32 @@ class NetSchoolUi(
         val group = resolveBenchGroup(snap)
         if (group.length < 2 || gpa == null || !gpa.isFinite()) return
 
-        val mem = cachedBench
-        if (mem != null && !mem.isDemo && mem.group.equals(group, ignoreCase = true)) {
-            onReady(mem)
+        // Приоритет №1: официальный средний балл ВСЕЙ группы напрямую из poo.susu.ru
+        val localOfficial = officialClassBenchFromSnap(snap)
+        if (localOfficial != null) {
+            cachedBench = localOfficial
+            onReady(localOfficial)
         } else {
-            val disk = loadSavedBench(group)
-            if (disk != null) {
-                cachedBench = disk
-                onReady(disk)
+            val mem = cachedBench
+            if (mem != null && !mem.isDemo && mem.group.equals(group, ignoreCase = true)) {
+                onReady(mem)
+            } else {
+                val disk = loadSavedBench(group)
+                if (disk != null) {
+                    cachedBench = disk
+                    onReady(disk)
+                }
             }
         }
 
-        val reqKey = "$group|${String.format(Locale.US, "%.2f", gpa)}|${summaries.size}"
+        val reqKey = "$group|${String.format(Locale.US, "%.2f", gpa)}|${summaries.size}|${if (localOfficial != null) "off" else "kv"}"
         val now = System.currentTimeMillis()
+        latestBenchReady = onReady
+        if (inFlightBenchKey == reqKey) return
         if (reqKey == lastBenchKey && (now - lastBenchFetchMs) < 10 * 60 * 1000L && cachedBench != null) {
             return
         }
-        lastBenchKey = reqKey
-        lastBenchFetchMs = now
+        inFlightBenchKey = reqKey
 
         val hashSeed = "chkpz-sgo-bench-v1|${group.lowercase(Locale.ROOT)}|${snap.studentName.ifBlank { "student" }.trim().lowercase(Locale.ROOT)}"
         val studentHash = sha256Hex(hashSeed).take(32)
@@ -204,7 +237,7 @@ class NetSchoolUi(
         for (s in summaries.take(30)) {
             val v = s.weightedAvg ?: continue
             if (v in 1.0..5.0) {
-                subjObj.put(normBenchSubj(s.subject), (v * 100.0).roundToInt() / 100.0)
+                subjObj.put(NetSchoolApi.normSubjectKey(s.subject), (v * 100.0).roundToInt() / 100.0)
             }
         }
         val myEpoch = benchEpoch
@@ -221,52 +254,61 @@ class NetSchoolUi(
                 "https://chkpz-schedule-worker.gester5.workers.dev/sgo/group-benchmark"
             )
             var result: SgoGroupBench? = null
-            for (u in urls) {
-                try {
-                    val conn = (URL(u).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "POST"
-                        connectTimeout = 7000
-                        readTimeout = 9000
-                        doOutput = true
-                        setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                        setRequestProperty("Accept", "application/json")
-                        setRequestProperty("User-Agent", "chkpz-schedule-android/3.2.0")
-                    }
-                    conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                    val code = conn.responseCode
-                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                    val txt = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } } ?: ""
-                    conn.disconnect()
-                    if (code in 200..299 && txt.isNotBlank()) {
-                        val j = JSONObject(txt)
-                        if (j.optBoolean("ok", false)) {
-                            val sc = j.optInt("sampleCount", 0)
-                            val gAvg = if (j.isNull("groupOverallAvg")) null else j.optDouble("groupOverallAvg").takeIf { it.isFinite() }
-                            val byS = LinkedHashMap<String, Double>()
-                            val obj = j.optJSONObject("bySubject")
-                            if (obj != null) {
-                                val it = obj.keys()
-                                while (it.hasNext()) {
-                                    val k = it.next()
-                                    val v = obj.optJSONObject(k)?.optDouble("avg", Double.NaN)
-                                        ?: obj.optDouble(k, Double.NaN)
-                                    if (v.isFinite()) byS[k] = v
-                                }
-                            }
-                            if (myEpoch != benchEpoch) return@Thread
-                            saveBench(group, j)
-                            result = SgoGroupBench(group, sc, gAvg, byS, isDemo = false)
-                            break
+            try {
+                for (u in urls) {
+                    try {
+                        val conn = (URL(u).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            connectTimeout = 7000
+                            readTimeout = 9000
+                            doOutput = true
+                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                            setRequestProperty("Accept", "application/json")
+                            setRequestProperty("User-Agent", "chkpz-schedule-android/3.2.1")
                         }
-                    }
-                } catch (_: Exception) {}
+                        conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                        val code = conn.responseCode
+                        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                        val txt = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } } ?: ""
+                        conn.disconnect()
+                        if (code in 200..299 && txt.isNotBlank()) {
+                            val j = JSONObject(txt)
+                            if (j.optBoolean("ok", false)) {
+                                val sc = j.optInt("sampleCount", 0)
+                                val isOff = j.optBoolean("isOfficialClass", false)
+                                val gAvg = if (j.isNull("groupOverallAvg")) null else j.optDouble("groupOverallAvg").takeIf { it.isFinite() }
+                                val byS = LinkedHashMap<String, Double>()
+                                val obj = j.optJSONObject("bySubject")
+                                if (obj != null) {
+                                    val it = obj.keys()
+                                    while (it.hasNext()) {
+                                        val k = it.next()
+                                        val v = obj.optJSONObject(k)?.optDouble("avg", Double.NaN)
+                                            ?: obj.optDouble(k, Double.NaN)
+                                        if (v.isFinite()) byS[k] = v
+                                    }
+                                }
+                                if (myEpoch != benchEpoch) return@Thread
+                                saveBench(group, j)
+                                result = SgoGroupBench(group, sc, gAvg, byS, isDemo = false, isOfficialClass = isOff)
+                                break
+                            }
+                        }
+                    } catch (_: Exception) {}
+                }
+            } finally {
+                if (inFlightBenchKey == reqKey) inFlightBenchKey = ""
             }
             val parsed = result ?: return@Thread
             if (myEpoch != benchEpoch) return@Thread
+            lastBenchKey = reqKey
+            lastBenchFetchMs = System.currentTimeMillis()
+            // Если локальный официальный отчёт уже показан, не заменяем его выборкой из 2–3 человек
+            if (localOfficial != null) return@Thread
             cachedBench = parsed
             if (!act.isFinishing && !act.isDestroyed) {
                 act.runOnUiThread {
-                    if (myEpoch == benchEpoch) onReady(parsed)
+                    if (myEpoch == benchEpoch) latestBenchReady?.invoke(parsed)
                 }
             }
         }.start()
@@ -294,7 +336,11 @@ class NetSchoolUi(
             gravity = Gravity.CENTER_VERTICAL
         }
         head.addView(TextView(act).apply {
-            text = if (bench?.isDemo == true) "Сравнение с группой $group (демо)" else "Сравнение с группой $group"
+            text = when {
+                bench?.isDemo == true -> "Сравнение с группой $group (демо)"
+                bench?.isOfficialClass == true -> "Сравнение со всей группой $group"
+                else -> "Сравнение с группой $group"
+            }
             textSize = 12f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setTextColor(pal.text2)
@@ -303,7 +349,7 @@ class NetSchoolUi(
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
 
         val gAvg = bench?.groupOverallAvg
-        if (bench != null && gAvg != null && bench.sampleCount >= 2) {
+        if (bench != null && gAvg != null && (bench.isOfficialClass || bench.isDemo || bench.sampleCount >= 2)) {
             val diff = ((gpa - gAvg) * 100.0).roundToInt() / 100.0
             val deltaCol = when {
                 diff > 0.02 -> Color.parseColor("#22C55E")
@@ -364,21 +410,25 @@ class NetSchoolUi(
                 setTextColor(pal.text)
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             foot.addView(TextView(act).apply {
-                text = String.format(Locale.US, "Группа: %.2f · %d студ.", gAvg, bench.sampleCount)
+                text = when {
+                    bench.isOfficialClass -> String.format(Locale.US, "Группа: %.2f · вся группа (СГО)", gAvg)
+                    bench.isDemo -> String.format(Locale.US, "Группа: %.2f · демо", gAvg)
+                    else -> String.format(Locale.US, "Группа: %.2f · %d студ. в прил.", gAvg, bench.sampleCount)
+                }
                 textSize = 11.5f
-                typeface = Typeface.MONOSPACE
+                typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                UiKit.applyTabular(this)
                 setTextColor(pal.muted)
                 gravity = Gravity.END
             })
             host.addView(foot, lpMatchWrap())
         } else {
             host.addView(head, lpMatchWrap(bottom = dp(4)))
-            val cnt = bench?.sampleCount ?: 0
             host.addView(TextView(act).apply {
                 text = if (bench == null) {
-                    "Подтягиваем анонимный средний балл группы…"
+                    "Загружаем официальный средний балл всей группы из СГО…"
                 } else {
-                    "Анонимно · для показа среднего группы нужны минимум 2 студента (сейчас $cnt)"
+                    "Потяните вниз для обновления — загрузим официальный средний балл всей группы из Сетевого города"
                 }
                 textSize = 11.5f
                 setTextColor(pal.muted)
@@ -1062,10 +1112,10 @@ class NetSchoolUi(
         // Обновляем блок сравнения с группой и мини-бейджи «гр. X.XX» по предметам
         fun applyBenchUi(b: SgoGroupBench?) {
             renderGroupBenchInto(benchHost, snap, gpa, b)
-            if (b != null && b.sampleCount >= 2) {
-                for ((normKey, pair) in subjBenchViews) {
+            if (b != null && (b.isOfficialClass || b.isDemo || b.sampleCount >= 2)) {
+                for ((subjName, pair) in subjBenchViews) {
                     val (myAvg, badgeTv) = pair
-                    val gAvg = b.bySubject[normKey]
+                    val gAvg = NetSchoolApi.matchSubjectScore(b.bySubject, subjName)
                     if (gAvg != null && gAvg in 1.0..5.0) {
                         val d = ((myAvg - gAvg) * 100.0).roundToInt() / 100.0
                         val c = when {
@@ -1083,7 +1133,9 @@ class NetSchoolUi(
                 }
             }
         }
-        applyBenchUi(cachedBench?.takeIf { it.isDemo == snap.isDemo && it.group.equals(resolveBenchGroup(snap), ignoreCase = true) })
+        val initialBench = officialClassBenchFromSnap(snap)
+            ?: cachedBench?.takeIf { it.isDemo == snap.isDemo && it.group.equals(resolveBenchGroup(snap), ignoreCase = true) }
+        applyBenchUi(initialBench)
         syncGroupBenchmarkAsync(snap, summaries, gpa) { b -> applyBenchUi(b) }
         return root
     }
@@ -1143,7 +1195,7 @@ class NetSchoolUi(
             metaRow.addView(grpPill, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { leftMargin = dp(6) })
-            subjBenchViews[normBenchSubj(s.subject)] = s.weightedAvg to grpPill
+            subjBenchViews[s.subject] = s.weightedAvg to grpPill
         }
         titleCol.addView(metaRow)
         top.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

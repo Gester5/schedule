@@ -1372,15 +1372,23 @@
     top: 0;
     z-index: 35;
     margin: -8px -4px 10px;
-    padding: calc(8px + env(safe-area-inset-top)) 4px 6px;
-    background: linear-gradient(180deg, var(--bg) 68%, transparent 100%);
+    padding: calc(8px + env(safe-area-inset-top)) 4px 8px;
+    background: linear-gradient(180deg, var(--bg) 88%, transparent 100%);
     display: flex;
     align-items: flex-start;
     gap: 8px;
   }
   body.has-preset .ai-pinned-bar,
   body.has-live-bg .ai-pinned-bar {
-    background: none;
+    background: rgba(10, 14, 24, 0.56);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-radius: 0 0 16px 16px;
+    padding-inline: 8px;
+  }
+  body.light.has-preset .ai-pinned-bar,
+  body.light.has-live-bg .ai-pinned-bar {
+    background: rgba(244, 247, 253, 0.72);
   }
   .ai-pinned-clear {
     width: 40px;
@@ -1460,7 +1468,7 @@
   }
   .ai-model-box.open .ai-model-drawer-inner {
     padding: 0 10px 11px;
-    max-height: calc(100dvh - 180px);
+    max-height: calc(100dvh - 220px - var(--kb-offset, 0px));
     overflow-y: auto;
   }
   .ai-model-sep {
@@ -1976,20 +1984,22 @@
   body.light .sgo-subj-cmp.down { color: #E11D48; }
 
   /* #41/#42/#44 Режим ИИ, ветки чатов и пресеты Конспект / Шпаргалка */
-  .ai-pinned-bar { flex-direction: column; align-items: stretch; gap: 7px; }
+  .ai-pinned-bar { flex-direction: column; align-items: stretch; gap: 6px; }
   .ai-pinned-row1 { display: flex; align-items: flex-start; gap: 8px; width: 100%; }
   .ai-pinned-row1 .ai-model-box { flex: 1; min-width: 0; }
-  .ai-subbar { display: flex; align-items: center; gap: 6px; width: 100%; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
-  .ai-subbar::-webkit-scrollbar { display: none; }
+  .ai-ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+  .ai-threads-row { display: flex; align-items: center; gap: 6px; width: 100%; overflow-x: auto; scrollbar-width: none; padding: 1px 0 2px; -webkit-overflow-scrolling: touch; }
+  .ai-threads-row::-webkit-scrollbar { display: none; }
   .ai-mode-seg { display: inline-flex; padding: 2px; border-radius: 11px; background: var(--surface); border: 1px solid var(--border); flex-shrink: 0; }
   .ai-mode-btn { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; padding: 5px 9px; border-radius: 8px; cursor: pointer; white-space: nowrap; transition: background .16s, color .16s; }
   .ai-mode-btn.on { background: var(--primary-bg); color: var(--primary-fg); }
-  .ai-thread-pill { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border-soft); background: var(--surface); color: var(--text2); font: inherit; font-size: 11.5px; font-weight: 500; padding: 5px 10px; border-radius: 10px; cursor: pointer; white-space: nowrap; flex-shrink: 0; max-width: 150px; }
+  .ai-thread-pill { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border-soft); background: var(--surface); color: var(--text2); font: inherit; font-size: 11.5px; font-weight: 500; padding: 5px 10px; border-radius: 10px; cursor: pointer; white-space: nowrap; flex-shrink: 0; max-width: 164px; min-height: 30px; }
+  .ai-thread-pill .atp-dot { width: 5px; height: 5px; border-radius: 99px; background: var(--accent); flex-shrink: 0; }
   .ai-thread-pill span.atp-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ai-thread-pill.on { border-color: var(--accent); background: var(--raised); color: var(--text); font-weight: 600; }
   .ai-thread-pill .atp-x { font-size: 13px; line-height: 1; opacity: .55; padding: 0 2px; }
   .ai-thread-pill .atp-x:hover { opacity: 1; color: #F87171; }
-  .ai-thread-new { border: 1px dashed var(--border); background: transparent; color: var(--accent); font: inherit; font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 10px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+  .ai-thread-new { border: 1px solid var(--accent-bdr, var(--border)); background: var(--accent-soft, var(--raised)); color: var(--accent); font: inherit; font-size: 11.5px; font-weight: 600; padding: 5px 11px; border-radius: 10px; cursor: pointer; white-space: nowrap; flex-shrink: 0; min-height: 30px; }
   .ai-preset-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; flex-wrap: wrap; }
   .ai-preset-btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); background: var(--raised); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; padding: 6px 11px; border-radius: 11px; cursor: pointer; transition: transform .12s, border-color .15s; }
   .ai-preset-btn:active { transform: scale(.97); }
@@ -3736,7 +3746,7 @@ function renderWidgetTab(anim) {
 // =========================================================================
 // ПОДДЕРЖКА (в Настройках): ИИ отвечает сразу, сложные вопросы — лично разработчику
 // =========================================================================
-const APP_WEB_VERSION = "3.2.0";
+const APP_WEB_VERSION = "3.2.1";
 
 // Хелперы flutter-ui-essentials: безопасные пустые значения и локализованное форматирование чисел/дат
 const UI_NUM_FMT = typeof Intl !== "undefined" ? new Intl.NumberFormat("ru-RU") : null;
@@ -4765,6 +4775,8 @@ async function sgoTryFullSync(username, password, schoolId, onProgress) {
   sgoSession.ver = String(j.ver || "");
   sgoSession.studentId = Number(j.studentId || -1);
   sgoSession.yearId = Number(j.yearId || -1);
+  sgoSession.pclid = String(j.pclid || "");
+  sgoSession.termStart = String(j.termStart || "");
   sgoSession.schoolName = j.schoolName || (schoolId === 2 ? "МпК ЮУрГУ" : "Политех.отделение МпК");
   sgoSession.schoolFullName = j.schoolFullName || sgoSession.schoolName;
   sgoSession.studentName = j.studentName || "Студент";
@@ -4842,8 +4854,13 @@ async function sgoTryFullSync(username, password, schoolId, onProgress) {
     unread: o.read === false
   }));
 
+  const classOverallGpa = (typeof j.classOverallGpa === "number" && Number.isFinite(j.classOverallGpa) && j.classOverallGpa >= 1 && j.classOverallGpa <= 5)
+    ? Math.round(j.classOverallGpa * 100) / 100
+    : null;
+  const classSubjectGpas = (j.classSubjectGpas && typeof j.classSubjectGpas === "object") ? j.classSubjectGpas : {};
+
   return {
-    syncVersion: 3,
+    syncVersion: 4,
     isDemo: false,
     studentName: sgoSession.studentName || "Студент",
     className: bulk.className || "",
@@ -4855,7 +4872,9 @@ async function sgoTryFullSync(username, password, schoolId, onProgress) {
     announcements,
     mails,
     officialSubjects,
-    officialOverallGpa
+    officialOverallGpa,
+    classOverallGpa,
+    classSubjectGpas
   };
 }
 
@@ -5197,6 +5216,7 @@ async function sgoFetchOfficialReport() {
     };
     const sidVal = pickV(findF("SID")) || String(sgoSession.studentId);
     const pclidVal = pickV(findF("PCLID", "PCLID_IUP")).split("_")[0].trim();
+    if (pclidVal) sgoSession.pclid = pclidVal;
     const termF = findF("TERMID");
     const termVal = pickV(termF);
     const termTitle = (termF?.items || []).find(x => String(x.value || "").trim() === termVal)?.title?.trim() || "";
@@ -5218,6 +5238,7 @@ async function sgoFetchOfficialReport() {
       }
     }
     const [pStart, pEnd] = periodPair || [null, null];
+    if (pStart) sgoSession.termStart = pStart;
     if (!pclidVal || !pStart || !pEnd) return { termStart: pStart, termEnd: pEnd, termName: termTitle, subjects: [] };
 
     const reqBody = JSON.stringify({
@@ -5463,8 +5484,31 @@ async function sgoLoadFullSnapshot(schoolId, onProgress) {
     }
   } catch (_) {}
 
+  let classOverallGpa = null, classSubjectGpas = {};
+  try {
+    const proxy = getSgoProxyUrl();
+    if (proxy && sgoSession.at && sgoSession.studentId > 0 && sgoSession.yearId > 0) {
+      const cr = await fetch(`${proxy}/sgo/class-average`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({
+          cookies: sgoSession.cookies, at: sgoSession.at, ver: sgoSession.ver,
+          studentId: sgoSession.studentId, yearId: sgoSession.yearId,
+          schoolName: sgoSession.schoolName, schoolFullName: sgoSession.schoolFullName,
+          serverDateFormat: sgoSession.serverDateFormat, serverVersion: sgoSession.serverVersion,
+          termStart: termStartIso, termEnd: iso(now), pclid: sgoSession.pclid || ""
+        })
+      });
+      const cj = cr.ok ? await cr.json().catch(() => null) : null;
+      if (cj && cj.ok && cj.isOfficialClass) {
+        if (typeof cj.classOverallGpa === "number") classOverallGpa = cj.classOverallGpa;
+        if (cj.classSubjectGpas && typeof cj.classSubjectGpas === "object") classSubjectGpas = cj.classSubjectGpas;
+      }
+    }
+  } catch (_) {}
+
   return {
-    syncVersion: 3,
+    syncVersion: 4,
     isDemo: false,
     studentName: sgoSession.studentName || "Студент",
     className,
@@ -5476,7 +5520,9 @@ async function sgoLoadFullSnapshot(schoolId, onProgress) {
     announcements,
     mails,
     officialSubjects: official?.subjects || [],
-    officialOverallGpa: official?.overallGpa ?? null
+    officialOverallGpa: official?.overallGpa ?? null,
+    classOverallGpa,
+    classSubjectGpas
   };
 }
 
@@ -5808,7 +5854,78 @@ async function sha256HexClient(str) {
 }
 
 function sgoNormBenchSubj(s) {
-  return String(s || "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim().slice(0, 80);
+  return String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9 ]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
+function sgoMatchBenchSubj(bySubject, subjectName) {
+  if (!bySubject || typeof bySubject !== "object") return null;
+  const pickAvg = rec => {
+    if (typeof rec === "number" && Number.isFinite(rec) && rec >= 1 && rec <= 5) return rec;
+    if (rec && typeof rec.avg === "number" && Number.isFinite(rec.avg) && rec.avg >= 1 && rec.avg <= 5) return rec.avg;
+    return null;
+  };
+  const key = sgoNormBenchSubj(subjectName);
+  if (!key) return null;
+  const direct = pickAvg(bySubject[key]);
+  if (direct !== null) return direct;
+  const entries = Object.entries(bySubject);
+  // Проход 1: точное совпадение нормализованного ключа по всем записям
+  for (const [k, rec] of entries) {
+    const v = pickAvg(rec);
+    if (v !== null && sgoNormBenchSubj(k) === key) return v;
+  }
+  // Проход 2: поэлементное совпадение слов (поддержка «Физ. культура», «Рус. яз.», «Ин. яз.», «Введение в спец.»)
+  const tokens = key.split(" ").filter(t => t.length >= 2);
+  if (tokens.length) {
+    let hit = null, cnt = 0;
+    for (const [k, rec] of entries) {
+      const v = pickAvg(rec);
+      if (v === null) continue;
+      const kTokens = sgoNormBenchSubj(k).split(" ").filter(t => t.length >= 2);
+      if (kTokens.length !== tokens.length) continue;
+      const ok = tokens.every((a, i) => {
+        const b = kTokens[i];
+        return a === b || (Math.min(a.length, b.length) >= 2 && a.length !== b.length &&
+          (a.startsWith(b) || b.startsWith(a)) && (Math.min(a.length, b.length) >= 3 || tokens.length >= 2));
+      });
+      if (ok) { hit = v; cnt++; }
+    }
+    if (cnt === 1) return hit;
+  }
+  // Проход 3: однозначный префикс строго по границе слова (длина короткого >= 6)
+  let wbHit = null, wbCnt = 0;
+  for (const [k, rec] of entries) {
+    const v = pickAvg(rec);
+    if (v === null) continue;
+    const nk = sgoNormBenchSubj(k);
+    if (Math.min(nk.length, key.length) < 6) continue;
+    if (nk.startsWith(key + " ") || key.startsWith(nk + " ")) { wbHit = v; wbCnt++; }
+  }
+  return wbCnt === 1 ? wbHit : null;
+}
+
+function sgoOfficialBenchFromSnap(snap) {
+  if (!snap || snap.isDemo) return null;
+  const subjs = (snap.classSubjectGpas && typeof snap.classSubjectGpas === "object") ? snap.classSubjectGpas : {};
+  const subjEntries = Object.entries(subjs).filter(([, v]) => typeof v === "number" && Number.isFinite(v) && v >= 1 && v <= 5);
+  const hasOverall = typeof snap.classOverallGpa === "number" && Number.isFinite(snap.classOverallGpa) && snap.classOverallGpa >= 1 && snap.classOverallGpa <= 5;
+  if (!hasOverall && !subjEntries.length) return null;
+  const grp = String((snap.className || "").match(/\d{2,4}[а-яa-z]?/i)?.[0] || state.group || "").trim();
+  if (!grp) return null;
+  const bySubject = {};
+  for (const [k, v] of subjEntries) bySubject[sgoNormBenchSubj(k) || k] = { avg: Math.round(v * 100) / 100, count: 0 };
+  const overall = hasOverall
+    ? Math.round(snap.classOverallGpa * 100) / 100
+    : Math.round((subjEntries.reduce((a, [, v]) => a + v, 0) / subjEntries.length) * 100) / 100;
+  return {
+    group: grp,
+    sampleCount: 0,
+    groupOverallAvg: overall,
+    bySubject,
+    isOfficialClass: true,
+    isDemo: false,
+    ts: Number(snap.updatedAt || Date.now())
+  };
 }
 
 function sgoDemoGroupBenchmark(snap, model) {
@@ -5825,6 +5942,7 @@ function sgoDemoGroupBenchmark(snap, model) {
     sampleCount: 19,
     groupOverallAvg: baseGpa,
     bySubject,
+    isOfficialClass: false,
     isDemo: true,
     ts: Date.now()
   };
@@ -5838,37 +5956,79 @@ async function sgoSyncGroupBenchmark(snap, model) {
   }
   const grp = String((snap.className || "").match(/\d{2,4}[а-яa-z]?/i)?.[0] || state.group || "").trim();
   if (!grp) return;
-  const sig = `${grp}|${model.gpa.toFixed(2)}|${(model.subjects || []).length}`;
-  if (sgoBenchInFlightKey === sig) return;
-  if (state.sgoGroupBench && !state.sgoGroupBench.isDemo && state.sgoGroupBench.sig === sig && (Date.now() - Number(state.sgoGroupBench.ts || 0)) < 15 * 60 * 1000) {
+  let localOfficial = sgoOfficialBenchFromSnap(snap);
+  if (localOfficial) {
+    state.sgoGroupBench = localOfficial;
+  }
+  const baseSig = `${grp}|${model.gpa.toFixed(2)}|${(model.subjects || []).length}`;
+  if (sgoBenchInFlightKey === baseSig) return;
+  const canTryLiveOfficial = !localOfficial && !state.sgoGroupBench?.isOfficialClass && Boolean(sgoSession.at && sgoSession.studentId > 0 && sgoSession.yearId > 0);
+  if (!canTryLiveOfficial && state.sgoGroupBench && !state.sgoGroupBench.isDemo && state.sgoGroupBench.sig === baseSig && (Date.now() - Number(state.sgoGroupBench.ts || 0)) < 15 * 60 * 1000) {
     return;
   }
   const proxy = getSgoProxyUrl();
   if (!proxy) return;
-  sgoBenchInFlightKey = sig;
+  sgoBenchInFlightKey = baseSig;
   try {
+    // Если в снимке ещё нет официального среднего всей группы, но есть живая сессия СГО — догружаем в фоне
+    if (canTryLiveOfficial) {
+      try {
+        const cr = await fetch(`${proxy}/sgo/class-average`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({
+            cookies: sgoSession.cookies, at: sgoSession.at, ver: sgoSession.ver,
+            studentId: sgoSession.studentId, yearId: sgoSession.yearId,
+            schoolName: sgoSession.schoolName, schoolFullName: sgoSession.schoolFullName,
+            serverDateFormat: sgoSession.serverDateFormat, serverVersion: sgoSession.serverVersion,
+            termStart: sgoSession.termStart || "", termEnd: iso(new Date()), pclid: sgoSession.pclid || ""
+          })
+        });
+        const cj = cr.ok ? await cr.json().catch(() => null) : null;
+        if (cj && cj.ok && cj.isOfficialClass && state.sgoSnap && !state.sgoSnap.isDemo) {
+          if (cj.cookies && typeof cj.cookies === "object") sgoSession.cookies = Object.assign({}, sgoSession.cookies, cj.cookies);
+          state.sgoSnap.classOverallGpa = typeof cj.classOverallGpa === "number" ? cj.classOverallGpa : null;
+          state.sgoSnap.classSubjectGpas = (cj.classSubjectGpas && typeof cj.classSubjectGpas === "object") ? cj.classSubjectGpas : {};
+          try { localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(state.sgoSnap)); } catch (_) {}
+          localOfficial = sgoOfficialBenchFromSnap(state.sgoSnap);
+          if (localOfficial) {
+            state.sgoGroupBench = Object.assign({}, localOfficial, { sig: baseSig, ts: Date.now() });
+            try { localStorage.setItem("chkpz_sgo_bench_v1", JSON.stringify(state.sgoGroupBench)); } catch (_) {}
+            if (state.section === 1 && (state.sgoTab === 0 || state.sgoTab === 2)) render({ animate: false, keepScroll: true });
+          }
+        }
+      } catch (_) {}
+    }
+
     const idSeed = `chkpz-sgo-bench-v1|${grp.toLowerCase()}|${String(snap.studentName || (savedSgoCreds && savedSgoCreds.username) || supportDevId()).trim().toLowerCase()}`;
     const studentHash = (await sha256HexClient(idSeed)).slice(0, 32);
     const subjects = {};
     for (const s of (model.subjects || [])) {
-      if (s.weightedAvg !== null) subjects[s.subject] = Number(s.weightedAvg.toFixed(2));
+      if (s.weightedAvg !== null) subjects[sgoNormBenchSubj(s.subject)] = Number(s.weightedAvg.toFixed(2));
     }
+    const bodyObj = { group: grp, studentHash, overallAvg: Number(model.gpa.toFixed(2)), subjects };
     const r = await fetch(`${proxy}/sgo/group-benchmark`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ group: grp, studentHash, overallAvg: Number(model.gpa.toFixed(2)), subjects })
+      body: JSON.stringify(bodyObj)
     });
     const j = await r.json().catch(() => null);
     if (r.ok && j && j.ok) {
       const curSnap = state.sgoSnap;
       const curGrp = curSnap ? String((curSnap.className || "").match(/\d{2,4}[а-яa-z]?/i)?.[0] || state.group || "").trim() : "";
       if (!curSnap || curSnap.isDemo || curGrp.toLowerCase() !== grp.toLowerCase()) return;
+      if (localOfficial) {
+        state.sgoGroupBench = Object.assign({}, localOfficial, { sig: baseSig, ts: Date.now() });
+        try { localStorage.setItem("chkpz_sgo_bench_v1", JSON.stringify(state.sgoGroupBench)); } catch (_) {}
+        return;
+      }
       state.sgoGroupBench = {
         group: j.group || grp,
+        isOfficialClass: Boolean(j.isOfficialClass),
         sampleCount: Number(j.sampleCount || 0),
         groupOverallAvg: typeof j.groupOverallAvg === "number" ? j.groupOverallAvg : null,
         bySubject: (j.bySubject && typeof j.bySubject === "object") ? j.bySubject : {},
-        sig,
+        sig: baseSig,
         isDemo: false,
         ts: Date.now()
       };
@@ -5877,7 +6037,7 @@ async function sgoSyncGroupBenchmark(snap, model) {
     }
   } catch (_) {
   } finally {
-    if (sgoBenchInFlightKey === sig) sgoBenchInFlightKey = "";
+    if (sgoBenchInFlightKey === baseSig) sgoBenchInFlightKey = "";
   }
 }
 
@@ -5885,34 +6045,35 @@ function renderSgoGroupCompareHtml(snap, gpa, bench) {
   if (gpa === null) return "";
   const grpLbl = (bench && bench.group) || state.group || "группы";
   const pct = v => Math.max(4, Math.min(100, ((Number(v) - 2.0) / 3.0) * 100));
-  if (bench && typeof bench.groupOverallAvg === "number") {
+  if (bench && typeof bench.groupOverallAvg === "number" && (bench.isOfficialClass || bench.isDemo || bench.sampleCount >= 2)) {
     const gAvg = bench.groupOverallAvg;
     const diff = Math.round((gpa - gAvg) * 100) / 100;
     const cls = diff > 0.02 ? "up" : (diff < -0.02 ? "down" : "eq");
     const sign = diff > 0 ? "+" : "";
     const statusTxt = diff > 0.02 ? `${sign}${diff.toFixed(2)} выше группы` : (diff < -0.02 ? `${diff.toFixed(2)} ниже группы` : "На уровне группы");
+    const titleTxt = bench.isOfficialClass ? `Сравнение со всей группой ${grpLbl}` : `Сравнение с группой ${grpLbl}`;
+    const srcTxt = bench.isDemo ? "демо-группа" : (bench.isOfficialClass ? "вся группа · Сетевой город" : `в прил. · ${bench.sampleCount} студ.`);
     return `<div class="sgo-cmp-box">
       <div class="sgo-cmp-head">
-        <span class="sgo-cmp-title">Сравнение с группой ${esc(grpLbl)}</span>
+        <span class="sgo-cmp-title">${esc(titleTxt)}</span>
         <span class="sgo-cmp-pill ${cls}">${esc(statusTxt)}</span>
       </div>
-      <div class="sgo-cmp-track" title="Полоса — твой балл, метка — средний балл группы">
+      <div class="sgo-cmp-track" title="Полоса — твой балл, метка — средний балл всей группы">
         <div class="sgo-cmp-fill" style="width:${pct(gpa).toFixed(1)}%"></div>
         <div class="sgo-cmp-marker" style="left:${pct(gAvg).toFixed(1)}%"></div>
       </div>
       <div class="sgo-cmp-meta">
         <span>Ты: <b style="color:var(--text)">${gpa.toFixed(2)}</b> · Группа: <b style="color:var(--text)">${gAvg.toFixed(2)}</b></span>
-        <span>${bench.isDemo ? "демо-группа" : `анонимно · ${bench.sampleCount} студ.`}</span>
+        <span>${esc(srcTxt)}</span>
       </div>
     </div>`;
   }
-  const n = bench ? Number(bench.sampleCount || 0) : 0;
   return `<div class="sgo-cmp-box">
     <div class="sgo-cmp-head">
-      <span class="sgo-cmp-title">Сравнение с группой ${esc(grpLbl)}</span>
-      <span class="sgo-cmp-pill eq">${n >= 1 ? "Ждём 2+ студ." : "Анонимно"}</span>
+      <span class="sgo-cmp-title">Сравнение со всей группой ${esc(grpLbl)}</span>
+      <span class="sgo-cmp-pill eq">Сетевой город</span>
     </div>
-    <div style="font-size:11.5px;color:var(--muted);line-height:1.4">Средний балл группы появится автоматически, как только в «Сетевой» зайдут хотя бы 2 студента из группы ${esc(grpLbl)} (данные обезличены).</div>
+    <div style="font-size:11.5px;color:var(--muted);line-height:1.4">Обновите оценки в «Сетевом городе» — загрузится официальный средний балл всей группы ${esc(grpLbl)} напрямую с poo.susu.ru.</div>
   </div>`;
 }
 
@@ -5920,17 +6081,19 @@ function renderSgoGrades(anim) {
   const snap = state.sgoSnap;
   const m = sgoComputeModel(snap);
   const { subjects, allMarks, gpa, counts, debts } = m;
+  const snapOfficialBench = sgoOfficialBenchFromSnap(snap);
   if (snap.isDemo) {
     state.sgoGroupBench = sgoDemoGroupBenchmark(snap, m);
   } else if (gpa !== null) {
+    if (snapOfficialBench) state.sgoGroupBench = snapOfficialBench;
     sgoSyncGroupBenchmark(snap, m);
   }
   const curBenchGrp = String((snap.className || "").match(/\d{2,4}[а-яa-z]?/i)?.[0] || state.group || "").trim().toLowerCase();
-  const bench = state.sgoGroupBench
+  const bench = snapOfficialBench || (state.sgoGroupBench
     && (!!state.sgoGroupBench.isDemo === !!snap.isDemo)
     && (!curBenchGrp || String(state.sgoGroupBench.group || "").trim().toLowerCase() === curBenchGrp)
     ? state.sgoGroupBench
-    : null;
+    : null);
   const totalNums = counts.reduce((a, b) => a + b, 0);
   const gpaCls = sgoGradeCls(gpa);
   const barColors = ["#22C55E", "#3B82F6", "#EAB308", "#EF4444"];
@@ -5977,12 +6140,12 @@ function renderSgoGrades(anim) {
     const a = s.weightedAvg;
     const termBadge = s.termMark ? `<span class="sgo-term-pill ${sgoGradeCls(s.termMark)}">Итог ${esc(s.termMark)}</span>` : "";
     let grpSubjHtml = "";
-    if (a !== null && bench && bench.bySubject) {
-      const gRec = bench.bySubject[sgoNormBenchSubj(s.subject)];
-      if (gRec && typeof gRec.avg === "number") {
-        const d = Math.round((a - gRec.avg) * 100) / 100;
+    if (a !== null && bench && bench.bySubject && (bench.isOfficialClass || bench.isDemo || bench.sampleCount >= 2)) {
+      const gAvgVal = sgoMatchBenchSubj(bench.bySubject, s.subject);
+      if (gAvgVal !== null) {
+        const d = Math.round((a - gAvgVal) * 100) / 100;
         const c = d > 0.02 ? "up" : (d < -0.02 ? "down" : "eq");
-        grpSubjHtml = `<span class="sgo-subj-cmp ${c}">гр. ${gRec.avg.toFixed(2)}</span>`;
+        grpSubjHtml = `<span class="sgo-subj-cmp ${c}">гр. ${gAvgVal.toFixed(2)}</span>`;
       }
     }
     html += `<div class="sgo-subj" data-sgosubj="${esc(s.subject)}">
@@ -6345,6 +6508,8 @@ function buildSgoAvgScoreReport(snap, model) {
   const cutoff = sgoPeriodCutoffIso(state.sgoReportPeriod);
   const periodTxt = sgoPeriodLabel(state.sgoReportPeriod);
   const subjects = sgoOrderedSubjects(snap, model);
+  const offBench = !cutoff ? sgoOfficialBenchFromSnap(snap) : null;
+  const showClassCol = Boolean(offBench);
   let tot5 = 0, tot4 = 0, tot3 = 0, tot2 = 0;
 
   const exportLines = [
@@ -6362,7 +6527,9 @@ function buildSgoAvgScoreReport(snap, model) {
     tot5 += c5; tot4 += c4; tot3 += c3; tot2 += c2;
     const avg = cutoff ? sgoWeightedAvgOf(marks) : s.weightedAvg;
     const avgStr = sgoFmtRuAvg(avg);
-    if (marks.length || avgStr) exportLines.push(`${s.subject}: "5"-${c5}, "4"-${c4}, "3"-${c3}, "2"-${c2} | ср. ${avgStr || "—"}`);
+    const clsAvg = showClassCol ? sgoMatchBenchSubj(offBench.bySubject, s.subject) : null;
+    const clsStr = sgoFmtRuAvg(clsAvg);
+    if (marks.length || avgStr) exportLines.push(`${s.subject}: "5"-${c5}, "4"-${c4}, "3"-${c3}, "2"-${c2} | ср. ${avgStr || "—"}${showClassCol && clsStr ? ` (группа ${clsStr})` : ""}`);
     return `<tr data-sgosubj="${esc(s.subject)}">
       <td class="subj-col">${esc(s.subject)}</td>
       <td class="num-col">${c5 || ""}</td>
@@ -6370,13 +6537,15 @@ function buildSgoAvgScoreReport(snap, model) {
       <td class="num-col">${c3 || ""}</td>
       <td class="num-col">${c2 || ""}</td>
       <td class="num-col" style="font-weight:600">${esc(avgStr)}</td>
+      ${showClassCol ? `<td class="num-col" style="color:var(--text2)">${esc(clsStr)}</td>` : ""}
     </tr>`;
   });
 
   const periodMarks = cutoff ? model.allMarks.filter(m => m.numericMark !== null && m.dateIso >= cutoff) : model.allMarks.filter(m => m.numericMark !== null);
   const overallAvg = cutoff ? sgoWeightedAvgOf(periodMarks) : model.gpa;
   const overallStr = sgoFmtRuAvg(overallAvg);
-  exportLines.push("", `Итого: "5"-${tot5}, "4"-${tot4}, "3"-${tot3}, "2"-${tot2} | Ср. балл: ${overallStr || "—"}`);
+  const clsOverallStr = showClassCol ? sgoFmtRuAvg(offBench.groupOverallAvg) : "";
+  exportLines.push("", `Итого: "5"-${tot5}, "4"-${tot4}, "3"-${tot3}, "2"-${tot2} | Ср. балл: ${overallStr || "—"}${showClassCol && clsOverallStr ? ` (группа ${clsOverallStr})` : ""}`);
 
   const tbody = `${rowsHtml.join("")}
     <tr class="total-row">
@@ -6386,14 +6555,22 @@ function buildSgoAvgScoreReport(snap, model) {
       <td class="num-col">${tot3 || ""}</td>
       <td class="num-col">${tot2 || ""}</td>
       <td class="num-col">${esc(overallStr)}</td>
+      ${showClassCol ? `<td class="num-col">${esc(clsOverallStr)}</td>` : ""}
     </tr>`;
 
-  const html = sgoRenderFixedTable(
-    [136, 32, 32, 32, 32, 60],
-    `<tr><th class="subj-col">Предмет</th><th>"5"</th><th>"4"</th><th>"3"</th><th>"2"</th><th>Ср. балл</th></tr>`,
-    tbody,
-    false
-  );
+  const html = showClassCol
+    ? sgoRenderFixedTable(
+        [124, 28, 28, 28, 28, 52, 54],
+        `<tr><th class="subj-col">Предмет</th><th>"5"</th><th>"4"</th><th>"3"</th><th>"2"</th><th>Ты</th><th>Группа</th></tr>`,
+        tbody,
+        window.innerWidth < 378
+      ) + `<div style="font-size:11px;color:var(--muted);margin:-4px 2px 10px">«Группа» — официальный средний балл всех обучающихся группы по данным Сетевого города (poo.susu.ru).</div>`
+    : sgoRenderFixedTable(
+        [136, 32, 32, 32, 32, 60],
+        `<tr><th class="subj-col">Предмет</th><th>"5"</th><th>"4"</th><th>"3"</th><th>"2"</th><th>Ср. балл</th></tr>`,
+        tbody,
+        false
+      );
   return { html, exportText: exportLines.join("\n") };
 }
 
@@ -7224,7 +7401,7 @@ async function refreshWebSgo() {
 
 function logoutWebSgo() {
   if (sgoSession.at) sgoRequest("/webapi/auth/logout", { method: "POST", body: "" }).catch(() => {});
-  sgoSession.cookies = {}; sgoSession.at = ""; sgoSession.studentId = -1; sgoSession.yearId = -1;
+  sgoSession.cookies = {}; sgoSession.at = ""; sgoSession.studentId = -1; sgoSession.yearId = -1; sgoSession.pclid = ""; sgoSession.termStart = "";
   state.sgoSnap = null; state.sgoExtraWeeks = {}; state.sgoError = ""; state.sgoTab = 0;
   state.sgoGroupBench = null; sgoBenchInFlightKey = "";
   state.sgoReportId = null; state.sgoReportWeek = null; state.sgoReportPeriod = "all";
@@ -8064,8 +8241,9 @@ function renderAiPinnedModelBar() {
     : "";
   const threadsHtml = state.aiThreads.map(t => {
     const on = t.id === curThread.id;
+    const dotHtml = on ? `<span class="atp-dot" aria-hidden="true"></span>` : "";
     const closeHtml = state.aiThreads.length > 1 ? `<span class="atp-x" data-aith-del="${esc(t.id)}" title="Удалить ветку">×</span>` : "";
-    return `<button type="button" class="ai-thread-pill${on ? " on" : ""}" data-aith="${esc(t.id)}" title="${esc(t.title)}"><span class="atp-t">${esc(t.title)}</span>${closeHtml}</button>`;
+    return `<button type="button" class="ai-thread-pill${on ? " on" : ""}" data-aith="${esc(t.id)}" title="${esc(t.title)}">${dotHtml}<span class="atp-t">${esc(t.title)}</span>${closeHtml}</button>`;
   }).join("");
   aiPin.innerHTML = `<div class="ai-pinned-row1"><div class="ai-model-box${state.aiModelOpen ? " open" : ""}" id="aiModelBox">
     <button type="button" class="ai-model-head" id="aiModelPillBtn" aria-expanded="${state.aiModelOpen ? "true" : "false"}" aria-label="Выбрать модель ИИ">
@@ -8086,14 +8264,19 @@ function renderAiPinnedModelBar() {
       </div>
     </div>
   </div>${clearBtnHtml}</div>
-  <div class="ai-subbar">
+  <div class="ai-ctrl-row">
     <div class="ai-mode-seg" role="group" aria-label="Режим ИИ">
       <button type="button" class="ai-mode-btn${state.aiMode !== "tutor" ? " on" : ""}" data-aimode="direct">⚡ Ответ</button>
       <button type="button" class="ai-mode-btn${state.aiMode === "tutor" ? " on" : ""}" data-aimode="tutor">🎓 Репетитор</button>
     </div>
-    ${threadsHtml}
     <button type="button" class="ai-thread-new" id="aiNewThreadBtn">+ Чат</button>
-  </div>`;
+  </div>
+  <div class="ai-threads-row" id="aiThreadsRow" role="tablist" aria-label="Чаты ИИ">${threadsHtml}</div>`;
+  const thRowEl = document.getElementById("aiThreadsRow");
+  const activeThEl = thRowEl && thRowEl.querySelector(".ai-thread-pill.on");
+  if (thRowEl && activeThEl) {
+    thRowEl.scrollLeft = Math.max(0, activeThEl.offsetLeft - (thRowEl.clientWidth - activeThEl.offsetWidth) / 2);
+  }
   const clearBtn = document.getElementById("aiPinnedClearBtn");
   if (clearBtn) clearBtn.addEventListener("click", e => {
     e.stopPropagation();
@@ -11301,6 +11484,11 @@ function switchSectionWeb(sec, { animate = true } = {}) {
     state.section = sec;
     tgHaptic("light");
     if (sec === 1 && !state.sgoSnap) sgoWarmBridgeSilent();
+    if (sec === 1 && state.sgoSnap && !state.sgoSnap.isDemo && Number(state.sgoSnap.syncVersion || 0) < 4 &&
+        savedSgoCreds && savedSgoCreds.password && !state.sgoBusy && !window._sgoAutoV4Tried) {
+      window._sgoAutoV4Tried = true;
+      setTimeout(() => { if (state.section === 1 && !state.sgoBusy) refreshWebSgo(); }, 250);
+    }
     if (sec === 2 && state.aiMessages.length) {
       render({ animate: false });
       scrollAiToBottom(false);

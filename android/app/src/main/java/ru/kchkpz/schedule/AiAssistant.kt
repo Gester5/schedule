@@ -285,7 +285,7 @@ class AiAssistantUi(
         private const val OPENROUTER_FREE_MODEL = "openrouter/free"
         private const val POLLINATIONS_FAST_MODEL = "openai-fast"
         private const val POLLINATIONS_STD_MODEL = "openai"
-        private const val APP_USER_AGENT = "chkpz-schedule-android/3.2.0"
+        private const val APP_USER_AGENT = "chkpz-schedule-android/3.2.1"
         private const val WORKER_COOLDOWN_MS = 45_000L
         @Volatile private var workerBlockedUntilMs: Long = 0L
         private const val PREFS = "chkpz_ai_prefs"
@@ -3107,18 +3107,20 @@ class AiAssistantUi(
         }
         fun addModePill(id: String, label: String) {
             val active = curMode == id
+            val locked = busy || isRecording
             val tv = TextView(act).apply {
                 text = label
                 textSize = 11.5f
                 typeface = Typeface.create("sans-serif-medium", if (active) Typeface.BOLD else Typeface.NORMAL)
                 setTextColor(if (active) pal.primaryFg else pal.muted)
                 background = if (active) pal.primaryBtnBg(11f, density) else ColorDrawable(Color.TRANSPARENT)
-                setPadding(dp(10), dp(5), dp(10), dp(5))
-                isClickable = true
-                isFocusable = true
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                alpha = if (locked) 0.45f else 1f
+                isClickable = !locked
+                isFocusable = !locked
             }
             tv.setOnClickListener {
-                if (curMode == id) return@setOnClickListener
+                if (busy || isRecording || curMode == id) return@setOnClickListener
                 haptic(tv)
                 setAiMode(id)
                 onStateChanged()
@@ -3151,61 +3153,83 @@ class AiAssistantUi(
             topMargin = dp(7)
         })
 
-        if (threads.size > 1) {
-            val thScroll = HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false }
-            val thRow = LinearLayout(act).apply {
+        // Панель веток чатов ВСЕГДА видна сверху над сообщениями (даже когда чат один)
+        val thScroll = HorizontalScrollView(act).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val thRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        var activeChipView: View? = null
+        val canDelete = threads.size > 1
+        val locked = busy || isRecording
+        threads.forEachIndexed { idx, t ->
+            val isCur = t.id == activeThreadId
+            val chip = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-            }
-            threads.forEachIndexed { idx, t ->
-                val isCur = t.id == activeThreadId
-                val chip = LinearLayout(act).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    background = if (isCur) {
-                        pal.ripple(pal.box(pal.accentAlpha(if (pal.light) 0x18 else 0x24), pal.accentAlpha(0x66), 11f, density))
-                    } else {
-                        pal.ripple(pal.box(pal.surfaceSoft, pal.borderSoft, 11f, density))
-                    }
-                    setPadding(dp(10), dp(5), dp(6), dp(5))
-                    isClickable = !busy
-                    isFocusable = !busy
+                minimumHeight = dp(30)
+                background = if (isCur) {
+                    pal.ripple(pal.box(pal.accentAlpha(if (pal.light) 0x18 else 0x24), pal.accentAlpha(0x66), 11f, density))
+                } else {
+                    pal.ripple(pal.box(pal.surfaceSoft, pal.borderSoft, 11f, density))
                 }
-                chip.addView(TextView(act).apply {
-                    text = t.title
-                    textSize = 11.5f
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                    maxWidth = dp(130)
-                    typeface = Typeface.create("sans-serif-medium", if (isCur) Typeface.BOLD else Typeface.NORMAL)
-                    setTextColor(if (isCur) pal.accent else pal.text2)
-                })
+                setPadding(dp(9), dp(4), if (canDelete) dp(5) else dp(9), dp(4))
+                alpha = if (locked) 0.45f else 1f
+                isClickable = !locked
+                isFocusable = !locked
+            }
+            if (isCur) {
+                activeChipView = chip
+                chip.addView(View(act).apply {
+                    background = pal.box(pal.accent, 0, 99f, density)
+                }, LinearLayout.LayoutParams(dp(5), dp(5)).apply { rightMargin = dp(6) })
+            }
+            chip.addView(TextView(act).apply {
+                text = t.title
+                textSize = 11.5f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                maxWidth = dp(148)
+                typeface = Typeface.create("sans-serif-medium", if (isCur) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (isCur) pal.accent else pal.text2)
+            })
+            if (canDelete) {
                 val delBtn = TextView(act).apply {
                     text = "×"
                     textSize = 13.5f
                     setTextColor(if (isCur) pal.accent else pal.muted)
                     setPadding(dp(6), 0, dp(3), 0)
-                    isClickable = !busy
+                    isClickable = !locked
                 }
                 delBtn.setOnClickListener {
-                    if (busy) return@setOnClickListener
+                    if (busy || isRecording) return@setOnClickListener
                     haptic(delBtn)
                     deleteThread(t.id)
                 }
                 chip.addView(delBtn)
-                chip.setOnClickListener {
-                    if (busy) return@setOnClickListener
-                    haptic(chip)
-                    switchThread(t.id)
-                }
-                thRow.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    if (idx < threads.lastIndex) rightMargin = dp(6)
-                })
             }
-            thScroll.addView(thRow)
-            outer.addView(thScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(6)
+            chip.setOnClickListener {
+                if (busy || isRecording) return@setOnClickListener
+                haptic(chip)
+                switchThread(t.id)
+            }
+            thRow.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (idx < threads.lastIndex) rightMargin = dp(6)
             })
+        }
+        thScroll.addView(thRow)
+        outer.addView(thScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(5)
+        })
+        activeChipView?.let { targetChip ->
+            thScroll.post {
+                val targetX = (targetChip.left - thScroll.width / 2 + targetChip.width / 2).coerceAtLeast(0)
+                thScroll.scrollTo(targetX, 0)
+            }
         }
 
         return outer

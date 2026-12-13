@@ -8,6 +8,7 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.nio.charset.Charset
 import java.security.MessageDigest
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -150,12 +151,19 @@ data class SgoSnapshot(
     val officialSubjects: List<SgoOfficialSubject> = emptyList(),
     val syncVersion: Int = CURRENT_SYNC_VERSION,
     /** Официальный «Итого → Ср. балл» из отчёта poo.susu.ru (если удалось распарсить). */
-    val officialOverallGpa: Double? = null
+    val officialOverallGpa: Double? = null,
+    /** Официальный средний балл ВСЕЙ группы по отчёту «Средний балл» из poo.susu.ru (все студенты группы). */
+    val classOverallGpa: Double? = null,
+    /** Официальный средний балл ВСЕЙ группы по каждому предмету (нормализованный ключ → балл 1.0..5.0). */
+    val classSubjectGpas: Map<String, Double> = emptyMap()
 ) {
     companion object {
-        // 3: точки больше не считаются как 2 + официальный «Итого» — просим тихую пересинхронизацию
-        const val CURRENT_SYNC_VERSION = 3
+        // 4: официальный средний балл всей группы из отчёта «Средний балл» (poo.susu.ru)
+        const val CURRENT_SYNC_VERSION = 4
     }
+
+    fun classAvgForSubject(subject: String): Double? =
+        NetSchoolApi.matchSubjectScore(classSubjectGpas, subject)
     fun allMarks(): List<SgoMarkItem> {
         val out = ArrayList<SgoMarkItem>()
         val seenAssignIds = HashSet<Long>()
@@ -473,6 +481,25 @@ object NetSchoolApi {
     private fun buildForm(params: Map<String, String>): String =
         params.entries.joinToString("&") { (k, v) -> "${urlEnc(k)}=${urlEnc(v)}" }
 
+    /** Percent-кодирование в Windows-1251 для классических ASP-страниц отчётов. */
+    private fun urlEncCp1251(s: String): String {
+        val bytes = sgoCp1251Bytes(s)
+        val sb = StringBuilder(bytes.size * 2)
+        for (raw in bytes) {
+            val b = raw.toInt() and 0xFF
+            when {
+                b in 'A'.code..'Z'.code || b in 'a'.code..'z'.code || b in '0'.code..'9'.code ||
+                    b == '-'.code || b == '_'.code || b == '.'.code || b == '*'.code -> sb.append(b.toChar())
+                b == ' '.code -> sb.append('+')
+                else -> sb.append(String.format(java.util.Locale.US, "%%%02X", b))
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun buildFormCp1251(params: Map<String, String>): String =
+        params.entries.joinToString("&") { (k, v) -> "${urlEncCp1251(k)}=${urlEncCp1251(v)}" }
+
     @Synchronized
     private fun cookieHeader(): String =
         cookies.entries.joinToString("; ") { (k, v) -> "$k=$v" }
@@ -502,7 +529,8 @@ object NetSchoolApi {
         contentType: String = "application/x-www-form-urlencoded; charset=UTF-8",
         useAuth: Boolean = true,
         readTimeoutMs: Int = 20_000,
-        allowSecRetry: Boolean = true
+        allowSecRetry: Boolean = true,
+        referer: String = PORTAL_URL
     ): HttpResp {
         val conn = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
@@ -510,10 +538,10 @@ object NetSchoolApi {
             readTimeout = readTimeoutMs
             instanceFollowRedirects = false
             setRequestProperty("User-Agent", UA)
-            setRequestProperty("Referer", PORTAL_URL)
+            setRequestProperty("Referer", referer)
             setRequestProperty("Origin", BASE_URL)
             setRequestProperty("X-Requested-With", "XMLHttpRequest")
-            setRequestProperty("Accept", "application/json, text/plain, */*")
+            setRequestProperty("Accept", "application/json, text/plain, text/html, */*")
             val ck = cookieHeader()
             if (ck.isNotEmpty()) setRequestProperty("Cookie", ck)
             if (useAuth && accessToken.isNotBlank()) setRequestProperty("at", accessToken)
@@ -532,7 +560,14 @@ object NetSchoolApi {
             captureCookies(conn)
             val stream = if (code in 200..399) conn.inputStream else (conn.errorStream ?: conn.inputStream)
             val text = if (stream != null) {
-                BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+                val raw = stream.use { it.readBytes() }
+                val ct = (conn.contentType ?: "").lowercase()
+                val headAscii = String(raw, 0, raw.size.coerceAtMost(2048), Charsets.ISO_8859_1).lowercase()
+                val isCp1251 = ct.contains("1251") || headAscii.contains("windows-1251") || headAscii.contains("cp1251")
+                val cs = if (isCp1251) {
+                    try { Charset.forName("windows-1251") } catch (_: Exception) { Charsets.UTF_8 }
+                } else Charsets.UTF_8
+                String(raw, cs)
             } else ""
             val loc = conn.getHeaderField("Location") ?: ""
             val isSecWarn = (code == 200 && text.length < 1500 && text.contains("SecurityWarning.asp", ignoreCase = true)) ||
@@ -547,7 +582,7 @@ object NetSchoolApi {
                         allowSecRetry = false
                     )
                 } catch (_: Exception) {}
-                return request(path, method, body, contentType, useAuth, readTimeoutMs, allowSecRetry = false)
+                return request(path, method, body, contentType, useAuth, readTimeoutMs, allowSecRetry = false, referer = referer)
             }
             return HttpResp(code, text)
         } finally {
@@ -871,7 +906,13 @@ object NetSchoolApi {
         val termEnd: LocalDate?,
         val termName: String,
         val subjects: List<SgoOfficialSubject>,
-        val overallGpa: Double? = null
+        val overallGpa: Double? = null,
+        val pclidVal: String = ""
+    )
+
+    internal data class ClassAverageResult(
+        val overallGpa: Double?,
+        val bySubject: Map<String, Double>
     )
 
     private fun loadFullSnapshot(context: Context, schoolId: Int): SgoSnapshot {
@@ -944,6 +985,13 @@ object NetSchoolApi {
         // 6. Сообщения (почта СГО, если доступна)
         val mails = fetchMails()
 
+        // 7. Официальный отчёт «Средний балл» (poo.susu.ru) — средний балл ВСЕЙ группы по каждому предмету и общий
+        val classAvg = fetchOfficialClassAverage(
+            termStart = termStart,
+            termEnd = officialReport?.termEnd ?: today,
+            pclidHint = officialReport?.pclidVal.orEmpty()
+        )
+
         return SgoSnapshot(
             studentName = studentName.ifBlank { "Студент" },
             className = className,
@@ -958,7 +1006,9 @@ object NetSchoolApi {
             weightsSynced = weightsOk,
             officialSubjects = officialReport?.subjects ?: emptyList(),
             syncVersion = SgoSnapshot.CURRENT_SYNC_VERSION,
-            officialOverallGpa = officialReport?.overallGpa
+            officialOverallGpa = officialReport?.overallGpa,
+            classOverallGpa = classAvg?.overallGpa,
+            classSubjectGpas = classAvg?.bySubject ?: emptyMap()
         )
     }
 
@@ -1186,10 +1236,648 @@ object NetSchoolApi {
                 return OfficialReportResult(pStart, pEnd, termTitle, emptyList())
             }
             val parsed = parseOfficialReportHtml(fileR.body)
-            OfficialReportResult(pStart, pEnd, termTitle, parsed, parseOfficialOverallGpa(fileR.body))
+            OfficialReportResult(pStart, pEnd, termTitle, parsed, parseOfficialOverallGpa(fileR.body), pclidVal)
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * Загружает официальный отчёт «Средний балл» с poo.susu.ru (считается сервером по ВСЕМ студентам группы).
+     * Пробует 2 канала: 1) быстрый классический ASP (StudentAverageMark.asp, на 5.23 работает мгновенно без SignalR),
+     * 2) WebAPI + SignalR 1.5 (/webapi/reports/studentaveragemark или автопоиск по /webapi/reports).
+     */
+    private fun fetchOfficialClassAverage(
+        termStart: LocalDate,
+        termEnd: LocalDate,
+        pclidHint: String = ""
+    ): ClassAverageResult? {
+        if (accessToken.isBlank() || studentId <= 0 || yearId <= 0) return null
+
+        // 1. Быстрый классический ASP-канал (2 POST-запроса: форма параметров → HTML-таблица с диаграммой)
+        try {
+            val adt = "${termStart.dayOfMonth}.${termStart.monthValue}.${termStart.year}"
+            val ddt = "${termEnd.dayOfMonth}.${termEnd.monthValue}.${termEnd.year}"
+            val initFields = LinkedHashMap<String, String>().apply {
+                put("AT", accessToken)
+                if (sessionVer.isNotBlank()) put("VER", sessionVer)
+                put("RPNAME", "Средний балл")
+                put("RPTID", "StudentAverageMark")
+                put("LoginType", "0")
+                put("SID", studentId.toString())
+                if (pclidHint.isNotBlank()) put("PCLID", pclidHint)
+                put("ADT", adt)
+                put("DDT", ddt)
+            }
+            val setupR = request(
+                "/asp/Reports/ReportStudentAverageMark.asp",
+                "POST",
+                body = buildFormCp1251(initFields),
+                contentType = "application/x-www-form-urlencoded; charset=windows-1251",
+                readTimeoutMs = 9_000,
+                referer = "$BASE_URL/asp/Reports/Reports.asp"
+            )
+            if (setupR.code == 200 && setupR.body.isNotBlank()) {
+                val (formFields, altMarkType) = extractAspFormFields(setupR.body)
+                val postFields = LinkedHashMap<String, String>(formFields)
+                postFields["AT"] = accessToken
+                if (postFields["VER"].isNullOrBlank() && sessionVer.isNotBlank()) postFields["VER"] = sessionVer
+                postFields.putIfAbsent("LoginType", "0")
+                postFields["RPTID"] = "StudentAverageMark"
+                postFields["SID"] = studentId.toString()
+                if (pclidHint.isNotBlank() && postFields["PCLID"].isNullOrBlank()) postFields["PCLID"] = pclidHint
+                if (postFields["ADT"].isNullOrBlank()) postFields["ADT"] = adt
+                if (postFields["DDT"].isNullOrBlank()) postFields["DDT"] = ddt
+
+                val repR = request(
+                    "/asp/Reports/StudentAverageMark.asp",
+                    "POST",
+                    body = buildFormCp1251(postFields),
+                    contentType = "application/x-www-form-urlencoded; charset=windows-1251",
+                    readTimeoutMs = 10_000,
+                    referer = "$BASE_URL/asp/Reports/ReportStudentAverageMark.asp"
+                )
+                if (repR.code == 200 && repR.body.isNotBlank()) {
+                    parseClassAverageReportHtml(repR.body)?.let { return it }
+                }
+                // Если в форме был альтернативный тип оценок (например, дефолтный vs текущие), пробуем второй вариант
+                if (altMarkType != null) {
+                    val altFields = LinkedHashMap<String, String>(postFields)
+                    altFields[altMarkType.first] = altMarkType.second
+                    val repR2 = request(
+                        "/asp/Reports/StudentAverageMark.asp",
+                        "POST",
+                        body = buildFormCp1251(altFields),
+                        contentType = "application/x-www-form-urlencoded; charset=windows-1251",
+                        readTimeoutMs = 10_000,
+                        referer = "$BASE_URL/asp/Reports/ReportStudentAverageMark.asp"
+                    )
+                    if (repR2.code == 200 && repR2.body.isNotBlank()) {
+                        parseClassAverageReportHtml(repR2.body)?.let { return it }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        // 2. WebAPI + SignalR 1.5 канал (/webapi/reports/studentaveragemark или автопоиск в /webapi/reports)
+        return try {
+            var reportId = ""
+            var metaJson: JSONObject? = null
+            for (cand in listOf("studentaveragemark", "StudentAverageMark")) {
+                for (prefix in listOf("/webapi/reports/", "/webapi/v2/reports/")) {
+                    val r = request("$prefix$cand", "GET", readTimeoutMs = 7_000)
+                    if (r.code == 200 && r.body.trim().startsWith("{")) {
+                        val j = JSONObject(r.body)
+                        if (j.optJSONArray("filterSources") != null) {
+                            reportId = cand
+                            metaJson = j
+                            break
+                        }
+                    }
+                }
+                if (metaJson != null) break
+            }
+            if (metaJson == null) {
+                val listR = request("/webapi/reports", "GET", readTimeoutMs = 7_000)
+                if (listR.code == 200 && listR.body.trim().startsWith("[")) {
+                    val groups = JSONArray(listR.body)
+                    outer@ for (gi in 0 until groups.length()) {
+                        val g = groups.optJSONObject(gi) ?: continue
+                        val reps = g.optJSONArray("reports") ?: continue
+                        for (ri in 0 until reps.length()) {
+                            val ro = reps.optJSONObject(ri) ?: continue
+                            val rid = ro.optString("id", "").trim()
+                            val rname = ro.optString("name", ro.optString("title", "")).lowercase()
+                            val lowId = rid.lowercase()
+                            val isAvg = (lowId.contains("average") || rname.contains("средний балл")) &&
+                                !lowId.contains("dyn") && !rname.contains("динамик") && !lowId.contains("teacher")
+                            if (rid.isNotBlank() && isAvg) {
+                                val r = request("/webapi/reports/$rid", "GET", readTimeoutMs = 7_000)
+                                if (r.code == 200 && r.body.trim().startsWith("{")) {
+                                    val j = JSONObject(r.body)
+                                    if (j.optJSONArray("filterSources") != null) {
+                                        reportId = rid
+                                        metaJson = j
+                                        break@outer
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            val filterSources = metaJson?.optJSONArray("filterSources") ?: return null
+            val selectedData = JSONArray()
+            var hasPeriod = false
+            var termVal = ""
+            for (i in 0 until filterSources.length()) {
+                val f = filterSources.optJSONObject(i) ?: continue
+                val fid = f.optString("filterId", "").trim()
+                if (fid.isBlank()) continue
+                val rObj = f.optJSONObject("defaultRange") ?: f.optJSONObject("range")
+                if (rObj != null || fid.equals("period", ignoreCase = true)) {
+                    val sIso = cleanIsoDate(rObj?.optString("start", "") ?: "").ifBlank { termStart.format(DateTimeFormatter.ISO_LOCAL_DATE) }
+                    val eIso = cleanIsoDate(rObj?.optString("end", "") ?: "").ifBlank { termEnd.format(DateTimeFormatter.ISO_LOCAL_DATE) }
+                    selectedData.put(JSONObject().put("filterId", fid).put("filterValue", "${sIso}T00:00 - ${eIso}T00:00"))
+                    hasPeriod = true
+                    continue
+                }
+                val items = f.optJSONArray("items")
+                var chosenVal = f.optString("defaultValue", "").trim().takeIf { it.isNotEmpty() && it != "null" } ?: ""
+                var chosenText = ""
+                if (items != null && items.length() > 0) {
+                    // Для фильтра типа оценок предпочитаем текущие/средневзвешенные, если дефолт — итоговые
+                    var preferredItem: JSONObject? = null
+                    for (ii in 0 until items.length()) {
+                        val it = items.optJSONObject(ii) ?: continue
+                        val ttl = it.optString("title", "").lowercase()
+                        if (ttl.contains("средневзвеш") || ttl.contains("текущ")) {
+                            preferredItem = it
+                            break
+                        }
+                    }
+                    if (preferredItem != null && (fid.contains("mark", ignoreCase = true) || fid.contains("type", ignoreCase = true))) {
+                        chosenVal = preferredItem.optString("value", chosenVal).trim()
+                        chosenText = preferredItem.optString("title", "").trim()
+                    } else {
+                        if (chosenVal.isBlank()) chosenVal = items.optJSONObject(0)?.optString("value", "")?.trim() ?: ""
+                        for (ii in 0 until items.length()) {
+                            val it = items.optJSONObject(ii) ?: continue
+                            if (it.optString("value", "").trim() == chosenVal) {
+                                chosenText = it.optString("title", "").trim()
+                                break
+                            }
+                        }
+                    }
+                }
+                if (fid.equals("SID", ignoreCase = true) && chosenVal.isBlank()) chosenVal = studentId.toString()
+                if ((fid.equals("PCLID", ignoreCase = true) || fid.equals("PCLID_IUP", ignoreCase = true)) && chosenVal.isBlank() && pclidHint.isNotBlank()) {
+                    chosenVal = if (fid.equals("PCLID_IUP", ignoreCase = true)) "${pclidHint}_0" else pclidHint
+                }
+                if (fid.equals("TERMID", ignoreCase = true)) termVal = chosenVal
+                if (chosenVal.isNotBlank()) {
+                    selectedData.put(JSONObject().apply {
+                        put("filterId", fid)
+                        put("filterValue", chosenVal)
+                        if (chosenText.isNotBlank()) put("filterText", chosenText)
+                    })
+                }
+            }
+            if (!hasPeriod && termVal.isNotBlank()) {
+                val periodStr = "${termStart.format(DateTimeFormatter.ISO_LOCAL_DATE)}T00:00 - ${termEnd.format(DateTimeFormatter.ISO_LOCAL_DATE)}T00:00"
+                selectedData.put(JSONObject().put("filterId", "period").put("filterValue", periodStr))
+            }
+
+            val reqBody = JSONObject().apply {
+                put("params", JSONArray().apply {
+                    put(JSONObject().put("name", "DATEFORMAT").put("value", serverDateFormat.ifBlank { "d.M.yy" }))
+                    put(JSONObject().put("name", "SCHOOLYEARID").put("value", yearId.toString()))
+                    put(JSONObject().put("name", "SERVERTIMEZONE").put("value", 5))
+                    put(JSONObject().put("name", "FULLSCHOOLNAME").put("value", schoolFullName.ifBlank { schoolName }))
+                })
+                put("selectedData", selectedData)
+            }.toString()
+
+            val html = runSignalRReportHtml(reportId, reqBody) ?: return null
+            parseClassAverageReportHtml(html)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Извлекает дефолтные поля <input> и <select> из ASP-страницы параметров отчёта. */
+    private fun extractAspFormFields(html: String): Pair<Map<String, String>, Pair<String, String>?> {
+        val out = LinkedHashMap<String, String>()
+        var altMarkChoice: Pair<String, String>? = null
+        val inputRe = Regex("(?is)<input\\b([^>]*)>")
+        val attrRe = Regex("(?is)([a-zA-Z0-9_-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>/]+))")
+        fun parseAttrs(raw: String): Map<String, String> {
+            val m = HashMap<String, String>()
+            for (am in attrRe.findAll(raw)) {
+                val k = am.groupValues[1].lowercase()
+                val v = am.groupValues[2].ifEmpty { am.groupValues[3].ifEmpty { am.groupValues[4] } }
+                m[k] = EduSusuApi.decodeEntities(v)
+            }
+            return m
+        }
+        for (im in inputRe.findAll(html)) {
+            val raw = im.groupValues[1]
+            val attrs = parseAttrs(raw)
+            val name = attrs["name"]?.trim().orEmpty()
+            if (name.isBlank()) continue
+            val type = attrs["type"]?.lowercase() ?: "text"
+            if (type in setOf("submit", "button", "image", "reset")) continue
+            if ((type == "checkbox" || type == "radio") && !raw.contains("checked", ignoreCase = true)) continue
+            out[name] = attrs["value"] ?: if (type == "checkbox") "on" else ""
+        }
+        val selRe = Regex("(?is)<select\\b([^>]*)>(.*?)</select>")
+        val optRe = Regex("(?is)<option\\b([^>]*)>(.*?)</option>")
+        for (sm in selRe.findAll(html)) {
+            val sAttrs = parseAttrs(sm.groupValues[1])
+            val name = sAttrs["name"]?.trim().orEmpty()
+            if (name.isBlank()) continue
+            var firstVal: String? = null
+            var selVal: String? = null
+            var curMarksVal: String? = null
+            for (om in optRe.findAll(sm.groupValues[2])) {
+                val oRaw = om.groupValues[1]
+                val oAttrs = parseAttrs(oRaw)
+                val oVal = oAttrs["value"] ?: cleanHtmlCell(om.groupValues[2])
+                val oTxt = cleanHtmlCell(om.groupValues[2]).lowercase()
+                if (firstVal == null) firstVal = oVal
+                if (oRaw.contains("selected", ignoreCase = true)) selVal = oVal
+                if (curMarksVal == null && (oTxt.contains("средневзвеш") || oTxt.contains("текущ"))) {
+                    curMarksVal = oVal
+                }
+            }
+            val defVal = selVal ?: firstVal
+            if (curMarksVal != null && defVal != null && curMarksVal != defVal) {
+                out[name] = curMarksVal
+                altMarkChoice = name to defVal
+            } else if (defVal != null) {
+                out[name] = defVal
+            }
+        }
+        return out to altMarkChoice
+    }
+
+    /** Универсальный запуск любого WebAPI-отчёта через SignalR 1.5 Long Polling и скачивание готового HTML. */
+    private fun runSignalRReportHtml(reportId: String, reqBody: String): String? {
+        val connData = """[{"name":"queuehub"}]"""
+        val negQs = "clientProtocol=1.5&connectionData=${urlEnc(connData)}&at=${urlEnc(accessToken)}" +
+            if (sessionVer.isNotBlank()) "&_=${urlEnc(sessionVer)}" else ""
+        val negR = request("/webapi/signalr/negotiate?$negQs", "GET", readTimeoutMs = 7_000)
+        if (negR.code != 200 || !negR.body.trim().startsWith("{")) return null
+        val negJ = JSONObject(negR.body)
+        val connToken = negJ.optString("ConnectionToken", "").trim()
+        val connId = negJ.optString("ConnectionId", "").trim()
+        if (connToken.isBlank()) return null
+
+        val isV24Plus = isServerVersionAtLeast(5, 24)
+        val queueEndpoints = if (isV24Plus) {
+            listOf("/webapi/v2/reports/$reportId/queue", "/webapi/reports/$reportId/queue")
+        } else {
+            listOf("/webapi/reports/$reportId/queue", "/webapi/v2/reports/$reportId/queue")
+        }
+        var taskId = -1L
+        for (qEp in queueEndpoints) {
+            val qr = request(qEp, "POST", body = reqBody, contentType = "application/json; charset=UTF-8", readTimeoutMs = 9_000)
+            if (qr.code == 200 && qr.body.trim().startsWith("{")) {
+                taskId = JSONObject(qr.body).optLong("taskId", -1L)
+                if (taskId > 0L) break
+            }
+        }
+        if (taskId <= 0L) return null
+
+        val tid = connId.take(1).ifBlank { "1" }
+        val srQs = "transport=longPolling&clientProtocol=1.5&connectionData=${urlEnc(connData)}" +
+            "&connectionToken=${urlEnc(connToken)}&tid=${urlEnc(tid)}&at=${urlEnc(accessToken)}" +
+            if (sessionVer.isNotBlank()) "&_=${urlEnc(sessionVer)}" else ""
+        val connR = request("/webapi/signalr/connect?$srQs", "POST", body = "", readTimeoutMs = 9_000)
+        if (connR.code != 200 || !connR.body.trim().startsWith("{")) return null
+        var messageId = JSONObject(connR.body).optString("C", "")
+        val startR = request("/webapi/signalr/start?$srQs", "GET", readTimeoutMs = 7_000)
+        if (startR.code != 200) return null
+
+        val startArgs = JSONArray().apply {
+            put(taskId)
+            if (isV24Plus) put("report-v2")
+        }
+        val sendPayload = JSONObject().apply {
+            put("I", 0); put("H", "queuehub"); put("M", "StartTask"); put("A", startArgs)
+        }.toString()
+        request("/webapi/signalr/send?$srQs", "POST", body = "data=${urlEnc(sendPayload)}", readTimeoutMs = 8_000)
+
+        var fileCode = ""
+        val deadline = System.currentTimeMillis() + 10_000L
+        try {
+            for (attempt in 0 until 10) {
+                if (System.currentTimeMillis() > deadline) break
+                val pollR = request("/webapi/signalr/poll?$srQs", "POST", body = buildForm(mapOf("messageId" to messageId)), readTimeoutMs = 9_000)
+                if (pollR.code != 200 || !pollR.body.trim().startsWith("{")) break
+                val pj = JSONObject(pollR.body)
+                val nextC = pj.optString("C", "")
+                if (nextC.isNotBlank()) messageId = nextC
+                val mArr = pj.optJSONArray("M") ?: continue
+                var failed = false
+                for (mi in 0 until mArr.length()) {
+                    val mo = mArr.optJSONObject(mi) ?: continue
+                    val mName = mo.optString("M", "").lowercase()
+                    val a0 = mo.optJSONArray("A")?.optJSONObject(0)
+                    if (mName == "complete") {
+                        fileCode = a0?.optString("Data", a0.optString("data", ""))?.trim() ?: ""
+                        break
+                    } else if (mName == "error") {
+                        failed = true
+                        break
+                    }
+                }
+                if (fileCode.isNotBlank() || failed) break
+            }
+        } finally {
+            try { request("/webapi/signalr/abort?$srQs", "POST", body = "", readTimeoutMs = 3_000) } catch (_: Exception) {}
+        }
+        if (fileCode.isBlank()) return null
+        val fileR = request("/webapi/files/$fileCode", "GET", readTimeoutMs = 10_000)
+        return if (fileR.code == 200 && fileR.body.isNotBlank()) fileR.body else null
+    }
+
+    /**
+     * Разворачивает HTML-таблицу с учётом rowspan и colspan в ровную 2D-матрицу,
+     * чтобы объединённые заголовки (<th rowspan="2">Предмет</th>) не сдвигали индексы столбцов.
+     */
+    private fun expandHtmlTableGrid(tableBody: String): List<Pair<String, List<String>>> {
+        val rowRe = Regex("(?is)<tr([^>]*)>(.*?)</tr>")
+        val cellRe = Regex("(?is)<t[dh]([^>]*)>(.*?)</t[dh]>")
+        val csRe = Regex("(?i)\\bcolspan\\s*=\\s*['\"]?(\\d+)")
+        val rsRe = Regex("(?i)\\browspan\\s*=\\s*['\"]?(\\d+)")
+        val rawRows = rowRe.findAll(tableBody).toList()
+        val grid = ArrayList<MutableList<String?>>(rawRows.size)
+        val rowAttrs = ArrayList<String>(rawRows.size)
+        for (ri in rawRows.indices) {
+            rowAttrs.add(rawRows[ri].groupValues[1].lowercase())
+            while (grid.size <= ri) grid.add(ArrayList())
+            var col = 0
+            for (cm in cellRe.findAll(rawRows[ri].groupValues[2])) {
+                val cAttrs = cm.groupValues[1]
+                val txt = cleanHtmlCell(cm.groupValues[2])
+                val cs = (csRe.find(cAttrs)?.groupValues?.get(1)?.toIntOrNull() ?: 1).coerceIn(1, 32)
+                val rs = (rsRe.find(cAttrs)?.groupValues?.get(1)?.toIntOrNull() ?: 1).coerceIn(1, 16)
+                while (col < grid[ri].size && grid[ri][col] != null) col++
+                for (dr in 0 until rs) {
+                    val tr = ri + dr
+                    while (grid.size <= tr) grid.add(ArrayList())
+                    while (grid[tr].size < col + cs) grid[tr].add(null)
+                    for (dc in 0 until cs) grid[tr][col + dc] = txt
+                }
+                col += cs
+            }
+        }
+        return rowAttrs.indices.map { i -> rowAttrs[i] to grid[i].map { it.orEmpty() } }.filter { it.second.size >= 2 }
+    }
+
+    /** Извлекает сбалансированный JS-массив [...] начиная с позиции открывающей скобки '['. */
+    private fun extractBalancedBrackets(src: String, openIdx: Int): String? {
+        if (openIdx < 0 || openIdx >= src.length || src[openIdx] != '[') return null
+        var depth = 0
+        var quote: Char? = null
+        var escaped = false
+        for (i in openIdx until src.length) {
+            val ch = src[i]
+            if (escaped) { escaped = false; continue }
+            if (quote != null) {
+                if (ch == '\\') escaped = true
+                else if (ch == quote) quote = null
+                continue
+            }
+            when (ch) {
+                '\'', '"' -> quote = ch
+                '[' -> depth++
+                ']' -> {
+                    depth--
+                    if (depth == 0) return src.substring(openIdx + 1, i)
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Универсальный парсер HTML-отчёта «Средний балл» (Сетевой город):
+     * извлекает официальный средний балл ВСЕЙ группы по каждому предмету и общий балл.
+     * Поддерживает:
+     * A) горизонтальную chart-table (строка заголовков предметов + строки «Ученик» и «Класс/Группа»),
+     * B) вертикальную table-print (с корректным разворотом rowspan/colspan в заголовках),
+     * C) встроенный JSON/JS диаграммы (categories + series с балансировкой скобок).
+     */
+    internal fun parseClassAverageReportHtml(html: String): ClassAverageResult? {
+        if (html.isBlank()) return null
+        fun parseGradeNum(raw: String): Double? {
+            val cleaned = raw.trim().replace(",", ".")
+            val m = Regex("^\\s*(\\d+(?:\\.\\d{1,2})?)\\s*$").find(cleaned)
+                ?: Regex("(\\d+[.,]\\d{1,2})").find(raw.trim())
+                ?: return null
+            val v = m.groupValues[1].replace(",", ".").toDoubleOrNull() ?: return null
+            return if (v in 1.0..5.0) (v * 100.0).roundToInt() / 100.0 else null
+        }
+        fun isClassLabel(s: String): Boolean {
+            val low = s.lowercase()
+            val mentionsClass = low.contains("класс") || low.contains("групп") || low.contains("средний балл по")
+            val mentionsStudent = low.contains("ученик") || low.contains("обучающ") || low.contains("студент")
+            return mentionsClass && !mentionsStudent
+        }
+        fun isStudentLabel(s: String): Boolean {
+            val low = s.lowercase()
+            return low.contains("ученик") || low.contains("обучающ") || low.contains("студент")
+        }
+
+        var bestMap: LinkedHashMap<String, Double>? = null
+        var bestOverall: Double? = null
+        var bestScoreRank = -1
+
+        fun considerCandidate(candMap: LinkedHashMap<String, Double>, candOverall: Double?, priorityBonus: Int) {
+            if (candMap.isEmpty() && candOverall == null) return
+            val rank = candMap.size * 10 + (if (candOverall != null) 3 else 0) + priorityBonus
+            if (rank > bestScoreRank) {
+                bestScoreRank = rank
+                bestMap = candMap
+                bestOverall = candOverall
+            }
+        }
+
+        val tableRe = Regex("(?is)<table([^>]*)>(.*?)</table>")
+        for (tm in tableRe.findAll(html)) {
+            val tAttrs = tm.groupValues[1].lowercase()
+            val parsedRows = expandHtmlTableGrid(tm.groupValues[2])
+            if (parsedRows.size < 2) continue
+            val bonus = (if (tAttrs.contains("chart-table")) 20 else 0) + (if (tAttrs.contains("table-print")) 10 else 0)
+
+            // Формат A: Горизонтальная chart-table (заголовки = предметы, 2-я строка данных = Класс/Группа)
+            val isChartTable = tAttrs.contains("chart-table") ||
+                parsedRows.any { it.first.contains("chart-labels-row") || it.first.contains("chart-data-row") }
+            if (isChartTable) {
+                val labelRow = parsedRows.firstOrNull { it.first.contains("chart-labels-row") }?.second
+                    ?: parsedRows.first().second
+                val dataRows = parsedRows.filter { it.first.contains("chart-data-row") }.map { it.second }
+                    .ifEmpty { parsedRows.drop(1).map { it.second } }
+                val classRow = dataRows.firstOrNull { isClassLabel(it.firstOrNull().orEmpty()) }
+                    ?: dataRows.getOrNull(1)?.takeIf { dataRows.size >= 2 }
+                if (classRow != null && labelRow.size >= 2) {
+                    val m = LinkedHashMap<String, Double>()
+                    var ov: Double? = null
+                    val colCount = minOf(labelRow.size, classRow.size)
+                    for (ci in 1 until colCount) {
+                        val hdr = labelRow[ci].trim()
+                        val score = parseGradeNum(classRow[ci]) ?: continue
+                        if (hdr.isBlank()) continue
+                        if (isTotalRowLabel(hdr)) ov = score
+                        else normSubjectKey(hdr).takeIf { it.isNotBlank() }?.let { m[it] = score }
+                    }
+                    considerCandidate(m, ov, bonus + 15)
+                }
+            }
+
+            // Формат B: Вертикальная таблица (с развёрнутым rowspan/colspan!)
+            var headerRowIdx = -1
+            var subjCol = 0
+            var classCol = -1
+            for (ri in 0 until minOf(4, parsedRows.size)) {
+                val cells = parsedRows[ri].second
+                val sIdx = cells.indexOfFirst { it.lowercase().contains("предмет") }
+                val cIdx = cells.indexOfFirst { isClassLabel(it) }
+                if (cIdx >= 0) {
+                    headerRowIdx = ri
+                    subjCol = if (sIdx >= 0) sIdx else 0
+                    classCol = cIdx
+                    if (classCol != subjCol) break
+                }
+            }
+            if (headerRowIdx >= 0 && classCol >= 0 && classCol != subjCol) {
+                val m = LinkedHashMap<String, Double>()
+                var ov: Double? = null
+                for (ri in (headerRowIdx + 1) until parsedRows.size) {
+                    val cells = parsedRows[ri].second
+                    if (subjCol >= cells.size || classCol >= cells.size) continue
+                    val name = cells[subjCol].trim()
+                    val score = parseGradeNum(cells[classCol]) ?: continue
+                    if (name.isBlank()) continue
+                    if (isTotalRowLabel(name)) ov = score
+                    else normSubjectKey(name).takeIf { it.isNotBlank() }?.let { m[it] = score }
+                }
+                considerCandidate(m, ov, bonus + 5)
+            }
+
+            // Запасная горизонтальная эвристика без CSS-классов
+            if (parsedRows.size in 3..6 && parsedRows[0].second.size >= 3) {
+                val r1 = parsedRows[1].second
+                val r2 = parsedRows[2].second
+                if (isStudentLabel(r1.firstOrNull().orEmpty()) && isClassLabel(r2.firstOrNull().orEmpty())) {
+                    val hdrs = parsedRows[0].second
+                    val m = LinkedHashMap<String, Double>()
+                    var ov: Double? = null
+                    val colCount = minOf(hdrs.size, r2.size)
+                    for (ci in 1 until colCount) {
+                        val hdr = hdrs[ci].trim()
+                        val score = parseGradeNum(r2[ci]) ?: continue
+                        if (hdr.isBlank()) continue
+                        if (isTotalRowLabel(hdr)) ov = score
+                        else normSubjectKey(hdr).takeIf { it.isNotBlank() }?.let { m[it] = score }
+                    }
+                    considerCandidate(m, ov, bonus)
+                }
+            }
+        }
+
+        // Формат C: Highcharts / JS-массивы categories + series с балансировкой скобок
+        if (bestMap == null && bestOverall == null) {
+            val catKeyM = Regex("(?i)\\bcategories\\s*:\\s*\\[").find(html)
+            if (catKeyM != null) {
+                val catInner = extractBalancedBrackets(html, catKeyM.range.last)
+                if (catInner != null) {
+                    val cats = Regex("(?:'((?:\\\\.|[^'\\\\])*)'|\"((?:\\\\.|[^\"\\\\])*)\")")
+                        .findAll(catInner)
+                        .map { m ->
+                            val raw = m.groupValues[1].ifEmpty { m.groupValues[2] }.replace("\\'", "'").replace("\\\"", "\"")
+                            EduSusuApi.decodeEntities(raw).trim()
+                        }.toList()
+                    val serKeyM = Regex("(?i)\\bseries\\s*:\\s*\\[").find(html)
+                    val serInner = serKeyM?.let { extractBalancedBrackets(html, it.range.last) } ?: html
+                    val nameRe = Regex("(?i)\\bname\\s*:\\s*(?:'([^']*)'|\"([^\"]*)\")")
+                    val dataRe = Regex("(?i)\\bdata\\s*:\\s*\\[")
+                    val series = ArrayList<Pair<String, String>>()
+                    for (nm in nameRe.findAll(serInner)) {
+                        val sName = nm.groupValues[1].ifEmpty { nm.groupValues[2] }
+                        val dm = dataRe.find(serInner, nm.range.last) ?: continue
+                        if (dm.range.first - nm.range.last > 600) continue
+                        val dInner = extractBalancedBrackets(serInner, dm.range.last) ?: continue
+                        series.add(sName to dInner)
+                    }
+                    val clsSer = series.firstOrNull { isClassLabel(it.first) }
+                        ?: series.getOrNull(1)?.takeIf { series.size >= 2 && isStudentLabel(series[0].first) }
+                    if (clsSer != null && cats.isNotEmpty()) {
+                        val m = LinkedHashMap<String, Double>()
+                        var ov: Double? = null
+                        val nums = clsSer.second.split(",").map { parseGradeNum(it) }
+                        val n = minOf(cats.size, nums.size)
+                        for (i in 0 until n) {
+                            val score = nums[i] ?: continue
+                            val hdr = cats[i]
+                            if (isTotalRowLabel(hdr)) ov = score
+                            else normSubjectKey(hdr).takeIf { it.isNotBlank() }?.let { m[it] = score }
+                        }
+                        considerCandidate(m, ov, 0)
+                    }
+                }
+            }
+        }
+
+        val finalMap = bestMap ?: LinkedHashMap()
+        if (finalMap.isEmpty() && bestOverall == null) return null
+        val overall = bestOverall ?: if (finalMap.isNotEmpty()) {
+            ((finalMap.values.average()) * 100.0).roundToInt() / 100.0
+        } else null
+        return ClassAverageResult(overall, finalMap)
+    }
+
+    fun normSubjectKey(s: String): String =
+        s.lowercase()
+            .replace('ё', 'е')
+            .replace(Regex("[^a-zа-я0-9 ]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(80)
+
+    /**
+     * Строгое 3-проходное сопоставление названия предмета со словарём официального среднего по группе:
+     * 1) точное совпадение нормализованного ключа по ВСЕМ записям,
+     * 2) поэлементное префиксное совпадение слов (поддерживает «Физ. культура», «Рус. яз.», «Ин. яз.», «Введение в спец.»),
+     * 3) однозначный префикс строго по границе слова (не путает «Физика» и «Физическая культура»).
+     */
+    fun matchSubjectScore(map: Map<String, Double>, subjectName: String): Double? {
+        if (map.isEmpty()) return null
+        val key = normSubjectKey(subjectName)
+        if (key.isBlank()) return null
+        map[key]?.let { return it }
+
+        // Проход 1: точное совпадение нормализованного ключа среди всех записей
+        for ((k, v) in map) {
+            if (normSubjectKey(k) == key) return v
+        }
+
+        // Проход 2: поэлементное совпадение слов (с поддержкой русских сокращений >= 2 букв)
+        val tokens = key.split(" ").filter { it.length >= 2 }
+        if (tokens.isNotEmpty()) {
+            var matched: Double? = null
+            var matchCount = 0
+            for ((k, v) in map) {
+                val nk = normSubjectKey(k)
+                val kTokens = nk.split(" ").filter { it.length >= 2 }
+                if (kTokens.size != tokens.size) continue
+                val allMatch = tokens.indices.all { i ->
+                    val a = tokens[i]; val b = kTokens[i]
+                    a == b || (minOf(a.length, b.length) >= 2 && a.length != b.length &&
+                        (a.startsWith(b) || b.startsWith(a)) && (minOf(a.length, b.length) >= 3 || tokens.size >= 2))
+                }
+                if (allMatch) {
+                    matched = v
+                    matchCount++
+                }
+            }
+            if (matchCount == 1) return matched
+        }
+
+        // Проход 3: однозначный префикс строго на границе слова (длина короткого >= 6)
+        var wbMatch: Double? = null
+        var wbCount = 0
+        for ((k, v) in map) {
+            val nk = normSubjectKey(k)
+            if (minOf(nk.length, key.length) < 6) continue
+            if (nk.startsWith("$key ") || key.startsWith("$nk ")) {
+                wbMatch = v
+                wbCount++
+            }
+        }
+        return if (wbCount == 1) wbMatch else null
     }
 
     private fun isServerVersionAtLeast(reqMajor: Int, reqMinor: Int): Boolean {
@@ -1863,6 +2551,12 @@ object NetSchoolStore {
                 put("weightsSynced", snap.weightsSynced)
                 put("syncVer", snap.syncVersion)
                 snap.officialOverallGpa?.let { put("ogpa", it) }
+                snap.classOverallGpa?.let { put("cgpa", it) }
+                if (snap.classSubjectGpas.isNotEmpty()) {
+                    put("csubjs", JSONObject().apply {
+                        for ((k, v) in snap.classSubjectGpas) put(k, v)
+                    })
+                }
                 put("official", JSONArray().apply {
                     for (os in snap.officialSubjects) {
                         put(JSONObject().apply {
@@ -2032,6 +2726,16 @@ object NetSchoolStore {
                     if (subj.isNotBlank()) official.add(SgoOfficialSubject(subj, avg, tm))
                 }
             }
+            val classSubjs = LinkedHashMap<String, Double>()
+            val cso = j.optJSONObject("csubjs")
+            if (cso != null) {
+                val keys = cso.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = cso.optDouble(k, Double.NaN)
+                    if (!v.isNaN() && v in 1.0..5.0) classSubjs[k] = v
+                }
+            }
             SgoSnapshot(
                 studentName = j.optString("studentName", "Студент"),
                 className = j.optString("className", ""),
@@ -2046,7 +2750,9 @@ object NetSchoolStore {
                 weightsSynced = j.optBoolean("weightsSynced", false) && syncVer >= SgoSnapshot.CURRENT_SYNC_VERSION,
                 officialSubjects = official,
                 syncVersion = syncVer,
-                officialOverallGpa = if (j.has("ogpa") && !j.isNull("ogpa")) j.optDouble("ogpa", Double.NaN).takeIf { !it.isNaN() && it in 1.0..5.0 } else null
+                officialOverallGpa = if (j.has("ogpa") && !j.isNull("ogpa")) j.optDouble("ogpa", Double.NaN).takeIf { !it.isNaN() && it in 1.0..5.0 } else null,
+                classOverallGpa = if (j.has("cgpa") && !j.isNull("cgpa")) j.optDouble("cgpa", Double.NaN).takeIf { !it.isNaN() && it in 1.0..5.0 } else null,
+                classSubjectGpas = classSubjs
             )
         } catch (_: Exception) {
             null

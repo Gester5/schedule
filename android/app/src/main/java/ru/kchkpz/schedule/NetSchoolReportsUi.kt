@@ -1207,13 +1207,15 @@ class NetSchoolReportsUi(
 
         val allFiltered = filterMarksByPeriod(snap.allMarks())
         val marksBySubj = allFiltered.groupBy { normSubj(it.subject) }
+        val showClassCol = periodFilter == PeriodFilter.ALL &&
+            (snap.classOverallGpa != null || snap.classSubjectGpas.isNotEmpty())
         var t5 = 0; var t4 = 0; var t3 = 0; var t2 = 0
         val rows = ordered.map { (name, s) ->
             val ms = marksBySubj[normSubj(name)].orEmpty()
             val c = countMarks(ms)
             t5 += c[0]; t4 += c[1]; t3 += c[2]; t2 += c[3]
             val avg = if (periodFilter == PeriodFilter.ALL && s != null) subjectNumericAvg(s) else numericWeightedAvg(ms)
-            listOf(
+            val base = mutableListOf(
                 GridCellSpec(name, Gravity.CENTER_VERTICAL or Gravity.START, padHDp = 9),
                 GridCellSpec(if (c[0] > 0) c[0].toString() else ""),
                 GridCellSpec(if (c[1] > 0) c[1].toString() else ""),
@@ -1221,9 +1223,14 @@ class NetSchoolReportsUi(
                 GridCellSpec(if (c[3] > 0) c[3].toString() else ""),
                 GridCellSpec(fmtRuAvg(avg), Gravity.CENTER, bold = avg != null, textColor = if (avg != null) gradeTextColor(gradeColor(avg)) else pal.dim)
             )
+            if (showClassCol) {
+                val clsAvg = snap.classAvgForSubject(name)
+                base.add(GridCellSpec(fmtRuAvg(clsAvg), Gravity.CENTER, bold = false, textColor = if (clsAvg != null) pal.text2 else pal.dim))
+            }
+            base
         }
         val overallGpa = if (periodFilter == PeriodFilter.ALL) overallNumericGpa(snap) else numericWeightedAvg(allFiltered)
-        val total = listOf(
+        val total = mutableListOf(
             GridCellSpec("Итого", Gravity.CENTER),
             GridCellSpec(if (t5 > 0) t5.toString() else ""),
             GridCellSpec(if (t4 > 0) t4.toString() else ""),
@@ -1231,12 +1238,36 @@ class NetSchoolReportsUi(
             GridCellSpec(if (t2 > 0) t2.toString() else ""),
             GridCellSpec(fmtRuAvg(overallGpa))
         )
-        return buildSimpleTable(
-            colWidthsDp = intArrayOf(148, 34, 34, 34, 34, 64),
-            headers = listOf("Предмет", "\"5\"", "\"4\"", "\"3\"", "\"2\"", "Ср. балл"),
-            rows = rows,
-            totalRow = total
-        )
+        if (showClassCol) {
+            val classOverall = snap.classOverallGpa ?: snap.classSubjectGpas.values.takeIf { it.isNotEmpty() }?.average()?.let { (it * 100.0).roundToInt() / 100.0 }
+            total.add(GridCellSpec(fmtRuAvg(classOverall)))
+        }
+        val tbl = if (showClassCol) {
+            buildSimpleTable(
+                colWidthsDp = intArrayOf(116, 26, 26, 26, 26, 48, 52),
+                headers = listOf("Предмет", "\"5\"", "\"4\"", "\"3\"", "\"2\"", "Ты", "Группа"),
+                rows = rows,
+                totalRow = total
+            )
+        } else {
+            buildSimpleTable(
+                colWidthsDp = intArrayOf(148, 34, 34, 34, 34, 64),
+                headers = listOf("Предмет", "\"5\"", "\"4\"", "\"3\"", "\"2\"", "Ср. балл"),
+                rows = rows,
+                totalRow = total
+            )
+        }
+        if (!showClassCol) return tbl
+        return LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(tbl, lpMatchWrap())
+            addView(TextView(act).apply {
+                text = "«Группа» — официальный средний балл всех обучающихся группы по отчёту Сетевого города (poo.susu.ru)."
+                textSize = 11f
+                setTextColor(pal.muted)
+                setPadding(dp(4), dp(6), dp(4), 0)
+            }, lpMatchWrap())
+        }
     }
 
     // =========================================================================
@@ -1586,6 +1617,29 @@ class NetSchoolReportsUi(
                 }
                 sb.append("—".repeat(30)).append('\n')
                 sb.append("Итого: 5×$t5 4×$t4 3×$t3 2×$t2 | Ср. балл: ${fmtRuAvg(overallNumericGpa(snap)).ifBlank { "—" }}")
+            }
+            ReportKind.AVG_SCORE -> {
+                val summaries = snap.subjectSummaries()
+                val ordered = orderedSubjects(snap, summaries)
+                val allFiltered = filterMarksByPeriod(snap.allMarks())
+                val marksBySubj = allFiltered.groupBy { normSubj(it.subject) }
+                val showCls = periodFilter == PeriodFilter.ALL &&
+                    (snap.classOverallGpa != null || snap.classSubjectGpas.isNotEmpty())
+                var t5 = 0; var t4 = 0; var t3 = 0; var t2 = 0
+                for ((name, s) in ordered) {
+                    val ms = marksBySubj[normSubj(name)].orEmpty()
+                    val c = countMarks(ms)
+                    t5 += c[0]; t4 += c[1]; t3 += c[2]; t2 += c[3]
+                    val avg = if (periodFilter == PeriodFilter.ALL && s != null) subjectNumericAvg(s) else numericWeightedAvg(ms)
+                    val clsAvg = if (showCls) snap.classAvgForSubject(name) else null
+                    val clsPart = if (clsAvg != null) " (группа ${fmtRuAvg(clsAvg)})" else ""
+                    sb.append("$name: 5×${c[0]} 4×${c[1]} 3×${c[2]} 2×${c[3]} | ср. ${fmtRuAvg(avg).ifBlank { "—" }}$clsPart\n")
+                }
+                val overallGpa = if (periodFilter == PeriodFilter.ALL) overallNumericGpa(snap) else numericWeightedAvg(allFiltered)
+                val clsOv = if (showCls) (snap.classOverallGpa ?: snap.classSubjectGpas.values.takeIf { it.isNotEmpty() }?.average()?.let { (it * 100.0).roundToInt() / 100.0 }) else null
+                val clsOvPart = if (clsOv != null) " (группа ${fmtRuAvg(clsOv)})" else ""
+                sb.append("—".repeat(30)).append('\n')
+                sb.append("Итого: 5×$t5 4×$t4 3×$t3 2×$t2 | Ср. балл: ${fmtRuAvg(overallGpa).ifBlank { "—" }}$clsOvPart")
             }
             else -> {
                 val summaries = snap.subjectSummaries()
