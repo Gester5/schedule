@@ -121,6 +121,21 @@ class MainActivity : Activity() {
     private lateinit var liveBgView: LiveBgView
     private lateinit var confettiView: ConfettiView
     private lateinit var rootView: LinearLayout
+    // Адаптивная оболочка (flutter-build-responsive-layout): Navigation Rail на окнах >= 600dp
+    private lateinit var mainPane: LinearLayout
+    private lateinit var navRailWrap: ScrollView
+    private lateinit var navRailInner: LinearLayout
+    private lateinit var navRailDivider: View
+    private lateinit var navRailBrand: TextView
+    private lateinit var bottomDockWrap: LinearLayout
+    private lateinit var topHeader: View
+    private var isWideLayout = false
+    private var adaptiveApplied = false
+    private var lastWindowWidthDp = 0
+    private var lastGridColumns = 1
+    private var lastSettingsTwoCol = false
+    private var lastFormCentered = false
+    private var lastReportWidthDp = 0
     private lateinit var topTitle: TextView
     private lateinit var topSubtitle: TextView
     private lateinit var btnGroup: View
@@ -282,6 +297,26 @@ class MainActivity : Activity() {
         pullTxt = findViewById(R.id.pull_txt)
         scrollView = findViewById(R.id.scroll)
         contentHost = findViewById(R.id.content_host)
+        mainPane = findViewById(R.id.main_pane)
+        navRailWrap = findViewById(R.id.nav_rail_wrap)
+        navRailInner = findViewById(R.id.nav_rail_inner)
+        navRailDivider = findViewById(R.id.nav_rail_divider)
+        navRailBrand = findViewById(R.id.nav_rail_brand)
+        bottomDockWrap = findViewById(R.id.bottom_dock_wrap)
+        topHeader = findViewById(R.id.top_header)
+        UiKit.applyDisplayTitle(topTitle, 23f)
+        // Тап по заголовку — плавно наверх (flutter-ui-essentials: tap header to scroll to top)
+        (topTitle.parent?.parent as? View)?.apply {
+            isClickable = true
+            setOnClickListener { scrollView.smoothScrollTo(0, 0) }
+        }
+        // Первичная раскладка по ширине окна ещё до первого рендера (без привязки к типу устройства)
+        applyAdaptiveLayout(UiKit.windowWidthDp(this), rerender = false)
+        appContainer.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ ->
+            if ((r - l) != (or - ol) && (r - l) > 0) {
+                appContainer.post { onWindowWidthChanged() }
+            }
+        }
 
         tabViews = listOf(
             Triple(findViewById(R.id.tab_schedule), findViewById(R.id.tab_schedule_ic), findViewById(R.id.tab_schedule_txt)),
@@ -869,6 +904,19 @@ class MainActivity : Activity() {
                 swipeEligible = false
             }
             MotionEvent.ACTION_MOVE -> {
+                // Скролл-драг закрывает клавиатуру на формах, но НЕ в чате ИИ, НЕ в чате поддержки и НЕ внутри самого поля ввода
+                val focus = currentFocus
+                val inSupportChat = mainSection == 4 && ::supportUi.isInitialized && supportUi.isInputFocused()
+                if (mainSection != 2 && !inSupportChat && focus is android.widget.EditText &&
+                    !isTouchInsideView(focus, pullStartX, pullStartY) &&
+                    isTouchInsideView(scrollView, ev.rawX, ev.rawY)
+                ) {
+                    val vDy = kotlin.math.abs(ev.rawY - pullStartY)
+                    val vDx = kotlin.math.abs(ev.rawX - pullStartX)
+                    if (vDy > dp(18) && vDy > vDx * 1.2f) {
+                        UiKit.hideKeyboard(this)
+                    }
+                }
                 if (pullEligible && !pullDragging) {
                     val dy = ev.rawY - pullStartY
                     val dx = ev.rawX - pullStartX
@@ -1089,7 +1137,11 @@ class MainActivity : Activity() {
         sgoSegBar.background = if (isNothing) pal.outlinePill(22f, density) else pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
         eduSegBar.background = if (isNothing) pal.outlinePill(22f, density) else pal.box(pal.surfaceRaised, pal.borderSoft, 12f, density)
         bottomDockDivider.setBackgroundColor(pal.divider)
-        bottomDock.background = pal.dockDrawable(density)
+        bottomDock.background = if (isWideLayout) null else pal.dockDrawable(density)
+        navRailWrap.setBackgroundColor(if (pal.isMySchool) pal.bg else pal.dockBg)
+        navRailDivider.setBackgroundColor(pal.divider)
+        navRailBrand.setTextColor(pal.accent)
+        navRailBrand.background = pal.box(pal.accentAlpha(if (pal.light) 0x14 else 0x1C), pal.borderSoft, 14f, density)
         updateBottomDock(animate = false)
         updateTabBar(animate = false)
         refreshAiPinnedBar()
@@ -1101,7 +1153,7 @@ class MainActivity : Activity() {
         if (mainSection == 2) {
             aiPinnedBar.visibility = View.VISIBLE
             aiPinnedBar.removeAllViews()
-            aiPinnedBar.addView(aiUi.buildPinnedModelBar(rootView), FrameLayout.LayoutParams(
+            aiPinnedBar.addView(aiUi.buildPinnedModelBar(mainPane), FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
@@ -1309,8 +1361,111 @@ class MainActivity : Activity() {
         segBar.visibility = if (inSched) View.VISIBLE else View.GONE
         sgoSegBar.visibility = if (inSgo && hasSgo) View.VISIBLE else View.GONE
         eduSegBar.visibility = if (inEdu && hasEdu) View.VISIBLE else View.GONE
+        applyContentInsets()
         refreshAiPinnedBar()
         refreshAiComposerBar()
+    }
+
+    // =========================================================================
+    // АДАПТИВНАЯ РАСКЛАДКА ПО ШИРИНЕ ОКНА (LayoutBuilder / MediaQuery.sizeOf)
+    // =========================================================================
+
+    /** Вызывается при любом изменении ширины окна: split-screen, раскладушка, поворот, freeform. */
+    private fun onWindowWidthChanged() {
+        if (isFinishing) return
+        val widthDp = UiKit.windowWidthDp(this, appContainer)
+        if (widthDp == lastWindowWidthDp) return
+        applyAdaptiveLayout(widthDp, rerender = true)
+    }
+
+    private fun applyAdaptiveLayout(widthDp: Int, rerender: Boolean) {
+        lastWindowWidthDp = widthDp
+        val wide = widthDp >= UiKit.WIDE_BREAKPOINT_DP
+        val railChanged = !adaptiveApplied || wide != isWideLayout
+        if (railChanged) setRailMode(wide)
+        adaptiveApplied = true
+        applyContentInsets()
+        val cw = UiKit.contentWidthDp(this)
+        val cols = (cw / 290).coerceIn(1, 2)
+        val settingsTwoCol = cw >= 680
+        val formCentered = cw > UiKit.MAX_FORM_WIDTH_DP + 24
+        val reportWidthChanged = (mainSection == 1 && sgoTab == 2 && kotlin.math.abs(cw - lastReportWidthDp) >= 24)
+        val layoutTierChanged = cols != lastGridColumns ||
+            settingsTwoCol != lastSettingsTwoCol ||
+            formCentered != lastFormCentered ||
+            reportWidthChanged
+        lastGridColumns = cols
+        lastSettingsTwoCol = settingsTwoCol
+        lastFormCentered = formCentered
+        if (lastReportWidthDp == 0 || reportWidthChanged) lastReportWidthDp = cw
+        if (rerender && (railChanged || layoutTierChanged)) {
+            if (railChanged) applyChromeTheme()
+            if (mainSection != 2) renderCurrentTab(animate = false)
+        }
+    }
+
+    /** Нижний док и Navigation Rail — один и тот же набор кнопок, который перестраивается по ширине окна. */
+    private fun setRailMode(wide: Boolean) {
+        isWideLayout = wide
+        val dock = bottomDock as? LinearLayout ?: return
+        (dock.parent as? ViewGroup)?.removeView(dock)
+        if (wide) {
+            dock.orientation = LinearLayout.VERTICAL
+            dock.gravity = Gravity.CENTER_HORIZONTAL
+            dock.setPadding(dp(8), 0, dp(8), 0)
+            dock.background = null
+            for (i in 0 until dock.childCount) {
+                dock.getChildAt(i).layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(60)
+                ).apply { bottomMargin = dp(6) }
+            }
+            navRailInner.addView(dock, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            navRailWrap.visibility = View.VISIBLE
+            navRailDivider.visibility = View.VISIBLE
+            bottomDockWrap.visibility = View.GONE
+        } else {
+            dock.orientation = LinearLayout.HORIZONTAL
+            dock.gravity = Gravity.NO_GRAVITY
+            dock.setPadding(dp(3), dp(6), dp(3), dp(6))
+            for (i in 0 until dock.childCount) {
+                dock.getChildAt(i).layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.MATCH_PARENT, 1f
+                )
+            }
+            bottomDockWrap.addView(dock, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(58)
+            ))
+            navRailWrap.visibility = View.GONE
+            navRailDivider.visibility = View.GONE
+            bottomDockWrap.visibility = View.VISIBLE
+        }
+    }
+
+    /** Центрирует контент с ограничением maxWidth (Center + ConstrainedBox) и сообщает ширину контента виджетам. */
+    private fun applyContentInsets() {
+        if (!adaptiveApplied || lastWindowWidthDp <= 0) return
+        val railDp = if (isWideLayout) 85 else 0
+        val paneDp = (lastWindowWidthDp - railDp).coerceAtLeast(280)
+        val maxDp = if (mainSection == 2) UiKit.MAX_CHAT_WIDTH_DP else UiKit.MAX_CONTENT_WIDTH_DP
+        val sideDp = ((paneDp - maxDp) / 2).coerceAtLeast(AppSpacing.LG)
+        val side = dp(sideDp)
+        UiKit.contentWidthDpOverride = (paneDp - sideDp * 2).coerceAtLeast(240)
+        if (contentHost.paddingLeft != side || contentHost.paddingRight != side) {
+            contentHost.setPadding(side, contentHost.paddingTop, side, contentHost.paddingBottom)
+        }
+        aiPinnedBar.setPadding(side, aiPinnedBar.paddingTop, side, aiPinnedBar.paddingBottom)
+        aiComposerBar.setPadding(side, aiComposerBar.paddingTop, side, aiComposerBar.paddingBottom)
+        topHeader.setPadding(side, topHeader.paddingTop, side, topHeader.paddingBottom)
+        listOf(segBar, sgoSegBar, eduSegBar).forEach { bar ->
+            val lp = bar.layoutParams as? ViewGroup.MarginLayoutParams ?: return@forEach
+            if (lp.leftMargin != side || lp.rightMargin != side) {
+                lp.leftMargin = side
+                lp.rightMargin = side
+                bar.layoutParams = lp
+            }
+        }
     }
 
     private fun updateTabBar(animate: Boolean = true) {
@@ -1998,7 +2153,7 @@ class MainActivity : Activity() {
             background = pal.box(pal.modalSurface, pal.border, 24f, density)
             setPadding(dp(18), dp(18), dp(18), dp(16))
         }
-        val dlgW = (resources.displayMetrics.widthPixels * 0.92f).toInt()
+        val dlgW = UiKit.dialogWidthPx(this, 0.92f)
         val maxH = (resources.displayMetrics.heightPixels * maxHeightRatio).toInt()
         dialog.setContentView(card)
         dialog.window?.setLayout(dlgW, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -2021,6 +2176,7 @@ class MainActivity : Activity() {
     }
 
     private fun showGroupPicker(isOnboarding: Boolean = false) {
+        UiKit.hideKeyboard(this)
         val groups = Repo.availableGroups(this)
         val current = Repo.group(this)
         val (dialog, card) = makeModalDialog(0.75f)
@@ -2127,6 +2283,7 @@ class MainActivity : Activity() {
 
     /** Поиск преподавателя, кабинета или предмета по всем группам колледжа. */
     private fun showSearchDialog() {
+        UiKit.hideKeyboard(this)
         val (dialog, card) = makeModalDialog(0.84f)
 
         val head = LinearLayout(this).apply {
@@ -2152,6 +2309,12 @@ class MainActivity : Activity() {
             isSingleLine = true
             background = pal.box(pal.surface, pal.border, 14f, density)
             setPadding(dp(13), dp(11), dp(13), dp(11))
+            minHeight = dp(46)
+        }
+        // Поиск: без автокоррекции/подсказок, клавиша «Найти» (flutter-ui-essentials: технические поля)
+        UiKit.configureNonSentenceField(input, android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) { UiKit.hideKeyboard(this); true } else false
         }
         card.addView(input, lpMatchWrap(bottom = dp(10)))
 
@@ -2322,6 +2485,7 @@ class MainActivity : Activity() {
 
     /** Диалог редактирования заметки/домашки к конкретной паре. */
     private fun showNoteDialog(dateIso: String, lesson: Lesson, group: String) {
+        UiKit.hideKeyboard(this)
         val (dialog, card) = makeModalDialog(0.6f)
         val existing = Repo.note(this, dateIso, lesson.n, group)
 
@@ -2443,6 +2607,8 @@ class MainActivity : Activity() {
         if (v.navDates.isNotEmpty()) {
             val hsv = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
+                clipToPadding = false
+                setPadding(dp(2), dp(2), dp(2), dp(2))
                 overScrollMode = View.OVER_SCROLL_NEVER
             }
             daysStripView = hsv
@@ -2639,7 +2805,7 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "Не удалось открыть PDF", Toast.LENGTH_SHORT).show()
                 }
             }
-            headRow.addView(pdfBtn, LinearLayout.LayoutParams(dp(32), dp(32)).apply {
+            headRow.addView(pdfBtn, LinearLayout.LayoutParams(dp(40), dp(40)).apply {
                 leftMargin = dp(7)
             })
         }
@@ -2655,7 +2821,7 @@ class MainActivity : Activity() {
             }
             attachPressScale(shareBtn)
             shareBtn.setOnClickListener { shareDay(v) }
-            headRow.addView(shareBtn, LinearLayout.LayoutParams(dp(32), dp(32)).apply {
+            headRow.addView(shareBtn, LinearLayout.LayoutParams(dp(40), dp(40)).apply {
                 leftMargin = dp(7)
             })
         }
@@ -2683,10 +2849,21 @@ class MainActivity : Activity() {
             val today = LocalDate.now()
             val nowT = java.time.LocalTime.now()
             val isToday = v.date == today
+            val contentW = UiKit.contentWidthDp(this)
+            val lessonBatch = ArrayList<View>()
             var evIdx = 0
+
+            fun flushLessonBatch(addBottomGap: Boolean) {
+                if (lessonBatch.isEmpty()) return
+                val holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                UiKit.addResponsiveGrid(this, holder, lessonBatch.toList(), contentW, minCardWidthDp = 290, maxColumns = 2, gapDp = 10)
+                cardsBox.addView(holder, lpMatchWrap(bottom = if (addBottomGap) dp(10) else 0))
+                lessonBatch.clear()
+            }
 
             fun emitEventsBefore(limitMin: Int) {
                 while (evIdx < personalEvents.size && personalEvents[evIdx].minutesOfDay <= limitMin) {
+                    flushLessonBatch(addBottomGap = true)
                     val ev = personalEvents[evIdx++]
                     cardsBox.addView(buildPersonalEventCard(ev), lpMatchWrap(bottom = dp(10)))
                 }
@@ -2704,7 +2881,7 @@ class MainActivity : Activity() {
                         lesson, state, if (state == LessonState.NOW) v.status else null,
                         dateIso, v.group, cardsBox
                     )
-                    cardsBox.addView(card, lpMatchWrap(bottom = dp(10)))
+                    lessonBatch.add(card)
 
                     // Авто-плашка «Окно между парами» при пропуске пары или перерыве >= 45 мин
                     val next = v.lessons.getOrNull(i + 1)
@@ -2715,6 +2892,7 @@ class MainActivity : Activity() {
                             java.time.Duration.between(curEnd, nxtStart).toMinutes().toInt()
                         } else 0
                         if ((next.n - lesson.n) > 1 || gapMin >= 45) {
+                            flushLessonBatch(addBottomGap = true)
                             val nowInGap = isToday && curEnd != null && nxtStart != null &&
                                 !nowT.isBefore(curEnd) && nowT.isBefore(nxtStart)
                             cardsBox.addView(
@@ -2726,6 +2904,7 @@ class MainActivity : Activity() {
                 }
             }
             emitEventsBefore(24 * 60)
+            flushLessonBatch(addBottomGap = true)
             root.addView(cardsBox, lpMatchWrap())
         }
 
@@ -2736,6 +2915,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 background = pal.ripple(pal.box(pal.surfaceSoft, pal.accentAlpha(0x55), 14f, density))
                 setPadding(dp(12), dp(10), dp(12), dp(10))
+                minimumHeight = dp(46)
                 isClickable = true
                 isFocusable = true
             }
@@ -2888,6 +3068,7 @@ class MainActivity : Activity() {
 
     /** Диалог добавления или редактирования личного дела на день. */
     private fun showPersonalEventDialog(dateIso: String, existing: PersonalEvent?) {
+        UiKit.hideKeyboard(this)
         val (dialog, card) = makeModalDialog(0.84f)
         val initH = existing?.hour ?: 16
         val initM = existing?.minute ?: 0
@@ -3278,6 +3459,7 @@ class MainActivity : Activity() {
                 isSingleLine = true
                 setTextColor(pal.muted)
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                UiKit.applyTabular(this)
             })
         }
         val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -3297,6 +3479,7 @@ class MainActivity : Activity() {
                 isSingleLine = true
                 setTextColor(pal.accent)
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                UiKit.applyTabular(this)
             })
         }
         return row
@@ -3356,6 +3539,7 @@ class MainActivity : Activity() {
                 textSize = 13.5f
                 includeFontPadding = false
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                UiKit.applyTabular(this)
                 setTextColor(when {
                     isNow -> pal.accent
                     isPast -> pal.dim
@@ -3369,6 +3553,7 @@ class MainActivity : Activity() {
                     textSize = 11.5f
                     includeFontPadding = false
                     typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                    UiKit.applyTabular(this)
                     setTextColor(if (isPast) pal.faded else pal.muted)
                     setPadding(0, dp(3), 0, 0)
                 })
@@ -3390,7 +3575,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         titleRow.addView(TextView(this).apply {
-            text = l.subject
+            text = l.subject.orPlaceholder("Без названия")
             textSize = 15f
             setTextColor(if (isPast) pal.dim else pal.text)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -3580,20 +3765,11 @@ class MainActivity : Activity() {
         return card
     }
 
-    private fun buildEmptyCard(msg: String): View = LinearLayout(this).apply {
-        val fill = if (CustomBg.hasActiveAppBackdrop(this@MainActivity)) pal.surfaceSoft else pal.surface
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER
-        background = pal.box(fill, pal.border, 18f, density)
-        setPadding(dp(20), dp(28), dp(20), dp(28))
-        addView(iconView(R.drawable.ic_sparkles, 28, pal.accent))
-        addView(TextView(context).apply {
-            text = msg
-            textSize = 14f
-            setTextColor(pal.muted)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, 0)
-        })
+    private fun buildEmptyCard(msg: String): View {
+        val fill = if (CustomBg.hasActiveAppBackdrop(this)) pal.surfaceSoft else pal.surface
+        // Пустое состояние: иконка + понятный заголовок + подсказка, что делать дальше (flutter-ui-essentials)
+        val hint = if (mainSection == 0) "Потяните вниз, чтобы обновить, или выберите другой день" else ""
+        return UiKit.buildEmptyState(this, pal, fill, R.drawable.ic_calendar, msg.orPlaceholder("Здесь пока пусто"), hint)
     }
 
     // =========================================================================
@@ -3711,6 +3887,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 setPadding(dp(12), dp(10), dp(12), dp(10))
+                minHeight = dp(46)
                 isClickable = true
                 isFocusable = true
             }
@@ -3941,7 +4118,11 @@ class MainActivity : Activity() {
         }, lpMatchWrap(bottom = dp(8)))
 
         val curPreset = Repo.bgPreset(this)
-        val hsvPresets = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val hsvPresets = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
         val pRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
 
         fun addPresetChip(id: String, name: String, bgDr: android.graphics.drawable.Drawable, dotCol: Int, txtCol: Int, onPick: () -> Unit) {
@@ -4513,6 +4694,10 @@ class MainActivity : Activity() {
         // 4. КАРТОЧКА: ОБНОВЛЕНИЯ ПРИЛОЖЕНИЯ
         root.addView(buildUpdatesPanel(), lpMatchWrap())
 
+        // На широком окне — две колонки: поддержка + оформление слева, остальное справа
+        if (UiKit.contentWidthDp(this) >= 680) {
+            return UiKit.twoColumnSplit(this, root, leftCount = 2, gapDp = 14)
+        }
         return root
     }
 
@@ -4866,6 +5051,7 @@ class MainActivity : Activity() {
 
     /** Модальное окно статистики учёбы: часы, пары, нагрузка по дням и топ предметов. */
     private fun showStatsDialog() {
+        UiKit.hideKeyboard(this)
         val (dialog, card) = makeModalDialog(0.86f)
         val probe = Repo.computeStats(this, 0)
         if (statsPeriod < 0) {

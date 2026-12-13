@@ -894,7 +894,7 @@ class NetSchoolReportsUi(
         minRowHeightDp: Int = 34,
         showScrollHint: Boolean = false
     ): View {
-        val availPx = (act.resources.displayMetrics.widthPixels - dp(34)).coerceAtLeast(dp(280))
+        val availPx = (dp(UiKit.contentWidthDp(act)) - dp(2)).coerceAtLeast(dp(280))
         val rawPx = IntArray(colWidthsDp.size) { dp(colWidthsDp[it]) }
         val sumRaw = rawPx.sum()
         // Если таблица помещается по ширине экрана — растягиваем первую (текстовую) колонку ровно до края

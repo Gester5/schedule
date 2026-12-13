@@ -24,9 +24,16 @@ const SCRIPT_URLS = [
 ];
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "3.1.0";
-const SCRIPT_CODE = 54;
+const SCRIPT_VERSION = "3.2.0";
+const SCRIPT_CODE = 60;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000;
+
+function safeText(val, fallback = "—") {
+  if (val === null || val === undefined) return fallback;
+  const s = String(val).trim();
+  if (!s || s.toLowerCase() === "null" || s.toLowerCase() === "undefined") return fallback;
+  return s;
+}
 
 const ACCENTS = [
   { name: "Кобальт",  p: "#3B82F6", lt: "#93C5FD", ltxt: "#2563EB", onAcc: "#FFFFFF" },
@@ -1109,7 +1116,7 @@ function buildSmallWidget(v, pal, tapUrl) {
 
   if (!v.lessons.length) {
     w.addSpacer();
-    const mt = w.addText(v.message || "Пар нет");
+    const mt = w.addText(safeText(v.message, "Пар нет"));
     mt.font = Font.mediumSystemFont(12);
     mt.textColor = pal.muted;
     mt.lineLimit = 3;
@@ -1609,7 +1616,7 @@ function buildBellCountdownWidget(v, pal, tapUrl) {
   bT.minimumScaleFactor = 0.8;
   top.addSpacer();
 
-  const rmTxt = (l && l.room && (!st || st.kind !== "DONE")) ? `каб. ${l.room}` : v.group;
+  const rmTxt = (l && safeText(l.room, "") && (!st || st.kind !== "DONE")) ? `каб. ${safeText(l.room, "")}` : safeText(v.group, DEFAULT_GROUP);
   const rmPill = top.addStack();
   rmPill.backgroundColor = pal.pill;
   rmPill.borderColor = pal.border;
@@ -1652,7 +1659,7 @@ function buildBellCountdownWidget(v, pal, tapUrl) {
   w.addSpacer(4);
 
   // Предмет
-  const subjTxt = !l ? (v.message || "Выходной") : (st && st.kind === "DONE") ? "Можно отдыхать" : l.subject;
+  const subjTxt = !l ? safeText(v.message, "Выходной") : (st && st.kind === "DONE") ? "Можно отдыхать" : safeText(l.subject, "Занятие");
   const subjT = w.addText(subjTxt);
   subjT.font = Font.semiboldSystemFont(12);
   subjT.textColor = pal.text;
@@ -1672,7 +1679,8 @@ function buildBellCountdownWidget(v, pal, tapUrl) {
   // Следующая пара снизу
   if (v.nextIdx >= 0 && v.lessons[v.nextIdx] && (!st || st.kind !== "DONE")) {
     const nl = v.lessons[v.nextIdx];
-    const fT = w.addText(`Далее: ${nl.n}. ${nl.subject}${nl.room ? " · " + nl.room : ""}`);
+    const nlRoom = safeText(nl.room, "");
+    const fT = w.addText(`Далее: ${nl.n}. ${safeText(nl.subject, "Занятие")}${nlRoom ? " · " + nlRoom : ""}`);
     fT.font = Font.mediumSystemFont(9.5);
     fT.textColor = pal.muted;
     fT.lineLimit = 1;

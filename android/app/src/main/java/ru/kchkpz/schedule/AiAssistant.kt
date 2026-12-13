@@ -285,7 +285,7 @@ class AiAssistantUi(
         private const val OPENROUTER_FREE_MODEL = "openrouter/free"
         private const val POLLINATIONS_FAST_MODEL = "openai-fast"
         private const val POLLINATIONS_STD_MODEL = "openai"
-        private const val APP_USER_AGENT = "chkpz-schedule-android/3.1.0"
+        private const val APP_USER_AGENT = "chkpz-schedule-android/3.2.0"
         private const val WORKER_COOLDOWN_MS = 45_000L
         @Volatile private var workerBlockedUntilMs: Long = 0L
         private const val PREFS = "chkpz_ai_prefs"
@@ -2487,6 +2487,7 @@ class AiAssistantUi(
     private fun showAttachPopover(anchor: View, plusIcon: ImageView) {
         if (act.isFinishing || act.isDestroyed || busy || isRecording) return
         if (dismissAttachPopover()) return
+        UiKit.hideKeyboard(act)
         if (modelDropdownOpen) setModelDropdownOpen(false, animate = true)
 
         val pal = getPal()
@@ -2693,7 +2694,7 @@ class AiAssistantUi(
         dialog.setContentView(card)
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setLayout((act.resources.displayMetrics.widthPixels * 0.90f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setLayout(UiKit.dialogWidthPx(act, 0.90f), ViewGroup.LayoutParams.WRAP_CONTENT)
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         dialog.setOnDismissListener { if (activeDialog === dialog) activeDialog = null }
@@ -3038,7 +3039,7 @@ class AiAssistantUi(
             textSize = 13f
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            imeOptions = EditorInfo.IME_ACTION_DONE
+            UiKit.configureNonSentenceField(this, EditorInfo.IME_ACTION_DONE)
             background = pal.box(inputFill, pal.border, 12f, density)
             setPadding(dp(11), dp(8), dp(11), dp(8))
         }

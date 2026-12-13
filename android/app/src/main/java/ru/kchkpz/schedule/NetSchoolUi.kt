@@ -230,7 +230,7 @@ class NetSchoolUi(
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=utf-8")
                         setRequestProperty("Accept", "application/json")
-                        setRequestProperty("User-Agent", "chkpz-schedule-android/3.1.0")
+                        setRequestProperty("User-Agent", "chkpz-schedule-android/3.2.0")
                     }
                     conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                     val code = conn.responseCode
@@ -319,6 +319,7 @@ class NetSchoolUi(
                 text = deltaTxt
                 textSize = 11f
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                UiKit.applyTabular(this)
                 setTextColor(gradeTextColor(deltaCol))
                 background = pal.box(alphaCol(deltaCol, if (pal.light) 0x1A else 0x24), alphaCol(deltaCol, 0x55), 7f, density)
                 setPadding(dp(7), dp(2), dp(7), dp(2))
@@ -632,10 +633,10 @@ class NetSchoolUi(
             setHintTextColor(pal.dim)
             textSize = 14.5f
             isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            imeOptions = EditorInfo.IME_ACTION_NEXT
+            UiKit.configureAuthField(this, isPassword = false)
             background = pal.box(pal.badgeBg, pal.border, 13f, density)
             setPadding(dp(14), dp(12), dp(14), dp(12))
+            UiKit.ensureMinTapHeight(this, 48)
         }
         card.addView(loginInput, lpMatchWrap(bottom = dp(12)))
 
@@ -658,10 +659,10 @@ class NetSchoolUi(
             setHintTextColor(pal.dim)
             textSize = 14.5f
             isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            imeOptions = EditorInfo.IME_ACTION_DONE
+            UiKit.configureAuthField(this, isPassword = true)
             background = null
             setPadding(dp(14), dp(12), dp(8), dp(12))
+            UiKit.ensureMinTapHeight(this, 48)
         }
         val eyeBtn = FrameLayout(act).apply {
             setPadding(dp(10), dp(10), dp(12), dp(10))
@@ -674,9 +675,9 @@ class NetSchoolUi(
             passVisible = !passVisible
             val pos = passInput.selectionEnd
             passInput.inputType = if (passVisible) {
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             } else {
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             }
             passInput.typeface = Typeface.DEFAULT
             if (pos >= 0) passInput.setSelection(pos)
@@ -798,7 +799,7 @@ class NetSchoolUi(
             setPadding(dp(8), dp(2), dp(8), dp(4))
         }, lpMatchWrap())
 
-        return root
+        return UiKit.constrainCentered(act, root, UiKit.MAX_FORM_WIDTH_DP, UiKit.contentWidthDp(act))
     }
 
     // =========================================================================
@@ -1028,21 +1029,34 @@ class NetSchoolUi(
         if (summaries.isEmpty()) {
             root.addView(buildEmptyBox("Оценок за этот семестр пока нет"), lpMatchWrap())
         } else {
-            // Сгруппированный список предметов с тонкими 1px-разделителями вместо 7 отдельных тяжёлых коробок
-            val ledger = LinearLayout(act).apply {
-                orientation = LinearLayout.VERTICAL
-                background = pal.box(cardFill, pal.border, 16f, density)
-                elevation = if (pal.light) dp(1).toFloat() else 0f
-            }
-            summaries.forEachIndexed { idx, s ->
-                ledger.addView(buildSubjectCard(s, subjBenchViews), lpMatchWrap())
-                if (idx < summaries.lastIndex) {
-                    ledger.addView(View(act).apply { setBackgroundColor(pal.divider) }, LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)
-                    ).apply { leftMargin = dp(14); rightMargin = dp(14) })
+            val contentW = UiKit.contentWidthDp(act)
+            if (contentW >= UiKit.WIDE_BREAKPOINT_DP) {
+                val cards = summaries.map { s ->
+                    LinearLayout(act).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = pal.box(cardFill, pal.border, 16f, density)
+                        elevation = if (pal.light) dp(1).toFloat() else 0f
+                        addView(buildSubjectCard(s, subjBenchViews), lpMatchWrap())
+                    }
                 }
+                UiKit.addResponsiveGrid(act, root, cards, contentW, minCardWidthDp = 290, maxColumns = 2, gapDp = 10)
+            } else {
+                // Сгруппированный список предметов с тонкими 1px-разделителями вместо 7 отдельных тяжёлых коробок
+                val ledger = LinearLayout(act).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = pal.box(cardFill, pal.border, 16f, density)
+                    elevation = if (pal.light) dp(1).toFloat() else 0f
+                }
+                summaries.forEachIndexed { idx, s ->
+                    ledger.addView(buildSubjectCard(s, subjBenchViews), lpMatchWrap())
+                    if (idx < summaries.lastIndex) {
+                        ledger.addView(View(act).apply { setBackgroundColor(pal.divider) }, LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)
+                        ).apply { leftMargin = dp(14); rightMargin = dp(14) })
+                    }
+                }
+                root.addView(ledger, lpMatchWrap(bottom = dp(10)))
             }
-            root.addView(ledger, lpMatchWrap(bottom = dp(10)))
         }
 
         // Обновляем блок сравнения с группой и мини-бейджи «гр. X.XX» по предметам
@@ -1193,6 +1207,7 @@ class NetSchoolUi(
     // ИНТЕРАКТИВНЫЙ КАЛЬКУЛЯТОР ОЦЕНОК (как в awwe!)
     // =========================================================================
     private fun showSubjectCalculatorDialog(s: SgoSubjectSummary) {
+        UiKit.hideKeyboard(act)
         val dlg = Dialog(act)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -1585,7 +1600,7 @@ class NetSchoolUi(
         card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(250)))
 
         dlg.setContentView(card)
-        dlg.window?.setLayout((act.resources.displayMetrics.widthPixels * 0.93f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        dlg.window?.setLayout(UiKit.dialogWidthPx(act, 0.93f), ViewGroup.LayoutParams.WRAP_CONTENT)
         dlg.show()
     }
 
@@ -1910,7 +1925,7 @@ class NetSchoolUi(
         card.addView(okBtn, lpMatchWrap())
 
         dlg.setContentView(card)
-        dlg.window?.setLayout((act.resources.displayMetrics.widthPixels * 0.90f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        dlg.window?.setLayout(UiKit.dialogWidthPx(act, 0.90f), ViewGroup.LayoutParams.WRAP_CONTENT)
         dlg.show()
     }
 
@@ -1918,6 +1933,7 @@ class NetSchoolUi(
     // 4. ДОЛГИ И ПОСЕЩАЕМОСТЬ (ОТКРЫВАЕТСЯ ПО ТАПУ НА ПЛАШКУ «ДОЛГОВ» В ОЦЕНКАХ)
     // =========================================================================
     private fun showDebtsDialog(snap: SgoSnapshot) {
+        UiKit.hideKeyboard(act)
         val dlg = Dialog(act)
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -1955,7 +1971,7 @@ class NetSchoolUi(
         card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         dlg.setContentView(card)
-        val dlgW = (act.resources.displayMetrics.widthPixels * 0.93f).toInt()
+        val dlgW = UiKit.dialogWidthPx(act, 0.93f)
         dlg.window?.setLayout(dlgW, ViewGroup.LayoutParams.WRAP_CONTENT)
         card.post {
             if (card.height > maxH) {
@@ -2266,18 +2282,6 @@ class NetSchoolUi(
         return row
     }
 
-    private fun buildEmptyBox(msg: String): View = LinearLayout(act).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER
-        background = pal.box(cardFill, pal.border, 18f, density)
-        setPadding(dp(18), dp(26), dp(18), dp(26))
-        addView(iconView(R.drawable.ic_graduation, 26, pal.accent))
-        addView(TextView(act).apply {
-            text = msg
-            textSize = 13.5f
-            setTextColor(pal.muted)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, 0)
-        })
-    }
+    private fun buildEmptyBox(msg: String): View =
+        UiKit.buildEmptyState(act, pal, cardFill, R.drawable.ic_graduation, msg, "Потяните вниз для обновления данных СГО")
 }

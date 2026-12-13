@@ -210,10 +210,10 @@ class EduSusuUi(
             setTextColor(pal.text)
             setHintTextColor(pal.dim)
             isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            imeOptions = EditorInfo.IME_ACTION_NEXT
+            UiKit.configureAuthField(this, isPassword = false)
             background = pal.box(pal.surfaceRaised, pal.border, 13f, density)
             setPadding(dp(13), dp(11), dp(13), dp(11))
+            UiKit.ensureMinTapHeight(this, 48)
         }
         card.addView(loginInp, lpMatchWrap(bottom = dp(8)))
 
@@ -225,14 +225,13 @@ class EduSusuUi(
             setTextColor(pal.text)
             setHintTextColor(pal.dim)
             isSingleLine = true
-            inputType = if (passVisible) {
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            } else {
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            UiKit.configureAuthField(this, isPassword = true)
+            if (passVisible) {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             }
-            imeOptions = EditorInfo.IME_ACTION_DONE
             background = pal.box(pal.surfaceRaised, pal.border, 13f, density)
             setPadding(dp(13), dp(11), dp(46), dp(11))
+            UiKit.ensureMinTapHeight(this, 48)
         }
         val eyeBtn = FrameLayout(act).apply {
             isClickable = true
@@ -246,10 +245,11 @@ class EduSusuUi(
             passVisible = !passVisible
             val sel = passInp.selectionEnd
             passInp.inputType = if (passVisible) {
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             } else {
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             }
+            passInp.typeface = Typeface.DEFAULT
             passInp.setSelection(sel.coerceAtLeast(0))
             eyeIc.setImageResource(if (passVisible) R.drawable.ic_eye_off else R.drawable.ic_eye)
         }
@@ -356,7 +356,7 @@ class EduSusuUi(
         }, lpMatchWrap())
 
         root.addView(card, lpMatchWrap())
-        return root
+        return UiKit.constrainCentered(act, root, UiKit.MAX_FORM_WIDTH_DP, UiKit.contentWidthDp(act))
     }
 
     // =========================================================================
@@ -473,6 +473,7 @@ class EduSusuUi(
             return root
         }
 
+        val courseCards = ArrayList<View>(snap.courses.size)
         for (cr in snap.courses) {
             val grade = snap.gradeForCourse(cr.id)?.grade?.takeIf { it.isNotBlank() && it != "-" && it != "—" }
             val aCnt = snap.assignmentsForCourse(cr.id).size
@@ -563,8 +564,10 @@ class EduSusuUi(
                 haptic(card)
                 onOpenCourse(cr.id, 0)
             }
-            root.addView(card, lpMatchWrap(bottom = dp(8)))
+            courseCards.add(card)
         }
+        val contentW = UiKit.contentWidthDp(act)
+        UiKit.addResponsiveGrid(act, root, courseCards, contentW, minCardWidthDp = 290, maxColumns = 2, gapDp = 10)
         return root
     }
 
@@ -1237,7 +1240,7 @@ class EduSusuUi(
         scroll.addView(body)
         card.addView(scroll, lpMatchWrap())
         dlg.setContentView(card)
-        val w = (act.resources.displayMetrics.widthPixels * 0.92f).toInt()
+        val w = UiKit.dialogWidthPx(act, 0.92f)
         val maxH = (act.resources.displayMetrics.heightPixels * 0.80f).toInt()
         dlg.window?.setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT)
         card.post { if (card.height > maxH) dlg.window?.setLayout(w, maxH) }

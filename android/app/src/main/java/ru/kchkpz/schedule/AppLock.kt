@@ -635,7 +635,7 @@ object AppLock {
         })
 
         dlg.setContentView(card)
-        dlg.window?.setLayout((act.resources.displayMetrics.widthPixels * 0.90f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        dlg.window?.setLayout(UiKit.dialogWidthPx(act, 0.90f), ViewGroup.LayoutParams.WRAP_CONTENT)
         dlg.setOnDismissListener {
             setupPending?.let { dotsRow.removeCallbacks(it) }
             setupPending = null

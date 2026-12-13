@@ -152,10 +152,10 @@ class BellCountdownWidget : AppWidgetProvider() {
                 val st = v.status
 
                 var badgeTxt = "До звонка"
-                var roomTxt = v.group
+                var roomTxt = v.group.orPlaceholder("")
                 var timeTxt = "—"
                 var endTxt = ""
-                var subjTxt = v.message ?: "Пар нет"
+                var subjTxt = v.message.orPlaceholder("Пар нет")
                 var progress = -1
                 var timeAccent = false
                 var nextLesson: Lesson? = null
@@ -175,10 +175,10 @@ class BellCountdownWidget : AppWidgetProvider() {
                             } else 1L
                             val part = if (hs.size > 1 && curHalf != null) " · ${hs.indexOf(curHalf) + 1}/2" else ""
                             badgeTxt = "Идёт ${l.n}-я пара$part"
-                            roomTxt = if (l.room.isNotBlank()) "каб. ${l.room}" else v.group
+                            roomTxt = if (l.room.isUsable()) "каб. ${l.room.trim()}" else v.group.orPlaceholder("")
                             timeTxt = fmtMinLeft(minLeft)
                             endTxt = if (endT != null) "до ${fmtTime(endT)}" else st.right
-                            subjTxt = l.subject
+                            subjTxt = l.subject.orPlaceholder("Занятие")
                             progress = st.progress
                             timeAccent = true
                             nextLesson = if (nowIdx >= 0) v.lessons.getOrNull(nowIdx + 1) else null
@@ -198,10 +198,10 @@ class BellCountdownWidget : AppWidgetProvider() {
                                 ((Duration.between(nowT, nextStart).seconds + 59) / 60).coerceAtLeast(1)
                             } else 1L
                             badgeTxt = if (nowIdx >= 0) "Перерыв · 5 мин" else "Перемена"
-                            roomTxt = if (!targetL?.room.isNullOrBlank()) "каб. ${targetL!!.room}" else v.group
+                            roomTxt = if (targetL?.room.isUsable()) "каб. ${targetL!!.room.trim()}" else v.group.orPlaceholder("")
                             timeTxt = fmtMinLeft(minLeft)
                             endTxt = if (nextStart != null) "в ${fmtTime(nextStart)}" else st.right
-                            subjTxt = if (targetL != null) "${targetL.n}. ${targetL.subject}" else "Перемена"
+                            subjTxt = if (targetL != null) "${targetL.n}. ${targetL.subject.orPlaceholder("Занятие")}" else "Перемена"
                             progress = st.progress
                             timeAccent = true
                             nextLesson = when {
@@ -217,7 +217,7 @@ class BellCountdownWidget : AppWidgetProvider() {
                                 ((Duration.between(nowT, startT).seconds + 59) / 60)
                             } else 0L
                             badgeTxt = "До ${l.n}-й пары"
-                            roomTxt = if (l.room.isNotBlank()) "каб. ${l.room}" else v.group
+                            roomTxt = if (l.room.isUsable()) "каб. ${l.room.trim()}" else v.group.orPlaceholder("")
                             if (minUntil in 1L..180L) {
                                 timeTxt = fmtMinLeft(minUntil)
                                 endTxt = "в ${fmtTime(startT)}"
@@ -230,22 +230,22 @@ class BellCountdownWidget : AppWidgetProvider() {
                                     extraNextTick = startT.atDate(today).minusMinutes(180).plusSeconds(1)
                                 }
                             }
-                            subjTxt = l.subject
+                            subjTxt = l.subject.orPlaceholder("Занятие")
                             nextLesson = v.lessons.getOrNull((if (nextIdx >= 0) nextIdx else 0) + 1)
                         }
                         StatusKind.DAY -> {
                             val l = v.lessons.first()
                             val dayLbl = (v.relative ?: v.weekday).replaceFirstChar { it.uppercase() }
                             badgeTxt = "$dayLbl · ${l.n}-я пара"
-                            roomTxt = if (l.room.isNotBlank()) "каб. ${l.room}" else v.group
+                            roomTxt = if (l.room.isUsable()) "каб. ${l.room.trim()}" else v.group.orPlaceholder("")
                             timeTxt = fmtTime(l.start).ifBlank { "—" }
                             endTxt = "${v.lessons.size} ${pairsWord(v.lessons.size)}"
-                            subjTxt = l.subject
+                            subjTxt = l.subject.orPlaceholder("Занятие")
                             nextLesson = v.lessons.getOrNull(1)
                         }
                         StatusKind.DONE -> {
                             badgeTxt = "На сегодня всё"
-                            roomTxt = v.group
+                            roomTxt = v.group.orPlaceholder("")
                             timeTxt = "Пары всё"
                             endTxt = v.dateText
                             subjTxt = "Можно отдыхать"
@@ -255,7 +255,7 @@ class BellCountdownWidget : AppWidgetProvider() {
                     badgeTxt = if (v.date == today) "Сегодня" else (v.relative ?: v.weekday).replaceFirstChar { it.uppercase() }
                     timeTxt = "Пар нет"
                     endTxt = v.dateText
-                    subjTxt = v.message ?: "Выходной"
+                    subjTxt = v.message.orPlaceholder("Выходной")
                 }
 
                 val progBmp = if (progress >= 0) pal.progressBitmap(progress) else null
@@ -324,11 +324,11 @@ class BellCountdownWidget : AppWidgetProvider() {
                         val meta = buildString {
                             append("Далее · ")
                             append(fmtTime(nextLesson.start).ifBlank { "${nextLesson.n}-я" })
-                            if (nextLesson.room.isNotBlank()) append(" · каб. ${nextLesson.room}")
+                            if (nextLesson.room.isUsable()) append(" · каб. ${nextLesson.room.trim()}")
                         }
                         rv.setTextViewText(R.id.bell_next_meta, meta)
                         rv.setTextColor(R.id.bell_next_meta, pal.muted)
-                        rv.setTextViewText(R.id.bell_next_subj, nextLesson.subject)
+                        rv.setTextViewText(R.id.bell_next_subj, nextLesson.subject.orPlaceholder("Занятие"))
                         rv.setTextColor(R.id.bell_next_subj, pal.text)
                     } else {
                         rv.setViewVisibility(R.id.bell_next_box, View.GONE)
