@@ -32,7 +32,7 @@ function buildCors(origin) {
   return h;
 }
 
-export default async (request) => {
+export default async (request, context) => {
   const allowOrigin = resolveOrigin(request);
   const cors = buildCors(allowOrigin);
 
@@ -81,8 +81,15 @@ export default async (request) => {
 
   try {
     const upstream = await fetch(`${UPSTREAM}${url.pathname}${url.search}`, init);
+    if (url.pathname === "/schedule.json" && !upstream.ok && context && typeof context.next === "function") {
+      const staticRes = await context.next();
+      const fbHeaders = new Headers(staticRes.headers);
+      for (const [k, v] of Object.entries(cors)) fbHeaders.set(k, v);
+      fbHeaders.set("Cache-Control", "no-store, max-age=0");
+      return new Response(staticRes.body, { status: staticRes.status, headers: fbHeaders });
+    }
     const outHeaders = new Headers(cors);
-    for (const name of ["content-type", "x-sgo-set-cookie", "x-sgo-location"]) {
+    for (const name of ["content-type", "cache-control", "x-sgo-set-cookie", "x-sgo-location"]) {
       const val = upstream.headers.get(name);
       if (val) outHeaders.set(name, val);
     }
@@ -91,6 +98,15 @@ export default async (request) => {
       headers: outHeaders
     });
   } catch (err) {
+    if (url.pathname === "/schedule.json" && context && typeof context.next === "function") {
+      try {
+        const staticRes = await context.next();
+        const fbHeaders = new Headers(staticRes.headers);
+        for (const [k, v] of Object.entries(cors)) fbHeaders.set(k, v);
+        fbHeaders.set("Cache-Control", "no-store, max-age=0");
+        return new Response(staticRes.body, { status: staticRes.status, headers: fbHeaders });
+      } catch (_) {}
+    }
     return new Response(JSON.stringify({
       ok: false,
       error: "Upstream bridge temporarily unavailable",
@@ -103,5 +119,5 @@ export default async (request) => {
 };
 
 export const config = {
-  path: ["/health", "/ai/*", "/sgo/*", "/tg/*", "/support/*"]
+  path: ["/health", "/schedule.json", "/ai/*", "/sgo/*", "/tg/*", "/support/*"]
 };

@@ -36,6 +36,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.Date
 import java.util.Locale
+import java.util.TreeSet
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -115,7 +116,376 @@ class NetSchoolReportsUi(
         "янв", "фев", "мар", "апр", "май", "июн",
         "июл", "авг", "сен", "окт", "ноя", "дек"
     )
+    private val monthsFull = arrayOf(
+        "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+        "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
+    )
     private val absenceCodes = setOf("Н", "У", "Б", "О", "ОТ", "ОП", "УП", "НП", "ОСВ")
+
+    private fun attendanceColor(code: String): Int {
+        val up = code.uppercase(Locale.getDefault())
+        return if (pal.light) {
+            when (up) {
+                "НП", "Н" -> Color.parseColor("#BE123C")
+                "ОП" -> Color.parseColor("#B45309")
+                "УП", "У" -> Color.parseColor("#0F766E")
+                "Б" -> Color.parseColor("#0369A1")
+                "ОТ", "О" -> Color.parseColor("#6D28D9")
+                else -> Color.parseColor("#4F46E5")
+            }
+        } else {
+            when (up) {
+                "НП", "Н" -> Color.parseColor("#FB7185")
+                "ОП" -> Color.parseColor("#FBBF24")
+                "УП", "У" -> Color.parseColor("#2DD4BF")
+                "Б" -> Color.parseColor("#38BDF8")
+                "ОТ", "О" -> Color.parseColor("#A78BFA")
+                else -> Color.parseColor("#A5B4FC")
+            }
+        }
+    }
+
+    /**
+     * Объединяет ячейки официального отчёта studenttotal и оценки/пропуски из дневника по ключу (предмет, дата).
+     * Устраняет дубликаты при совпадении, сохраняя несколько разных отметок в один день (например «5 4» или «ОП 4»).
+     */
+    private fun buildMergedCellMap(
+        snap: SgoSnapshot,
+        includeAttendance: Boolean,
+        cutoffDate: LocalDate? = null,
+        maxDate: LocalDate? = null
+    ): Pair<Map<String, List<String>>, List<String>> {
+        val map = HashMap<String, MutableList<String>>()
+        val dateSet = TreeSet<String>()
+
+        fun inRange(iso: String): Boolean {
+            val d = parseIsoSafe(iso) ?: return false
+            if (cutoffDate != null && d.isBefore(cutoffDate)) return false
+            if (maxDate != null && d.isAfter(maxDate)) return false
+            return true
+        }
+
+        // 1. Сначала раскладываем официальные ячейки из studenttotal (уже содержат оценки + ОТ/ОП/УП/НП/Б)
+        for (oc in snap.officialCells) {
+            if (!inRange(oc.dateIso)) continue
+            val sk = NetSchoolApi.normSubjectKey(oc.subject)
+            if (sk.isBlank()) continue
+            val rawTokens = oc.text.split(Regex("\\s+")).filter { it.isNotBlank() }.map { t ->
+                if (t == "." || t == "·") "•" else t
+            }
+            val filtered = if (includeAttendance) {
+                rawTokens
+            } else {
+                rawTokens.filter { it.uppercase(Locale.getDefault()) !in absenceCodes }
+            }
+            if (filtered.isEmpty()) continue
+            val key = "$sk|${oc.dateIso}"
+            map.getOrPut(key) { ArrayList() }.addAll(filtered)
+            dateSet.add(oc.dateIso)
+        }
+
+        // 2. Подмешиваем данные из дневника (allMarks) с мультимножественной дедупликацией по (предмет, дата)
+        val diaryBuckets = HashMap<String, MutableList<String>>()
+        for (m in snap.allMarks()) {
+            if (!inRange(m.dateIso)) continue
+            val sk = NetSchoolApi.normSubjectKey(m.subject)
+            if (sk.isBlank()) continue
+            val up = m.markText.trim().uppercase(Locale.getDefault())
+            val tok = when {
+                m.numericMark != null -> m.numericMark.toString()
+                m.isDuty || m.markText == "•" || m.markText == "." -> "•"
+                includeAttendance && up in absenceCodes -> up
+                else -> continue
+            }
+            val key = "$sk|${m.dateIso}"
+            diaryBuckets.getOrPut(key) { ArrayList() }.add(tok)
+        }
+        for ((key, dToks) in diaryBuckets) {
+            val dateIso = key.substringAfter('|')
+            val existing = map.getOrPut(key) { ArrayList() }
+            // Подсчитываем уже имеющиеся токены в этой ячейке, чтобы не удваивать одинаковые оценки
+            val counts = HashMap<String, Int>()
+            for (t in existing) counts[t] = (counts[t] ?: 0) + 1
+            val added = HashMap<String, Int>()
+            for (t in dToks) {
+                val have = counts[t] ?: 0
+                val seen = added[t] ?: 0
+                if (seen < have) {
+                    added[t] = seen + 1
+                } else {
+                    existing.add(t)
+                    dateSet.add(dateIso)
+                }
+            }
+        }
+        return map to dateSet.toList()
+    }
+
+    /**
+     * Строит 2-уровневую календарную таблицу 1-в-1 с Сетевым городом (Месяцы → Дни месяца),
+     * показывая конкретные даты выставления каждой оценки и (при includeAttendance=true) коды ОТ/ОП/УП/НП/Б.
+     */
+    private fun buildDateMatrixTable(
+        snap: SgoSnapshot,
+        ordered: List<Pair<String, SgoSubjectSummary?>>,
+        cellMap: Map<String, List<String>>,
+        datesIso: List<String>,
+        includeAttendance: Boolean,
+        filteredMarks: List<SgoMarkItem>,
+        absBySubj: Map<String, List<SgoMarkItem>> = emptyMap()
+    ): View {
+        val parsedDates = datesIso.mapNotNull { iso -> parseIsoSafe(iso)?.let { iso to it } }
+        // Группируем колонки дат по (Год, Месяц) для двухуровневой шапки «Сентябрь | Октябрь | ...»
+        val monthGroups = ArrayList<Pair<String, List<Pair<String, LocalDate>>>>()
+        for ((iso, ld) in parsedDates) {
+            val label = monthsFull[(ld.monthValue - 1).coerceIn(0, 11)]
+            val last = monthGroups.lastOrNull()
+            if (last != null && last.first == label && last.second.last().second.year == ld.year) {
+                (last.second as MutableList).add(iso to ld)
+            } else {
+                monthGroups.add(label to mutableListOf(iso to ld))
+            }
+        }
+
+        val wSubj = dp(148)
+        val wDate = dp(38)
+        val wAvg = dp(56)
+        val wAtt = dp(34)
+        val wTerm = dp(46)
+
+        val dateColsCount = parsedDates.size
+        val attLabels = if (includeAttendance) listOf("ОТ", "ОП", "УП", "НП", "Б") else emptyList()
+        val colWList = ArrayList<Int>(1 + dateColsCount + 1 + attLabels.size + 1).apply {
+            add(wSubj)
+            repeat(dateColsCount) { add(wDate) }
+            add(wAvg)
+            repeat(attLabels.size) { add(wAtt) }
+            add(wTerm)
+        }
+        val colW = colWList.toIntArray()
+        val wDatesTotal = dateColsCount * wDate
+        val wAttTotal = attLabels.size * wAtt
+        val wRightAll = wDatesTotal + wAvg + wAttTotal + wTerm
+
+        val table = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+
+        // --- Двухуровневая шапка (1-в-1 Сетевой город table-print) ---
+        val topWList = ArrayList<Int>()
+        for ((_, list) in monthGroups) topWList.add(list.size * wDate)
+        topWList.add(wAvg)
+        if (includeAttendance) topWList.add(wAttTotal)
+        topWList.add(wTerm)
+
+        val topRow = UniformGridRow(act, topWList.toIntArray(), dp(30))
+        monthGroups.forEach { (mLbl, list) ->
+            topRow.addView(
+                makeGridCell(
+                    GridCellSpec(
+                        text = if (list.size == 1) mLbl.take(3) else mLbl,
+                        gravity = Gravity.CENTER,
+                        bold = true,
+                        bgColor = tableHeaderBg,
+                        sizeSp = 11f,
+                        maxLines = 1,
+                        padHDp = 2
+                    ),
+                    drawTop = false, drawLeft = false, drawRight = true, drawBottom = true
+                )
+            )
+        }
+        topRow.addView(
+            makeGridCell(
+                GridCellSpec("Ср.", Gravity.CENTER, bold = true, bgColor = tableHeaderBg, sizeSp = 11f, maxLines = 1, padHDp = 2),
+                drawTop = false, drawLeft = false, drawRight = true, drawBottom = false
+            )
+        )
+        if (includeAttendance) {
+            topRow.addView(
+                makeGridCell(
+                    GridCellSpec("Посещаемость", Gravity.CENTER, bold = true, bgColor = tableHeaderBg, sizeSp = 11f, maxLines = 1, padHDp = 2),
+                    drawTop = false, drawLeft = false, drawRight = true, drawBottom = true
+                )
+            )
+        }
+        topRow.addView(
+            makeGridCell(
+                GridCellSpec("Итог", Gravity.CENTER, bold = true, bgColor = tableHeaderBg, sizeSp = 11f, maxLines = 1, padHDp = 2),
+                drawTop = false, drawLeft = false, drawRight = false, drawBottom = false
+            )
+        )
+
+        val subW = colW.copyOfRange(1, colW.size)
+        val subRow = UniformGridRow(act, subW, dp(28))
+        var subIdx = 0
+        val subLast = subW.lastIndex
+        for ((_, ld) in parsedDates) {
+            subRow.addView(
+                makeGridCell(
+                    GridCellSpec(ld.dayOfMonth.toString(), Gravity.CENTER, bold = true, bgColor = tableHeaderBg, sizeSp = 11f, maxLines = 1, padHDp = 1),
+                    drawTop = false, drawLeft = false, drawRight = subIdx < subLast, drawBottom = true
+                )
+            )
+            subIdx++
+        }
+        subRow.addView(
+            makeGridCell(
+                GridCellSpec("балл", Gravity.CENTER, bold = true, textColor = pal.muted, bgColor = tableHeaderBg, sizeSp = 10f, maxLines = 1, padHDp = 1),
+                drawTop = false, drawLeft = false, drawRight = subIdx < subLast, drawBottom = true
+            )
+        )
+        subIdx++
+        for (lbl in attLabels) {
+            subRow.addView(
+                makeGridCell(
+                    GridCellSpec(lbl, Gravity.CENTER, bold = true, textColor = attendanceColor(lbl), bgColor = tableHeaderBg, sizeSp = 10.5f, maxLines = 1, padHDp = 1),
+                    drawTop = false, drawLeft = false, drawRight = subIdx < subLast, drawBottom = true
+                )
+            )
+            subIdx++
+        }
+        subRow.addView(
+            makeGridCell(
+                GridCellSpec("", Gravity.CENTER, bgColor = tableHeaderBg, sizeSp = 10f, maxLines = 1, padHDp = 1),
+                drawTop = false, drawLeft = false, drawRight = false, drawBottom = true
+            )
+        )
+
+        val rightStack = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(topRow)
+            addView(subRow)
+        }
+        val headerBlock = UniformGridRow(act, intArrayOf(wSubj, wRightAll), dp(58))
+        headerBlock.addView(
+            makeGridCell(
+                GridCellSpec("Предмет", Gravity.CENTER, bold = true, bgColor = tableHeaderBg, sizeSp = 12f, maxLines = 1),
+                drawTop = false, drawLeft = false, drawRight = true, drawBottom = true
+            )
+        )
+        headerBlock.addView(rightStack)
+        table.addView(headerBlock)
+
+        // --- Строки предметов ---
+        val numBySubj = filteredMarks.filter { it.numericMark != null }.groupBy { normSubj(it.subject) }
+        var totOt = 0; var totOp = 0; var totUp = 0; var totNp = 0; var totB = 0
+
+        for ((displaySubj, summary) in ordered) {
+            val sk = NetSchoolApi.normSubjectKey(displaySubj)
+            val nk = normSubj(displaySubj)
+            val subjMarks = numBySubj[nk].orEmpty()
+            val subjAbs = absBySubj[sk] ?: absBySubj[nk].orEmpty()
+            val avg = if (periodFilter == PeriodFilter.ALL && summary != null) subjectNumericAvg(summary) else numericWeightedAvg(subjMarks)
+
+            val row = UniformGridRow(act, colW, dp(34))
+            row.addView(
+                makeGridCell(
+                    GridCellSpec(displaySubj, Gravity.CENTER_VERTICAL or Gravity.START, bgColor = tableBodyBg, sizeSp = 11.5f, maxLines = 3, padHDp = 7),
+                    drawTop = false, drawLeft = false, drawRight = true, drawBottom = true
+                )
+            )
+            for ((iso, _) in parsedDates) {
+                val toks = cellMap["$sk|$iso"].orEmpty()
+                val cellText = toks.joinToString(" ")
+                val firstTok = toks.firstOrNull().orEmpty()
+                val cellColor = when {
+                    toks.isEmpty() -> pal.dim
+                    firstTok.uppercase(Locale.getDefault()) in absenceCodes -> attendanceColor(firstTok)
+                    firstTok == "•" -> gradeTextColor(Color.parseColor("#EF4444"))
+                    firstTok.toIntOrNull() != null -> gradeTextColor(gradeColor(firstTok.toDouble()))
+                    else -> pal.text
+                }
+                row.addView(
+                    makeGridCell(
+                        GridCellSpec(
+                            text = cellText,
+                            gravity = Gravity.CENTER,
+                            bold = toks.isNotEmpty(),
+                            textColor = cellColor,
+                            bgColor = tableBodyBg,
+                            sizeSp = if (cellText.length >= 4) 10f else 11.5f,
+                            maxLines = 2,
+                            padHDp = 1
+                        ),
+                        drawTop = false, drawLeft = false, drawRight = true, drawBottom = true
+                    )
+                )
+            }
+            row.addView(
+                makeGridCell(
+                    GridCellSpec(fmtRuAvg(avg), Gravity.CENTER, bold = avg != null, textColor = if (avg != null) gradeTextColor(gradeColor(avg)) else pal.dim, bgColor = tableBodyBg, sizeSp = 11.5f, maxLines = 1, padHDp = 2),
+                    drawTop = false, drawLeft = false, drawRight = true, drawBottom = true
+                )
+            )
+            if (includeAttendance) {
+                var cOt = 0; var cOp = 0; var cUp = 0; var cNp = 0; var cB = 0
+                for (a in subjAbs) {
+                    when (a.markText.uppercase(Locale.getDefault())) {
+                        "ОТ", "О" -> cOt++
+                        "ОП" -> cOp++
+                        "УП", "У" -> cUp++
+                        "НП", "Н" -> cNp++
+                        "Б" -> cB++
+                    }
+                }
+                totOt += cOt; totOp += cOp; totUp += cUp; totNp += cNp; totB += cB
+                val attVals = listOf("ОТ" to cOt, "ОП" to cOp, "УП" to cUp, "НП" to cNp, "Б" to cB)
+                for ((code, cnt) in attVals) {
+                    row.addView(
+                        makeGridCell(
+                            GridCellSpec(
+                                text = if (cnt > 0) cnt.toString() else "",
+                                gravity = Gravity.CENTER,
+                                bold = cnt > 0,
+                                textColor = if (cnt > 0) attendanceColor(code) else pal.dim,
+                                bgColor = tableBodyBg,
+                                sizeSp = 11.5f,
+                                maxLines = 1,
+                                padHDp = 1
+                            ),
+                            drawTop = false, drawLeft = false, drawRight = true, drawBottom = true
+                        )
+                    )
+                }
+            }
+            row.addView(
+                makeGridCell(
+                    GridCellSpec(summary?.termMark?.trim().orEmpty(), Gravity.CENTER, bold = true, bgColor = tableBodyBg, sizeSp = 11.5f, maxLines = 1, padHDp = 2),
+                    drawTop = false, drawLeft = false, drawRight = false, drawBottom = true
+                )
+            )
+            table.addView(row)
+        }
+
+        // --- Строка «Итого» ---
+        val overallGpa = if (periodFilter == PeriodFilter.ALL) overallNumericGpa(snap) else numericWeightedAvg(filteredMarks)
+        val totCols = ArrayList<Int>().apply {
+            add(wSubj)
+            if (wDatesTotal > 0) add(wDatesTotal)
+            add(wAvg)
+            repeat(attLabels.size) { add(wAtt) }
+            add(wTerm)
+        }
+        val totalRow = UniformGridRow(act, totCols.toIntArray(), dp(36))
+        totalRow.addView(makeGridCell(GridCellSpec("Итого", Gravity.CENTER, bold = true, bgColor = tableTotalBg, sizeSp = 12f), false, false, true, false))
+        if (wDatesTotal > 0) {
+            totalRow.addView(makeGridCell(GridCellSpec("Дат: ${parsedDates.size}", Gravity.CENTER, textColor = pal.muted, bgColor = tableTotalBg, sizeSp = 11f), false, false, true, false))
+        }
+        totalRow.addView(makeGridCell(GridCellSpec(fmtRuAvg(overallGpa), Gravity.CENTER, bold = true, bgColor = tableTotalBg, sizeSp = 12f), false, false, true, false))
+        if (includeAttendance) {
+            for ((code, cnt) in listOf("ОТ" to totOt, "ОП" to totOp, "УП" to totUp, "НП" to totNp, "Б" to totB)) {
+                totalRow.addView(
+                    makeGridCell(
+                        GridCellSpec(if (cnt > 0) cnt.toString() else "", Gravity.CENTER, bold = true, textColor = if (cnt > 0) attendanceColor(code) else pal.dim, bgColor = tableTotalBg, sizeSp = 11.5f),
+                        false, false, true, false
+                    )
+                )
+            }
+        }
+        totalRow.addView(makeGridCell(GridCellSpec("", Gravity.CENTER, bgColor = tableTotalBg), false, false, false, false))
+        table.addView(totalRow)
+
+        return wrapTableContainer(table, showScrollHint = true)
+    }
 
     val isViewingReport: Boolean get() = activeReport != null
 
@@ -998,6 +1368,7 @@ class NetSchoolReportsUi(
         val weekMon = activeWeekStart(snap)
         val weekDates = (0 until 6).map { weekMon.plusDays(it.toLong()) }
         val weekIsos = weekDates.map { it.format(DateTimeFormatter.ISO_LOCAL_DATE) }
+        val (weekCellMap, _) = buildMergedCellMap(snap, includeAttendance = true, cutoffDate = weekMon, maxDate = weekMon.plusDays(5))
 
         // Единый массив точных пиксельных ширин колонок:
         // [0] Предмет, [1..4] "5" "4" "3" "2", [5] Ср. балл, [6..11] 6 дней Пн..Сб
@@ -1106,15 +1477,32 @@ class NetSchoolReportsUi(
                     drawTop = false, drawLeft = false, drawRight = true, drawBottom = true
                 )
             )
+            val sk = NetSchoolApi.normSubjectKey(displaySubj)
             weekIsos.forEachIndexed { dIdx, dayIso ->
-                val dayItems = subjMarks.filter { m ->
-                    m.dateIso == dayIso && (m.numericMark != null || m.markText.uppercase(Locale.getDefault()) in absenceCodes)
+                val dayToks = weekCellMap["$sk|$dayIso"].orEmpty()
+                for (tok in dayToks) {
+                    val up = tok.uppercase(Locale.getDefault())
+                    if (up in absenceCodes) {
+                        weekAbsences.add(
+                            SgoMarkItem(
+                                id = 0L, subject = displaySubj, dateIso = dayIso, markText = up,
+                                numericMark = null, weight = 0, typeName = "Посещаемость", typeAbbr = up,
+                                title = decodeAttendance(up), comment = "", isDuty = false
+                            )
+                        )
+                    }
                 }
-                for (di in dayItems) if (di.numericMark == null) weekAbsences.add(di)
-                val cellTxt = dayItems.joinToString(" ") { m -> m.numericMark?.toString() ?: m.markText.uppercase(Locale.getDefault()) }
+                val cellTxt = dayToks.joinToString(" ")
+                val firstTok = dayToks.firstOrNull().orEmpty()
+                val cellCol = when {
+                    dayToks.isEmpty() -> pal.dim
+                    firstTok.uppercase(Locale.getDefault()) in absenceCodes -> attendanceColor(firstTok)
+                    firstTok == "•" -> gradeTextColor(Color.parseColor("#EF4444"))
+                    else -> pal.text
+                }
                 row.addView(
                     makeGridCell(
-                        GridCellSpec(cellTxt, Gravity.CENTER, bold = false, bgColor = tableBodyBg, sizeSp = if (dayItems.size > 1) 11f else 12f, maxLines = 2, padHDp = 2),
+                        GridCellSpec(cellTxt, Gravity.CENTER, bold = firstTok.uppercase(Locale.getDefault()) in absenceCodes, textColor = cellCol, bgColor = tableBodyBg, sizeSp = if (cellTxt.length >= 4) 10.5f else 12f, maxLines = 2, padHDp = 2),
                         drawTop = false, drawLeft = false, drawRight = dIdx < weekIsos.lastIndex, drawBottom = true
                     )
                 )
@@ -1147,13 +1535,15 @@ class NetSchoolReportsUi(
         if (weekAbsences.isNotEmpty()) {
             root.addView(groupHeading("Пропуски за неделю (${weekAbsences.size})"), lpMatchWrap(bottom = dp(6)))
             val absRows = weekAbsences.map { a ->
+                val code = a.markText.uppercase(Locale.getDefault())
                 listOf(
                     GridCellSpec(fmtDotShortDate(a.dateIso), Gravity.CENTER, sizeSp = 11.5f),
                     GridCellSpec(a.subject, Gravity.CENTER_VERTICAL or Gravity.START, sizeSp = 12f, padHDp = 8),
-                    GridCellSpec(a.markText.uppercase(Locale.getDefault()), Gravity.CENTER, bold = true, textColor = gradeTextColor(Color.parseColor("#818CF8")))
+                    GridCellSpec(code, Gravity.CENTER, bold = true, textColor = attendanceColor(code)),
+                    GridCellSpec(decodeAttendance(code), Gravity.CENTER_VERTICAL or Gravity.START, sizeSp = 11f, textColor = pal.muted, padHDp = 6)
                 )
             }
-            root.addView(buildSimpleTable(intArrayOf(78, 180, 54), listOf("Дата", "Предмет", "Код"), absRows), lpMatchWrap())
+            root.addView(buildSimpleTable(intArrayOf(68, 128, 44, 130), listOf("Дата", "Предмет", "Код", "Причина"), absRows, showScrollHint = true), lpMatchWrap())
         }
         return root
     }
@@ -1330,73 +1720,68 @@ class NetSchoolReportsUi(
     }
 
     // =========================================================================
-    // ОТЧЁТ 4: ОТЧЕТ ОБ УСПЕВАЕМОСТИ УЧЕНИКА (РОВНАЯ ТАБЛИЦА ПО ПРЕДМЕТАМ И ДАТАМ)
+    // ОТЧЁТ 4: ОТЧЕТ ОБ УСПЕВАЕМОСТИ УЧЕНИКА (КАЛЕНДАРНАЯ ТАБЛИЦА ПО ДАТАМ 1-В-1)
     // =========================================================================
 
     private fun buildStudentPerfBody(snap: SgoSnapshot): View {
         val root = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; layoutParams = lpMatchWrap() }
-        val filtered = filterMarksByPeriod(snap.allMarks()).filter { it.numericMark != null }
-        if (filtered.isEmpty()) {
+        val filteredAll = filterMarksByPeriod(snap.allMarks())
+        val filtered = filteredAll.filter { it.numericMark != null }
+        val cutoffDate = periodFilter.daysBack?.let { back ->
+            val latest = snap.allMarks().mapNotNull { parseIsoSafe(it.dateIso) }.maxOrNull() ?: LocalDate.now()
+            val anchor = if (latest.isAfter(LocalDate.now())) latest else LocalDate.now()
+            anchor.minusDays(back - 1)
+        }
+        val (cellMap, datesIso) = buildMergedCellMap(snap, includeAttendance = false, cutoffDate = cutoffDate)
+        val summaries = snap.subjectSummaries()
+        val ordered = orderedSubjects(snap, summaries)
+
+        if (filtered.isEmpty() && datesIso.isEmpty()) {
             root.addView(buildEmptyCard("За выбранный период оценок нет"), lpMatchWrap())
             return root
         }
 
-        val summaries = snap.subjectSummaries()
-        val ordered = orderedSubjects(snap, summaries)
-        val bySubj = filtered.groupBy { normSubj(it.subject) }
-        val subjRows = ordered.mapNotNull { (name, s) ->
-            val ms = bySubj[normSubj(name)].orEmpty()
-            if (ms.isEmpty() && periodFilter != PeriodFilter.ALL) return@mapNotNull null
-            val avg = if (periodFilter == PeriodFilter.ALL && s != null) subjectNumericAvg(s) else numericWeightedAvg(ms)
-            val markStr = ms.joinToString(" ") { m ->
-                if (m.weight > 0 && m.weight != 10) "${m.numericMark}(${m.weight})" else "${m.numericMark}"
-            }
-            listOf(
-                GridCellSpec(name, Gravity.CENTER_VERTICAL or Gravity.START, padHDp = 8),
-                GridCellSpec(markStr, Gravity.CENTER_VERTICAL or Gravity.START, sizeSp = 11.5f, maxLines = 4, padHDp = 6),
-                GridCellSpec(fmtRuAvg(avg), Gravity.CENTER, bold = avg != null, textColor = if (avg != null) gradeTextColor(gradeColor(avg)) else pal.dim)
+        if (datesIso.isNotEmpty()) {
+            root.addView(
+                buildDateMatrixTable(
+                    snap = snap,
+                    ordered = ordered,
+                    cellMap = cellMap,
+                    datesIso = datesIso,
+                    includeAttendance = false,
+                    filteredMarks = filtered
+                ),
+                lpMatchWrap(bottom = dp(12))
             )
         }
-        val overallAvg = if (periodFilter == PeriodFilter.ALL) overallNumericGpa(snap) else numericWeightedAvg(filtered)
-        root.addView(
-            buildSimpleTable(
-                colWidthsDp = intArrayOf(134, 146, 62),
-                headers = listOf("Предмет", "Оценки", "Ср. балл"),
-                rows = subjRows,
-                totalRow = listOf(
-                    GridCellSpec("Итого", Gravity.CENTER),
-                    GridCellSpec("Оценок: ${filtered.size}", Gravity.CENTER),
-                    GridCellSpec(fmtRuAvg(overallAvg), Gravity.CENTER)
-                )
-            ),
-            lpMatchWrap(bottom = dp(12))
-        )
 
-        root.addView(groupHeading("Подробно по работам (${filtered.size})"), lpMatchWrap(bottom = dp(8)))
-        val detailRows = filtered.sortedByDescending { it.dateIso }.take(60).map { m ->
-            val work = m.title.ifBlank { m.typeName.ifBlank { "Работа" } }
-            listOf(
-                GridCellSpec(fmtDotShortDate(m.dateIso), Gravity.CENTER, sizeSp = 11f),
-                GridCellSpec(m.subject, Gravity.CENTER_VERTICAL or Gravity.START, sizeSp = 11.5f, padHDp = 7),
-                GridCellSpec(work, Gravity.CENTER_VERTICAL or Gravity.START, sizeSp = 11f, maxLines = 3, padHDp = 7),
-                GridCellSpec(if (m.weight > 0) m.weight.toString() else "10", Gravity.CENTER, sizeSp = 11f),
-                GridCellSpec(m.markText, Gravity.CENTER, bold = true, textColor = gradeTextColor(gradeColor(m.numericMark?.toDouble())))
+        if (filtered.isNotEmpty()) {
+            root.addView(groupHeading("Подробно по работам (${filtered.size})"), lpMatchWrap(bottom = dp(8)))
+            val detailRows = filtered.sortedByDescending { it.dateIso }.take(80).map { m ->
+                val work = m.title.ifBlank { m.typeName.ifBlank { "Работа" } }
+                listOf(
+                    GridCellSpec(fmtDotShortDate(m.dateIso), Gravity.CENTER, sizeSp = 11f),
+                    GridCellSpec(m.subject, Gravity.CENTER_VERTICAL or Gravity.START, sizeSp = 11.5f, padHDp = 7),
+                    GridCellSpec(work, Gravity.CENTER_VERTICAL or Gravity.START, sizeSp = 11f, maxLines = 3, padHDp = 7),
+                    GridCellSpec(if (m.weight > 0) m.weight.toString() else "10", Gravity.CENTER, sizeSp = 11f),
+                    GridCellSpec(m.markText, Gravity.CENTER, bold = true, textColor = gradeTextColor(gradeColor(m.numericMark?.toDouble())))
+                )
+            }
+            root.addView(
+                buildSimpleTable(
+                    colWidthsDp = intArrayOf(68, 126, 150, 42, 42),
+                    headers = listOf("Дата", "Предмет", "Задание", "Вес", "Оц."),
+                    rows = detailRows,
+                    showScrollHint = true
+                ),
+                lpMatchWrap()
             )
         }
-        root.addView(
-            buildSimpleTable(
-                colWidthsDp = intArrayOf(68, 126, 150, 42, 42),
-                headers = listOf("Дата", "Предмет", "Задание", "Вес", "Оц."),
-                rows = detailRows,
-                showScrollHint = true
-            ),
-            lpMatchWrap()
-        )
         return root
     }
 
     // =========================================================================
-    // ОТЧЁТ 5: ОТЧЕТ ОБ УСПЕВАЕМОСТИ И ПОСЕЩАЕМОСТИ УЧЕНИКА (1-В-1 STUDENTTOTAL)
+    // ОТЧЁТ 5: ОТЧЕТ ОБ УСПЕВАЕМОСТИ И ПОСЕЩАЕМОСТИ УЧЕНИКА (1-В-1 STUDENTTOTAL + ОТ/ОП/УП/НП/Б)
     // =========================================================================
 
     private fun buildStudentPerfAttendBody(snap: SgoSnapshot): View {
@@ -1406,60 +1791,72 @@ class NetSchoolReportsUi(
         val absences = filteredAll.filter { it.markText.uppercase(Locale.getDefault()) in absenceCodes }
         val summaries = snap.subjectSummaries()
         val ordered = orderedSubjects(snap, summaries)
+        val absBySubj = absences.groupBy { NetSchoolApi.normSubjectKey(it.subject) }
 
-        val numBySubj = numeric.groupBy { normSubj(it.subject) }
-        val absBySubj = absences.groupBy { normSubj(it.subject) }
-        var t5 = 0; var t4 = 0; var t3 = 0; var t2 = 0; var tAbs = 0
-
-        val rows = ordered.map { (name, s) ->
-            val key = normSubj(name)
-            val ms = numBySubj[key].orEmpty()
-            val ab = absBySubj[key].orEmpty()
-            val c = countMarks(ms)
-            t5 += c[0]; t4 += c[1]; t3 += c[2]; t2 += c[3]; tAbs += ab.size
-            val avg = if (periodFilter == PeriodFilter.ALL && s != null) subjectNumericAvg(s) else numericWeightedAvg(ms)
-            listOf(
-                GridCellSpec(name, Gravity.CENTER_VERTICAL or Gravity.START, padHDp = 8),
-                GridCellSpec(if (c[0] > 0) c[0].toString() else ""),
-                GridCellSpec(if (c[1] > 0) c[1].toString() else ""),
-                GridCellSpec(if (c[2] > 0) c[2].toString() else ""),
-                GridCellSpec(if (c[3] > 0) c[3].toString() else ""),
-                GridCellSpec(fmtRuAvg(avg), bold = avg != null, textColor = if (avg != null) gradeTextColor(gradeColor(avg)) else pal.dim),
-                GridCellSpec(if (ab.isNotEmpty()) ab.size.toString() else "", textColor = if (ab.isNotEmpty()) gradeTextColor(Color.parseColor("#818CF8")) else pal.dim),
-                GridCellSpec(s?.termMark?.trim().orEmpty(), bold = true)
-            )
+        val cutoffDate = periodFilter.daysBack?.let { back ->
+            val latest = snap.allMarks().mapNotNull { parseIsoSafe(it.dateIso) }.maxOrNull() ?: LocalDate.now()
+            val anchor = if (latest.isAfter(LocalDate.now())) latest else LocalDate.now()
+            anchor.minusDays(back - 1)
         }
-        val overallGpa = if (periodFilter == PeriodFilter.ALL) overallNumericGpa(snap) else numericWeightedAvg(numeric)
+        val (cellMap, datesIso) = buildMergedCellMap(snap, includeAttendance = true, cutoffDate = cutoffDate)
+
+        if (ordered.isEmpty()) {
+            root.addView(buildEmptyCard("Нет данных для формирования отчёта"), lpMatchWrap())
+            return root
+        }
+
+        // Главная таблица 1-в-1 с СГО: Предмет × Даты по месяцам (оценки + ОТ/ОП/УП/НП/Б) | Ср. балл | ОТ | ОП | УП | НП | Б | Итог
         root.addView(
-            buildSimpleTable(
-                colWidthsDp = intArrayOf(152, 34, 34, 34, 34, 62, 48, 48),
-                headers = listOf("Предмет", "\"5\"", "\"4\"", "\"3\"", "\"2\"", "Ср. балл", "Проп.", "Итог"),
-                rows = rows,
-                totalRow = listOf(
-                    GridCellSpec("Итого", Gravity.CENTER),
-                    GridCellSpec(if (t5 > 0) t5.toString() else ""),
-                    GridCellSpec(if (t4 > 0) t4.toString() else ""),
-                    GridCellSpec(if (t3 > 0) t3.toString() else ""),
-                    GridCellSpec(if (t2 > 0) t2.toString() else ""),
-                    GridCellSpec(fmtRuAvg(overallGpa)),
-                    GridCellSpec(if (tAbs > 0) tAbs.toString() else ""),
-                    GridCellSpec("")
-                ),
-                showScrollHint = true
+            buildDateMatrixTable(
+                snap = snap,
+                ordered = ordered,
+                cellMap = cellMap,
+                datesIso = datesIso,
+                includeAttendance = true,
+                filteredMarks = numeric,
+                absBySubj = absBySubj
             ),
-            lpMatchWrap(bottom = dp(12))
+            lpMatchWrap(bottom = dp(8))
         )
 
-        root.addView(groupHeading("Журнал пропусков (${absences.size})"), lpMatchWrap(bottom = dp(8)))
+        // Компактная расшифровка кодов посещаемости СГО
+        val legendCard = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pal.cardBg(14f, density)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+        }
+        val cOt = absences.count { it.markText.uppercase(Locale.getDefault()) in setOf("ОТ", "О") }
+        val cOp = absences.count { it.markText.uppercase(Locale.getDefault()) == "ОП" }
+        val cUp = absences.count { it.markText.uppercase(Locale.getDefault()) in setOf("УП", "У") }
+        val cNp = absences.count { it.markText.uppercase(Locale.getDefault()) in setOf("НП", "Н") }
+        val cB = absences.count { it.markText.uppercase(Locale.getDefault()) == "Б" }
+        legendCard.addView(TextView(act).apply {
+            text = "ОТ — отсутствовал ($cOt) · ОП — опоздание ($cOp) · УП — уваж. ($cUp) · НП — неуваж. ($cNp) · Б — болезнь ($cB)"
+            textSize = 11.5f
+            setTextColor(pal.text2)
+            setLineSpacing(dp(2).toFloat(), 1f)
+        })
+        if (snap.officialCells.isEmpty() && !snap.isDemo) {
+            legendCard.addView(TextView(act).apply {
+                text = "Обновите Сетевой город, чтобы подгрузить полный табель посещаемости (ОТ/ОП/УП/НП) с poo.susu.ru."
+                textSize = 11f
+                setTextColor(pal.muted)
+                setPadding(0, dp(4), 0, 0)
+            })
+        }
+        root.addView(legendCard, lpMatchWrap(bottom = dp(12)))
+
+        root.addView(groupHeading("Журнал пропусков и опозданий (${absences.size})"), lpMatchWrap(bottom = dp(8)))
         if (absences.isEmpty()) {
-            root.addView(buildEmptyCard("Пропусков за период «${periodFilter.label}» нет"), lpMatchWrap())
+            root.addView(buildEmptyCard("Пропусков и опозданий за период «${periodFilter.label}» нет"), lpMatchWrap())
         } else {
             val absRows = absences.sortedByDescending { it.dateIso }.map { a ->
+                val code = a.markText.uppercase(Locale.getDefault())
                 listOf(
                     GridCellSpec(fmtDotShortDate(a.dateIso), Gravity.CENTER, sizeSp = 11.5f),
                     GridCellSpec(a.subject, Gravity.CENTER_VERTICAL or Gravity.START, sizeSp = 12f, padHDp = 8),
-                    GridCellSpec(a.markText.uppercase(Locale.getDefault()), Gravity.CENTER, bold = true, textColor = gradeTextColor(Color.parseColor("#818CF8"))),
-                    GridCellSpec(decodeAttendance(a.markText), Gravity.CENTER_VERTICAL or Gravity.START, sizeSp = 11f, textColor = pal.muted, padHDp = 7)
+                    GridCellSpec(code, Gravity.CENTER, bold = true, textColor = attendanceColor(code)),
+                    GridCellSpec(decodeAttendance(code), Gravity.CENTER_VERTICAL or Gravity.START, sizeSp = 11f, textColor = pal.muted, padHDp = 7)
                 )
             }
             root.addView(
@@ -1640,6 +2037,45 @@ class NetSchoolReportsUi(
                 val clsOvPart = if (clsOv != null) " (группа ${fmtRuAvg(clsOv)})" else ""
                 sb.append("—".repeat(30)).append('\n')
                 sb.append("Итого: 5×$t5 4×$t4 3×$t3 2×$t2 | Ср. балл: ${fmtRuAvg(overallGpa).ifBlank { "—" }}$clsOvPart")
+            }
+            ReportKind.STUDENT_PERF, ReportKind.STUDENT_PERF_ATTEND -> {
+                val includeAtt = kind == ReportKind.STUDENT_PERF_ATTEND
+                val filteredAll = filterMarksByPeriod(snap.allMarks())
+                val numeric = filteredAll.filter { it.numericMark != null }
+                val absences = filteredAll.filter { it.markText.uppercase(Locale.getDefault()) in absenceCodes }
+                val cutoffDate = periodFilter.daysBack?.let { back ->
+                    val latest = snap.allMarks().mapNotNull { parseIsoSafe(it.dateIso) }.maxOrNull() ?: LocalDate.now()
+                    val anchor = if (latest.isAfter(LocalDate.now())) latest else LocalDate.now()
+                    anchor.minusDays(back - 1)
+                }
+                val (cellMap, datesIso) = buildMergedCellMap(snap, includeAttendance = includeAtt, cutoffDate = cutoffDate)
+                val summaries = snap.subjectSummaries()
+                val numBySubj = numeric.groupBy { normSubj(it.subject) }
+                for ((name, s) in orderedSubjects(snap, summaries)) {
+                    val sk = NetSchoolApi.normSubjectKey(name)
+                    val ms = numBySubj[normSubj(name)].orEmpty()
+                    val avg = if (periodFilter == PeriodFilter.ALL && s != null) subjectNumericAvg(s) else numericWeightedAvg(ms)
+                    val byDates = datesIso.mapNotNull { iso ->
+                        val toks = cellMap["$sk|$iso"]
+                        if (toks.isNullOrEmpty()) null else "${fmtDotShortDate(iso)}: ${toks.joinToString(" ")}"
+                    }.joinToString(", ")
+                    if (byDates.isNotBlank() || avg != null) {
+                        sb.append("$name (ср. ${fmtRuAvg(avg).ifBlank { "—" }})")
+                        if (byDates.isNotBlank()) sb.append(" — ").append(byDates)
+                        sb.append('\n')
+                    }
+                }
+                val overallGpa = if (periodFilter == PeriodFilter.ALL) overallNumericGpa(snap) else numericWeightedAvg(numeric)
+                sb.append("—".repeat(30)).append('\n')
+                sb.append("Итого ср. балл: ${fmtRuAvg(overallGpa).ifBlank { "—" }}")
+                if (includeAtt) {
+                    val cOt = absences.count { it.markText.uppercase(Locale.getDefault()) in setOf("ОТ", "О") }
+                    val cOp = absences.count { it.markText.uppercase(Locale.getDefault()) == "ОП" }
+                    val cUp = absences.count { it.markText.uppercase(Locale.getDefault()) in setOf("УП", "У") }
+                    val cNp = absences.count { it.markText.uppercase(Locale.getDefault()) in setOf("НП", "Н") }
+                    val cB = absences.count { it.markText.uppercase(Locale.getDefault()) == "Б" }
+                    sb.append(" | Посещаемость: ОТ-$cOt ОП-$cOp УП-$cUp НП-$cNp Б-$cB")
+                }
             }
             else -> {
                 val summaries = snap.subjectSummaries()

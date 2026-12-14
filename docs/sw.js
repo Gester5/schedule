@@ -1,4 +1,4 @@
-const CACHE_NAME = "chkpz-schedule-v3.2.1";
+const CACHE_NAME = "chkpz-schedule-v3.2.2";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -31,25 +31,17 @@ self.addEventListener("fetch", event => {
 
   const url = new URL(req.url);
 
-  // Никогда не перехватываем скачивание .mobileconfig, schedule-chkpz.js и внешних PDF/APK
-  if (url.pathname.endsWith(".mobileconfig") || url.pathname.endsWith(".apk") || url.pathname.endsWith(".pdf") || url.pathname.endsWith("schedule-chkpz.js")) {
-    return;
-  }
-
-  // Запросы расписания schedule.json (с любым ?t=...) — Network-First + кэш по единому ключу
-  if (url.pathname.endsWith("/schedule.json") || url.pathname === "/schedule.json") {
-    const cacheKey = new Request(self.registration.scope + "schedule.json");
-    event.respondWith(
-      fetch(req)
-        .then(res => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then(c => c.put(cacheKey, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match(cacheKey))
-    );
+  // Никогда не перехватываем скачивание .mobileconfig, schedule-chkpz.js, schedule.json и внешних PDF/APK:
+  // schedule.json загружается напрямую по цепочке зеркал в index.html с проверкой свежести и резервом в localStorage,
+  // поэтому кэширование в SW не должно подменять живую проверку зеркал устаревшим ответом HTTP 200.
+  if (
+    url.pathname.endsWith(".mobileconfig") ||
+    url.pathname.endsWith(".apk") ||
+    url.pathname.endsWith(".pdf") ||
+    url.pathname.endsWith("schedule-chkpz.js") ||
+    url.pathname.endsWith("/schedule.json") ||
+    url.pathname === "/schedule.json"
+  ) {
     return;
   }
 

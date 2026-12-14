@@ -58,6 +58,13 @@ data class SgoOfficialSubject(
     val termMark: String
 )
 
+/** Ячейка официального отчёта «Отчет об успеваемости и посещаемости ученика» (предмет × дата → оценки и ОТ/ОП/УП/НП/Б). */
+data class SgoOfficialCell(
+    val subject: String,
+    val dateIso: String,
+    val text: String
+)
+
 data class SgoSubjectSummary(
     val subject: String,
     val marks: List<SgoMarkItem>,
@@ -155,31 +162,53 @@ data class SgoSnapshot(
     /** Официальный средний балл ВСЕЙ группы по отчёту «Средний балл» из poo.susu.ru (все студенты группы). */
     val classOverallGpa: Double? = null,
     /** Официальный средний балл ВСЕЙ группы по каждому предмету (нормализованный ключ → балл 1.0..5.0). */
-    val classSubjectGpas: Map<String, Double> = emptyMap()
+    val classSubjectGpas: Map<String, Double> = emptyMap(),
+    /** Ячейки официальной таблицы «Предмет × Даты» из отчёта studenttotal (включая оценки и коды ОТ/ОП/УП/НП/Б). */
+    val officialCells: List<SgoOfficialCell> = emptyList()
 ) {
     companion object {
-        // 4: официальный средний балл всей группы из отчёта «Средний балл» (poo.susu.ru)
-        const val CURRENT_SYNC_VERSION = 4
+        // 5: официальная календарная матрица дат (оценки + ОТ/ОП/УП/НП/Б) из отчёта studenttotal (poo.susu.ru)
+        const val CURRENT_SYNC_VERSION = 5
     }
 
     fun classAvgForSubject(subject: String): Double? =
         NetSchoolApi.matchSubjectScore(classSubjectGpas, subject)
+
+    /** Код(ы) посещаемости для урока (объединяет данные дневника и официального отчёта studenttotal). */
+    fun attendanceForLesson(subject: String, dateIso: String, lessonAttendance: String = ""): String {
+        val direct = NetSchoolApi.normalizeAttendanceCode(lessonAttendance)
+        if (direct.isNotBlank()) return direct
+        val sk = NetSchoolApi.normSubjectKey(subject)
+        if (sk.isBlank() || dateIso.isBlank()) return ""
+        val found = LinkedHashSet<String>()
+        for (c in officialCells) {
+            if (c.dateIso != dateIso) continue
+            if (NetSchoolApi.normSubjectKey(c.subject) != sk) continue
+            found.addAll(NetSchoolApi.extractAttendanceTokens(c.text))
+        }
+        return found.joinToString(" ")
+    }
+
     fun allMarks(): List<SgoMarkItem> {
         val out = ArrayList<SgoMarkItem>()
         val seenAssignIds = HashSet<Long>()
+        val diaryAttCounts = HashMap<String, Int>()
         for (d in days) {
             for (l in d.lessons) {
-                if (l.attendance.isNotBlank()) {
+                val attNorm = NetSchoolApi.normalizeAttendanceCode(l.attendance)
+                if (attNorm.isNotBlank()) {
+                    val attKey = "${NetSchoolApi.normSubjectKey(l.subject)}|${d.dateIso}|$attNorm"
+                    diaryAttCounts[attKey] = (diaryAttCounts[attKey] ?: 0) + 1
                     out.add(
                         SgoMarkItem(
-                            id = (d.dateIso + l.subject + l.number).hashCode().toLong(),
+                            id = (d.dateIso + l.subject + l.number + attNorm).hashCode().toLong(),
                             subject = l.subject,
                             dateIso = d.dateIso,
-                            markText = l.attendance,
+                            markText = attNorm,
                             numericMark = null,
                             weight = 0,
                             typeName = "Посещаемость",
-                            typeAbbr = l.attendance,
+                            typeAbbr = attNorm,
                             title = "Отметка посещаемости",
                             comment = "",
                             isDuty = false
@@ -187,9 +216,16 @@ data class SgoSnapshot(
                     )
                 }
                 for (a in l.assignments) {
-                    val mt = a.markText?.takeIf { it.isNotBlank() } ?: if (a.isDuty) "•" else null
+                    val rawMt = a.markText?.takeIf { it.isNotBlank() } ?: if (a.isDuty) "•" else null
+                    val mt = if (rawMt != null && a.numericMark == null) {
+                        NetSchoolApi.normalizeAttendanceCode(rawMt).ifBlank { rawMt }
+                    } else rawMt
                     if (mt != null) {
                         if (a.id > 0L && !seenAssignIds.add(a.id)) continue
+                        if (a.numericMark == null && mt in NetSchoolApi.ATTENDANCE_CODES) {
+                            val ak = "${NetSchoolApi.normSubjectKey(l.subject)}|${a.dueDateIso.ifBlank { d.dateIso }}|$mt"
+                            diaryAttCounts[ak] = (diaryAttCounts[ak] ?: 0) + 1
+                        }
                         val safeW = if (a.weight >= 0) a.weight else 10
                         out.add(
                             SgoMarkItem(
@@ -208,6 +244,36 @@ data class SgoSnapshot(
                         )
                     }
                 }
+            }
+        }
+        // Дополняем отметками посещаемости (ОТ / ОП / УП / НП / Б / ОСВ) из официального отчёта studenttotal
+        // с мультимножественной дедупликацией (2 пары с «ОТ ОТ» в один день сохраняются обе).
+        val usedAttCounts = HashMap<String, Int>()
+        for (cell in officialCells) {
+            val codes = NetSchoolApi.extractAttendanceTokens(cell.text)
+            if (codes.isEmpty()) continue
+            val sk = NetSchoolApi.normSubjectKey(cell.subject)
+            for ((idx, code) in codes.withIndex()) {
+                val attKey = "$sk|${cell.dateIso}|$code"
+                val haveDiary = diaryAttCounts[attKey] ?: 0
+                val used = usedAttCounts[attKey] ?: 0
+                usedAttCounts[attKey] = used + 1
+                if (used < haveDiary) continue
+                out.add(
+                    SgoMarkItem(
+                        id = ("oc|$attKey|$used|$idx").hashCode().toLong(),
+                        subject = cell.subject,
+                        dateIso = cell.dateIso,
+                        markText = code,
+                        numericMark = null,
+                        weight = 0,
+                        typeName = "Посещаемость",
+                        typeAbbr = code,
+                        title = "Отметка посещаемости (СГО)",
+                        comment = "",
+                        isDuty = false
+                    )
+                )
             }
         }
         return out.sortedWith(compareByDescending<SgoMarkItem> { it.dateIso }.thenByDescending { it.id })
@@ -907,7 +973,8 @@ object NetSchoolApi {
         val termName: String,
         val subjects: List<SgoOfficialSubject>,
         val overallGpa: Double? = null,
-        val pclidVal: String = ""
+        val pclidVal: String = "",
+        val cells: List<SgoOfficialCell> = emptyList()
     )
 
     internal data class ClassAverageResult(
@@ -1008,7 +1075,8 @@ object NetSchoolApi {
             syncVersion = SgoSnapshot.CURRENT_SYNC_VERSION,
             officialOverallGpa = officialReport?.overallGpa,
             classOverallGpa = classAvg?.overallGpa,
-            classSubjectGpas = classAvg?.bySubject ?: emptyMap()
+            classSubjectGpas = classAvg?.bySubject ?: emptyMap(),
+            officialCells = officialReport?.cells ?: emptyList()
         )
     }
 
@@ -1236,7 +1304,8 @@ object NetSchoolApi {
                 return OfficialReportResult(pStart, pEnd, termTitle, emptyList())
             }
             val parsed = parseOfficialReportHtml(fileR.body)
-            OfficialReportResult(pStart, pEnd, termTitle, parsed, parseOfficialOverallGpa(fileR.body), pclidVal)
+            val cells = parseOfficialReportCells(fileR.body, pStart, pEnd)
+            OfficialReportResult(pStart, pEnd, termTitle, parsed, parseOfficialOverallGpa(fileR.body), pclidVal, cells)
         } catch (_: Exception) {
             null
         }
@@ -1887,6 +1956,249 @@ object NetSchoolApi {
         return maj > reqMajor || (maj == reqMajor && min >= reqMinor)
     }
 
+    val ATTENDANCE_CODES = setOf("ОТ", "ОП", "УП", "НП", "Б", "ОСВ", "Н", "У", "О")
+    private val REPORT_CELL_ATT_CODES = setOf("ОТ", "ОП", "УП", "НП", "Б", "ОСВ", "Н", "У")
+
+    fun normalizeAttendanceCode(raw: String): String {
+        val up = raw.trim().uppercase()
+            .replace("OT", "ОТ")
+            .replace("OP", "ОП")
+        if (up.isBlank() || up == "Н/А" || up == "НА" || up == "ЗЧ" || up == "НЗ" || up == "ЗАЧ") return ""
+        if (up.contains("ПРИСУТ") || up == "БЫЛ" || up == "БЫЛА") return ""
+        return when {
+            up in ATTENDANCE_CODES -> up
+            up.contains("НЕУВАЖ") || up.contains("ПРОГУЛ") -> "НП"
+            up.contains("УВАЖ") -> "УП"
+            up.contains("ОПОЗД") -> "ОП"
+            up.contains("БОЛЕЗН") || up.contains("БОЛЕЛ") -> "Б"
+            up.contains("ОСВОБ") || up == "ОСВ." -> "ОСВ"
+            up.contains("ОТСУТ") -> "ОТ"
+            else -> ""
+        }
+    }
+
+    /** Извлекает канонические коды посещаемости (ОТ, ОП, УП, НП, Б, ОСВ, Н, У) из ячейки отчёта. */
+    fun extractAttendanceTokens(cellText: String): List<String> {
+        if (cellText.isBlank()) return emptyList()
+        val out = ArrayList<String>()
+        // Сперва выделяем токены без дробления «Н/А», чтобы «Н/А» не превращался в «Н» (неуваж. пропуск)
+        val chunks = cellText.split(Regex("[\\s,;]+")).filter { it.isNotBlank() }
+        for (chunk in chunks) {
+            val chunkUp = chunk.trim().uppercase().replace("OT", "ОТ").replace("OP", "ОП")
+            if (chunkUp == "Н/А" || chunkUp == "НА" || chunkUp == "ЗЧ" || chunkUp == "НЗ" || chunkUp == "ЗАЧ") continue
+            for (p in chunkUp.split("/")) {
+                val clean = p.trim()
+                if (clean in REPORT_CELL_ATT_CODES) out.add(clean)
+            }
+        }
+        return out
+    }
+
+    /** Нормализует содержимое ячейки отчёта studenttotal (оценки + точки + коды ОТ/ОП/УП/НП/Б). */
+    fun normalizeOfficialCellText(raw: String): String {
+        val s = raw.trim()
+        if (s.isBlank() || s == "-" || s == "—") return ""
+        val tokens = s.split(Regex("[\\s,;]+")).filter { it.isNotBlank() }
+        val out = ArrayList<String>()
+        for (tok in tokens) {
+            val tokUp = tok.uppercase().replace("OT", "ОТ").replace("OP", "ОП")
+            if (tokUp in setOf("ЗЧ", "НЗ", "ЗАЧ", "Н/А", "НА")) {
+                out.add(tokUp)
+                continue
+            }
+            val subParts = tok.split("/").filter { it.isNotBlank() }
+            for (sp in subParts) {
+                val up = sp.uppercase().replace("OT", "ОТ").replace("OP", "ОП")
+                when {
+                    up.all { it == '.' || it == '•' || it == '·' } -> repeat(up.length.coerceAtMost(4)) { out.add("•") }
+                    up in REPORT_CELL_ATT_CODES -> out.add(up)
+                    Regex("^[1-5]$").matches(up) -> out.add(up)
+                    up in setOf("ЗЧ", "НЗ", "ЗАЧ", "Н/А", "НА") -> out.add(up)
+                    else -> {
+                        // Слитные записи вроде "5ОТ" или "ОП4" или "54"
+                        val m = Regex("^(ОТ|ОП|УП|НП|ОСВ|Б|Н|У|[1-5]|\\.)+").find(up)
+                        if (m != null && m.value.length == up.length) {
+                            val pieces = Regex("ОТ|ОП|УП|НП|ОСВ|Б|Н|У|[1-5]|\\.").findAll(up).map {
+                                if (it.value == ".") "•" else it.value
+                            }.toList()
+                            out.addAll(pieces)
+                        } else if (sp.length <= 6) {
+                            out.add(sp)
+                        }
+                    }
+                }
+            }
+        }
+        return out.joinToString(" ")
+    }
+
+    private fun parseRuMonthNum(raw: String): Int? {
+        val low = raw.trim().lowercase()
+        return when {
+            low.startsWith("янв") -> 1
+            low.startsWith("фев") -> 2
+            low.startsWith("мар") -> 3
+            low.startsWith("апр") -> 4
+            low.startsWith("ма") -> 5
+            low.startsWith("июн") -> 6
+            low.startsWith("июл") -> 7
+            low.startsWith("авг") -> 8
+            low.startsWith("сен") -> 9
+            low.startsWith("окт") -> 10
+            low.startsWith("ноя") -> 11
+            low.startsWith("дек") -> 12
+            else -> null
+        }
+    }
+
+    /**
+     * Парсит полную календарную матрицу (Предмет × Даты по месяцам) из HTML официального отчёта
+     * «Отчет об успеваемости и посещаемости ученика» (studenttotal, <table class="table-print">).
+     * Извлекает ВСЕ непустые ячейки с датами: оценки (5, 4, 3, 2, •) и коды посещаемости (ОТ, ОП, УП, НП, Б, ОСВ).
+     */
+    internal fun parseOfficialReportCells(
+        html: String,
+        termStart: LocalDate? = null,
+        termEnd: LocalDate? = null
+    ): List<SgoOfficialCell> {
+        if (html.isBlank()) return emptyList()
+        val tableMatch = Regex("(?is)<table[^>]*table-print[^>]*>(.*?)</table>").find(html) ?: return emptyList()
+        val rows = Regex("(?is)<tr[^>]*>(.*?)</tr>").findAll(tableMatch.groupValues[1]).map { it.groupValues[1] }.toList()
+        if (rows.size < 2) return emptyList()
+
+        val thRe = Regex("(?is)<t[hd]([^>]*)>(.*?)</t[hd]>")
+        val row0 = thRe.findAll(rows[0]).map { it.groupValues[1] to cleanHtmlCell(it.groupValues[2]) }.toList()
+        if (row0.isEmpty()) return emptyList()
+        val row1 = if (rows.size >= 3) thRe.findAll(rows[1]).map { it.groupValues[1] to cleanHtmlCell(it.groupValues[2]) }.toList() else emptyList()
+
+        val colToIso = HashMap<Int, String>()
+        var subjColIdx = 0
+        val today = LocalDate.now()
+        var activeYear = termStart?.year ?: if (today.monthValue >= 8) today.year else today.year - 1
+        var prevMonth = -1
+        var dataStartRow = 2
+
+        fun inferYearForMonth(mo: Int): Int {
+            return when {
+                prevMonth > 0 && mo < prevMonth -> activeYear + 1
+                prevMonth < 0 -> when {
+                    termStart != null && termEnd != null && termStart.year != termEnd.year ->
+                        if (mo >= termStart.monthValue) termStart.year else termEnd.year
+                    termStart != null -> termStart.year
+                    today.monthValue >= 8 -> if (mo <= 6) today.year + 1 else today.year
+                    else -> if (mo >= 8) today.year - 1 else today.year
+                }
+                else -> activeYear
+            }
+        }
+
+        // Вариант А: одноуровневая шапка с прямыми датами dd.mm / dd.mm.yy в первой строке
+        val ddmmRe = Regex("^(\\d{1,2})\\.(\\d{1,2})(?:\\.(\\d{2,4}))?$")
+        val row0HasDdmm = row0.any { ddmmRe.matches(it.second.trim()) }
+        if (row0HasDdmm) {
+            dataStartRow = 1
+            var cIdx = 0
+            for ((attrs, txt) in row0) {
+                val cs = Regex("(?i)\\bcolspan\\s*=\\s*['\"]?(\\d+)").find(attrs)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 62) ?: 1
+                if (txt.lowercase().contains("предмет")) subjColIdx = cIdx
+                val fm = ddmmRe.find(txt.trim())
+                if (fm != null) {
+                    val d = fm.groupValues[1].toIntOrNull()
+                    val mo = fm.groupValues[2].toIntOrNull()
+                    val yrRaw = fm.groupValues[3].toIntOrNull()
+                    if (d != null && mo != null) {
+                        val yr = when {
+                            yrRaw != null -> if (yrRaw < 100) 2000 + yrRaw else yrRaw
+                            else -> inferYearForMonth(mo)
+                        }
+                        activeYear = yr
+                        prevMonth = mo
+                        try {
+                            colToIso[cIdx] = LocalDate.of(yr, mo, d).format(DateTimeFormatter.ISO_LOCAL_DATE)
+                        } catch (_: Exception) {}
+                    }
+                }
+                cIdx += cs
+            }
+        } else {
+            if (rows.size < 3 || row1.isEmpty()) return emptyList()
+            // Вариант Б: двухуровневая шапка (Row 0 = Предмет + Месяцы + Итоги, Row 1 = Числа дней)
+            var colCursor = 0
+            var subCursor = 0
+            for ((attrs, txt) in row0) {
+                val cs = Regex("(?i)\\bcolspan\\s*=\\s*['\"]?(\\d+)").find(attrs)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 62) ?: 1
+                val rs = Regex("(?i)\\browspan\\s*=\\s*['\"]?(\\d+)").find(attrs)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 4) ?: 1
+                val low = txt.lowercase()
+                if (low.contains("предмет")) subjColIdx = colCursor
+
+                val mNum = parseRuMonthNum(txt)
+                val explicitYear = Regex("\\b(20\\d{2})\\b").find(txt)?.groupValues?.get(1)?.toIntOrNull()
+                if (rs <= 1) {
+                    val monthForSpan = if (mNum != null) {
+                        activeYear = explicitYear ?: inferYearForMonth(mNum)
+                        prevMonth = mNum
+                        mNum
+                    } else null
+
+                    for (k in 0 until cs) {
+                        val subTxt = row1.getOrNull(subCursor)?.second.orEmpty().trim()
+                        subCursor++
+                        val absCol = colCursor + k
+                        val fullDateM = ddmmRe.find(subTxt)
+                        if (fullDateM != null) {
+                            val d = fullDateM.groupValues[1].toIntOrNull() ?: continue
+                            val mo = fullDateM.groupValues[2].toIntOrNull() ?: continue
+                            val yrRaw = fullDateM.groupValues[3].toIntOrNull()
+                            val yr = when {
+                                yrRaw == null -> inferYearForMonth(mo)
+                                yrRaw < 100 -> 2000 + yrRaw
+                                else -> yrRaw
+                            }
+                            activeYear = yr
+                            prevMonth = mo
+                            try {
+                                colToIso[absCol] = LocalDate.of(yr, mo, d).format(DateTimeFormatter.ISO_LOCAL_DATE)
+                            } catch (_: Exception) {}
+                        } else if (monthForSpan != null) {
+                            val dayNum = Regex("^(\\d{1,2})$").find(subTxt)?.groupValues?.get(1)?.toIntOrNull()
+                            if (dayNum != null && dayNum in 1..31) {
+                                try {
+                                    colToIso[absCol] = LocalDate.of(activeYear, monthForSpan, dayNum).format(DateTimeFormatter.ISO_LOCAL_DATE)
+                                } catch (_: Exception) {}
+                            }
+                        }
+                    }
+                }
+                colCursor += cs
+            }
+        }
+        if (colToIso.isEmpty()) return emptyList()
+
+        // 2. Извлекаем все непустые ячейки из строк предметов
+        val out = ArrayList<SgoOfficialCell>()
+        val tdRe = Regex("(?is)<td([^>]*)>(.*?)</td>")
+        for (rIdx in dataStartRow until rows.size) {
+            val rawTds = tdRe.findAll(rows[rIdx]).map { it.groupValues[1] to cleanHtmlCell(it.groupValues[2]) }.toList()
+            if (rawTds.size <= subjColIdx) continue
+            val expanded = ArrayList<Pair<String, String>>()
+            for ((attrs, txt) in rawTds) {
+                val cs = Regex("(?i)\\bcolspan\\s*=\\s*['\"]?(\\d+)").find(attrs)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 32) ?: 1
+                repeat(cs) { expanded.add(attrs to txt) }
+            }
+            val subjName = expanded.getOrNull(subjColIdx)?.second?.trim().orEmpty()
+            if (subjName.isBlank() || subjName.equals("Предмет", ignoreCase = true) || isTotalRowLabel(subjName)) continue
+            for ((colIdx, dateIso) in colToIso) {
+                val cell = expanded.getOrNull(colIdx) ?: continue
+                if (cell.first.contains("cell-num-2", ignoreCase = true)) continue
+                val normTxt = normalizeOfficialCellText(cell.second)
+                if (normTxt.isNotBlank()) {
+                    out.add(SgoOfficialCell(subjName, dateIso, normTxt))
+                }
+            }
+        }
+        return out
+    }
+
     /**
      * Парсит HTML официального отчёта «Отчет об успеваемости и посещаемости ученика» (<table class="table-print">):
      * извлекает название каждого предмета, его точную официальную «Среднюю оценку» и «Оценку за учебный период».
@@ -2294,12 +2606,19 @@ object NetSchoolApi {
     }
 
     private fun parseAttendance(lj: JSONObject): String {
-        val raw = lj.opt("attendance")
-        if (raw == null || raw == JSONObject.NULL) return ""
-        return when (raw) {
-            is JSONObject -> raw.optString("abbr", raw.optString("code", raw.optString("name", ""))).trim()
-            else -> raw.toString().trim().takeIf { it != "null" && it != "0" } ?: ""
+        for (key in listOf("attendance", "absence", "absenceReason", "presence", "visit")) {
+            val raw = lj.opt(key) ?: continue
+            if (raw == JSONObject.NULL) continue
+            val text = when (raw) {
+                is JSONObject -> raw.optString("abbr", raw.optString("code", raw.optString("shortName", raw.optString("name", "")))).trim()
+                else -> raw.toString().trim().takeIf { it != "null" && it != "0" && it != "false" } ?: ""
+            }
+            if (text.isNotBlank()) {
+                return normalizeAttendanceCode(text).ifBlank { text }
+            }
         }
+        if (lj.optBoolean("isAbsent", false)) return "ОТ"
+        return ""
     }
 
     private fun fetchOverdues(start: LocalDate, end: LocalDate): List<SgoOverdue> {
@@ -2405,15 +2724,19 @@ object NetSchoolApi {
                 ))
             )),
             SgoDay(d(-5), listOf(
-                SgoLesson(1, "История", "08:30", "10:05", "108", "", listOf(
+                SgoLesson(1, "История", "08:30", "10:05", "108", "ОП", listOf(
                     SgoAssignment(104, 10, "Ответ на уроке", "О", "Реформы XIX века", d(-5), "4", 4, false, 10, "")
                 )),
-                SgoLesson(2, "Иностранный язык", "10:25", "12:00", "204", "", listOf(
+                SgoLesson(2, "Иностранный язык", "10:25", "12:00", "204", "УП", listOf(
                     SgoAssignment(105, 5, "Самостоятельная работа", "С", "Past Perfect & Passive Voice", d(-5), "3", 3, false, 20, "Повторить неправильные глаголы")
                 )),
                 SgoLesson(3, "Математика", "12:30", "14:05", "205", "", listOf(
                     SgoAssignment(106, 3, "Домашнее задание", "ДЗ", "Задачи № 412–418", d(-5), "4", 4, false, 10, "")
                 ))
+            )),
+            SgoDay(d(-3), listOf(
+                SgoLesson(1, "Физика", "08:30", "10:05", "210", "ОТ", emptyList()),
+                SgoLesson(2, "Русский язык", "10:25", "12:00", "114", "НП", emptyList())
             )),
             SgoDay(d(0), listOf(
                 SgoLesson(1, "Математика", "08:30", "10:05", "205", "", listOf(
@@ -2555,6 +2878,17 @@ object NetSchoolStore {
                 if (snap.classSubjectGpas.isNotEmpty()) {
                     put("csubjs", JSONObject().apply {
                         for ((k, v) in snap.classSubjectGpas) put(k, v)
+                    })
+                }
+                if (snap.officialCells.isNotEmpty()) {
+                    put("ocells", JSONArray().apply {
+                        for (oc in snap.officialCells) {
+                            put(JSONObject().apply {
+                                put("s", oc.subject)
+                                put("d", oc.dateIso)
+                                put("t", oc.text)
+                            })
+                        }
                     })
                 }
                 put("official", JSONArray().apply {
@@ -2736,6 +3070,17 @@ object NetSchoolStore {
                     if (!v.isNaN() && v in 1.0..5.0) classSubjs[k] = v
                 }
             }
+            val ocells = ArrayList<SgoOfficialCell>()
+            val oca = j.optJSONArray("ocells")
+            if (oca != null) {
+                for (i in 0 until oca.length()) {
+                    val o = oca.optJSONObject(i) ?: continue
+                    val s = o.optString("s", "").trim()
+                    val d = o.optString("d", "").trim()
+                    val t = o.optString("t", "").trim()
+                    if (s.isNotBlank() && d.isNotBlank() && t.isNotBlank()) ocells.add(SgoOfficialCell(s, d, t))
+                }
+            }
             SgoSnapshot(
                 studentName = j.optString("studentName", "Студент"),
                 className = j.optString("className", ""),
@@ -2752,7 +3097,8 @@ object NetSchoolStore {
                 syncVersion = syncVer,
                 officialOverallGpa = if (j.has("ogpa") && !j.isNull("ogpa")) j.optDouble("ogpa", Double.NaN).takeIf { !it.isNaN() && it in 1.0..5.0 } else null,
                 classOverallGpa = if (j.has("cgpa") && !j.isNull("cgpa")) j.optDouble("cgpa", Double.NaN).takeIf { !it.isNaN() && it in 1.0..5.0 } else null,
-                classSubjectGpas = classSubjs
+                classSubjectGpas = classSubjs,
+                officialCells = ocells
             )
         } catch (_: Exception) {
             null

@@ -137,12 +137,13 @@ data class DayView(
 )
 
 object Repo {
-    const val DEFAULT_URL = "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json"
+    const val DEFAULT_URL = "https://chkpz-schedule.netlify.app/schedule.json"
     private val MIRROR_URLS = listOf(
         DEFAULT_URL,
-        "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/schedule.json",
         "https://gester5.github.io/schedule/schedule.json",
-        "https://github.com/Gester5/schedule/raw/main/schedule.json"
+        "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json",
+        "https://github.com/Gester5/schedule/raw/main/schedule.json",
+        "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/schedule.json"
     )
     const val DEFAULT_GROUP = "182"
     private const val PREFS = "schedule"
@@ -688,21 +689,41 @@ object Repo {
 
     // ---------- сеть и кэш ----------
 
-    /** Скачивает schedule.json (с перебором зеркал и поддержкой VPN), сравнивает изменения и кладёт в кэш. */
+    /** Скачивает schedule.json (с перебором зеркал и поддержкой VPN), сравнивает свежесть и кладёт в кэш. */
+    @Synchronized
     fun fetch(c: Context, notifyIfChanged: Boolean = false): Boolean {
         val oldDays = if (notifyIfChanged) try { loadDays(c) } catch (_: Exception) { null } else null
+        val curUpdated = try {
+            val raw = prefs(c).getString("json", null)
+            if (raw.isNullOrBlank()) "" else JSONObject(raw).optString("updated", "")
+        } catch (_: Exception) { "" }
 
         val custom = prefs(c).getString("url", "") ?: ""
-        val urls = if (custom.isNotBlank() && custom != DEFAULT_URL) listOf(custom) + MIRROR_URLS else MIRROR_URLS
+        val isLegacyGithub = custom == "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json"
+        val urls = if (custom.isNotBlank() && custom != DEFAULT_URL && !isLegacyGithub) {
+            listOf(custom) + MIRROR_URLS
+        } else {
+            MIRROR_URLS
+        }
 
+        // Ищем самую свежую версию: не позволяем устаревшему CDN-зеркалу (например jsDelivr)
+        // откатить уже загруженное более свежее расписание.
+        var fallbackBody: String? = null
+        var fallbackUpdated = ""
         val body = Net.fetchTextWithMirrors(c, urls) { raw ->
             try {
                 val root = JSONObject(raw)
-                root.has("groups") || root.has("days")
+                if (!root.has("groups") && !root.has("days")) return@fetchTextWithMirrors false
+                val upd = root.optString("updated", "")
+                if (fallbackBody == null || upd > fallbackUpdated) {
+                    fallbackBody = raw
+                    fallbackUpdated = upd
+                }
+                curUpdated.isBlank() || upd.isBlank() || upd >= curUpdated
             } catch (_: Exception) {
                 false
             }
-        } ?: return false
+        } ?: (if (curUpdated.isBlank()) fallbackBody else null) ?: return false
 
         prefs(c).edit()
             .putString("json", body)

@@ -264,7 +264,7 @@ class NetSchoolUi(
                             doOutput = true
                             setRequestProperty("Content-Type", "application/json; charset=utf-8")
                             setRequestProperty("Accept", "application/json")
-                            setRequestProperty("User-Agent", "chkpz-schedule-android/3.2.1")
+                            setRequestProperty("User-Agent", "chkpz-schedule-android/3.2.2")
                         }
                         conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                         val code = conn.responseCode
@@ -500,12 +500,26 @@ class NetSchoolUi(
         Color.argb(a.coerceIn(0, 255), Color.red(col), Color.green(col), Color.blue(col))
 
     private fun markPill(text: String, numeric: Int?, isDuty: Boolean, weight: Int = 0, big: Boolean = false): View {
+        val firstTok = text.trim().split(Regex("\\s+")).firstOrNull().orEmpty().uppercase()
         val base = when {
             numeric != null -> gradeColor(numeric.toDouble())
             isDuty -> Color.parseColor("#EF4444")
+            firstTok in setOf("НП", "Н") -> Color.parseColor("#EF4444")
+            firstTok == "ОП" -> Color.parseColor("#EAB308")
+            firstTok in setOf("УП", "У") -> Color.parseColor("#14B8A6")
+            firstTok == "Б" -> Color.parseColor("#38BDF8")
+            firstTok in setOf("ОТ", "О") -> Color.parseColor("#8B5CF6")
             else -> Color.parseColor("#818CF8")
         }
-        val txtC = gradeTextColor(base)
+        val txtC = when {
+            numeric == null && !isDuty && firstTok in setOf("УП", "У") ->
+                if (pal.light) Color.parseColor("#0F766E") else Color.parseColor("#2DD4BF")
+            numeric == null && !isDuty && firstTok == "Б" ->
+                if (pal.light) Color.parseColor("#0369A1") else Color.parseColor("#38BDF8")
+            numeric == null && !isDuty && firstTok in setOf("ОТ", "О") ->
+                if (pal.light) Color.parseColor("#6D28D9") else Color.parseColor("#A78BFA")
+            else -> gradeTextColor(base)
+        }
         val fillA = if (pal.light) 0x1A else 0x20
         val bdrA = if (pal.light) 0x44 else 0x42
 
@@ -1765,13 +1779,14 @@ class NetSchoolUi(
             root.addView(dHead, lpMatchWrap(top = dp(4), bottom = dp(7)))
 
             for (l in d.lessons) {
-                root.addView(buildDiaryLessonCard(l, snap.isDemo), lpMatchWrap(bottom = dp(8)))
+                val resolvedAtt = snap.attendanceForLesson(l.subject, d.dateIso, l.attendance)
+                root.addView(buildDiaryLessonCard(l, snap.isDemo, resolvedAtt), lpMatchWrap(bottom = dp(8)))
             }
         }
         return root
     }
 
-    private fun buildDiaryLessonCard(l: SgoLesson, isDemo: Boolean): View {
+    private fun buildDiaryLessonCard(l: SgoLesson, isDemo: Boolean, resolvedAtt: String = l.attendance): View {
         val card = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             background = pal.box(cardFill, pal.border, 16f, density)
@@ -1824,8 +1839,9 @@ class NetSchoolUi(
         }
         top.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        if (l.attendance.isNotBlank()) {
-            top.addView(markPill(l.attendance, null, false))
+        val attText = resolvedAtt.ifBlank { l.attendance }
+        if (attText.isNotBlank()) {
+            top.addView(markPill(attText, null, false))
         }
         card.addView(top, lpMatchWrap())
 

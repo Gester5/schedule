@@ -591,6 +591,10 @@ class MainActivity : Activity() {
         uiHandler.removeCallbacks(liveTick)
         uiHandler.postDelayed(liveTick, 15_000L)
         if (mainSection == 4 && ::supportUi.isInitialized) supportUi.onSectionOpened()
+        // Автоматически подтягиваем свежее расписание при возврате в приложение, если кэшу > 10 мин
+        if (!isFetching && System.currentTimeMillis() - Repo.updatedAt(this) > 10L * 60 * 1000L) {
+            refreshScheduleSilent()
+        }
         if (Updater.autoCheckEnabled(this) && Updater.shouldAutoCheck(this)) {
             checkForUpdates(silent = true)
         }
@@ -1838,6 +1842,25 @@ class MainActivity : Activity() {
         isFetching = loading
     }
 
+    private fun refreshScheduleSilent() {
+        if (isFetching) return
+        setLoading(true)
+        Thread {
+            val ok = try { Repo.fetch(this, notifyIfChanged = true) } catch (_: Exception) { false }
+            runOnUiThread {
+                setLoading(false)
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (ok) {
+                    warnBanner = null
+                    updateHeader()
+                    if (mainSection == 0) renderCurrentTab(animate = false)
+                    ScheduleWidget.draw(this)
+                    Notifier.scheduleNextReminder(this)
+                }
+            }
+        }.start()
+    }
+
     private fun refreshNow(fromPull: Boolean = false) {
         if (mainSection == 1) {
             if (sgoSnapshot != null && sgoSnapshot?.isDemo != true) {
@@ -1855,7 +1878,10 @@ class MainActivity : Activity() {
             }
             return
         }
-        if (isFetching) return
+        if (isFetching) {
+            if (fromPull) collapsePullIndicator()
+            return
+        }
         val startedAt = System.currentTimeMillis()
         setLoading(true)
         Thread {

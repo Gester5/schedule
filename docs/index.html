@@ -1248,11 +1248,27 @@
   .g2 { background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.28); color: #F87171; }
   .gn { background: rgba(161,161,170,.12); border-color: rgba(161,161,170,.24); color: #A1A1AA; }
   .g5-txt { color: #4ADE80; } .g4-txt { color: #60A5FA; } .g3-txt { color: #FACC15; } .g2-txt { color: #F87171; }
+  .att-ot { color: #A78BFA; } .att-op { color: #FBBF24; } .att-up { color: #2DD4BF; } .att-np { color: #FB7185; } .att-b { color: #38BDF8; }
+  .sgo-mark.att-ot { background: rgba(139,92,246,.16); border-color: rgba(139,92,246,.36); color: #A78BFA; }
+  .sgo-mark.att-op { background: rgba(234,179,8,.16); border-color: rgba(234,179,8,.36); color: #FBBF24; }
+  .sgo-mark.att-up { background: rgba(20,184,166,.16); border-color: rgba(20,184,166,.36); color: #2DD4BF; }
+  .sgo-mark.att-np { background: rgba(244,63,94,.16); border-color: rgba(244,63,94,.36); color: #FB7185; }
+  .sgo-mark.att-b  { background: rgba(56,189,248,.16); border-color: rgba(56,189,248,.36); color: #38BDF8; }
   body.light .g5, body.light .g5-txt { color: #15803D; }
   body.light .g4, body.light .g4-txt { color: #1D4ED8; }
   body.light .g3, body.light .g3-txt { color: #A16207; }
   body.light .g2, body.light .g2-txt { color: #B91C1C; }
   body.light .gn { color: #52525B; }
+  body.light .att-ot, body.light .sgo-mark.att-ot { color: #6D28D9; }
+  body.light .att-op, body.light .sgo-mark.att-op { color: #B45309; }
+  body.light .att-up, body.light .sgo-mark.att-up { color: #0F766E; }
+  body.light .att-np, body.light .sgo-mark.att-np { color: #BE123C; }
+  body.light .att-b,  body.light .sgo-mark.att-b  { color: #0369A1; }
+  .sgo-att-legend {
+    font-size: 11.5px; color: var(--text2); line-height: 1.45;
+    padding: 9px 12px; border-radius: 12px; margin: -2px 0 12px;
+    background: var(--surface); border: 1px solid var(--border);
+  }
   .sgo-ledger {
     background: var(--card); border: 1px solid var(--border); border-radius: 16px;
     overflow: hidden; box-shadow: var(--card-shadow); margin-bottom: 10px;
@@ -2534,9 +2550,11 @@
 
 <script>
 const DATA_MIRRORS = [
+  "https://chkpz-schedule.netlify.app/schedule.json",
+  "https://gester5.github.io/schedule/schedule.json",
   "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json",
-  "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/schedule.json",
-  "./schedule.json"
+  "./schedule.json",
+  "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/schedule.json"
 ];
 const IOS_SCRIPT_URL = "./schedule-chkpz.js";
 const IOS_SCRIPT_FALLBACK = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
@@ -3372,15 +3390,26 @@ function updateHeader() {
 }
 
 async function fetchSchedule() {
+  const curUpd = String((state.data && state.data.updated) || "");
   let loaded = null;
+  let fallback = null;
+  let fallbackUpd = "";
   for (const base of DATA_MIRRORS) {
     try {
-      const res = await fetch(base + "?t=" + Date.now(), { cache: "no-store" });
+      const ctrl = new AbortController();
+      const tmr = setTimeout(() => ctrl.abort(), 7000);
+      const res = await fetch(base + "?t=" + Date.now(), { cache: "no-store", signal: ctrl.signal });
+      clearTimeout(tmr);
       if (!res.ok) continue;
       const json = await res.json();
-      if (json && (json.groups || json.days)) { loaded = json; break; }
+      if (!json || (!json.groups && !json.days)) continue;
+      const upd = String(json.updated || "");
+      if (!fallback || upd > fallbackUpd) { fallback = json; fallbackUpd = upd; }
+      // Не позволяем устаревшему зеркалу (например jsDelivr) откатить свежее расписание
+      if (!curUpd || !upd || upd >= curUpd) { loaded = json; break; }
     } catch (_) {}
   }
+  if (!loaded && !state.data && fallback) loaded = fallback;
   if (loaded) {
     state.data = loaded;
     state.updatedAt = Date.now();
@@ -3388,8 +3417,13 @@ async function fetchSchedule() {
     localStorage.setItem("chkpz_json", JSON.stringify(loaded));
     localStorage.setItem("chkpz_ts", String(state.updatedAt));
     mergeWeekHistory(loaded);
+  } else if (!state.data) {
+    state.warn = "Нет подключения к сети";
+  } else if (!fallback) {
+    state.warn = "Нет сети · показаны сохранённые данные";
   } else {
-    state.warn = state.data ? "Нет сети · показаны сохранённые данные" : "Нет подключения к сети";
+    state.updatedAt = Date.now();
+    state.warn = null;
   }
   updateHeader();
   render({ animate: false, scrollDays: !document.getElementById("daysRow") });
@@ -3746,7 +3780,7 @@ function renderWidgetTab(anim) {
 // =========================================================================
 // ПОДДЕРЖКА (в Настройках): ИИ отвечает сразу, сложные вопросы — лично разработчику
 // =========================================================================
-const APP_WEB_VERSION = "3.2.1";
+const APP_WEB_VERSION = "3.2.2";
 
 // Хелперы flutter-ui-essentials: безопасные пустые значения и локализованное форматирование чисел/дат
 const UI_NUM_FMT = typeof Intl !== "undefined" ? new Intl.NumberFormat("ru-RU") : null;
@@ -4678,6 +4712,230 @@ async function sgoRequest(path, opts = {}) {
   return { code: res.status, body: text, location: loc };
 }
 
+const SGO_ATT_CODES = new Set(["ОТ", "ОП", "УП", "НП", "Б", "ОСВ", "Н", "У", "О"]);
+const SGO_CELL_ATT_CODES = new Set(["ОТ", "ОП", "УП", "НП", "Б", "ОСВ", "Н", "У"]);
+const SGO_MONTHS_FULL = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+
+function sgoNormalizeAttCode(raw) {
+  const up = String(raw || "").trim().toUpperCase().replace(/OT/g, "ОТ").replace(/OP/g, "ОП");
+  if (!up || up === "Н/А" || up === "НА" || up === "ЗЧ" || up === "НЗ" || up === "ЗАЧ") return "";
+  if (up.includes("ПРИСУТ") || up === "БЫЛ" || up === "БЫЛА") return "";
+  if (SGO_ATT_CODES.has(up)) return up;
+  if (up.includes("НЕУВАЖ") || up.includes("ПРОГУЛ")) return "НП";
+  if (up.includes("УВАЖ")) return "УП";
+  if (up.includes("ОПОЗД")) return "ОП";
+  if (up.includes("БОЛЕЗН") || up.includes("БОЛЕЛ")) return "Б";
+  if (up.includes("ОСВОБ") || up === "ОСВ.") return "ОСВ";
+  if (up.includes("ОТСУТ")) return "ОТ";
+  return "";
+}
+function sgoExtractAttTokens(cellText) {
+  if (!cellText) return [];
+  const out = [];
+  for (const chunk of String(cellText).split(/[\s,;]+/).filter(Boolean)) {
+    const chunkUp = chunk.trim().toUpperCase().replace(/OT/g, "ОТ").replace(/OP/g, "ОП");
+    if (chunkUp === "Н/А" || chunkUp === "НА" || chunkUp === "ЗЧ" || chunkUp === "НЗ" || chunkUp === "ЗАЧ") continue;
+    for (const p of chunkUp.split("/")) {
+      const clean = p.trim();
+      if (SGO_CELL_ATT_CODES.has(clean)) out.push(clean);
+    }
+  }
+  return out;
+}
+function sgoNormalizeOfficialCell(raw) {
+  const s = String(raw || "").trim();
+  if (!s || s === "-" || s === "—") return "";
+  const out = [];
+  for (const tok of s.split(/[\s,;]+/).filter(Boolean)) {
+    const tokUp = tok.toUpperCase().replace(/OT/g, "ОТ").replace(/OP/g, "ОП");
+    if (/^(ЗЧ|НЗ|ЗАЧ|Н\/А|НА)$/.test(tokUp)) {
+      out.push(tokUp);
+      continue;
+    }
+    for (const sp of tok.split("/").filter(Boolean)) {
+      const up = sp.toUpperCase().replace(/OT/g, "ОТ").replace(/OP/g, "ОП");
+      if (/^[.•·]+$/.test(up)) {
+        for (let i = 0; i < Math.min(4, up.length); i++) out.push("•");
+      } else if (SGO_CELL_ATT_CODES.has(up) || /^[1-5]$/.test(up) || /^(ЗЧ|НЗ|ЗАЧ|Н\/А|НА)$/.test(up)) {
+        out.push(up);
+      } else if (/^(?:ОТ|ОП|УП|НП|ОСВ|Б|Н|У|[1-5]|\.)+$/.test(up)) {
+        for (const m of up.matchAll(/ОТ|ОП|УП|НП|ОСВ|Б|Н|У|[1-5]|\./g)) out.push(m[0] === "." ? "•" : m[0]);
+      } else if (sp.length <= 6) {
+        out.push(sp);
+      }
+    }
+  }
+  return out.join(" ");
+}
+function sgoDecodeAtt(code) {
+  const up = String(code || "").toUpperCase();
+  if (up === "НП" || up === "Н") return "Неуважительный пропуск";
+  if (up === "УП" || up === "У") return "Уважительная причина";
+  if (up === "Б") return "Болезнь";
+  if (up === "ОП") return "Опоздание";
+  if (up === "ОТ" || up === "О") return "Отсутствие";
+  if (up === "ОСВ") return "Освобождение";
+  return "Отметка посещаемости";
+}
+function sgoAttClass(code) {
+  const up = String(code || "").toUpperCase();
+  if (up === "НП" || up === "Н") return "att-np";
+  if (up === "ОП") return "att-op";
+  if (up === "УП" || up === "У") return "att-up";
+  if (up === "Б") return "att-b";
+  if (up === "ОТ" || up === "О") return "att-ot";
+  return "gn";
+}
+function sgoParseLessonAttendance(lj) {
+  if (!lj || typeof lj !== "object") return "";
+  for (const key of ["attendance", "absence", "absenceReason", "presence", "visit"]) {
+    const raw = lj[key];
+    if (raw === null || raw === undefined) continue;
+    const txt = typeof raw === "object"
+      ? String(raw.abbr || raw.code || raw.shortName || raw.name || "").trim()
+      : (String(raw).trim() === "0" || String(raw).trim() === "null" || String(raw).trim() === "false" ? "" : String(raw).trim());
+    if (txt) return sgoNormalizeAttCode(txt) || txt;
+  }
+  if (lj.isAbsent === true) return "ОТ";
+  return "";
+}
+function sgoParseRuMonthNum(raw) {
+  const low = String(raw || "").trim().toLowerCase();
+  if (low.startsWith("янв")) return 1;
+  if (low.startsWith("фев")) return 2;
+  if (low.startsWith("мар")) return 3;
+  if (low.startsWith("апр")) return 4;
+  if (low.startsWith("ма")) return 5;
+  if (low.startsWith("июн")) return 6;
+  if (low.startsWith("июл")) return 7;
+  if (low.startsWith("авг")) return 8;
+  if (low.startsWith("сен")) return 9;
+  if (low.startsWith("окт")) return 10;
+  if (low.startsWith("ноя")) return 11;
+  if (low.startsWith("дек")) return 12;
+  return null;
+}
+function sgoParseOfficialCells(html, termStartIso = "", termEndIso = "") {
+  if (!html) return [];
+  const tm = html.match(/<table[^>]*table-print[^>]*>([\s\S]*?)<\/table>/i);
+  if (!tm) return [];
+  const rows = [...tm[1].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => m[1]);
+  if (rows.length < 2) return [];
+  const row0 = [...rows[0].matchAll(/<t[hd]([^>]*)>([\s\S]*?)<\/t[hd]>/gi)].map(m => [m[1], sgoCleanCell(m[2])]);
+  if (!row0.length) return [];
+  const row1 = rows.length >= 3 ? [...rows[1].matchAll(/<t[hd]([^>]*)>([\s\S]*?)<\/t[hd]>/gi)].map(m => [m[1], sgoCleanCell(m[2])]) : [];
+
+  const pad2 = n => String(n).padStart(2, "0");
+  const validIso = (yr, mo, d) => {
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return "";
+    const dt = new Date(yr, mo - 1, d);
+    if (dt.getFullYear() !== yr || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return "";
+    return `${yr}-${pad2(mo)}-${pad2(d)}`;
+  };
+
+  const tStartDt = termStartIso && termStartIso.length >= 10 ? parseIso(termStartIso) : null;
+  const tEndDt = termEndIso && termEndIso.length >= 10 ? parseIso(termEndIso) : null;
+  const now = new Date();
+  let activeYear = tStartDt ? tStartDt.getFullYear() : (now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1);
+  let prevMonth = -1;
+  let subjColIdx = 0;
+  let dataStartRow = 2;
+  const colToIso = new Map();
+
+  const inferYearForMonth = mo => {
+    if (prevMonth > 0 && mo < prevMonth) return activeYear + 1;
+    if (prevMonth < 0) {
+      if (tStartDt && tEndDt && tStartDt.getFullYear() !== tEndDt.getFullYear()) {
+        return mo >= (tStartDt.getMonth() + 1) ? tStartDt.getFullYear() : tEndDt.getFullYear();
+      }
+      if (tStartDt) return tStartDt.getFullYear();
+      if (now.getMonth() >= 7) return mo <= 6 ? now.getFullYear() + 1 : now.getFullYear();
+      return mo >= 8 ? now.getFullYear() - 1 : now.getFullYear();
+    }
+    return activeYear;
+  };
+
+  const ddmmRe = /^(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?$/;
+  const row0HasDdmm = row0.some(([, txt]) => ddmmRe.test(String(txt || "").trim()));
+  if (row0HasDdmm) {
+    dataStartRow = 1;
+    let cIdx = 0;
+    for (const [attrs, txt] of row0) {
+      const cs = Math.max(1, Math.min(62, Number((attrs.match(/\bcolspan\s*=\s*['"]?(\d+)/i) || [])[1] || 1)));
+      if (txt.toLowerCase().includes("предмет")) subjColIdx = cIdx;
+      const fm = String(txt || "").trim().match(ddmmRe);
+      if (fm) {
+        const mo = Number(fm[2]);
+        const yrRaw = fm[3] ? Number(fm[3]) : null;
+        const yr = yrRaw !== null ? (yrRaw < 100 ? 2000 + yrRaw : yrRaw) : inferYearForMonth(mo);
+        activeYear = yr;
+        prevMonth = mo;
+        const isoStr = validIso(yr, mo, Number(fm[1]));
+        if (isoStr) colToIso.set(cIdx, isoStr);
+      }
+      cIdx += cs;
+    }
+  } else {
+    if (rows.length < 3 || !row1.length) return [];
+    let colCursor = 0, subCursor = 0;
+    for (const [attrs, txt] of row0) {
+      const cs = Math.max(1, Math.min(62, Number((attrs.match(/\bcolspan\s*=\s*['"]?(\d+)/i) || [])[1] || 1)));
+      const rs = Math.max(1, Math.min(4, Number((attrs.match(/\browspan\s*=\s*['"]?(\d+)/i) || [])[1] || 1)));
+      if (txt.toLowerCase().includes("предмет")) subjColIdx = colCursor;
+      const mNum = sgoParseRuMonthNum(txt);
+      const expYear = Number((txt.match(/\b(20\d{2})\b/) || [])[1] || 0);
+      if (rs <= 1) {
+        let monthForSpan = null;
+        if (mNum !== null) {
+          activeYear = expYear || inferYearForMonth(mNum);
+          prevMonth = mNum;
+          monthForSpan = mNum;
+        }
+        for (let k = 0; k < cs; k++) {
+          const subTxt = String(row1[subCursor]?.[1] || "").trim();
+          subCursor++;
+          const absCol = colCursor + k;
+          const fm = subTxt.match(ddmmRe);
+          if (fm) {
+            const mo = Number(fm[2]);
+            const yrRaw = fm[3] ? Number(fm[3]) : null;
+            const yr = yrRaw !== null ? (yrRaw < 100 ? 2000 + yrRaw : yrRaw) : inferYearForMonth(mo);
+            activeYear = yr;
+            prevMonth = mo;
+            const isoStr = validIso(yr, mo, Number(fm[1]));
+            if (isoStr) colToIso.set(absCol, isoStr);
+          } else if (monthForSpan !== null && /^\d{1,2}$/.test(subTxt)) {
+            const isoStr = validIso(activeYear, monthForSpan, Number(subTxt));
+            if (isoStr) colToIso.set(absCol, isoStr);
+          }
+        }
+      }
+      colCursor += cs;
+    }
+  }
+  if (!colToIso.size) return [];
+
+  const out = [];
+  for (let rIdx = dataStartRow; rIdx < rows.length; rIdx++) {
+    const rawTds = [...rows[rIdx].matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/gi)].map(m => [m[1], sgoCleanCell(m[2])]);
+    if (rawTds.length <= subjColIdx) continue;
+    const expanded = [];
+    for (const [attrs, txt] of rawTds) {
+      const cs = Math.max(1, Math.min(32, Number((attrs.match(/\bcolspan\s*=\s*['"]?(\d+)/i) || [])[1] || 1)));
+      for (let c = 0; c < cs; c++) expanded.push([attrs, txt]);
+    }
+    const subjName = String(expanded[subjColIdx]?.[1] || "").trim();
+    if (!subjName || /^предмет$/i.test(subjName) || sgoIsTotalRowLabel(subjName)) continue;
+    for (const [colIdx, dateIso] of colToIso.entries()) {
+      const cell = expanded[colIdx];
+      if (!cell || /cell-num-2/i.test(cell[0])) continue;
+      const normTxt = sgoNormalizeOfficialCell(cell[1]);
+      if (normTxt) out.push({ subject: subjName, dateIso, text: normTxt });
+    }
+  }
+  return out;
+}
+
 function sgoParseDiaryObject(j) {
   if (!j || typeof j !== "object") return { termName: "", className: "", days: [], inlineOverdues: [] };
   const inlineOverdues = (j.pastMandatory || []).map((o, i) => sgoParseOverdueObj(o, i)).filter(Boolean);
@@ -4690,10 +4948,7 @@ function sgoParseDiaryObject(j) {
     (dj.lessons || []).forEach((lj, li) => {
       const subj = String(lj.subjectName || lj.subject || "").trim();
       if (!subj) return;
-      const attRaw = lj.attendance;
-      const att = !attRaw ? "" : typeof attRaw === "object"
-        ? String(attRaw.abbr || attRaw.code || attRaw.name || "").trim()
-        : (String(attRaw).trim() === "0" || String(attRaw).trim() === "null" ? "" : String(attRaw).trim());
+      const att = sgoParseLessonAttendance(lj);
       const assigns = (lj.assignments || []).map(aj => sgoParseAssignObj(aj, dIso));
       list.push({
         number: Number(lj.number ?? li + 1),
@@ -4753,7 +5008,7 @@ async function sgoTryFullSync(username, password, schoolId, onProgress) {
       })
     }, {
       maxAttempts: 2,
-      timeouts: [13000, 17000],
+      timeouts: [18000, 22000],
       onProgress
     });
   } catch (e) {
@@ -4792,17 +5047,63 @@ async function sgoTryFullSync(username, password, schoolId, onProgress) {
 
   const officialSubjects = j.officialHtml ? sgoParseOfficialHtml(j.officialHtml) : [];
   const officialOverallGpa = j.officialHtml ? sgoParseOfficialOverallGpa(j.officialHtml) : null;
+  const officialCells = j.officialHtml ? sgoParseOfficialCells(j.officialHtml, j.termStart || "", j.termEnd || "") : [];
   const bulk = sgoParseDiaryObject(j.diaryJson);
   const merged = new Map();
   for (const d of bulk.days) merged.set(d.dateIso, d);
+  let termName = j.officialTermName || bulk.termName || "";
+  let className = bulk.className || "";
+  const extraInlineOverdues = [...bulk.inlineOverdues];
+
+  // Защита от пустых предметов / урезанного 1-недельного ответа poo.susu.ru (например в понедельник):
+  // если дней нет или диапазон <= 10 дней — догружаем прошлые недели семестра по живой сессии.
+  let spanDays = 0;
+  const initSorted = [...merged.values()].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+  if (initSorted.length >= 2) {
+    spanDays = Math.round((parseIso(initSorted[initSorted.length - 1].dateIso) - parseIso(initSorted[0].dateIso)) / 86400000);
+  }
+  const hasAnyLesson = initSorted.some(d => (d.lessons || []).length > 0);
+  if ((!hasAnyLesson || spanDays <= 10) && sgoSession.at && sgoSession.studentId > 0 && sgoSession.yearId > 0) {
+    if (onProgress) onProgress("Догружаем расписание и оценки по неделям…");
+    const mon = mondayOf(new Date());
+    const nowDt = new Date();
+    const fallFallback = (nowDt.getMonth() >= 8) ? `${nowDt.getFullYear()}-09-01`
+      : (nowDt.getMonth() === 0 && nowDt.getDate() <= 15 ? `${nowDt.getFullYear() - 1}-09-01` : `${nowDt.getFullYear()}-01-01`);
+    const tStartStr = j.termStart || fallFallback;
+    const tStartDt = parseIso(tStartStr);
+    let emptyStreak = 0;
+    for (let wOff = 1; wOff >= -18; wOff--) {
+      const ws = new Date(mon); ws.setDate(mon.getDate() + wOff * 7);
+      if (ws < new Date(tStartDt.getTime() - 6 * 86400000)) break;
+      const we = new Date(ws); we.setDate(ws.getDate() + 6);
+      try {
+        const wr = await sgoFetchDiaryRange(iso(ws), iso(we));
+        if (!termName && wr.termName) termName = wr.termName;
+        if (!className && wr.className) className = wr.className;
+        const gotLessons = wr.days.some(d => (d.lessons || []).length > 0);
+        for (const d of wr.days) merged.set(d.dateIso, d);
+        extraInlineOverdues.push(...wr.inlineOverdues);
+        emptyStreak = gotLessons ? 0 : emptyStreak + 1;
+        if (emptyStreak >= 4 && merged.size > 0) break;
+      } catch (_) {}
+    }
+  }
+
   const rawOverdues = new Map();
   const extraOv = Array.isArray(j.overduesJson) ? j.overduesJson.map((o, i) => sgoParseOverdueObj(o, i)).filter(Boolean) : [];
-  for (const o of [...bulk.inlineOverdues, ...extraOv]) {
+  for (const o of [...extraInlineOverdues, ...extraOv]) {
     const k = o.id > 0 ? `id:${o.id}` : `${o.subject.toLowerCase()}|${o.dueDateIso}|${o.title}`;
     if (!rawOverdues.has(k)) rawOverdues.set(k, o);
   }
   const days = [...merged.values()].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
   const overdues = [...rawOverdues.values()];
+
+  // Если сервер вернул абсолютно пустой ответ (ни предметов в отчёте, ни уроков в дневнике, ни долгов) —
+  // возвращаем null, чтобы вход переключился на классический канал, а обновление не затёрло сохранённые оценки!
+  const finalHasLessons = days.some(d => (d.lessons || []).length > 0);
+  if (!finalHasLessons && !officialSubjects.length && !overdues.length) {
+    return null;
+  }
 
   // Батчевая загрузка весов за 1 запрос вместо 30!
   const cache = sgoLoadWeightCache();
@@ -4860,11 +5161,11 @@ async function sgoTryFullSync(username, password, schoolId, onProgress) {
   const classSubjectGpas = (j.classSubjectGpas && typeof j.classSubjectGpas === "object") ? j.classSubjectGpas : {};
 
   return {
-    syncVersion: 4,
+    syncVersion: 5,
     isDemo: false,
     studentName: sgoSession.studentName || "Студент",
-    className: bulk.className || "",
-    termName: j.officialTermName || bulk.termName || "Текущий период",
+    className: className || "",
+    termName: termName || "Текущий период",
     schoolName: sgoSession.schoolName,
     updatedAt: Date.now(),
     days,
@@ -4873,9 +5174,64 @@ async function sgoTryFullSync(username, password, schoolId, onProgress) {
     mails,
     officialSubjects,
     officialOverallGpa,
+    officialCells,
     classOverallGpa,
     classSubjectGpas
   };
+}
+
+let sgoOfficialBgBusy = false;
+async function sgoHydrateOfficialReportBg() {
+  if (sgoOfficialBgBusy) return;
+  if (!state.sgoSnap || state.sgoSnap.isDemo) return;
+  if (Array.isArray(state.sgoSnap.officialCells) && state.sgoSnap.officialCells.length > 0) return;
+  if (!sgoSession.at || sgoSession.studentId <= 0 || sgoSession.yearId <= 0) return;
+  const proxy = getSgoProxyUrl();
+  if (!proxy) return;
+  sgoOfficialBgBusy = true;
+  const reqAt = sgoSession.at;
+  const reqSid = sgoSession.studentId;
+  const targetSnap = state.sgoSnap;
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 20000) : null;
+  try {
+    const r = await fetch(`${proxy}/sgo/official-report`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      signal: ctrl ? ctrl.signal : undefined,
+      body: JSON.stringify({
+        cookies: sgoSession.cookies, at: sgoSession.at, ver: sgoSession.ver,
+        studentId: sgoSession.studentId, yearId: sgoSession.yearId,
+        schoolName: sgoSession.schoolName, schoolFullName: sgoSession.schoolFullName,
+        serverDateFormat: sgoSession.serverDateFormat, serverVersion: sgoSession.serverVersion,
+        pclid: sgoSession.pclid || ""
+      })
+    });
+    const j = r.ok ? await r.json().catch(() => null) : null;
+    // Проверяем, что пользователь не вышел и не переключился на другой аккаунт/снимок за время запроса
+    if (sgoSession.at !== reqAt || sgoSession.studentId !== reqSid || state.sgoSnap !== targetSnap) return;
+    if (j && j.ok && j.officialHtml && state.sgoSnap && !state.sgoSnap.isDemo) {
+      if (j.cookies && typeof j.cookies === "object") sgoSession.cookies = Object.assign({}, sgoSession.cookies, j.cookies);
+      if (j.pclid) sgoSession.pclid = j.pclid;
+      if (j.termStart) sgoSession.termStart = j.termStart;
+      const offSubjs = sgoParseOfficialHtml(j.officialHtml);
+      const offGpa = sgoParseOfficialOverallGpa(j.officialHtml);
+      const offCells = sgoParseOfficialCells(j.officialHtml, j.termStart || sgoSession.termStart || "", j.termEnd || "");
+      if (offSubjs.length) state.sgoSnap.officialSubjects = offSubjs;
+      if (offGpa !== null) state.sgoSnap.officialOverallGpa = offGpa;
+      if (offCells.length) state.sgoSnap.officialCells = offCells;
+      if (j.officialTermName && (!state.sgoSnap.termName || state.sgoSnap.termName === "Текущий период")) {
+        state.sgoSnap.termName = j.officialTermName;
+      }
+      state.sgoSnap.syncVersion = 5;
+      try { localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(state.sgoSnap)); } catch (_) {}
+      if (state.section === 1) render({ animate: false, keepScroll: true });
+    }
+  } catch (_) {
+  } finally {
+    if (timer) clearTimeout(timer);
+    sgoOfficialBgBusy = false;
+  }
 }
 
 function sgoIsTotalRowLabel(s) {
@@ -5145,54 +5501,8 @@ async function sgoFetchDiaryRange(startIso, endIso) {
   const r = await sgoRequest(`/webapi/student/diary?${qs}`);
   if (r.code === 401) throw new Error("Сессия истекла — войдите снова");
   if (r.code !== 200 || !r.body) return { termName: "", className: "", days: [], inlineOverdues: [] };
-  const j = JSON.parse(r.body);
-  const inlineOverdues = (j.pastMandatory || []).map((o, i) => sgoParseOverdueObj(o, i)).filter(Boolean);
-  const byIso = new Map();
-  for (const dj of (j.weekDays || [])) {
-    const dIso = sgoCleanIso(dj.date);
-    if (!dIso) continue;
-    if (!byIso.has(dIso)) byIso.set(dIso, []);
-    const list = byIso.get(dIso);
-    (dj.lessons || []).forEach((lj, li) => {
-      const subj = String(lj.subjectName || lj.subject || "").trim();
-      if (!subj) return;
-      const attRaw = lj.attendance;
-      const att = !attRaw ? "" : typeof attRaw === "object"
-        ? String(attRaw.abbr || attRaw.code || attRaw.name || "").trim()
-        : (String(attRaw).trim() === "0" || String(attRaw).trim() === "null" ? "" : String(attRaw).trim());
-      const assigns = (lj.assignments || []).map(aj => sgoParseAssignObj(aj, dIso));
-      list.push({
-        number: Number(lj.number ?? li + 1),
-        subject: subj,
-        startTime: String(lj.startTime || "").slice(0, 5),
-        endTime: String(lj.endTime || "").slice(0, 5),
-        room: lj.room && lj.room !== "null" ? String(lj.room).trim() : "",
-        attendance: att,
-        assignments: assigns
-      });
-    });
-  }
-  for (const aj of (j.laAssigns || [])) {
-    const subj = String(aj.subjectName || aj.subject || "").trim();
-    const due = sgoCleanIso(aj.dueDate || aj.date);
-    if (!subj || !due) continue;
-    const parsedA = sgoParseAssignObj(aj, due);
-    if (parsedA.markText || parsedA.isDuty) {
-      if (!byIso.has(due)) byIso.set(due, []);
-      const list = byIso.get(due);
-      const ex = list.find(l => l.subject.toLowerCase() === subj.toLowerCase());
-      if (ex) {
-        if (!ex.assignments.some(a => a.id > 0 && a.id === parsedA.id)) ex.assignments.push(parsedA);
-      } else {
-        list.push({ number: 0, subject: subj, startTime: "", endTime: "", room: "", attendance: "", assignments: [parsedA] });
-      }
-    }
-  }
-  const days = [...byIso.entries()].map(([dateIso, ls]) => ({
-    dateIso,
-    lessons: ls.sort((a, b) => a.number - b.number)
-  })).sort((a, b) => a.dateIso.localeCompare(b.dateIso));
-  return { termName: String(j.termName || "").trim(), className: String(j.className || "").trim(), days, inlineOverdues };
+  const j = sgoSafeJson(r.body);
+  return sgoParseDiaryObject(j);
 }
 
 async function sgoFetchOfficialReport() {
@@ -5314,7 +5624,8 @@ async function sgoFetchOfficialReport() {
       termEnd: pEnd,
       termName: termTitle,
       subjects: sgoParseOfficialHtml(fr.body),
-      overallGpa: sgoParseOfficialOverallGpa(fr.body)
+      overallGpa: sgoParseOfficialOverallGpa(fr.body),
+      cells: sgoParseOfficialCells(fr.body, pStart, pEnd)
     };
   } catch (_) {
     return null;
@@ -5508,7 +5819,7 @@ async function sgoLoadFullSnapshot(schoolId, onProgress) {
   } catch (_) {}
 
   return {
-    syncVersion: 4,
+    syncVersion: 5,
     isDemo: false,
     studentName: sgoSession.studentName || "Студент",
     className,
@@ -5521,6 +5832,7 @@ async function sgoLoadFullSnapshot(schoolId, onProgress) {
     mails,
     officialSubjects: official?.subjects || [],
     officialOverallGpa: official?.overallGpa ?? null,
+    officialCells: official?.cells || [],
     classOverallGpa,
     classSubjectGpas
   };
@@ -5541,7 +5853,12 @@ function sgoMakeDemoSnapshot() {
       { dateIso: d(-7), lessons: [
         { number: 1, subject: "Математика", startTime: "08:30", endTime: "10:05", room: "205", attendance: "", assignments: [{ id: 101, typeId: 4, typeName: "Контрольная работа", typeAbbr: "К", title: "Пределы и производные", dueDateIso: d(-7), markText: "5", numericMark: 5, isDuty: false, weight: 30, comment: "Отличное решение" }] },
         { number: 2, subject: "Информатика", startTime: "10:25", endTime: "12:00", room: "301", attendance: "", assignments: [{ id: 102, typeId: 1, typeName: "Практическая работа", typeAbbr: "ПР", title: "Алгоритмы сортировки", dueDateIso: d(-7), markText: "5", numericMark: 5, isDuty: false, weight: 20, comment: "" }] },
-        { number: 3, subject: "Физика", startTime: "12:30", endTime: "14:05", room: "210", attendance: "", assignments: [{ id: 103, typeId: 6, typeName: "Лабораторная работа", typeAbbr: "Л", title: "Закон Ома для полной цепи", dueDateIso: d(-7), markText: "4", numericMark: 4, isDuty: false, weight: 20, comment: "" }] }
+        { number: 3, subject: "Физика", startTime: "12:30", endTime: "14:05", room: "210", attendance: "ОП", assignments: [{ id: 103, typeId: 6, typeName: "Лабораторная работа", typeAbbr: "Л", title: "Закон Ома для полной цепи", dueDateIso: d(-7), markText: "4", numericMark: 4, isDuty: false, weight: 20, comment: "" }] }
+      ]},
+      { dateIso: d(-4), lessons: [
+        { number: 1, subject: "История", startTime: "08:30", endTime: "10:05", room: "108", attendance: "УП", assignments: [] },
+        { number: 2, subject: "Русский язык", startTime: "10:25", endTime: "12:00", room: "114", attendance: "НП", assignments: [] },
+        { number: 3, subject: "Физика", startTime: "12:30", endTime: "14:05", room: "210", attendance: "ОТ", assignments: [] }
       ]},
       { dateIso: d(0), lessons: [
         { number: 1, subject: "Математика", startTime: "08:30", endTime: "10:05", room: "205", attendance: "", assignments: [
@@ -5591,22 +5908,51 @@ function sgoComputeModel(snap) {
   const todayIso = iso(new Date());
   const allMarks = [];
   const seenIds = new Set();
+  const diaryAttCounts = new Map();
+  const normKey = s => sgoNormBenchSubj(s);
   for (const d of (snap.days || [])) {
     for (const l of (d.lessons || [])) {
-      if (l.attendance) {
-        allMarks.push({ id: 0, subject: l.subject, dateIso: d.dateIso, markText: l.attendance, numericMark: null, weight: 0, typeName: "Посещаемость", typeAbbr: l.attendance, title: "Отметка посещаемости", comment: "", isDuty: false });
+      const attNorm = sgoNormalizeAttCode(l.attendance);
+      if (attNorm) {
+        const ak = `${normKey(l.subject)}|${d.dateIso}|${attNorm}`;
+        diaryAttCounts.set(ak, (diaryAttCounts.get(ak) || 0) + 1);
+        allMarks.push({ id: 0, subject: l.subject, dateIso: d.dateIso, markText: attNorm, numericMark: null, weight: 0, typeName: "Посещаемость", typeAbbr: attNorm, title: "Отметка посещаемости", comment: "", isDuty: false });
       }
       for (const a of (l.assignments || [])) {
-        const mt = (a.markText && String(a.markText).trim()) || (a.isDuty ? "•" : null);
-        if (!mt) continue;
+        const rawMt = (a.markText && String(a.markText).trim()) || (a.isDuty ? "•" : null);
+        if (!rawMt) continue;
+        const mt = (a.numericMark === null || a.numericMark === undefined) ? (sgoNormalizeAttCode(rawMt) || rawMt) : rawMt;
         if (a.id > 0 && seenIds.has(a.id)) continue;
         if (a.id > 0) seenIds.add(a.id);
+        if ((a.numericMark === null || a.numericMark === undefined) && SGO_ATT_CODES.has(mt)) {
+          const ak = `${normKey(l.subject)}|${a.dueDateIso || d.dateIso}|${mt}`;
+          diaryAttCounts.set(ak, (diaryAttCounts.get(ak) || 0) + 1);
+        }
         allMarks.push({
           id: a.id || 0, subject: l.subject, dateIso: a.dueDateIso || d.dateIso,
           markText: mt, numericMark: a.numericMark ?? null, weight: a.weight >= 0 ? a.weight : 10,
           typeName: a.typeName || "Работа", typeAbbr: a.typeAbbr || "Р", title: a.title || "", comment: a.comment || "", isDuty: !!a.isDuty
         });
       }
+    }
+  }
+  // Подмешиваем официальные коды посещаемости (ОТ / ОП / УП / НП / Б / ОСВ) из отчёта studenttotal
+  // с мультимножественной дедупликацией (2 пары с «ОТ ОТ» в один день считаются обе).
+  const usedAttCounts = new Map();
+  for (const cell of (snap.officialCells || [])) {
+    if (!cell || !cell.subject || !cell.dateIso || !cell.text) continue;
+    const codes = sgoExtractAttTokens(cell.text);
+    const sk = normKey(cell.subject);
+    for (const code of codes) {
+      const ak = `${sk}|${cell.dateIso}|${code}`;
+      const haveDiary = diaryAttCounts.get(ak) || 0;
+      const used = usedAttCounts.get(ak) || 0;
+      usedAttCounts.set(ak, used + 1);
+      if (used < haveDiary) continue;
+      allMarks.push({
+        id: 0, subject: cell.subject, dateIso: cell.dateIso, markText: code, numericMark: null, weight: 0,
+        typeName: "Посещаемость", typeAbbr: code, title: "Отметка посещаемости (СГО)", comment: "", isDuty: false
+      });
     }
   }
   allMarks.sort((a, b) => b.dateIso.localeCompare(a.dateIso) || (b.id - a.id));
@@ -6133,8 +6479,18 @@ function renderSgoGrades(anim) {
   html += `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
       <span style="font-size:13px;font-weight:600;color:var(--text2)">Предметы</span>
       <span style="font-size:11.5px;color:var(--muted)">Нажмите для калькулятора</span>
-    </div>
-    <div class="sgo-ledger">`;
+    </div>`;
+
+  if (!subjects.length) {
+    html += `<div class="panel" style="text-align:center;padding:22px 16px">
+      <div style="font-size:14px;font-weight:600;margin-bottom:6px">Предметы не загрузились</div>
+      <div style="font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:14px">Сервер poo.susu.ru вернул пустой список (часто бывает при перегрузке или в начале новой недели). Нажмите кнопку ниже — мы перезагрузим оценки.</div>
+      ${!snap.isDemo ? `<button type="button" class="btn-primary" id="sgoEmptyRefreshBtn" style="margin:0">${IC.refresh} Обновить оценки</button>` : ""}
+    </div></div>`;
+    return html;
+  }
+
+  html += `<div class="sgo-ledger">`;
 
   for (const s of subjects) {
     const a = s.weightedAvg;
@@ -6186,12 +6542,26 @@ function renderSgoDiary(anim) {
     return html;
   }
 
+  // Карта кодов посещаемости (ОТ/ОП/УП/НП/Б) из официального отчёта для показа прямо в дневнике
+  const attBySubjDate = new Map();
+  for (const oc of (snap.officialCells || [])) {
+    if (!oc || !oc.subject || !oc.dateIso || !oc.text) continue;
+    const codes = sgoExtractAttTokens(oc.text);
+    if (!codes.length) continue;
+    const k = `${sgoNormBenchSubj(oc.subject)}|${oc.dateIso}`;
+    const prev = attBySubjDate.get(k) || [];
+    for (const c of codes) if (!prev.includes(c)) prev.push(c);
+    attBySubjDate.set(k, prev);
+  }
+
   for (const d of weekDays) {
     const dt = parseIso(d.dateIso);
     html += `<div style="font-size:14px;font-weight:600;margin:10px 0 8px;color:var(--text2)">${WDAYS[dt.getDay()]}, ${dt.getDate()} ${MONTHS[dt.getMonth()]}</div>`;
     for (const l of (d.lessons || [])) {
       const tRng = l.startTime && l.endTime ? `${l.startTime}–${l.endTime}` : "";
       const meta = [tRng, l.room ? `каб. ${l.room}` : ""].filter(Boolean).join(" · ");
+      const resolvedAtt = sgoNormalizeAttCode(l.attendance) || (attBySubjDate.get(`${sgoNormBenchSubj(l.subject)}|${d.dateIso}`) || []).join(" ");
+      const attFirst = resolvedAtt.split(/\s+/)[0] || "";
       html += `<div class="panel" style="padding:12px 13px;margin-bottom:9px">
         <div style="display:flex;align-items:center;gap:10px">
           <div class="badge" style="width:30px;height:30px;font-size:13px">${l.number || "•"}</div>
@@ -6199,7 +6569,7 @@ function renderSgoDiary(anim) {
             <div style="font-size:14px;font-weight:600">${esc(l.subject)}</div>
             ${meta ? `<div style="font-size:11.5px;color:var(--muted);margin-top:2px">${esc(meta)}</div>` : ""}
           </div>
-          ${l.attendance ? `<span class="sgo-mark gn">${esc(l.attendance)}</span>` : ""}
+          ${resolvedAtt ? `<span class="sgo-mark ${sgoAttClass(attFirst)}">${esc(resolvedAtt)}</span>` : ""}
         </div>
         ${(l.assignments || []).map(a => `<div class="sgo-assign-row" data-assignid="${a.id || 0}" data-assignsubj="${esc(l.subject)}" data-assigntitle="${esc(a.title || a.typeName)}">
           <span class="pill" style="padding:3px 7px;font-size:10.5px">${esc(a.typeAbbr || "Р")}</span>
@@ -6335,6 +6705,148 @@ function sgoRenderFixedTable(colWidths, theadHtml, tbodyHtml, showScrollHint) {
   </div>`;
 }
 
+function sgoBuildMergedCells(snap, model, includeAttendance, cutoffIso = "", maxIso = "") {
+  const cellMap = new Map();
+  const dateSet = new Set();
+  const inRange = dIso => {
+    if (!dIso || dIso.length < 10) return false;
+    if (cutoffIso && dIso < cutoffIso) return false;
+    if (maxIso && dIso > maxIso) return false;
+    return true;
+  };
+  for (const oc of (snap.officialCells || [])) {
+    if (!oc || !oc.subject || !inRange(oc.dateIso) || !oc.text) continue;
+    const sk = sgoNormBenchSubj(oc.subject);
+    if (!sk) continue;
+    const rawToks = String(oc.text).split(/\s+/).filter(Boolean).map(t => (t === "." || t === "·") ? "•" : t);
+    const toks = includeAttendance ? rawToks : rawToks.filter(t => !SGO_ATT_CODES.has(t.toUpperCase()));
+    if (!toks.length) continue;
+    const key = `${sk}|${oc.dateIso}`;
+    if (!cellMap.has(key)) cellMap.set(key, []);
+    cellMap.get(key).push(...toks);
+    dateSet.add(oc.dateIso);
+  }
+  const dBuckets = new Map();
+  for (const m of (model.allMarks || [])) {
+    if (!inRange(m.dateIso)) continue;
+    const sk = sgoNormBenchSubj(m.subject);
+    if (!sk) continue;
+    const up = String(m.markText || "").trim().toUpperCase();
+    let tok = "";
+    if (m.numericMark !== null && m.numericMark !== undefined) tok = String(m.numericMark);
+    else if (m.isDuty || m.markText === "•" || m.markText === ".") tok = "•";
+    else if (includeAttendance && SGO_ATT_CODES.has(up)) tok = up;
+    else continue;
+    const key = `${sk}|${m.dateIso}`;
+    if (!dBuckets.has(key)) dBuckets.set(key, []);
+    dBuckets.get(key).push(tok);
+  }
+  for (const [key, dToks] of dBuckets.entries()) {
+    const dIso = key.split("|")[1];
+    if (!cellMap.has(key)) cellMap.set(key, []);
+    const existing = cellMap.get(key);
+    const counts = new Map();
+    for (const t of existing) counts.set(t, (counts.get(t) || 0) + 1);
+    const seen = new Map();
+    for (const t of dToks) {
+      const have = counts.get(t) || 0;
+      const cur = seen.get(t) || 0;
+      if (cur < have) seen.set(t, cur + 1);
+      else { existing.push(t); dateSet.add(dIso); }
+    }
+  }
+  return { cellMap, datesIso: [...dateSet].sort() };
+}
+
+function sgoDateCellColorCls(toks) {
+  if (!toks || !toks.length) return "";
+  const first = String(toks[0] || "").toUpperCase();
+  if (SGO_ATT_CODES.has(first)) return sgoAttClass(first);
+  if (first === "•") return "g2-txt";
+  if (/^[1-5]$/.test(first)) return `${sgoGradeCls(Number(first))}-txt`;
+  return "";
+}
+
+function sgoBuildDateMatrixHtml(snap, model, subjects, cellMap, datesIso, includeAttendance, cutoffIso, absList = []) {
+  const parsed = datesIso.map(dIso => ({ iso: dIso, dt: parseIso(dIso) })).filter(x => !Number.isNaN(x.dt.getTime()));
+  const monthGroups = [];
+  for (const item of parsed) {
+    const lbl = SGO_MONTHS_FULL[item.dt.getMonth()] || "";
+    const yr = item.dt.getFullYear();
+    const last = monthGroups[monthGroups.length - 1];
+    if (last && last.label === lbl && last.year === yr) last.items.push(item);
+    else monthGroups.push({ label: lbl, year: yr, items: [item] });
+  }
+  const attCols = includeAttendance ? ["ОТ", "ОП", "УП", "НП", "Б"] : [];
+  const colWidths = [138, ...parsed.map(() => 34), 52, ...attCols.map(() => 32), 42];
+  const thead = `<tr>
+      <th class="subj-col" rowspan="2">Предмет</th>
+      ${monthGroups.map(g => `<th colspan="${g.items.length}">${esc(g.items.length === 1 ? g.label.slice(0, 3) : g.label)}</th>`).join("")}
+      <th rowspan="2">Ср.<br>балл</th>
+      ${includeAttendance ? `<th colspan="${attCols.length}">Посещаемость</th>` : ""}
+      <th rowspan="2">Итог</th>
+    </tr>
+    <tr>
+      ${parsed.map(p => `<th>${p.dt.getDate()}</th>`).join("")}
+      ${attCols.map(c => `<th class="${sgoAttClass(c)}">${c}</th>`).join("")}
+    </tr>`;
+
+  const norm = s => sgoNormBenchSubj(s);
+  let totOt = 0, totOp = 0, totUp = 0, totNp = 0, totB = 0;
+  const rowsHtml = subjects.map(s => {
+    const sk = norm(s.subject);
+    const marks = (cutoffIso ? s.marks.filter(m => m.dateIso >= cutoffIso) : s.marks).filter(m => m.numericMark !== null);
+    const avg = cutoffIso ? sgoWeightedAvgOf(marks) : s.weightedAvg;
+    const avgStr = sgoFmtRuAvg(avg);
+    const avgCls = avg !== null ? `${sgoGradeCls(avg)}-txt` : "";
+    const dateTds = parsed.map(p => {
+      const toks = cellMap.get(`${sk}|${p.iso}`) || [];
+      const txt = toks.join(" ");
+      const cls = sgoDateCellColorCls(toks);
+      return `<td class="num-col ${cls}" style="${txt ? "font-weight:700" : ""}${txt.length >= 4 ? ";font-size:10.5px" : ""}">${esc(txt)}</td>`;
+    }).join("");
+
+    let attTds = "";
+    if (includeAttendance) {
+      let cOt = 0, cOp = 0, cUp = 0, cNp = 0, cB = 0;
+      for (const a of absList) {
+        if (norm(a.subject) !== sk) continue;
+        const up = String(a.markText || "").toUpperCase();
+        if (up === "ОТ" || up === "О") cOt++;
+        else if (up === "ОП") cOp++;
+        else if (up === "УП" || up === "У") cUp++;
+        else if (up === "НП" || up === "Н") cNp++;
+        else if (up === "Б") cB++;
+      }
+      totOt += cOt; totOp += cOp; totUp += cUp; totNp += cNp; totB += cB;
+      attTds = [["ОТ", cOt], ["ОП", cOp], ["УП", cUp], ["НП", cNp], ["Б", cB]].map(([code, cnt]) =>
+        `<td class="num-col ${cnt ? sgoAttClass(code) : ""}" style="${cnt ? "font-weight:700" : ""}">${cnt || ""}</td>`
+      ).join("");
+    }
+    return `<tr data-sgosubj="${esc(s.subject)}">
+      <td class="subj-col">${esc(s.subject)}</td>
+      ${dateTds}
+      <td class="num-col ${avgCls}" style="font-weight:700">${esc(avgStr)}</td>
+      ${attTds}
+      <td class="num-col" style="font-weight:700">${esc(s.termMark || "")}</td>
+    </tr>`;
+  });
+
+  const periodMarks = cutoffIso ? model.allMarks.filter(m => m.numericMark !== null && m.dateIso >= cutoffIso) : model.allMarks.filter(m => m.numericMark !== null);
+  const overallAvg = cutoffIso ? sgoWeightedAvgOf(periodMarks) : model.gpa;
+  const totalTds = [
+    `<td class="subj-col">Итого</td>`,
+    parsed.length ? `<td colspan="${parsed.length}" style="font-size:11px;color:var(--muted)">Дат: ${parsed.length}</td>` : "",
+    `<td class="num-col">${esc(sgoFmtRuAvg(overallAvg))}</td>`,
+    ...(includeAttendance ? [["ОТ", totOt], ["ОП", totOp], ["УП", totUp], ["НП", totNp], ["Б", totB]].map(([code, cnt]) =>
+      `<td class="num-col ${cnt ? sgoAttClass(code) : ""}">${cnt || ""}</td>`
+    ) : []),
+    `<td></td>`
+  ].join("");
+
+  return sgoRenderFixedTable(colWidths, thead, `${rowsHtml.join("")}<tr class="total-row">${totalTds}</tr>`, true);
+}
+
 function buildSgoParentLetterReport(snap, model) {
   const monIso = state.sgoReportWeek || iso(mondayOf(new Date()));
   const monDt = parseIso(monIso);
@@ -6347,44 +6859,8 @@ function buildSgoParentLetterReport(snap, model) {
   const sunIso = iso(sunDt);
   const periodRangeTxt = `${sgoFmtDotDate(monIso)} - ${sgoFmtDotDate(sunIso)}`;
   const subjects = sgoOrderedSubjects(snap, model);
-  const norm = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
-
-  // Собираем оценки и пропуски за выбранную неделю по (предмет, дата)
-  const weekMarksMap = new Map();
+  const { cellMap: weekMarksMap } = sgoBuildMergedCells(snap, model, true, monIso, weekDates[5].iso);
   const weekAbsences = [];
-  const absCodes = new Set(["Н", "У", "Б", "О", "ОТ", "ОП", "УП", "НП", "ОСВ"]);
-  const seenWeekAssignIds = new Set();
-  const addCell = (subjNorm, dIso, token) => {
-    const key = `${subjNorm}|${dIso}`;
-    if (!weekMarksMap.has(key)) weekMarksMap.set(key, []);
-    weekMarksMap.get(key).push(token);
-  };
-  for (const d of sgoAllSnapDays(snap)) {
-    if (d.dateIso < monIso || d.dateIso > weekDates[5].iso) continue;
-    for (const l of (d.lessons || [])) {
-      const sn = norm(l.subject);
-      if (l.attendance && absCodes.has(String(l.attendance).toUpperCase())) {
-        addCell(sn, d.dateIso, String(l.attendance).trim());
-        weekAbsences.push({ dateIso: d.dateIso, subject: l.subject, code: String(l.attendance).trim() });
-      }
-      for (const a of (l.assignments || [])) {
-        if (a.numericMark !== null && a.numericMark >= 1 && a.numericMark <= 5) {
-          if (a.id > 0 && seenWeekAssignIds.has(a.id)) continue;
-          if (a.id > 0) seenWeekAssignIds.add(a.id);
-          const targetDate = (a.dueDateIso && a.dueDateIso >= monIso && a.dueDateIso <= weekDates[5].iso) ? a.dueDateIso : d.dateIso;
-          addCell(sn, targetDate, String(a.numericMark));
-        }
-      }
-    }
-  }
-  for (const m of model.allMarks) {
-    if (m.dateIso < monIso || m.dateIso > weekDates[5].iso) continue;
-    if (m.numericMark !== null && m.numericMark >= 1 && m.numericMark <= 5) {
-      if (m.id > 0 && seenWeekAssignIds.has(m.id)) continue;
-      if (m.id > 0) seenWeekAssignIds.add(m.id);
-      addCell(norm(m.subject), m.dateIso, String(m.numericMark));
-    }
-  }
 
   let tot5 = 0, tot4 = 0, tot3 = 0, tot2 = 0;
   const rowsHtml = [];
@@ -6402,8 +6878,15 @@ function buildSgoParentLetterReport(snap, model) {
     const c2 = s.marks.filter(x => x.numericMark === 2).length;
     tot5 += c5; tot4 += c4; tot3 += c3; tot2 += c2;
     const avgStr = sgoFmtRuAvg(s.weightedAvg);
-    const sn = norm(s.subject);
-    const dayCells = weekDates.map(wd => (weekMarksMap.get(`${sn}|${wd.iso}`) || []).join(" "));
+    const sk = sgoNormBenchSubj(s.subject);
+    const dayCellToks = weekDates.map(wd => weekMarksMap.get(`${sk}|${wd.iso}`) || []);
+    dayCellToks.forEach((toks, idx) => {
+      for (const tok of toks) {
+        const up = tok.toUpperCase();
+        if (SGO_ATT_CODES.has(up)) weekAbsences.push({ dateIso: weekDates[idx].iso, subject: s.subject, code: up });
+      }
+    });
+    const dayCells = dayCellToks.map(t => t.join(" "));
 
     rowsHtml.push(`<tr>
       <td class="subj-col">${esc(s.subject)}</td>
@@ -6412,7 +6895,11 @@ function buildSgoParentLetterReport(snap, model) {
       <td class="num-col">${c3 || ""}</td>
       <td class="num-col">${c2 || ""}</td>
       <td class="num-col">${esc(avgStr)}</td>
-      ${dayCells.map(v => `<td class="num-col">${esc(v)}</td>`).join("")}
+      ${dayCellToks.map(toks => {
+        const v = toks.join(" ");
+        const cls = sgoDateCellColorCls(toks);
+        return `<td class="num-col ${cls}" style="${cls ? "font-weight:700" : ""}">${esc(v)}</td>`;
+      }).join("")}
     </tr>`);
 
     const weekPart = weekDates.map((wd, idx) => dayCells[idx] ? `${wd.dayNum}: ${dayCells[idx]}` : "").filter(Boolean).join(", ");
@@ -6447,16 +6934,17 @@ function buildSgoParentLetterReport(snap, model) {
       <td colspan="6"></td>
     </tr>`;
 
-  let html = sgoRenderFixedTable([138, 32, 32, 32, 32, 58, 32, 32, 32, 32, 32, 32], thead, tbody, true);
+  let html = sgoRenderFixedTable([138, 32, 32, 32, 32, 58, 34, 34, 34, 34, 34, 34], thead, tbody, true);
 
   if (weekAbsences.length) {
     const absRows = weekAbsences.map(a => `<tr>
       <td class="num-col">${esc(sgoFmtDotDate(a.dateIso))}</td>
       <td class="text-col">${esc(a.subject)}</td>
-      <td class="num-col">${esc(a.code)}</td>
+      <td class="num-col ${sgoAttClass(a.code)}" style="font-weight:700">${esc(a.code)}</td>
+      <td class="text-col" style="color:var(--muted)">${esc(sgoDecodeAtt(a.code))}</td>
     </tr>`).join("");
-    html += `<div class="sgo-rep-sec-title">Пропуски за неделю (${weekAbsences.length})</div>`;
-    html += sgoRenderFixedTable([68, 186, 62], `<tr><th>Дата</th><th>Предмет</th><th>Отметка</th></tr>`, absRows, false);
+    html += `<div class="sgo-rep-sec-title">Пропуски и опоздания за неделю (${weekAbsences.length})</div>`;
+    html += sgoRenderFixedTable([64, 126, 44, 126], `<tr><th>Дата</th><th>Предмет</th><th>Код</th><th>Причина</th></tr>`, absRows, true);
   }
   return { html, exportText: exportLines.join("\n") };
 }
@@ -6684,55 +7172,30 @@ function buildSgoStudentPerfReport(snap, model) {
   const cutoff = sgoPeriodCutoffIso(state.sgoReportPeriod);
   const periodTxt = sgoPeriodLabel(state.sgoReportPeriod);
   const subjects = sgoOrderedSubjects(snap, model);
+  const { cellMap, datesIso } = sgoBuildMergedCells(snap, model, false, cutoff);
+  const allPeriodMarks = (cutoff ? model.allMarks.filter(m => m.dateIso >= cutoff) : model.allMarks).filter(m => m.numericMark !== null);
+  const overallAvg = cutoff ? sgoWeightedAvgOf(allPeriodMarks) : model.gpa;
+
   const exportLines = [
     `ОТЧЕТ ОБ УСПЕВАЕМОСТИ УЧЕНИКА (${periodTxt})`,
     `${snap.studentName || "Студент"}${snap.className ? ` · ${snap.className}` : ""}`,
     ""
   ];
-  let tot5 = 0, tot4 = 0, tot3 = 0, tot2 = 0;
-  const allPeriodMarks = [];
+  for (const s of subjects) {
+    const sk = sgoNormBenchSubj(s.subject);
+    const ms = (cutoff ? s.marks.filter(m => m.dateIso >= cutoff) : s.marks).filter(m => m.numericMark !== null);
+    const avgStr = sgoFmtRuAvg(cutoff ? sgoWeightedAvgOf(ms) : s.weightedAvg);
+    const byDates = datesIso.map(dIso => {
+      const toks = cellMap.get(`${sk}|${dIso}`);
+      return toks && toks.length ? `${sgoFmtDotDate(dIso)}: ${toks.join(" ")}` : "";
+    }).filter(Boolean).join(", ");
+    if (byDates || avgStr) exportLines.push(`${s.subject} (ср. ${avgStr || "—"})${byDates ? ` — ${byDates}` : ""}`);
+  }
+  exportLines.push("", `Итого: ${allPeriodMarks.length} оц. | Ср. балл: ${sgoFmtRuAvg(overallAvg) || "—"}`);
 
-  const summaryRows = subjects.map(s => {
-    const marks = (cutoff ? s.marks.filter(m => m.dateIso >= cutoff) : s.marks).filter(m => m.numericMark !== null);
-    marks.forEach(m => allPeriodMarks.push(m));
-    const c5 = marks.filter(x => x.numericMark === 5).length;
-    const c4 = marks.filter(x => x.numericMark === 4).length;
-    const c3 = marks.filter(x => x.numericMark === 3).length;
-    const c2 = marks.filter(x => x.numericMark === 2).length;
-    tot5 += c5; tot4 += c4; tot3 += c3; tot2 += c2;
-    const avg = cutoff ? sgoWeightedAvgOf(marks) : s.weightedAvg;
-    const avgStr = sgoFmtRuAvg(avg);
-    if (marks.length) {
-      exportLines.push(`${s.subject} (ср. ${avgStr || "—"} · "5":${c5} "4":${c4} "3":${c3} "2":${c2})`);
-    }
-    return `<tr data-sgosubj="${esc(s.subject)}">
-      <td class="subj-col">${esc(s.subject)}</td>
-      <td class="num-col">${c5 || ""}</td>
-      <td class="num-col">${c4 || ""}</td>
-      <td class="num-col">${c3 || ""}</td>
-      <td class="num-col">${c2 || ""}</td>
-      <td class="num-col" style="font-weight:600">${esc(avgStr)}</td>
-    </tr>`;
-  });
-
-  const overallAvg = cutoff ? sgoWeightedAvgOf(allPeriodMarks) : model.gpa;
-  const overallStr = sgoFmtRuAvg(overallAvg);
-  exportLines.push("", `Итого: "5"-${tot5}, "4"-${tot4}, "3"-${tot3}, "2"-${tot2} | Ср. балл: ${overallStr || "—"}`);
-
-  let html = sgoRenderFixedTable(
-    [136, 32, 32, 32, 32, 60],
-    `<tr><th class="subj-col">Предмет</th><th>"5"</th><th>"4"</th><th>"3"</th><th>"2"</th><th>Ср. балл</th></tr>`,
-    `${summaryRows.join("")}
-    <tr class="total-row">
-      <td class="subj-col">Итого</td>
-      <td class="num-col">${tot5 || ""}</td>
-      <td class="num-col">${tot4 || ""}</td>
-      <td class="num-col">${tot3 || ""}</td>
-      <td class="num-col">${tot2 || ""}</td>
-      <td class="num-col">${esc(overallStr)}</td>
-    </tr>`,
-    false
-  );
+  let html = datesIso.length
+    ? sgoBuildDateMatrixHtml(snap, model, subjects, cellMap, datesIso, false, cutoff)
+    : `<div class="empty">За выбранный период оценок нет</div>`;
 
   allPeriodMarks.sort((a, b) => String(b.dateIso || "").localeCompare(String(a.dateIso || "")) || (b.id - a.id));
   if (allPeriodMarks.length) {
@@ -6753,8 +7216,6 @@ function buildSgoStudentPerfReport(snap, model) {
       detRows,
       true
     );
-  } else {
-    html += `<div class="empty">За выбранный период оценок нет</div>`;
   }
   return { html, exportText: exportLines.join("\n") };
 }
@@ -6767,61 +7228,40 @@ function buildSgoStudentPerfAttReport(snap, model) {
   const debtsList = cutoff ? model.debts.filter(d => !d.dueDateIso || d.dueDateIso >= cutoff) : model.debts;
   const periodMarks = cutoff ? model.allMarks.filter(m => m.numericMark !== null && m.dateIso >= cutoff) : model.allMarks.filter(m => m.numericMark !== null);
   const overallAvg = cutoff ? sgoWeightedAvgOf(periodMarks) : model.gpa;
-  const norm = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+  const { cellMap, datesIso } = sgoBuildMergedCells(snap, model, true, cutoff);
 
-  let tot5 = 0, tot4 = 0, tot3 = 0, tot2 = 0;
+  const cOt = absList.filter(a => ["ОТ", "О"].includes(String(a.markText || "").toUpperCase())).length;
+  const cOp = absList.filter(a => String(a.markText || "").toUpperCase() === "ОП").length;
+  const cUp = absList.filter(a => ["УП", "У"].includes(String(a.markText || "").toUpperCase())).length;
+  const cNp = absList.filter(a => ["НП", "Н"].includes(String(a.markText || "").toUpperCase())).length;
+  const cB  = absList.filter(a => String(a.markText || "").toUpperCase() === "Б").length;
+
   const exportLines = [
     `ОТЧЕТ ОБ УСПЕВАЕМОСТИ И ПОСЕЩАЕМОСТИ (${periodTxt})`,
-    `${snap.studentName || "Студент"} · Ср. балл: ${sgoFmtRuAvg(overallAvg) || "—"} | Пропусков: ${absList.length} | Долгов: ${debtsList.length}`,
+    `${snap.studentName || "Студент"} · Ср. балл: ${sgoFmtRuAvg(overallAvg) || "—"} | ОТ-${cOt} ОП-${cOp} УП-${cUp} НП-${cNp} Б-${cB} | Долгов: ${debtsList.length}`,
     ""
   ];
+  for (const s of subjects) {
+    const sk = sgoNormBenchSubj(s.subject);
+    const ms = (cutoff ? s.marks.filter(m => m.dateIso >= cutoff) : s.marks).filter(m => m.numericMark !== null);
+    const avgStr = sgoFmtRuAvg(cutoff ? sgoWeightedAvgOf(ms) : s.weightedAvg);
+    const byDates = datesIso.map(dIso => {
+      const toks = cellMap.get(`${sk}|${dIso}`);
+      return toks && toks.length ? `${sgoFmtDotDate(dIso)}: ${toks.join(" ")}` : "";
+    }).filter(Boolean).join(", ");
+    if (byDates || avgStr) exportLines.push(`${s.subject} (ср. ${avgStr || "—"})${byDates ? ` — ${byDates}` : ""}`);
+  }
+  exportLines.push("", `Итого: Ср. балл ${sgoFmtRuAvg(overallAvg) || "—"} | Посещаемость: ОТ-${cOt} ОП-${cOp} УП-${cUp} НП-${cNp} Б-${cB}`);
 
-  const rowsHtml = subjects.map(s => {
-    const sn = norm(s.subject);
-    const marks = (cutoff ? s.marks.filter(m => m.dateIso >= cutoff) : s.marks).filter(m => m.numericMark !== null);
-    const c5 = marks.filter(x => x.numericMark === 5).length;
-    const c4 = marks.filter(x => x.numericMark === 4).length;
-    const c3 = marks.filter(x => x.numericMark === 3).length;
-    const c2 = marks.filter(x => x.numericMark === 2).length;
-    tot5 += c5; tot4 += c4; tot3 += c3; tot2 += c2;
-    const avg = cutoff ? sgoWeightedAvgOf(marks) : s.weightedAvg;
-    const avgStr = sgoFmtRuAvg(avg);
-    const absCnt = absList.filter(a => norm(a.subject) === sn).length;
-    const debtCnt = debtsList.filter(d => norm(d.subject) === sn).length;
-    if (marks.length || absCnt || debtCnt) {
-      exportLines.push(`${s.subject}: "5"-${c5}, "4"-${c4}, "3"-${c3}, "2"-${c2} | ср. ${avgStr || "—"} | проп. ${absCnt} | долгов ${debtCnt}`);
-    }
-    return `<tr data-sgosubj="${esc(s.subject)}">
-      <td class="subj-col">${esc(s.subject)}</td>
-      <td class="num-col">${c5 || ""}</td>
-      <td class="num-col">${c4 || ""}</td>
-      <td class="num-col">${c3 || ""}</td>
-      <td class="num-col">${c2 || ""}</td>
-      <td class="num-col">${esc(avgStr)}</td>
-      <td class="num-col">${absCnt || ""}</td>
-      <td class="num-col ${debtCnt ? "g2-txt" : ""}">${debtCnt || ""}</td>
-    </tr>`;
-  });
-
-  const overallStr = sgoFmtRuAvg(overallAvg);
-  exportLines.push("", `Итого: "5"-${tot5}, "4"-${tot4}, "3"-${tot3}, "2"-${tot2} | Ср. балл: ${overallStr || "—"} | Пропусков: ${absList.length} | Долгов: ${debtsList.length}`);
-
-  let html = sgoRenderFixedTable(
-    [136, 32, 32, 32, 32, 58, 46, 46],
-    `<tr><th class="subj-col">Предмет</th><th>"5"</th><th>"4"</th><th>"3"</th><th>"2"</th><th>Ср. балл</th><th>Проп.</th><th>Долги</th></tr>`,
-    `${rowsHtml.join("")}
-    <tr class="total-row">
-      <td class="subj-col">Итого</td>
-      <td class="num-col">${tot5 || ""}</td>
-      <td class="num-col">${tot4 || ""}</td>
-      <td class="num-col">${tot3 || ""}</td>
-      <td class="num-col">${tot2 || ""}</td>
-      <td class="num-col">${esc(overallStr)}</td>
-      <td class="num-col">${absList.length || ""}</td>
-      <td class="num-col">${debtsList.length || ""}</td>
-    </tr>`,
-    true
-  );
+  let html = sgoBuildDateMatrixHtml(snap, model, subjects, cellMap, datesIso, true, cutoff, absList);
+  html += `<div class="sgo-att-legend">
+    <b class="att-ot">ОТ</b> — отсутствовал (${cOt}) ·
+    <b class="att-op">ОП</b> — опоздание (${cOp}) ·
+    <b class="att-up">УП</b> — уваж. (${cUp}) ·
+    <b class="att-np">НП</b> — неуваж. (${cNp}) ·
+    <b class="att-b">Б</b> — болезнь (${cB})
+    ${!(snap.officialCells && snap.officialCells.length) && !snap.isDemo ? `<div style="margin-top:4px;font-size:11px;color:var(--muted)">Нажмите «Обновить» в шапке, чтобы подгрузить полный табель посещаемости с poo.susu.ru.</div>` : ""}
+  </div>`;
 
   if (debtsList.length) {
     const debtRows = debtsList.slice(0, 25).map(o => `<tr data-assignid="${o.id || 0}" data-assignsubj="${esc(o.subject)}" data-assigntitle="${esc(o.title)}">
@@ -6833,16 +7273,20 @@ function buildSgoStudentPerfAttReport(snap, model) {
     html += sgoRenderFixedTable([64, 110, 146], `<tr><th>Срок</th><th>Предмет</th><th>Задание</th></tr>`, debtRows, false);
   }
 
-  html += `<div class="sgo-rep-sec-title">Журнал пропусков (${absList.length})</div>`;
+  html += `<div class="sgo-rep-sec-title">Журнал пропусков и опозданий (${absList.length})</div>`;
   if (!absList.length) {
-    html += `<div class="empty">Пропусков за выбранный период нет</div>`;
+    html += `<div class="empty">Пропусков и опозданий за выбранный период нет</div>`;
   } else {
-    const absRows = absList.slice(0, 30).map(a => `<tr>
-      <td class="num-col">${esc(sgoFmtDotDate(a.dateIso))}</td>
-      <td class="text-col">${esc(a.subject)}</td>
-      <td class="num-col">${esc(a.markText)}</td>
-    </tr>`).join("");
-    html += sgoRenderFixedTable([68, 186, 62], `<tr><th>Дата</th><th>Предмет</th><th>Отметка</th></tr>`, absRows, false);
+    const absRows = absList.slice(0, 50).map(a => {
+      const code = String(a.markText || "").toUpperCase();
+      return `<tr>
+        <td class="num-col">${esc(sgoFmtDotDate(a.dateIso))}</td>
+        <td class="text-col">${esc(a.subject)}</td>
+        <td class="num-col ${sgoAttClass(code)}" style="font-weight:700">${esc(code)}</td>
+        <td class="text-col" style="color:var(--muted)">${esc(sgoDecodeAtt(code))}</td>
+      </tr>`;
+    }).join("");
+    html += sgoRenderFixedTable([64, 126, 44, 126], `<tr><th>Дата</th><th>Предмет</th><th>Код</th><th>Причина</th></tr>`, absRows, true);
   }
   return { html, exportText: exportLines.join("\n") };
 }
@@ -7331,6 +7775,7 @@ async function performWebSgoLogin(un, pw, scid, remember) {
     localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(snap));
     toast("Оценки загружены");
     tgSyncProfileToBot(true);
+    if (!(snap.officialCells && snap.officialCells.length)) sgoHydrateOfficialReportBg();
   } catch (e) {
     state.sgoError = String(e && e.message || e || "Не удалось войти");
     if (e && e.isBridgeError) {
@@ -7346,6 +7791,12 @@ async function performWebSgoLogin(un, pw, scid, remember) {
 
 async function refreshWebSgo() {
   if (state.sgoBusy || !state.sgoSnap || state.sgoSnap.isDemo) return;
+  const prevSnap = state.sgoSnap;
+  const snapHasContent = s => Boolean(s && (
+    (Array.isArray(s.officialSubjects) && s.officialSubjects.length > 0) ||
+    (Array.isArray(s.days) && s.days.some(d => Array.isArray(d.lessons) && d.lessons.length > 0))
+  ));
+  const hadContent = snapHasContent(prevSnap);
   state.sgoBusy = true;
   toast("Обновляем Сетевой город…");
   try {
@@ -7353,25 +7804,30 @@ async function refreshWebSgo() {
     if (savedSgoCreds && savedSgoCreds.username && savedSgoCreds.password) {
       try {
         const fastSnap = await sgoTryFullSync(savedSgoCreds.username, savedSgoCreds.password, scid, null);
-        if (fastSnap) {
+        if (fastSnap && (snapHasContent(fastSnap) || !hadContent)) {
           state.sgoSnap = fastSnap;
           state.sgoExtraWeeks = {};
           localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(fastSnap));
           toast("Данные СГО обновлены");
           tgSyncProfileToBot(true);
+          if (!(fastSnap.officialCells && fastSnap.officialCells.length)) sgoHydrateOfficialReportBg();
           return;
         }
       } catch (eFast) {
-        if (eFast && eFast.isAuthError) throw eFast;
+        if (eFast && (eFast.isAuthError || eFast.isBridgeError)) throw eFast;
       }
     }
     const doLoad = async () => {
       const snap = await sgoLoadFullSnapshot(scid);
+      if (hadContent && !snapHasContent(snap)) {
+        throw new Error("poo.susu.ru вернул пустой список предметов — сохранены прошлые данные");
+      }
       state.sgoSnap = snap;
       state.sgoExtraWeeks = {};
       localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(snap));
       toast("Данные СГО обновлены");
       tgSyncProfileToBot(true);
+      if (!(snap.officialCells && snap.officialCells.length)) sgoHydrateOfficialReportBg();
     };
     if (!sgoSession.at || sgoSession.studentId <= 0) {
       if (!savedSgoCreds || !savedSgoCreds.username || !savedSgoCreds.password) {
@@ -10488,6 +10944,8 @@ function render(opts = {}) {
     if (feedExit) feedExit.addEventListener("click", () => { state.sgoSnap = null; state.sgoReportId = null; render({ animate: true }); });
     const feedRef = document.getElementById("sgoFeedRefreshBtn");
     if (feedRef) feedRef.addEventListener("click", refreshWebSgo);
+    const emptyRef = document.getElementById("sgoEmptyRefreshBtn");
+    if (emptyRef) emptyRef.addEventListener("click", refreshWebSgo);
     const feedOut = document.getElementById("sgoFeedLogoutBtn");
     if (feedOut) feedOut.addEventListener("click", logoutWebSgo);
     const wkPrev = document.getElementById("sgoWkPrev");
@@ -11484,9 +11942,9 @@ function switchSectionWeb(sec, { animate = true } = {}) {
     state.section = sec;
     tgHaptic("light");
     if (sec === 1 && !state.sgoSnap) sgoWarmBridgeSilent();
-    if (sec === 1 && state.sgoSnap && !state.sgoSnap.isDemo && Number(state.sgoSnap.syncVersion || 0) < 4 &&
-        savedSgoCreds && savedSgoCreds.password && !state.sgoBusy && !window._sgoAutoV4Tried) {
-      window._sgoAutoV4Tried = true;
+    if (sec === 1 && state.sgoSnap && !state.sgoSnap.isDemo && Number(state.sgoSnap.syncVersion || 0) < 5 &&
+        savedSgoCreds && savedSgoCreds.password && !state.sgoBusy && !window._sgoAutoV5Tried) {
+      window._sgoAutoV5Tried = true;
       setTimeout(() => { if (state.section === 1 && !state.sgoBusy) refreshWebSgo(); }, 250);
     }
     if (sec === 2 && state.aiMessages.length) {
@@ -12057,9 +12515,20 @@ function liveRefreshSchedule() {
   }
 }
 setInterval(liveRefreshSchedule, 15000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) liveRefreshSchedule(); });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    liveRefreshSchedule();
+    if (!state.updatedAt || (Date.now() - state.updatedAt) > 5 * 60 * 1000) fetchSchedule();
+  }
+});
 window.addEventListener("focus", liveRefreshSchedule);
 window.addEventListener("pageshow", liveRefreshSchedule);
+// Если страница открыта сразу по deep-link ?sec=sgo с устаревшим снимком (< v5), запускаем тихую догрузку отчёта
+if (state.section === 1 && state.sgoSnap && !state.sgoSnap.isDemo && Number(state.sgoSnap.syncVersion || 0) < 5 &&
+    savedSgoCreds && savedSgoCreds.password && !state.sgoBusy && !window._sgoAutoV5Tried) {
+  window._sgoAutoV5Tried = true;
+  setTimeout(() => { if (state.section === 1 && !state.sgoBusy) refreshWebSgo(); }, 350);
+}
 </script>
 </body>
 </html>

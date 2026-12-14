@@ -10,9 +10,10 @@
 //    (В поле Parameter можно указать группу и опции, например: «182», «182 звонок», «285 завтра», «182 светлая».)
 
 const DATA_MIRRORS = [
+  "https://chkpz-schedule.netlify.app/schedule.json",
   "https://gester5.github.io/schedule/schedule.json",
-  "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/schedule.json",
-  "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json"
+  "https://raw.githubusercontent.com/Gester5/schedule/main/schedule.json",
+  "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/schedule.json"
 ];
 const VERSION_URLS = [
   "https://github.com/Gester5/schedule/releases/latest/download/version.json"
@@ -24,8 +25,8 @@ const SCRIPT_URLS = [
 ];
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "3.2.1";
-const SCRIPT_CODE = 61;
+const SCRIPT_VERSION = "3.2.2";
+const SCRIPT_CODE = 62;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000;
 
 function safeText(val, fallback = "—") {
@@ -343,6 +344,11 @@ async function fetchData(inWidget, forceNet) {
     return { data: cached.data, offline: false, syncMs: cached.cachedAt };
   }
 
+  const curUpd = String((cached.data && cached.data.updated) || "");
+  let bestFallback = null;
+  let bestFallbackRaw = "";
+  let bestFallbackUpd = "";
+
   for (const url of DATA_MIRRORS) {
     if (Date.now() - startedAt > maxBudgetMs) break;
     try {
@@ -351,14 +357,27 @@ async function fetchData(inWidget, forceNet) {
       const raw = await req.loadString();
       const json = JSON.parse(raw);
       if (json && (json.groups || json.days)) {
-        try { fm.writeString(CACHE_PATH, raw); } catch (_) {}
-        return { data: json, offline: false, syncMs: Date.now() };
+        const upd = String(json.updated || "");
+        if (!bestFallback || upd > bestFallbackUpd) {
+          bestFallback = json;
+          bestFallbackRaw = raw;
+          bestFallbackUpd = upd;
+        }
+        // Не даём устаревшему CDN-зеркалу откатить более свежее сохранённое расписание
+        if (!curUpd || !upd || upd >= curUpd) {
+          try { fm.writeString(CACHE_PATH, raw); } catch (_) {}
+          return { data: json, offline: false, syncMs: Date.now() };
+        }
       }
     } catch (_) {}
   }
 
   if (cached.data) {
     return { data: cached.data, offline: true, syncMs: cached.cachedAt };
+  }
+  if (bestFallback) {
+    try { fm.writeString(CACHE_PATH, bestFallbackRaw); } catch (_) {}
+    return { data: bestFallback, offline: false, syncMs: Date.now() };
   }
   return { data: null, offline: true, syncMs: 0 };
 }
