@@ -21,8 +21,8 @@ android {
         applicationId = "ru.kchkpz.schedule"
         minSdk = 26
         targetSdk = 34
-        versionCode = 64
-        versionName = "3.3.1"
+        versionCode = 65
+        versionName = "3.3.2"
     }
     signingConfigs {
         create("release") {

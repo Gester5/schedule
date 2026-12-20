@@ -285,7 +285,7 @@ class AiAssistantUi(
         private const val OPENROUTER_FREE_MODEL = "openrouter/free"
         private const val POLLINATIONS_FAST_MODEL = "openai-fast"
         private const val POLLINATIONS_STD_MODEL = "openai"
-        private const val APP_USER_AGENT = "chkpz-schedule-android/3.3.1"
+        private const val APP_USER_AGENT = "chkpz-schedule-android/3.3.2"
         private const val WORKER_COOLDOWN_MS = 45_000L
         @Volatile private var workerBlockedUntilMs: Long = 0L
         private const val PREFS = "chkpz_ai_prefs"
@@ -2281,7 +2281,7 @@ class AiAssistantUi(
                     val conn = (URL(AI_ENDPOINT).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 6_000
-                        readTimeout = if (allImageUrls.isNotEmpty() || audioAtt != null) 40_000 else 36_000
+                        readTimeout = if (allImageUrls.isNotEmpty() || audioAtt != null) 46_000 else 44_000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                         setRequestProperty("User-Agent", APP_USER_AGENT)

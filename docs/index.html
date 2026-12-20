@@ -2175,7 +2175,7 @@
     }
     .bottom-dock button:hover:not(.on) { background: var(--raised); color: var(--text); }
     .dock-badge { top: 8px; left: calc(50% + 9px); }
-    .seg { max-width: 560px; }
+    .seg, .sub-seg { width: 100%; max-width: 560px; margin-left: auto; margin-right: auto; }
     #sgoSegBar, #eduSegBar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .toast { left: calc(50% + var(--rail-w) / 2); bottom: 24px; }
     .modal-bg { padding-left: calc(16px + var(--rail-w)); }
@@ -3915,7 +3915,7 @@ function renderWidgetTab(anim) {
 // =========================================================================
 // ПОДДЕРЖКА (в Настройках): ИИ отвечает сразу, сложные вопросы — лично разработчику
 // =========================================================================
-const APP_WEB_VERSION = "3.3.1";
+const APP_WEB_VERSION = "3.3.2";
 
 // Хелперы flutter-ui-essentials: безопасные пустые значения и локализованное форматирование чисел/дат
 const UI_NUM_FMT = typeof Intl !== "undefined" ? new Intl.NumberFormat("ru-RU") : null;
@@ -9839,7 +9839,7 @@ async function sendAiMessage(text, opts = {}) {
       if (!audioAtt && Date.now() < aiWorkerBlockedUntil) throw new Error("Worker cooldown");
       const t0 = Date.now();
       const ctrl = new AbortController();
-      const tmr = setTimeout(() => ctrl.abort(), (imageUrls.length || audioAtt) ? 40000 : 36000);
+      const tmr = setTimeout(() => ctrl.abort(), (imageUrls.length || audioAtt) ? 46000 : 44000);
       const onExtAbort = () => ctrl.abort();
       if (extSignal) {
         if (extSignal.aborted) { clearTimeout(tmr); throw new Error("Aborted"); }

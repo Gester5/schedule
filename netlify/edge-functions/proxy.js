@@ -80,7 +80,7 @@ export default async (request, context) => {
   }
 
   const ctrl = new AbortController();
-  const timeoutMs = url.pathname.startsWith("/ai/") ? 38000 : 34000;
+  const timeoutMs = url.pathname.startsWith("/ai/") ? 38500 : 34000;
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   init.signal = ctrl.signal;
 

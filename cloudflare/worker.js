@@ -16,7 +16,7 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "3.3.0";
+const WORKER_VERSION = "3.3.2";
 const PUBLIC_BRIDGE_URL = "https://chkpz-schedule.netlify.app";
 const RELEASE_VERSION_JSON_URL = "https://github.com/Gester5/schedule/releases/latest/download/version.json";
 const RELEASE_GITHUB_API_URL = "https://api.github.com/repos/Gester5/schedule/releases/latest";
@@ -53,7 +53,8 @@ const AI_MODEL_LABELS = {
   "openrouter/free": "OpenRouter Free",
   "@cf/qwen/qwen3.8-27b": "Qwen 3.8 27B",
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast": "Llama 3.3 70B",
-  "@cf/google/gemma-4-26b-a4b-it": "Gemma 4 26B"
+  "@cf/google/gemma-4-26b-a4b-it": "Gemma 4 26B",
+  "@cf/meta/llama-3.1-8b-instruct-fast": "Llama 3.1 Fast"
 };
 const DEFAULT_PWA_URL = "https://gester5.github.io/schedule/";
 const SGO_ORIGIN = "https://poo.susu.ru";
@@ -2091,52 +2092,139 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
   const QWEN_M = "@cf/qwen/qwen3.8-27b";
   const LLAMA_M = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
   const GEMMA_M = CF_VISION_MODEL;
-  let cfQueue;
-  if (hasImages) {
-    cfQueue = [GEMMA_M, LLAMA_M, QWEN_M];
-  } else if (modelPref === "qwen38") {
-    // Если пользователь явно выбрал Qwen 3.8 — при перегрузке откатываемся на быстрые Gemma 4 и Llama 3.3
-    cfQueue = [QWEN_M, GEMMA_M, LLAMA_M];
-  } else if (modelPref === "llama33") {
-    cfQueue = [LLAMA_M, GEMMA_M, QWEN_M];
-  } else {
-    // auto / gemma4 — самый быстрый и безотказный порядок (Gemma 4 MoE ~4-7с → Llama 3.3 ~4-6с → Qwen 3.8)
-    cfQueue = [GEMMA_M, LLAMA_M, QWEN_M];
-  }
+  const FAST_M = "@cf/meta/llama-3.1-8b-instruct-fast";
 
-  for (let i = 0; i < cfQueue.length; i++) {
-    const model = cfQueue[i];
+  const runSingleCfModel = async (model, tMs, onRegisterTimer) => {
     const useVision = hasImages && model === CF_VISION_MODEL;
     const isQwen = model.includes("qwen");
     const isGemma = model.includes("gemma");
-    // Даём каждой модели честный запас времени внутри 32–36с бюджета (устраняет обрыв Llama 3.3 на 8.5с и пропуск Gemma 4)
-    const perModelMs = useVision ? 22000 : (isQwen ? 18500 : (isGemma ? 14500 : 13500));
-    const tMs = budgetTimeout(perModelMs);
-    if (!tMs) break;
-    try {
-      const msgsForModel = useVision ? visionMessages : textOnlyMessages;
-      const qwenCap = taskPreset ? 1150 : 950;
-      const payload = isQwen
-        ? { messages: msgsForModel, max_tokens: qwenCap, reasoning_effort: "low", chat_template_kwargs: { enable_thinking: false } }
-        : (isGemma
-            ? { messages: msgsForModel, max_tokens: taskPreset ? 1300 : 1100, chat_template_kwargs: { enable_thinking: false } }
-            : { messages: msgsForModel, max_tokens: 1400 });
-      const res = await withTimeout(env.AI.run(model, payload), tMs, model);
-      const text = extractAiReply(res);
-      if (text) {
-        return {
-          reply: text,
-          model,
-          modelLabel: AI_MODEL_LABELS[model] || model,
-          transcript
-        };
+    const msgsForModel = useVision ? visionMessages : textOnlyMessages;
+    const qwenCap = taskPreset ? 1150 : 950;
+    const payload = isQwen
+      ? { messages: msgsForModel, max_tokens: qwenCap, reasoning_effort: "low", chat_template_kwargs: { enable_thinking: false } }
+      : (isGemma
+          ? { messages: msgsForModel, max_tokens: taskPreset ? 1300 : 1100, chat_template_kwargs: { enable_thinking: false } }
+          : { messages: msgsForModel, max_tokens: 1400 });
+    let timerId = null;
+    const res = await new Promise((resOk, resErr) => {
+      timerId = setTimeout(() => resErr(new Error(`${model}: timeout ${tMs}ms`)), tMs);
+      if (typeof onRegisterTimer === "function") onRegisterTimer(timerId);
+      env.AI.run(model, payload).then(
+        v => { clearTimeout(timerId); resOk(v); },
+        e => { clearTimeout(timerId); resErr(e); }
+      );
+    });
+    const text = extractAiReply(res);
+    if (!text) throw new Error(`${model}: empty reply`);
+    return {
+      reply: text,
+      model,
+      modelLabel: AI_MODEL_LABELS[model] || model,
+      transcript
+    };
+  };
+
+  // Если прикреплены фото/кадры видео — сначала ждём исключительно Vision-модель (Gemma 4),
+  // чтобы текстовые модели без картинки не перехватили ответ раньше времени.
+  if (hasImages) {
+    const visMs = budgetTimeout(22000);
+    if (visMs) {
+      try {
+        return await runSingleCfModel(GEMMA_M, visMs);
+      } catch (e) {
+        lastErr = e;
       }
-      lastErr = new Error(`${model}: empty reply`);
-    } catch (e) {
-      lastErr = e;
     }
   }
-  throw new Error(String(lastErr && lastErr.message || lastErr || "Нейросеть временно недоступна"));
+
+  let cfQueue;
+  if (hasImages) {
+    cfQueue = [LLAMA_M, QWEN_M, FAST_M];
+  } else if (modelPref === "qwen38") {
+    cfQueue = [QWEN_M, LLAMA_M, GEMMA_M, FAST_M];
+  } else if (modelPref === "llama33") {
+    cfQueue = [LLAMA_M, GEMMA_M, QWEN_M, FAST_M];
+  } else if (modelPref === "gemma4") {
+    cfQueue = [GEMMA_M, LLAMA_M, QWEN_M, FAST_M];
+  } else {
+    cfQueue = [LLAMA_M, GEMMA_M, QWEN_M, FAST_M];
+  }
+
+  // Хеджированный параллельный запуск текстовых моделей:
+  // выбранная модель стартует сразу; если за 6.5с нет ответа или ошибка — параллельно подключается быстрый резерв (Llama 3.3 70B FP8 Fast),
+  // затем остальные модели вплоть до сверхбыстрой Llama 3.1 Fast. Побеждает первый непустой ответ.
+  const hedgeDelays = hasImages ? [0, 5500, 10000] : [0, 6500, 15000, 21000];
+  return await new Promise((resolve, reject) => {
+    let settled = false;
+    let nextIdx = 0;
+    let active = 0;
+    const timers = [];
+    const clearAllTimers = () => { while (timers.length) clearTimeout(timers.pop()); };
+    const finishOk = (val) => {
+      if (settled) return;
+      settled = true;
+      clearAllTimers();
+      resolve(val);
+    };
+    const maybeFail = () => {
+      if (settled) return;
+      if (active === 0 && nextIdx >= cfQueue.length) {
+        settled = true;
+        clearAllTimers();
+        reject(new Error(String(lastErr && lastErr.message || lastErr || "Нейросеть временно недоступна")));
+      }
+    };
+    const launchNext = () => {
+      if (settled || nextIdx >= cfQueue.length) {
+        maybeFail();
+        return;
+      }
+      const idx = nextIdx++;
+      const model = cfQueue[idx];
+      const rem = budgetTimeout(24000);
+      if (!rem) {
+        nextIdx = cfQueue.length;
+        maybeFail();
+        return;
+      }
+      active++;
+      runSingleCfModel(model, rem, tid => { if (settled) clearTimeout(tid); else timers.push(tid); }).then(
+        val => {
+          active--;
+          finishOk(val);
+        },
+        err => {
+          active--;
+          lastErr = err;
+          if (!settled && nextIdx < cfQueue.length) {
+            launchNext();
+          } else {
+            maybeFail();
+          }
+        }
+      );
+    };
+
+    const startAt = Date.now();
+    launchNext();
+    if (settled) return;
+    for (let k = 1; k < cfQueue.length; k++) {
+      const delay = hedgeDelays[k] || (k * 7000);
+      timers.push(setTimeout(() => {
+        if (settled) return;
+        if (nextIdx <= k && (!deadlineMs || (deadlineMs - Date.now()) >= 3000)) {
+          launchNext();
+        }
+      }, delay));
+    }
+    const totalRem = deadlineMs ? Math.max(500, deadlineMs - startAt) : 34000;
+    timers.push(setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      clearAllTimers();
+      reject(new Error(String(lastErr && lastErr.message || "Превышено время ожидания нейросети")));
+    }, totalRem));
+  });
 }
 
 async function handleAiChat(request, env) {
@@ -2169,7 +2257,7 @@ async function handleAiChat(request, env) {
       taskPreset: body.taskPreset || "",
       attachments: atts,
       language: body.language || "ru",
-      maxBudgetMs: hasHeavyMedia ? 36000 : 32000
+      maxBudgetMs: hasHeavyMedia ? 36000 : 34000
     });
     return jsonResp({
       ok: true,

@@ -6,8 +6,8 @@ namespace RaspisanieChkpz;
 
 public sealed class AppSettings
 {
-    private const string FallbackVersion = "3.3.1";
-    private const int FallbackVersionCode = 64;
+    private const string FallbackVersion = "3.3.2";
+    private const int FallbackVersionCode = 65;
 
     public static string AppVersion { get; } = ResolveVersion().ver;
     public static int AppVersionCode { get; } = ResolveVersion().code;

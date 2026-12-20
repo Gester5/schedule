@@ -57,7 +57,7 @@ public sealed class LocalBridgeServer : IDisposable
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
             ConnectTimeout = TimeSpan.FromSeconds(10)
         })
-        { Timeout = TimeSpan.FromSeconds(45) };
+        { Timeout = TimeSpan.FromSeconds(50) };
         _upstreamHttp.DefaultRequestHeaders.UserAgent.ParseAdd($"chkpz-schedule-windows/{AppSettings.AppVersion}");
     }
 
@@ -401,6 +401,19 @@ public sealed class LocalBridgeServer : IDisposable
                 string cType = up.Content.Headers.ContentType?.ToString() ?? "application/json; charset=utf-8";
                 if (status >= 500)
                 {
+                    // Если мост вернул структурированный JSON-ответ от Worker (или 504 таймаут после ~38с),
+                    // не тратим 10+ секунд на заблокированный в РФ workers.dev.
+                    // Но при быстром 502 «Upstream bridge temporarily unavailable» от Netlify-прокси — пробуем резервный мост.
+                    if (cType.Contains("application/json", StringComparison.OrdinalIgnoreCase) && bytes.Length > 0)
+                    {
+                        var prefix = Encoding.UTF8.GetString(bytes, 0, Math.Min(bytes.Length, 256)).TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+                        bool isNetlifyTransport502 = status == 502 && prefix.Contains("Upstream bridge temporarily unavailable", StringComparison.OrdinalIgnoreCase);
+                        if (prefix.StartsWith('{') && !isNetlifyTransport502)
+                        {
+                            await WriteBytesAsync(res, status, cType, bytes, ct);
+                            return;
+                        }
+                    }
                     last5xx = (status, cType, bytes);
                     continue;
                 }
