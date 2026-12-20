@@ -379,7 +379,8 @@ class MainActivity : Activity() {
             onLoginSubmit = { un, pw, scid, rem -> performSgoLogin(un, pw, scid, rem) },
             onStartDemo = { startSgoDemo() },
             onExitDemoOrLogout = { handleSgoExitOrLogout() },
-            onSelectWeek = { wk -> selectSgoDiaryWeek(wk) }
+            onSelectWeek = { wk -> selectSgoDiaryWeek(wk) },
+            onRefresh = { refreshSgoNow(fromPull = false, silent = false) }
         )
         sgoReportsUi = NetSchoolReportsUi(
             act = this,
@@ -890,8 +891,13 @@ class MainActivity : Activity() {
                 pullDragging = false
                 pullReady = false
                 // Разрешаем pull-to-refresh ТОЛЬКО если палец коснулся области scrollView,
-                // когда прокрутка уже в самом верху (как нативный SwipeRefreshLayout)
-                pullEligible = canPullScreen && !isFetching && !pullRefreshing &&
+                // когда прокрутка уже в самом верху; не блокируем СГО/Эл.ЮУрГУ флагом isFetching расписания!
+                val activeBusy = when (mainSection) {
+                    1 -> sgoBusy
+                    3 -> eduBusy
+                    else -> isFetching
+                }
+                pullEligible = canPullScreen && !activeBusy && !pullRefreshing &&
                     isTouchInsideView(scrollView, ev.rawX, ev.rawY) &&
                     !scrollView.canScrollVertically(-1)
                 if (mainSection == 0 && activeTab == 0) {
@@ -1326,14 +1332,13 @@ class MainActivity : Activity() {
         } else {
             scrollView.smoothScrollTo(0, 0)
         }
-        // Тихое автообновление оценок, официального отчёта и весов при первом входе в Сетевой город
+        // Тихое автообновление оценок при первом входе в Сетевой город за сессию (без бесконечного цикла по весам!)
         val needsSync = !sgoAutoRefreshed ||
-            sgoSnapshot?.weightsSynced == false ||
             (sgoSnapshot != null && sgoSnapshot!!.syncVersion < SgoSnapshot.CURRENT_SYNC_VERSION)
         if (mainSection == 1 && needsSync &&
             NetSchoolStore.isLoggedIn(this) && sgoSnapshot?.isDemo != true
         ) {
-            refreshSgoNow(silent = true)
+            refreshSgoNow(silent = sgoSnapshot != null)
         }
         if (mainSection == 3 && !eduAutoRefreshed &&
             EduSusuStore.isLoggedIn(this) && eduSnapshot?.isDemo != true
@@ -1547,8 +1552,28 @@ class MainActivity : Activity() {
         }
     }
 
+    private var sgoUiGen: Long = 0L
+
+    private fun startSgoSlowHydrationBg(baseSnap: SgoSnapshot, schoolId: Int) {
+        val uiGen = sgoUiGen
+        Thread {
+            val upgraded = try { NetSchoolApi.hydrateSlowReports(this, baseSnap, schoolId) } catch (_: Exception) { null }
+            if (upgraded != null) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || sgoUiGen != uiGen) return@runOnUiThread
+                    if (sgoSnapshot === baseSnap) {
+                        sgoSnapshot = upgraded
+                        updateHeader()
+                        if (mainSection == 1) renderCurrentTab(animate = false, keepScroll = true)
+                    }
+                }
+            }
+        }.start()
+    }
+
     private fun performSgoLogin(username: String, password: String, schoolId: Int, remember: Boolean) {
         if (sgoBusy) return
+        val uiGen = ++sgoUiGen
         sgoBusy = true
         sgoLoginError = null
         setLoading(true)
@@ -1559,6 +1584,7 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     sgoBusy = false
                     setLoading(false)
+                    if (isFinishing || isDestroyed || sgoUiGen != uiGen) return@runOnUiThread
                     sgoSnapshot = snap
                     sgoExtraWeeks.clear()
                     sgoTab = 0
@@ -1569,12 +1595,14 @@ class MainActivity : Activity() {
                     updateHeader()
                     renderCurrentTab(animate = true)
                     Toast.makeText(this, "Вход выполнен", Toast.LENGTH_SHORT).show()
+                    startSgoSlowHydrationBg(snap, schoolId)
                 }
             } catch (e: Exception) {
                 val msg = e.message?.takeIf { it.isNotBlank() } ?: "Не удалось подключиться к poo.susu.ru"
                 runOnUiThread {
                     sgoBusy = false
                     setLoading(false)
+                    if (isFinishing || isDestroyed || sgoUiGen != uiGen) return@runOnUiThread
                     sgoLoginError = msg
                     renderCurrentTab(animate = false)
                 }
@@ -1583,6 +1611,7 @@ class MainActivity : Activity() {
     }
 
     private fun startSgoDemo() {
+        sgoUiGen++
         sgoLoginError = null
         sgoSnapshot = NetSchoolApi.demoSnapshot()
         sgoExtraWeeks.clear()
@@ -1597,6 +1626,7 @@ class MainActivity : Activity() {
     private fun handleSgoExitOrLogout() {
         val snap = sgoSnapshot
         if (snap == null) return
+        sgoUiGen++
         sgoReportsUi.reset()
         sgoUi.clearGroupBenchCache()
         if (snap.isDemo) {
@@ -1609,6 +1639,8 @@ class MainActivity : Activity() {
             renderCurrentTab(animate = true)
             return
         }
+        NetSchoolApi.bumpSessionGen()
+        NetSchoolStore.clearAll(this)
         Thread { NetSchoolApi.logout(this) }.start()
         sgoSnapshot = null
         sgoExtraWeeks.clear()
@@ -1626,6 +1658,7 @@ class MainActivity : Activity() {
         sgoDiaryWeek = weekStart
         val snap = sgoSnapshot ?: return
         if (snap.isDemo || sgoExtraWeeks.containsKey(weekStart)) {
+            sgoWeekLoading = false
             renderCurrentTab(animate = false)
             return
         }
@@ -1633,28 +1666,52 @@ class MainActivity : Activity() {
         val endIso = weekStart.plusDays(6).toString()
         val alreadyInSnap = snap.days.any { it.dateIso in startIso..endIso }
         if (alreadyInSnap) {
+            sgoWeekLoading = false
             renderCurrentTab(animate = false)
             return
         }
+        val uiGen = sgoUiGen
         sgoWeekLoading = true
         renderCurrentTab(animate = false)
         Thread {
-            val fetched = try { NetSchoolApi.fetchWeek(this, weekStart) } catch (_: Exception) { emptyList() }
+            var loadErr: String? = null
+            val fetched = try {
+                NetSchoolApi.fetchWeek(this, weekStart)
+            } catch (e: Exception) {
+                loadErr = e.message?.takeIf { it.isNotBlank() } ?: "Не удалось загрузить неделю СГО"
+                null
+            }
             runOnUiThread {
-                sgoWeekLoading = false
-                sgoExtraWeeks[weekStart] = fetched
-                if (mainSection == 1 && sgoTab == 1) renderCurrentTab(animate = false)
+                if (isFinishing || isDestroyed || sgoUiGen != uiGen) return@runOnUiThread
+                if (sgoDiaryWeek == weekStart) sgoWeekLoading = false
+                if (fetched != null) {
+                    sgoExtraWeeks[weekStart] = fetched
+                } else if (!loadErr.isNullOrBlank() && sgoDiaryWeek == weekStart) {
+                    Toast.makeText(this, loadErr, Toast.LENGTH_SHORT).show()
+                }
+                if (mainSection == 1 && sgoTab == 1 && sgoDiaryWeek == weekStart) renderCurrentTab(animate = false)
             }
         }.start()
     }
 
     private fun refreshSgoNow(fromPull: Boolean = false, silent: Boolean = false) {
+        if (sgoSnapshot?.isDemo == true) {
+            if (fromPull) collapsePullIndicator()
+            return
+        }
         if (sgoBusy) {
             if (fromPull) collapsePullIndicator()
             return
         }
+        val uiGen = sgoUiGen
         val startedAt = System.currentTimeMillis()
         sgoBusy = true
+        if (sgoSnapshot == null && mainSection == 1) {
+            renderCurrentTab(animate = false)
+        } else if (!silent && !fromPull) {
+            Toast.makeText(this, "Обновляем Сетевой город…", Toast.LENGTH_SHORT).show()
+        }
+        val schoolId = NetSchoolStore.loadCredentials(this)?.schoolId ?: 3
         Thread {
             var errMsg: String? = null
             val fresh = try {
@@ -1670,16 +1727,26 @@ class MainActivity : Activity() {
             uiHandler.postDelayed({
                 sgoBusy = false
                 if (fromPull || pullRefreshing) collapsePullIndicator()
+                if (isFinishing || isDestroyed || sgoUiGen != uiGen || !NetSchoolStore.isLoggedIn(this)) return@postDelayed
+                sgoAutoRefreshed = true
                 if (fresh != null) {
+                    val wasNull = sgoSnapshot == null
                     sgoSnapshot = fresh
                     sgoExtraWeeks.clear()
                     sgoLoginError = null
-                    sgoAutoRefreshed = fresh.weightsSynced
                     updateSectionChrome()
+                    if (wasNull) updateTabBar(animate = false)
                     updateHeader()
                     if (mainSection == 1) renderCurrentTab(animate = false)
-                } else if (!silent && !errMsg.isNullOrBlank()) {
-                    Toast.makeText(this, errMsg, Toast.LENGTH_SHORT).show()
+                    if (!silent) Toast.makeText(this, "Данные СГО обновлены", Toast.LENGTH_SHORT).show()
+                    startSgoSlowHydrationBg(fresh, schoolId)
+                } else {
+                    if (sgoSnapshot == null && !errMsg.isNullOrBlank()) {
+                        sgoLoginError = errMsg
+                        if (mainSection == 1) renderCurrentTab(animate = false)
+                    } else if (!silent && !errMsg.isNullOrBlank()) {
+                        Toast.makeText(this, errMsg, Toast.LENGTH_SHORT).show()
+                    }
                 }
             }, delay)
         }.start()

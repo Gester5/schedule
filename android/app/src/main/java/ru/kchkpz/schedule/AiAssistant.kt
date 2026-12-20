@@ -285,7 +285,7 @@ class AiAssistantUi(
         private const val OPENROUTER_FREE_MODEL = "openrouter/free"
         private const val POLLINATIONS_FAST_MODEL = "openai-fast"
         private const val POLLINATIONS_STD_MODEL = "openai"
-        private const val APP_USER_AGENT = "chkpz-schedule-android/3.2.2"
+        private const val APP_USER_AGENT = "chkpz-schedule-android/3.3.0"
         private const val WORKER_COOLDOWN_MS = 45_000L
         @Volatile private var workerBlockedUntilMs: Long = 0L
         private const val PREFS = "chkpz_ai_prefs"
@@ -384,19 +384,26 @@ class AiAssistantUi(
     fun modelPref(): String {
         val sp = act.getSharedPreferences(PREFS, 0)
         val raw = sp.getString(KEY_MODEL_PREF, "") ?: ""
+        // Однократная миграция v3.3.0: у старых пользователей автодефолт qwen38 переводим на быстрый gemma4
+        if (!sp.getBoolean("model_migrated_33", false)) {
+            val migrated = if (raw == "llama33" || raw == "gemma4") raw else "gemma4"
+            sp.edit().putString(KEY_MODEL_PREF, migrated).putBoolean("model_migrated_33", true).apply()
+            return migrated
+        }
         return when (raw) {
             "qwen38", "llama33", "gemma4" -> raw
             else -> {
-                sp.edit().putString(KEY_MODEL_PREF, "qwen38").apply()
-                "qwen38"
+                sp.edit().putString(KEY_MODEL_PREF, "gemma4").apply()
+                "gemma4"
             }
         }
     }
 
     fun setModelPref(pref: String) {
-        val clean = if (pref in setOf("qwen38", "llama33", "gemma4")) pref else "qwen38"
+        val clean = if (pref in setOf("qwen38", "llama33", "gemma4")) pref else "gemma4"
         act.getSharedPreferences(PREFS, 0).edit()
             .putString(KEY_MODEL_PREF, clean)
+            .putBoolean("model_migrated_33", true)
             .apply()
     }
 
@@ -2227,9 +2234,9 @@ class AiAssistantUi(
 
             fun tryPollinationsFast(): Boolean {
                 val models = if (allImageUrls.isNotEmpty()) {
-                    listOf(POLLINATIONS_STD_MODEL, POLLINATIONS_FAST_MODEL)
+                    listOf(POLLINATIONS_STD_MODEL)
                 } else {
-                    listOf(POLLINATIONS_FAST_MODEL, POLLINATIONS_STD_MODEL)
+                    listOf(POLLINATIONS_FAST_MODEL)
                 }
                 val payloadMsgs = buildOpenAiMessages(allImageUrls)
                 for (mName in models) {
@@ -2240,8 +2247,8 @@ class AiAssistantUi(
                             model = mName,
                             fullMessages = payloadMsgs,
                             extraHeaders = emptyMap(),
-                            connectMs = 4_500,
-                            readMs = if (allImageUrls.isNotEmpty()) 24_000 else 15_000,
+                            connectMs = 4_000,
+                            readMs = if (allImageUrls.isNotEmpty()) 16_000 else 9_000,
                             reasoningEffort = null,
                             modelLabelOverride = "Резерв ИИ"
                         )
@@ -2251,76 +2258,30 @@ class AiAssistantUi(
                             return true
                         }
                     } catch (e: Exception) {
-                        lastErr = e
-                        if ((e.message ?: "").contains("402")) break
-                    }
-                }
-                if (allImageUrls.isEmpty()) {
-                    try {
-                        val qEnc = java.net.URLEncoder.encode(enrichedUserText.take(1200), "UTF-8")
-                        val sysEnc = java.net.URLEncoder.encode(buildSystemPromptFromContext(ctx, curAiMode, activePreset).take(1600), "UTF-8")
-                        val u = "https://text.pollinations.ai/$qEnc?model=openai-fast&private=true&seed=${System.currentTimeMillis() % 9999}&system=$sysEnc"
-                        val conn = (URL(u).openConnection() as HttpURLConnection).apply {
-                            requestMethod = "GET"
-                            connectTimeout = 4_500
-                            readTimeout = 14_000
-                            setRequestProperty("User-Agent", APP_USER_AGENT)
+                        val em = e.message ?: ""
+                        // Не перезаписываем реальную ошибку Worker кодом 402 устаревшего Pollinations и не делаем GET-повтор
+                        if (lastErr == null) lastErr = e
+                        if (em.contains("401") || em.contains("402") || em.contains("403") || em.contains("413")) {
+                            return false
                         }
-                        try {
-                            val code = conn.responseCode
-                            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                            val body = if (stream != null) BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() } else ""
-                            if (code in 200..299) {
-                                val cleaned = cleanClientReply(body)
-                                if (cleaned.isNotBlank()) {
-                                    replyText = cleaned
-                                    replyModel = "Резерв ИИ"
-                                    return true
-                                }
-                            } else {
-                                lastErr = RuntimeException("HTTP $code")
-                            }
-                        } finally {
-                            conn.disconnect()
-                        }
-                    } catch (e: Exception) {
-                        lastErr = e
-                    }
-                }
-                if (allImageUrls.size > 1) {
-                    try {
-                        val retry = callOpenAiCompatible(
-                            endpoint = POLLINATIONS_ENDPOINT,
-                            apiKey = null,
-                            model = POLLINATIONS_STD_MODEL,
-                            fullMessages = buildOpenAiMessages(listOf(allImageUrls.first())),
-                            extraHeaders = emptyMap(),
-                            connectMs = 5_000,
-                            readMs = 24_000,
-                            reasoningEffort = null,
-                            modelLabelOverride = "Резерв ИИ"
-                        )
-                        if (retry != null && retry.first.isNotBlank()) {
-                            replyText = retry.first
-                            replyModel = retry.second
-                            return true
-                        }
-                    } catch (e2: Exception) {
-                        lastErr = e2
                     }
                 }
                 return false
             }
 
+            var workerNetworkFailed = false
             fun tryWorkerAi(): Boolean {
                 val nowMs = System.currentTimeMillis()
-                if (audioAtt == null && nowMs < workerBlockedUntilMs) return false
+                if (audioAtt == null && nowMs < workerBlockedUntilMs) {
+                    workerNetworkFailed = true
+                    return false
+                }
                 val t0 = nowMs
                 try {
                     val conn = (URL(AI_ENDPOINT).openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
-                        connectTimeout = 5_000
-                        readTimeout = if (allImageUrls.isNotEmpty() || audioAtt != null) 36_000 else 28_000
+                        connectTimeout = 6_000
+                        readTimeout = if (allImageUrls.isNotEmpty() || audioAtt != null) 40_000 else 36_000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                         setRequestProperty("User-Agent", APP_USER_AGENT)
@@ -2354,7 +2315,10 @@ class AiAssistantUi(
                                 lastErr = RuntimeException(apiErr.ifBlank { "Ошибка ответа нейросети" })
                             }
                         } else {
-                            lastErr = RuntimeException("Сервер ИИ вернул HTTP $code")
+                            val parsedErr = try {
+                                if (body.trim().startsWith("{")) JSONObject(body).optString("error", "").trim() else ""
+                            } catch (_: Exception) { "" }
+                            lastErr = RuntimeException(parsedErr.ifBlank { "Сервер ИИ вернул HTTP $code" })
                         }
                     } finally {
                         conn.disconnect()
@@ -2362,7 +2326,10 @@ class AiAssistantUi(
                 } catch (e: Exception) {
                     val elapsed = System.currentTimeMillis() - t0
                     val em = (e.message ?: "").lowercase(Locale.ROOT)
-                    if (elapsed < 6_000L && (em.contains("timed out") || em.contains("timeout") || em.contains("reset") || em.contains("connect") || em.contains("refused") || em.contains("unreachable") || em.contains("resolve"))) {
+                    val isFastTimeout = elapsed < 7_000L && (em.contains("timed out") || em.contains("timeout"))
+                    val isNetErr = em.contains("reset") || em.contains("connect") || em.contains("refused") || em.contains("unreachable") || em.contains("resolve") || em.contains("unknownhost") || isFastTimeout
+                    if (isNetErr) workerNetworkFailed = true
+                    if (elapsed < 7_000L && isNetErr) {
                         workerBlockedUntilMs = System.currentTimeMillis() + WORKER_COOLDOWN_MS
                     }
                     lastErr = e
@@ -2412,8 +2379,8 @@ class AiAssistantUi(
                 }
             }
 
-            // Tier 2/3: Основной сервер ИИ через Netlify -> Cloudflare Workers AI (без VPN, без ключа и без 402),
-            // резерв — Pollinations при временном сбое сети.
+            // Tier 2/3: Основной сервер ИИ через Netlify -> Cloudflare Workers AI (без VPN и без ключа).
+            // В резерв Pollinations ходим только если основной сервер реально недоступен по сети!
             if (replyText.isNullOrBlank()) {
                 if (audioAtt != null) {
                     if (!tryWorkerAi()) {
@@ -2422,12 +2389,10 @@ class AiAssistantUi(
                             lastErr = RuntimeException(
                                 "Сервер распознавания голоса временно недоступен. Удерживайте микрофон для системного голосового ввода или напишите текст."
                             )
-                        } else {
-                            tryPollinationsFast()
                         }
                     }
                 } else {
-                    if (!tryWorkerAi()) {
+                    if (!tryWorkerAi() && workerNetworkFailed) {
                         tryPollinationsFast()
                     }
                 }
@@ -2450,6 +2415,12 @@ class AiAssistantUi(
                         msg.contains("Network is unreachable", ignoreCase = true) ||
                         msg.contains("No route to host", ignoreCase = true) ->
                         "Нет подключения к интернету — проверьте Wi-Fi или мобильную сеть"
+                    msg.contains("Upstream bridge", ignoreCase = true) ||
+                        msg.contains("empty reply", ignoreCase = true) ||
+                        msg.contains("HTTP 502", ignoreCase = true) ||
+                        msg.contains("HTTP 503", ignoreCase = true) ||
+                        msg.contains("HTTP 504", ignoreCase = true) ->
+                        "Сервер ИИ временно занят — повторите запрос через пару секунд или выберите другую модель"
                     else -> msg.ifBlank { "Не удалось получить ответ от нейросети — попробуйте ещё раз" }
                 }
             } else null

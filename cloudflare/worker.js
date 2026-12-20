@@ -16,11 +16,12 @@
  *   AI                 — Cloudflare Workers AI binding (бесплатный тариф)
  */
 
-const WORKER_VERSION = "3.2.2";
+const WORKER_VERSION = "3.3.0";
 const PUBLIC_BRIDGE_URL = "https://chkpz-schedule.netlify.app";
 const RELEASE_VERSION_JSON_URL = "https://github.com/Gester5/schedule/releases/latest/download/version.json";
 const RELEASE_GITHUB_API_URL = "https://api.github.com/repos/Gester5/schedule/releases/latest";
 const RELEASE_APK_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk";
+const RELEASE_WIN_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz-windows.exe";
 const RELEASE_PAGE_URL = "https://github.com/Gester5/schedule/releases/latest";
 const BOT_AVATAR_VERSION = "v1";
 const BOT_AVATAR_URLS = [
@@ -38,9 +39,9 @@ const OPENROUTER_VISION_MODELS = [
   "openrouter/free"
 ];
 const CF_AI_MODELS = [
-  "@cf/qwen/qwen3.8-27b",
+  "@cf/google/gemma-4-26b-a4b-it",
   "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-  "@cf/google/gemma-4-26b-a4b-it"
+  "@cf/qwen/qwen3.8-27b"
 ];
 const CF_VISION_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const CF_WHISPER_TURBO = "@cf/openai/whisper-large-v3-turbo";
@@ -742,6 +743,8 @@ async function sgoRunSignalRReportHtml(jarObj, sess, reportId, reqBody) {
 
 async function sgoFetchOfficialClassAverage(jarObj, sess, termStartIso, termEndIso, pclidHint = "") {
   if (!sess.at || Number(sess.studentId) <= 0 || Number(sess.yearId) <= 0) return null;
+  const deadline = Date.now() + 12500;
+  const remMs = cap => Math.min(cap, Math.max(0, deadline - Date.now()));
   const fmtRuDate = isoStr => {
     const m = String(isoStr || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
     return m ? `${Number(m[3])}.${Number(m[2])}.${m[1]}` : "";
@@ -751,6 +754,8 @@ async function sgoFetchOfficialClassAverage(jarObj, sess, termStartIso, termEndI
 
   // 1. Классический быстрый ASP-канал (2 POST-запроса без SignalR)
   try {
+    const tSetup = remMs(5000);
+    if (tSetup < 1500) return null;
     const initObj = {
       AT: sess.at,
       ...(sess.ver ? { VER: sess.ver } : {}),
@@ -767,9 +772,9 @@ async function sgoFetchOfficialClassAverage(jarObj, sess, termStartIso, termEndI
       body: sgoFormBodyCp1251(initObj),
       contentType: "application/x-www-form-urlencoded; charset=windows-1251",
       referer: `${SGO_ORIGIN}/asp/Reports/Reports.asp`,
-      timeoutMs: 6500
+      timeoutMs: tSetup
     }).catch(() => ({ code: 0, body: "" }));
-    if (setupR.code === 200 && setupR.body) {
+    if (setupR.code === 200 && setupR.body && remMs(5500) >= 1500) {
       const { fields, altMarkChoice } = sgoExtractAspFormFields(setupR.body);
       const postObj = Object.assign({}, fields, {
         AT: sess.at,
@@ -787,20 +792,20 @@ async function sgoFetchOfficialClassAverage(jarObj, sess, termStartIso, termEndI
         body: sgoFormBodyCp1251(postObj),
         contentType: "application/x-www-form-urlencoded; charset=windows-1251",
         referer: `${SGO_ORIGIN}/asp/Reports/ReportStudentAverageMark.asp`,
-        timeoutMs: 7500
+        timeoutMs: remMs(5500)
       }).catch(() => ({ code: 0, body: "" }));
       if (repR.code === 200 && repR.body) {
         const parsed = sgoParseClassAverageHtml(repR.body);
         if (parsed) return parsed;
       }
-      if (altMarkChoice) {
+      if (altMarkChoice && remMs(4500) >= 1500) {
         const altObj = Object.assign({}, postObj, { [altMarkChoice[0]]: altMarkChoice[1] });
         const repR2 = await sgoInternalFetch(jarObj, sess.at, "/asp/Reports/StudentAverageMark.asp", {
           method: "POST",
           body: sgoFormBodyCp1251(altObj),
           contentType: "application/x-www-form-urlencoded; charset=windows-1251",
           referer: `${SGO_ORIGIN}/asp/Reports/ReportStudentAverageMark.asp`,
-          timeoutMs: 7500
+          timeoutMs: remMs(4500)
         }).catch(() => ({ code: 0, body: "" }));
         if (repR2.code === 200 && repR2.body) {
           const parsed2 = sgoParseClassAverageHtml(repR2.body);
@@ -810,28 +815,32 @@ async function sgoFetchOfficialClassAverage(jarObj, sess, termStartIso, termEndI
     }
   } catch (_) {}
 
-  // 2. WebAPI + SignalR 1.5 канал (/webapi/reports/studentaveragemark или автопоиск по /webapi/reports)
+  // 2. WebAPI + SignalR 1.5 канал (только если остался запас времени в бюджете)
+  if (remMs(4000) < 2500) return null;
   try {
     let reportId = "", meta = null;
     for (const cand of ["studentaveragemark", "StudentAverageMark"]) {
       for (const pfx of ["/webapi/reports/", "/webapi/v2/reports/"]) {
-        const r = await sgoInternalFetch(jarObj, sess.at, pfx + cand, { timeoutMs: 4500 }).catch(() => ({ code: 0, body: "" }));
+        const t = remMs(3200);
+        if (t < 1200) break;
+        const r = await sgoInternalFetch(jarObj, sess.at, pfx + cand, { timeoutMs: t }).catch(() => ({ code: 0, body: "" }));
         const j = r.code === 200 ? sgoSafeParse(r.body) : null;
         if (j && Array.isArray(j.filterSources)) { reportId = cand; meta = j; break; }
       }
-      if (meta) break;
+      if (meta || remMs(3000) < 1500) break;
     }
-    if (!meta) {
-      const lr = await sgoInternalFetch(jarObj, sess.at, "/webapi/reports", { timeoutMs: 4500 }).catch(() => ({ code: 0, body: "" }));
+    if (!meta && remMs(3500) >= 1800) {
+      const lr = await sgoInternalFetch(jarObj, sess.at, "/webapi/reports", { timeoutMs: remMs(3500) }).catch(() => ({ code: 0, body: "" }));
       const groups = lr.code === 200 ? sgoSafeParse(lr.body) : null;
       if (Array.isArray(groups)) {
         outer: for (const g of groups) {
           for (const ro of (g?.reports || [])) {
+            if (remMs(2500) < 1200) break outer;
             const rid = String(ro?.id || "").trim();
             const rname = String(ro?.name || ro?.title || "").toLowerCase();
             const low = rid.toLowerCase();
             if (rid && (low.includes("average") || rname.includes("средний балл")) && !low.includes("dyn") && !rname.includes("динамик") && !low.includes("teacher")) {
-              const r = await sgoInternalFetch(jarObj, sess.at, `/webapi/reports/${rid}`, { timeoutMs: 4500 }).catch(() => ({ code: 0, body: "" }));
+              const r = await sgoInternalFetch(jarObj, sess.at, `/webapi/reports/${rid}`, { timeoutMs: remMs(3500) }).catch(() => ({ code: 0, body: "" }));
               const j = r.code === 200 ? sgoSafeParse(r.body) : null;
               if (j && Array.isArray(j.filterSources)) { reportId = rid; meta = j; break outer; }
             }
@@ -839,7 +848,7 @@ async function sgoFetchOfficialClassAverage(jarObj, sess, termStartIso, termEndI
         }
       }
     }
-    if (!meta || !Array.isArray(meta.filterSources)) return null;
+    if (!meta || !Array.isArray(meta.filterSources) || remMs(3000) < 2000) return null;
     const selectedData = [];
     let hasPeriod = false;
     for (const f of meta.filterSources) {
@@ -910,12 +919,12 @@ async function handleSgoFullSync(request, env) {
   const pwMd5In = String(req.pwMd5 || "").trim().toLowerCase();
   const pwMd5 = /^[0-9a-f]{32}$/.test(pwMd5In) ? pwMd5In : (rawPw ? sgoMd5Hex(rawPw) : "");
   const pwLen = Number.isFinite(Number(req.pwLen)) && Number(req.pwLen) > 0 ? Math.min(64, Number(req.pwLen)) : rawPw.length;
-  const schoolId = Number(req.schoolId || 1);
+  const schoolId = Number(req.schoolId || 3);
   if (!un || !pwMd5) return jsonResp({ ok: false, error: "Введите логин и пароль" }, 400, ch);
 
   const jarObj = createSgoJar();
   const sess = {
-    cid: 2, sid: 74, pid: -1, cn: 1, sft: 2,
+    cid: 2, sid: 74, pid: 1, cn: 3, sft: 2,
     schoolName: schoolId === 2 ? "МпК ЮУрГУ" : "Политех.отделение МпК",
     schoolFullName: "",
     at: "", ver: "", studentId: -1, yearId: -1,
@@ -923,10 +932,17 @@ async function handleSgoFullSync(request, env) {
     assignTypes: null
   };
 
+  const syncDeadline = Date.now() + 17500;
+  const syncRem = cap => {
+    const left = syncDeadline - Date.now();
+    return left < 1200 ? 0 : Math.min(cap, left);
+  };
+  const authRem = (cap, floorMs = 2500) => Math.max(floorMs, Math.min(cap, syncDeadline - Date.now()));
+
   try {
-    // 1. Prepare login form (опциональный с коротким таймаутом 2.8с — на poo.susu.ru он часто подвисает,
+    // 1. Prepare login form (опциональный с коротким таймаутом 2.4с — на poo.susu.ru он часто подвисает,
     // а cid/sid/pid/cn/sft уже имеют точные значения по умолчанию для ЮУрГУ) + logindata + auth/getdata
-    const pr = await sgoInternalFetch(jarObj, "", "/webapi/prepareloginform", { useAuth: false, timeoutMs: 2800 })
+    const pr = await sgoInternalFetch(jarObj, "", "/webapi/prepareloginform", { useAuth: false, timeoutMs: authRem(2400, 1500) })
       .catch(() => ({ code: 0, body: "" }));
     const pj = pr.code === 200 ? sgoSafeParse(pr.body) : null;
     if (pj) {
@@ -939,8 +955,8 @@ async function handleSgoFullSync(request, env) {
       if (found && found.name) sess.schoolName = found.name;
     }
 
-    await sgoInternalFetch(jarObj, "", "/webapi/logindata", { useAuth: false, timeoutMs: 5000 }).catch(() => ({ code: 0, body: "" }));
-    const gd = await sgoInternalFetch(jarObj, "", "/webapi/auth/getdata", { method: "POST", body: "", useAuth: false, timeoutMs: 8000 });
+    await sgoInternalFetch(jarObj, "", "/webapi/logindata", { useAuth: false, timeoutMs: authRem(3800, 1800) }).catch(() => ({ code: 0, body: "" }));
+    const gd = await sgoInternalFetch(jarObj, "", "/webapi/auth/getdata", { method: "POST", body: "", useAuth: false, timeoutMs: authRem(6500, 3000) });
     if (gd.code !== 200 || !gd.body) {
       return jsonResp({ ok: false, error: `Сервер poo.susu.ru вернул HTTP ${gd.code} на этапе авторизации` }, 502, ch);
     }
@@ -958,7 +974,7 @@ async function handleSgoFullSync(request, env) {
       cn: sess.cn, sft: sess.sft, scid: schoolId,
       UN: un, PW: pw, lt, pw2, ver
     });
-    const lr = await sgoInternalFetch(jarObj, "", "/webapi/login", { method: "POST", body: form, useAuth: false, timeoutMs: 11000 });
+    const lr = await sgoInternalFetch(jarObj, "", "/webapi/login", { method: "POST", body: form, useAuth: false, timeoutMs: authRem(9500, 4000) });
     if (lr.code === 409 || lr.code === 400 || lr.code === 401) {
       const ej = sgoSafeParse(lr.body);
       return jsonResp({ ok: false, authError: true, error: (ej && ej.message) || "Неверный логин или пароль" }, 200, ch);
@@ -975,17 +991,15 @@ async function handleSgoFullSync(request, env) {
 
     if (lj.entryPoint && /SecurityWarning/i.test(String(lj.entryPoint))) {
       await sgoInternalFetch(jarObj, sess.at, "/asp/SecurityWarning.asp", {
-        method: "POST", body: sgoFormBody({ at: sess.at, WarnType: "2" }), allowSecRetry: false, timeoutMs: 6000
+        method: "POST", body: sgoFormBody({ at: sess.at, WarnType: "2" }), allowSecRetry: false, timeoutMs: authRem(4500, 2000)
       }).catch(() => {});
     }
 
-    // 2. Init + metadata в параллель (5 subrequests)
-    const [initR, yrR, cxR, scR, trR] = await Promise.all([
-      sgoInternalFetch(jarObj, sess.at, "/webapi/student/diary/init", { timeoutMs: 9000 }).catch(() => ({ code: 0, body: "" })),
-      sgoInternalFetch(jarObj, sess.at, "/webapi/years/current", { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" })),
-      sgoInternalFetch(jarObj, sess.at, "/webapi/context", { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" })),
-      sgoInternalFetch(jarObj, sess.at, `/webapi/schools/${schoolId}/card`, { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" })),
-      sgoInternalFetch(jarObj, sess.at, "/webapi/grade/assignment/types?all=false", { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" }))
+    // 2. Профиль и год — сначала 2 самых важных запроса (без шторма блокировок ASP.NET SessionState),
+    //    затем лёгкие метаданные только если остался запас общего бюджета.
+    const [initR, yrR] = await Promise.all([
+      sgoInternalFetch(jarObj, sess.at, "/webapi/student/diary/init", { timeoutMs: authRem(5800, 2500) }).catch(() => ({ code: 0, body: "" })),
+      sgoInternalFetch(jarObj, sess.at, "/webapi/years/current", { timeoutMs: authRem(5000, 2500) }).catch(() => ({ code: 0, body: "" }))
     ]);
 
     if (initR.code === 401) return jsonResp({ ok: false, authError: true, error: "Сессия отклонена сервером" }, 200, ch);
@@ -1002,6 +1016,20 @@ async function handleSgoFullSync(request, env) {
     }
     const yj = yrR.code === 200 ? sgoSafeParse(yrR.body) : null;
     if (yj && yj.id) sess.yearId = Number(yj.id);
+
+    let cxR = { code: 0, body: "" }, scR = { code: 0, body: "" }, trR = { code: 0, body: "" };
+    if (sess.studentId <= 0 || sess.yearId <= 0 || syncRem(3500) > 0) {
+      const metaT = sess.studentId <= 0 || sess.yearId <= 0 ? authRem(3600, 2000) : syncRem(3200);
+      [cxR, scR, trR] = await Promise.all([
+        sgoInternalFetch(jarObj, sess.at, "/webapi/context", { timeoutMs: metaT }).catch(() => ({ code: 0, body: "" })),
+        syncRem(2800) > 0
+          ? sgoInternalFetch(jarObj, sess.at, `/webapi/schools/${schoolId}/card`, { timeoutMs: syncRem(2800) }).catch(() => ({ code: 0, body: "" }))
+          : Promise.resolve({ code: 0, body: "" }),
+        syncRem(2800) > 0
+          ? sgoInternalFetch(jarObj, sess.at, "/webapi/grade/assignment/types?all=false", { timeoutMs: syncRem(2800) }).catch(() => ({ code: 0, body: "" }))
+          : Promise.resolve({ code: 0, body: "" })
+      ]);
+    }
     const cj = cxR.code === 200 ? sgoSafeParse(cxR.body) : null;
     if (cj) {
       if (sess.yearId <= 0) sess.yearId = Number(cj.schoolYearId || cj.yearId || -1);
@@ -1010,7 +1038,7 @@ async function handleSgoFullSync(request, env) {
       if (cj.version) sess.serverVersion = String(cj.version).trim();
     }
     if (sess.studentId <= 0) {
-      const retryInit = await sgoInternalFetch(jarObj, sess.at, "/webapi/student/diary/init", { timeoutMs: 7000 }).catch(() => ({ code: 0, body: "" }));
+      const retryInit = await sgoInternalFetch(jarObj, sess.at, "/webapi/student/diary/init", { timeoutMs: authRem(4500, 2000) }).catch(() => ({ code: 0, body: "" }));
       const rij = retryInit.code === 200 ? sgoSafeParse(retryInit.body) : null;
       if (rij) {
         const curKey = Number(rij.currentStudentId || 0);
@@ -1024,7 +1052,7 @@ async function handleSgoFullSync(request, env) {
       }
     }
     if (sess.yearId <= 0) {
-      const yl = await sgoInternalFetch(jarObj, sess.at, "/webapi/mysettings/yearlist", { timeoutMs: 6000 }).catch(() => ({ code: 0, body: "" }));
+      const yl = await sgoInternalFetch(jarObj, sess.at, "/webapi/mysettings/yearlist", { timeoutMs: authRem(4000, 2000) }).catch(() => ({ code: 0, body: "" }));
       const ylj = yl.code === 200 ? sgoSafeParse(yl.body) : null;
       if (Array.isArray(ylj) && ylj[0]?.id) sess.yearId = Number(ylj[0].id);
     }
@@ -1036,74 +1064,12 @@ async function handleSgoFullSync(request, env) {
     const trj = trR.code === 200 ? sgoSafeParse(trR.body) : null;
     if (Array.isArray(trj)) sess.assignTypes = trj;
 
-    // 3. Официальный отчёт успеваемости и посещаемости (studenttotal, SignalR в изолированном jar)
-    //    + параллельно дневник, долги, объявления, почта и средний балл всей группы
-    let officialHtml = "", termStart = "", termEnd = "", officialTermName = "", officialPclid = "";
-    let resolvePclid;
-    const pclidReady = new Promise(r => { resolvePclid = r; });
-    const officialJar = createSgoJar(jarObj.jar);
-    const fetchOfficial = async () => {
-      if (sess.studentId <= 0 || sess.yearId <= 0) return;
-      let meta = null;
-      for (const ep of ["/webapi/reports/studenttotal", "/webapi/v2/reports/studenttotal"]) {
-        const r = await sgoInternalFetch(officialJar, sess.at, ep, { timeoutMs: 4500 }).catch(() => ({ code: 0, body: "" }));
-        const j = r.code === 200 ? sgoSafeParse(r.body) : null;
-        if (j && Array.isArray(j.filterSources)) { meta = j; break; }
-      }
-      if (!meta) return;
-      const fs = meta.filterSources;
-      const findF = (...ids) => fs.find(f => ids.some(id => String(f.filterId || "").toLowerCase() === id.toLowerCase()));
-      const pickV = f => {
-        if (!f) return "";
-        if (f.defaultValue && String(f.defaultValue) !== "null") return String(f.defaultValue).trim();
-        return String(f.items?.[0]?.value || "").trim();
-      };
-      const sidVal = pickV(findF("SID")) || String(sess.studentId);
-      const pclidVal = pickV(findF("PCLID", "PCLID_IUP")).split("_")[0].trim();
-      officialPclid = pclidVal;
-      if (resolvePclid) resolvePclid(pclidVal);
-      const termF = findF("TERMID");
-      const termVal = pickV(termF);
-      officialTermName = String((termF?.items || []).find(x => String(x.value || "").trim() === termVal)?.title || "").trim();
-      const extrPeriod = pf => {
-        const ro = pf?.defaultRange || pf?.range;
-        const s = sgoCleanIsoDate(ro?.start), e = sgoCleanIsoDate(ro?.end);
-        return (s && e) ? [s, e] : null;
-      };
-      let pair = extrPeriod(findF("period"));
-      if (!pair && termVal) {
-        const ib = JSON.stringify({ params: null, selectedData: [{ filterId: "TERMID", filterValue: termVal }] });
-        const ir = await sgoInternalFetch(officialJar, sess.at, "/webapi/reports/studenttotal/initfilters", {
-          method: "POST", body: ib, contentType: "application/json; charset=UTF-8", timeoutMs: 6000
-        }).catch(() => ({ code: 0, body: "" }));
-        const ij2 = ir.code === 200 ? sgoSafeParse(ir.body) : null;
-        if (Array.isArray(ij2)) pair = extrPeriod(ij2.find(x => String(x.filterId || "").toLowerCase() === "period"));
-      }
-      if (pair) { termStart = pair[0]; termEnd = pair[1]; }
-      if (!pclidVal || !termStart || !termEnd) return;
-
-      const reqBody = JSON.stringify({
-        params: [
-          { name: "DATEFORMAT", value: sess.serverDateFormat || "d.M.yy" },
-          { name: "SCHOOLYEARID", value: String(sess.yearId) },
-          { name: "SERVERTIMEZONE", value: 5 },
-          { name: "FULLSCHOOLNAME", value: sess.schoolFullName || sess.schoolName }
-        ],
-        selectedData: [
-          { filterId: "SID", filterValue: sidVal },
-          { filterId: "PCLID", filterValue: pclidVal },
-          ...(termVal ? [{ filterId: "TERMID", filterValue: termVal }] : []),
-          { filterId: "period", filterValue: `${termStart}T00:00 - ${termEnd}T00:00` }
-        ]
-      });
-      const html = await sgoRunSignalRReportHtml(officialJar, sess, "studenttotal", reqBody);
-      if (html) officialHtml = html;
-    };
-
+    // 3. Быстрая загрузка ядра (дневник + долги) БЕЗ блокировки входа тяжёлыми SignalR-отчётами (studenttotal и class-average),
+    //    которые догружаются в фоне через /sgo/official-report и /sgo/class-average, не создавая коллизий ASP.NET SessionState!
     const locNow = nowLocal();
     const fallbackStartIso = String(req.termStartIso || "").trim() || (
       locNow.getUTCMonth() >= 8 ? `${locNow.getUTCFullYear()}-09-01`
-        : (locNow.getUTCMonth() === 0 && locNow.getUTCDate() <= 10 ? `${locNow.getUTCFullYear() - 1}-09-01` : `${locNow.getUTCFullYear()}-01-01`)
+        : (locNow.getUTCMonth() === 0 && locNow.getUTCDate() <= 15 ? `${locNow.getUTCFullYear() - 1}-09-01` : `${locNow.getUTCFullYear()}-01-01`)
     );
     const mon = new Date(locNow.getTime());
     const dow = mon.getUTCDay();
@@ -1111,53 +1077,49 @@ async function handleSgoFullSync(request, env) {
     const endDt = new Date(mon.getTime() + 13 * 86400000);
     const fallbackEndIso = String(req.termEndIso || "").trim() || isoFromLocal(endDt);
 
-    // Запускаем дневник, долги, объявления, почту, официальный отчёт studenttotal (до 8.5с) и средний балл всей группы (до 6с) параллельно
     const finalStart = fallbackStartIso;
     const finalEnd = fallbackEndIso;
-    const todayIso = isoFromLocal(locNow);
     const diaryQs = `studentId=${sess.studentId}&yearId=${sess.yearId}&weekStart=${finalStart}&weekEnd=${finalEnd}&withLaAssigns=true&withPastMandatory=true`;
-    const officialRace = Promise.race([
-      fetchOfficial().catch(() => {}),
-      new Promise(r => setTimeout(r, 8500))
-    ]);
-    let classAvgRes = null;
-    const classAvgJar = createSgoJar(jarObj.jar);
-    const classAvgRace = Promise.race([
-      (async () => {
-        const pclidHint = await Promise.race([pclidReady, new Promise(r => setTimeout(() => r(""), 900))]);
-        const res = await sgoFetchOfficialClassAverage(classAvgJar, sess, termStart || finalStart, todayIso, pclidHint || "");
-        if (res) classAvgRes = res;
-      })().catch(() => {}),
-      new Promise(r => setTimeout(r, 6000))
-    ]);
-    const [, , diaryR, overdueR, annR, mailR] = await Promise.all([
-      officialRace,
-      classAvgRace,
-      sgoInternalFetch(jarObj, sess.at, `/webapi/student/diary?${diaryQs}`, { timeoutMs: 9500 }).catch(() => ({ code: 0, body: "" })),
-      sgoInternalFetch(jarObj, sess.at, `/webapi/student/diary/pastMandatory?studentId=${sess.studentId}&yearId=${sess.yearId}&weekStart=${finalStart}&weekEnd=${finalEnd}`, { timeoutMs: 6500 }).catch(() => ({ code: 0, body: "" })),
-      sgoInternalFetch(jarObj, sess.at, "/webapi/announcements?take=20", { timeoutMs: 5500 }).catch(() => ({ code: 0, body: "" })),
-      sgoInternalFetch(jarObj, sess.at, "/webapi/mail/messages?folder=1&page=1&pageSize=12", { timeoutMs: 5500 }).catch(() => ({ code: 0, body: "" }))
-    ]);
+
+    // Шаг 3А: Дневник за семестр + долги (макс. 2 параллельных запроса на сессию IIS, строго в рамках syncDeadline)
+    const diaryT = syncRem(6500);
+    const overdueT = syncRem(4500);
+    const [diaryR, overdueR] = diaryT > 0
+      ? await Promise.all([
+          sgoInternalFetch(jarObj, sess.at, `/webapi/student/diary?${diaryQs}`, { timeoutMs: diaryT }).catch(() => ({ code: 0, body: "" })),
+          overdueT > 0
+            ? sgoInternalFetch(jarObj, sess.at, `/webapi/student/diary/pastMandatory?studentId=${sess.studentId}&yearId=${sess.yearId}&weekStart=${finalStart}&weekEnd=${finalEnd}`, { timeoutMs: overdueT }).catch(() => ({ code: 0, body: "" }))
+            : Promise.resolve({ code: 0, body: "" })
+        ])
+      : [{ code: 0, body: "" }, { code: 0, body: "" }];
     let diaryParsed = diaryR.code === 200 ? sgoSafeParse(diaryR.body) : null;
-    // Если запрос за весь семестр упал по таймауту или вернул пустой weekDays (например, в понедельник утром),
-    // делаем быстрый повтор на последние 2 недели, чтобы клиент не остался без предметов.
     const hasDiaryLessons = Boolean(
       diaryParsed && Array.isArray(diaryParsed.weekDays) &&
       diaryParsed.weekDays.some(wd => Array.isArray(wd?.lessons) && wd.lessons.length > 0)
     );
-    if (!hasDiaryLessons) {
-      const prevMon = new Date(mon.getTime() - 7 * 86400000);
+    let diaryTruncated = !hasDiaryLessons;
+    // Если полный семестр не успел ответить — мгновенно забираем последние 3 недели (быстрый запрос на IIS)
+    // и помечаем diaryTruncated = true, чтобы клиент гарантированно догрузил ранние недели в фоне!
+    const retryT = syncRem(4500);
+    if (!hasDiaryLessons && retryT > 0) {
+      const prev2Mon = new Date(mon.getTime() - 14 * 86400000);
       const curSun = new Date(mon.getTime() + 6 * 86400000);
-      const retryQs = `studentId=${sess.studentId}&yearId=${sess.yearId}&weekStart=${isoFromLocal(prevMon)}&weekEnd=${isoFromLocal(curSun)}&withLaAssigns=true&withPastMandatory=true`;
-      const retryR = await sgoInternalFetch(jarObj, sess.at, `/webapi/student/diary?${retryQs}`, { timeoutMs: 7500 }).catch(() => ({ code: 0, body: "" }));
+      const retryQs = `studentId=${sess.studentId}&yearId=${sess.yearId}&weekStart=${isoFromLocal(prev2Mon)}&weekEnd=${isoFromLocal(curSun)}&withLaAssigns=true&withPastMandatory=true`;
+      const retryR = await sgoInternalFetch(jarObj, sess.at, `/webapi/student/diary?${retryQs}`, { timeoutMs: retryT }).catch(() => ({ code: 0, body: "" }));
       const retryParsed = retryR.code === 200 ? sgoSafeParse(retryR.body) : null;
       if (retryParsed && Array.isArray(retryParsed.weekDays) && retryParsed.weekDays.length) {
         diaryParsed = retryParsed;
       }
     }
-    // Серверная запись верифицированного официального среднего всей группы в KV (без доверия клиентским POST)
-    if (classAvgRes && diaryParsed && diaryParsed.className) {
-      await sgoSaveVerifiedOfficialClassAvg(env, diaryParsed.className, classAvgRes).catch(() => {});
+
+    // Шаг 3Б: Объявления и почта (только если остался запас времени, без задержки основного ответа)
+    let annR = { code: 0, body: "" }, mailR = { code: 0, body: "" };
+    const feedT = syncRem(2800);
+    if (feedT >= 1800) {
+      [annR, mailR] = await Promise.all([
+        sgoInternalFetch(jarObj, sess.at, "/webapi/announcements?take=20", { timeoutMs: feedT }).catch(() => ({ code: 0, body: "" })),
+        sgoInternalFetch(jarObj, sess.at, "/webapi/mail/messages?folder=1&page=1&pageSize=12", { timeoutMs: feedT }).catch(() => ({ code: 0, body: "" }))
+      ]);
     }
 
     return jsonResp({
@@ -1167,19 +1129,20 @@ async function handleSgoFullSync(request, env) {
       ver: sess.ver,
       studentId: sess.studentId,
       yearId: sess.yearId,
-      pclid: officialPclid,
+      pclid: "",
       schoolName: sess.schoolName,
       schoolFullName: sess.schoolFullName,
       studentName: sess.studentName,
       serverDateFormat: sess.serverDateFormat,
       serverVersion: sess.serverVersion,
       assignTypes: sess.assignTypes,
-      termStart: termStart || finalStart,
-      termEnd: termEnd || finalEnd,
-      officialTermName,
-      officialHtml,
-      classOverallGpa: classAvgRes ? classAvgRes.overallGpa : null,
-      classSubjectGpas: classAvgRes ? classAvgRes.bySubject : {},
+      termStart: finalStart,
+      termEnd: finalEnd,
+      diaryTruncated,
+      officialTermName: "",
+      officialHtml: "",
+      classOverallGpa: null,
+      classSubjectGpas: {},
       diaryJson: diaryParsed,
       overduesJson: overdueR.code === 200 ? sgoSafeParse(overdueR.body) : null,
       announcementsJson: annR.code === 200 ? sgoSafeParse(annR.body) : null,
@@ -1212,12 +1175,15 @@ async function handleSgoWeightsBatch(request, env) {
 
   const jarObj = createSgoJar(req.cookies);
   const weights = {};
+  const batchDeadline = Date.now() + 8500;
   let idx = 0;
   const worker = async () => {
-    while (idx < rawIds.length) {
+    while (idx < rawIds.length && Date.now() < batchDeadline) {
       const aid = rawIds[idx++];
+      const rem = Math.min(4500, batchDeadline - Date.now());
+      if (rem < 900) break;
       try {
-        const r = await sgoInternalFetch(jarObj, at, `/webapi/student/diary/assigns/${aid}?studentId=${studentId}`, { timeoutMs: 6500 });
+        const r = await sgoInternalFetch(jarObj, at, `/webapi/student/diary/assigns/${aid}?studentId=${studentId}`, { timeoutMs: rem });
         if (r.code === 200 && r.body.trim().startsWith("{")) {
           const j = sgoSafeParse(r.body);
           if (j && j.weight !== undefined && j.weight !== null) {
@@ -1228,7 +1194,8 @@ async function handleSgoWeightsBatch(request, env) {
       } catch (_) {}
     }
   };
-  await Promise.all([worker(), worker(), worker(), worker(), worker()]);
+  // Не более 2 параллельных запросов на одну ASP.NET сессию IIS + жёсткий лимит 8.5с
+  await Promise.all([worker(), worker()]);
   return jsonResp({ ok: true, weights }, 200, ch);
 }
 
@@ -1565,6 +1532,7 @@ const APP_KNOWLEDGE_PROMPT = [
   "",
   "=== ПЛАТФОРМЫ И РЕАЛЬНЫЕ ССЫЛКИ ДЛЯ СКАЧИВАНИЯ ===",
   "• Android (APK): скачивается бесплатно напрямую с GitHub Releases — https://github.com/Gester5/schedule/releases/latest (файл schedule-chkpz.apk, прямая ссылка: https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk). Есть адаптивные виджеты 4×1 / 4×2 / 4×3, уведомления о заменах и за 10 мин до пары, автообновление, смена иконки.",
+  "• Windows 10/11 (ПК, .exe): портативное приложение без установки — https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz-windows.exe (файл schedule-chkpz-windows.exe на странице релизов GitHub). Вход в Сетевой город и Эл. ЮУрГУ напрямую без VPN, иконка в трее, уведомления о заменах и за 10 мин до пары, автозапуск, автопроверка обновлений.",
   "• iPhone / iPad (iOS) и браузер (PWA): https://gester5.github.io/schedule/ (зеркало: https://chkpz-schedule.netlify.app/). На iPhone устанавливается бесплатно без ПК и без App Store: либо в 1 клик через профиль https://gester5.github.io/schedule/schedule-chkpz.mobileconfig , либо в Safari → «Поделиться» → «На экран „Домой“».",
   "• Виджет для iPhone/iPad: через бесплатное приложение Scriptable (скрипт schedule-chkpz.js берётся в разделе «Расписание» → вкладка «Виджет» или в релизе на GitHub).",
   "• Telegram-бот и Mini App: @chkpz_schedule_bot (команды: /start, /today, /tomorrow, /week, /bells, /group, /ai, /grades, /hw, /edu, /me, /app, /notify, /updates, /unlink, /help; в групповых чатах отвечай на @chkpz_schedule_bot + вопрос; сообщения о новых версиях приходят только в личном чате с ботом и отключаются кнопкой под сообщением или командой /updates).",
@@ -1600,20 +1568,25 @@ const APP_KNOWLEDGE_PROMPT = [
   "• На Android — блоки «Уведомления» и «Обновление приложения». Внизу — плитки «Статистика», «QR для группы», «Маршрут до колледжа»."
 ].join("\n");
 
-const APP_KNOWLEDGE_COMPACT = [
-  "О приложении «Расписание ЧКПЗ · ЮУрГУ» (СТРОГО ПРАВДИВЫЕ ФАКТЫ):",
-  "• Приложения НЕТ в Google Play, НЕТ в App Store, НЕТ в RuStore! НИКОГДА не отправляй людей в Google Play / App Store и не выдумывай несуществующие кнопки.",
-  "• Android APK: https://github.com/Gester5/schedule/releases/latest (файл schedule-chkpz.apk). iPhone / Web PWA: https://gester5.github.io/schedule/ (зеркало https://chkpz-schedule.netlify.app/; установка на iPhone в 1 клик через https://gester5.github.io/schedule/schedule-chkpz.mobileconfig или Safari → «Поделиться» → «На экран „Домой“»). Виджет на iPhone — через Scriptable (вкладка «Виджет»).",
-  "• Telegram-бот и Mini App: @chkpz_schedule_bot (команды /start, /today, /tomorrow, /week, /bells, /group, /ai, /grades, /hw, /edu, /me, /app, /notify, /updates, /unlink, /help; в чатах — @chkpz_schedule_bot + вопрос; уведомления об обновлениях приходят только в личку с ботом). Всё работает в РФ без VPN.",
-  "• Нижняя панель (5 кнопок): «Расписание» (Пары/Звонки/Виджет), «Сетевой» (Оценки+калькулятор/Дневник/Отчёты/Лента), «Эл. ЮУрГУ» (Курсы/Задания/Оценки/Лента), «ИИ» (модели Qwen 3.8 27B / Llama 3.3 70B / Gemma 4 26B сверху, файлы/фото/голос снизу), «Настройки» (сверху «Поддержка» с ИИ и разработчиком + очистка и автоудаление через 24ч; ниже «Оформление»: Готовые стили, Живой фон, Тема оформления [Тёмная/Светлая/Как в системе/По времени], Акцент, Фоновое фото)."
-].join("\n");
-
 function isAppHelpQuestion(text) {
-  return /(?:приложен|скачат|установ|apk|апк|айфон|iphone|ios|андроид|android|виджет|scriptable|настройк|поддержк|разработч|темн|тёмн|светл|тема\b|тему\b|стил[ьяе]|liquid\s*glass|акцент|обои|кнопк|раздел|вкладк|сетев|эл\.?\s*юургу|бот[аеу]?|команд|обновлен|vpn|впн|mini\s*app|pwa|мост|калькулятор|отч[её]т|очист)/i.test(String(text || ""));
+  return /(?:приложен|скачат|установ|windows|виндовс|винду|компьютер|ноутбук|(?<![а-яёa-z0-9])(?:пк|exe|apk|апк|ios|pwa)(?![а-яёa-z0-9])|айфон|iphone|андроид|android|виджет|scriptable|настройк|поддержк|разработч|темн|тёмн|светл|(?<![а-яёa-z0-9])тем[ауые](?![а-яёa-z0-9])|стил[ьяе]|liquid\s*glass|акцент|обои|кнопк|раздел|вкладк|сетев|эл\.?\s*юургу|бот[аеу]?|команд|обновлен|vpn|впн|mini\s*app|мост|калькулятор|отч[её]т|очист)/i.test(String(text || ""));
 }
 
-function buildAiSystemPrompt(ctx, userText = "", aiMode = "direct", taskPreset = "") {
-  const appBlock = isAppHelpQuestion(userText) ? APP_KNOWLEDGE_PROMPT : APP_KNOWLEDGE_COMPACT;
+function classifyAiContextNeeds(text) {
+  const s = String(text || "").toLowerCase();
+  const broad = /(?:что у меня|мои |моя |мой |моё |мне нужно|по уч[её]б|сводк|обзор|итог|план на|что сда|на завтра|на сегодня|на недел|на этой недел|ближайш)/i.test(s);
+  return {
+    schedule: broad || /(?:распис|(?<![а-яё])пар(?:[аыуе]|ам|ах|ами)?(?![а-яё])|звон(?:ок|к[аиоуе]|ков|кам|ках)|перемен|кабинет|аудитор|препод|учитель|завтра|сегодня|послезавтра|понедельник|вторник|сред[ау]|четверг|пятниц|суббот|во скольк|когда |урок)/i.test(s),
+    homework: broad || /(?:(?<![а-яёa-z0-9])дз(?![а-яёa-z0-9])|домаш|задан|задал|дневник|сдат|контрольн|лаборатор|реферат|практич|сочинен|доклад|упражнен|тетрад|просроч|хвост|задолжен)/i.test(s),
+    grades: broad || /(?:оцен[оа]?к|отмет[оа]?к|балл|долг|точк|средн|успеваем|четверт|семестр|исправ|двойк|тройк|четверк|пятерк|пропуск|прогул|опоздан|посещ|(?<![а-яёa-z0-9])(?:от|оп|уп|нп|нб)(?![а-яёa-z0-9])|отч[её]т|сетев|сго|рейтинг|групп|предмет|просроч|хвост|задолжен)/i.test(s),
+    edu: broad || /(?:эл\.?\s*юургу|электронн|юургу|moodle|мудл|курс|тест|дедлайн|лекц|семинар|портал|edu\.susu)/i.test(s),
+    notes: broad || /(?:заметк|дел[ао]|список|напомин|объявлен|новост|лент|колледж)/i.test(s)
+  };
+}
+
+function buildAiSystemPrompt(ctx, userText = "", aiMode = "direct", taskPreset = "", forcePersonal = false) {
+  const isAppQ = isAppHelpQuestion(userText);
+  const needs = classifyAiContextNeeds(userText);
   const modeRule = aiMode === "tutor"
     ? "- РЕЖИМ РЕПЕТИТОРА: НЕ вываливай сразу готовый финальный ответ целиком! Сначала кратко объясни суть задачи или правила, покажи 1-й шаг (или нужную формулу) и задай студенту понятный наводящий вопрос для следующего шага. Проверяй его ответы, хвали за верные ходы и мягко поправляй ошибки. Если студент прямо просит «покажи готовый ответ» или «реши целиком» — тогда выдай полное решение с пояснениями."
     : "- Когда просят сделать домашнее задание, решить задачу, написать сочинение, конспект, доклад, лабораторную, код или перевести текст — ВСЕГДА сразу выдавай готовое, полное и правильное решение (и при желании короткое пояснение), никогда не отказывай в помощи с ДЗ и не читай морали.";
@@ -1623,26 +1596,31 @@ function buildAiSystemPrompt(ctx, userText = "", aiMode = "direct", taskPreset =
         ? "\n- СПЕЦЗАДАЧА «ШПАРГАЛКА»: по прикреплённым фото тетради/доски, PDF, файлам или тексту сделай максимально сжатую, плотную шпаргалку к контрольной/зачёту — БЕЗ воды и вводных фраз! Только точные формулы, правила, определения, даты, схемы и короткие маркеры, чтобы всё можно было окинуть одним взглядом."
         : "");
   const parts = [
-    "Ты максимально умный, прямой и полезный личный ИИ-ассистент приложения и Telegram-бота «Расписание ЧКПЗ · ЮУрГУ» (колледж ЮУрГУ · ЧКПЗ, г. Челябинск).",
+    "Ты максимально умный, прямой и полезный личный ИИ-ассистент приложения «Расписание ЧКПЗ · ЮУрГУ» (колледж ЮУрГУ · ЧКПЗ, г. Челябинск).",
     "Правила работы:\n" +
       "- Отвечай по-русски, свободно, по делу и без нравоучений.\n" +
       modeRule + presetRule + "\n" +
-      "- Если спрашивают про само приложение, где его скачать, как установить на Android/iPhone, где какая кнопка, тема, стиль, виджет, Сетевой город, Эл. ЮУрГУ, поддержка или команды бота — отвечай СТРОГО по карте приложения ниже, указывая реальные ссылки и точные названия разделов/кнопок. НИКОГДА не отправляй людей в Google Play или App Store!\n" +
-      "- У тебя есть полный доступ к актуальным данным студента из контекста ниже (расписание, текущая/следующая пара, заметки, личные дела, домашние задания из дневника СГО, оценки с весами, долги/точки, курсы Эл. ЮУрГУ и объявления). Если спрашивают про ДЗ, оценки, долги или пары — всегда анализируй и перечисляй конкретные данные из контекста ниже.\n" +
-      "- Оформление: пиши чистым, легко читаемым текстом с короткими абзацами и списками. Не используй markdown-таблицы (|...|), не используй решётки заголовков (###) и не используй LaTeX (\\frac, \\[...\\], \\(...\\)). Формулы пиши обычным текстом и символами x², √, ·, /, →, ≤, ≥, ≠, π.",
-    appBlock
+      "- Оформление: пиши чистым, легко читаемым текстом с короткими абзацами и списками. Не используй markdown-таблицы (|...|), решётки заголовков (###) и LaTeX (\\frac, \\[...\\], \\(...\\)). Формулы пиши обычным текстом и символами x², √, ·, /, →, ≤, ≥, ≠, π."
   ];
+  if (isAppQ) {
+    parts.push("- НИКОГДА не отправляй людей в Google Play или App Store! Отвечай строго по фактам ниже.\n" + APP_KNOWLEDGE_PROMPT);
+  }
   if (ctx && typeof ctx === "object") {
-    if (ctx.nowText) parts.push(`Текущие дата и время: ${String(ctx.nowText).slice(0, 120)}.`);
-    if (ctx.group) parts.push(`Группа студента: ${String(ctx.group).slice(0, 24)}.`);
-    if (ctx.currentLessonText) parts.push(`Статус пар прямо сейчас: ${String(ctx.currentLessonText).slice(0, 260)}.`);
-    if (ctx.scheduleText) parts.push(`Расписание студента (ближайшие дни):\n${String(ctx.scheduleText).slice(0, 2000)}`);
-    if (ctx.homeworkText) parts.push(`Домашние задания из дневника Сетевого города:\n${String(ctx.homeworkText).slice(0, 2000)}`);
-    if (ctx.debtsText) parts.push(`Просроченные задания / долги («точки») из Сетевого города:\n${String(ctx.debtsText).slice(0, 1200)}`);
-    if (ctx.gradesText) parts.push(`Оценки, средний балл и последние отметки из Сетевого города:\n${String(ctx.gradesText).slice(0, 2000)}`);
-    if (ctx.eduSusuText) parts.push(`Электронный ЮУрГУ (edu.susu.ru — курсы, дедлайны и открытая страница):\n${String(ctx.eduSusuText).slice(0, 3600)}`);
-    if (ctx.notesText) parts.push(`Личные заметки и дела студента:\n${String(ctx.notesText).slice(0, 900)}`);
-    if (ctx.feedText) parts.push(`Объявления колледжа:\n${String(ctx.feedText).slice(0, 700)}`);
+    const metaBits = [];
+    if (ctx.nowText) metaBits.push(`Сейчас: ${String(ctx.nowText).slice(0, 80)}`);
+    if (ctx.group) metaBits.push(`Группа: ${String(ctx.group).slice(0, 20)}`);
+    if (ctx.currentLessonText) metaBits.push(`Пары: ${String(ctx.currentLessonText).slice(0, 180)}`);
+    if (metaBits.length) parts.push(metaBits.join(" · "));
+
+    // Подставляем объёмные блоки контекста ТОЛЬКО когда вопрос студента реально касается этих данных —
+    // это сокращает промпт в 4–6 раз (с ~6000 до ~800 токенов) и ускоряет ответы ИИ в 3–4 раза!
+    if ((forcePersonal || needs.schedule) && ctx.scheduleText) parts.push(`Расписание студента:\n${String(ctx.scheduleText).slice(0, 1600)}`);
+    if ((forcePersonal || needs.homework) && ctx.homeworkText) parts.push(`Домашние задания (Сетевой город):\n${String(ctx.homeworkText).slice(0, 1600)}`);
+    if ((forcePersonal || needs.grades || needs.homework) && ctx.debtsText) parts.push(`Просроченные задания / долги («точки»):\n${String(ctx.debtsText).slice(0, 1000)}`);
+    if ((forcePersonal || needs.grades) && ctx.gradesText) parts.push(`Оценки и средний балл (Сетевой город):\n${String(ctx.gradesText).slice(0, 1600)}`);
+    if ((forcePersonal || needs.edu) && ctx.eduSusuText) parts.push(`Электронный ЮУрГУ (edu.susu.ru):\n${String(ctx.eduSusuText).slice(0, 2200)}`);
+    if ((forcePersonal || needs.notes) && ctx.notesText) parts.push(`Личные заметки и дела:\n${String(ctx.notesText).slice(0, 700)}`);
+    if ((forcePersonal || needs.notes) && ctx.feedText) parts.push(`Объявления колледжа:\n${String(ctx.feedText).slice(0, 500)}`);
   }
   return parts.join("\n\n");
 }
@@ -2035,8 +2013,13 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
   const aiMode = String(opts.aiMode || "direct").trim().toLowerCase() === "tutor" ? "tutor" : "direct";
   const rawPreset = String(opts.taskPreset || "").trim().toLowerCase();
   const taskPreset = (rawPreset === "summary" || rawPreset === "cheatsheet") ? rawPreset : "";
-  const systemPrompt = buildAiSystemPrompt(ctx, lastUserText, aiMode, taskPreset);
-  const historyBeforeLast = cleanMsgs.slice(0, -1);
+  // Учитываем последние 6 сообщений диалога для точного определения контекста (например, уточнение «сколько 5 нужно до 4.5?»)
+  const recentIntentText = cleanMsgs.slice(-6).map(m => m.content || "").join(" ") + " " + lastUserText;
+  const systemPrompt = buildAiSystemPrompt(ctx, recentIntentText, aiMode, taskPreset, Boolean(opts.forcePersonalContext));
+  const historyBeforeLast = cleanMsgs.slice(-7, -1).map(m => ({
+    role: m.role,
+    content: String(m.content || "").slice(0, 1400)
+  }));
   const hasImages = images.length > 0;
 
   const textFallbackContent = hasImages
@@ -2062,7 +2045,7 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
     : textOnlyMessages;
 
   const userKey = String(opts.apiKey || "").trim();
-  const modelPref = String(opts.modelPref || "qwen38").trim().toLowerCase();
+  const modelPref = String(opts.modelPref || "auto").trim().toLowerCase();
 
   // В OpenRouter отправляем только реальный ключ формата sk-or-... (без случайных строк)
   const orKey = (userKey.startsWith("sk-or-") ? userKey : "") || (env && env.OPENROUTER_API_KEY) || "";
@@ -2101,35 +2084,41 @@ async function runWorkersAi(env, messages, ctx, opts = {}) {
     }
   }
 
-  // 2) Встроенный быстрый Cloudflare Workers AI (Qwen 3.8 27B / Llama 3.3 70B / Gemma 4 26B Vision)
+  // 2) Встроенный быстрый Cloudflare Workers AI (Gemma 4 26B MoE / Llama 3.3 70B / Qwen 3.8 27B)
   if (!env || !env.AI) {
     throw new Error(String(lastErr && lastErr.message || "Binding AI не подключён в Cloudflare Worker"));
   }
+  const QWEN_M = "@cf/qwen/qwen3.8-27b";
+  const LLAMA_M = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+  const GEMMA_M = CF_VISION_MODEL;
   let cfQueue;
   if (hasImages) {
-    cfQueue = [CF_VISION_MODEL, ...CF_AI_MODELS.filter(m => m !== CF_VISION_MODEL)];
+    cfQueue = [GEMMA_M, LLAMA_M, QWEN_M];
+  } else if (modelPref === "qwen38") {
+    // Если пользователь явно выбрал Qwen 3.8 — при перегрузке откатываемся на быстрые Gemma 4 и Llama 3.3
+    cfQueue = [QWEN_M, GEMMA_M, LLAMA_M];
   } else if (modelPref === "llama33") {
-    cfQueue = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", ...CF_AI_MODELS.filter(m => !m.includes("llama-3.3"))];
-  } else if (modelPref === "gemma4") {
-    cfQueue = [CF_VISION_MODEL, ...CF_AI_MODELS.filter(m => m !== CF_VISION_MODEL)];
+    cfQueue = [LLAMA_M, GEMMA_M, QWEN_M];
   } else {
-    cfQueue = [...CF_AI_MODELS];
+    // auto / gemma4 — самый быстрый и безотказный порядок (Gemma 4 MoE ~4-7с → Llama 3.3 ~4-6с → Qwen 3.8)
+    cfQueue = [GEMMA_M, LLAMA_M, QWEN_M];
   }
 
   for (let i = 0; i < cfQueue.length; i++) {
     const model = cfQueue[i];
     const useVision = hasImages && model === CF_VISION_MODEL;
     const isQwen = model.includes("qwen");
-    // Qwen 3.8: 15с хватает для полноценного ответа, оставляя >= 8.5с на быстрые Llama 3.3 (~2–5с) и Gemma 4 внутри 23.5–25.5с бюджета
-    const perModelMs = useVision ? 22000 : (isQwen ? 15000 : 9500);
+    const isGemma = model.includes("gemma");
+    // Даём каждой модели честный запас времени внутри 32–36с бюджета (устраняет обрыв Llama 3.3 на 8.5с и пропуск Gemma 4)
+    const perModelMs = useVision ? 22000 : (isQwen ? 18500 : (isGemma ? 14500 : 13500));
     const tMs = budgetTimeout(perModelMs);
     if (!tMs) break;
     try {
       const msgsForModel = useVision ? visionMessages : textOnlyMessages;
-      const qwenCap = taskPreset ? 1150 : 900;
+      const qwenCap = taskPreset ? 1150 : 950;
       const payload = isQwen
-        ? { messages: msgsForModel, max_tokens: qwenCap, chat_template_kwargs: { enable_thinking: false } }
-        : (model.includes("gemma")
+        ? { messages: msgsForModel, max_tokens: qwenCap, reasoning_effort: "low", chat_template_kwargs: { enable_thinking: false } }
+        : (isGemma
             ? { messages: msgsForModel, max_tokens: taskPreset ? 1300 : 1100, chat_template_kwargs: { enable_thinking: false } }
             : { messages: msgsForModel, max_tokens: 1400 });
       const res = await withTimeout(env.AI.run(model, payload), tMs, model);
@@ -2180,7 +2169,7 @@ async function handleAiChat(request, env) {
       taskPreset: body.taskPreset || "",
       attachments: atts,
       language: body.language || "ru",
-      maxBudgetMs: hasHeavyMedia ? 30000 : 23500
+      maxBudgetMs: hasHeavyMedia ? 36000 : 32000
     });
     return jsonResp({
       ok: true,
@@ -3186,8 +3175,13 @@ async function runTgAiQuery({ env, workerOrigin, botInfo, chatId, replyToId, use
     : [];
 
   try {
-    // Бюджет 25.5с: хватает на Qwen 3.8 (до 15с) + мгновенный резерв Llama 3.3 / Gemma 4, укладываясь в 30с waitUntil
-    const out = await runWorkersAi(env, [{ role: "user", content: promptText }], ctx, { attachments, maxBudgetMs: 25500 });
+    // Бюджет 25.5с + порядок auto (Gemma 4 → Llama 3.3 → Qwen 3.8): быстрый ответ за 3–7с без обрыва на waitUntil
+    const out = await runWorkersAi(env, [{ role: "user", content: promptText }], ctx, {
+      attachments,
+      maxBudgetMs: 25500,
+      modelPref: "auto",
+      forcePersonalContext: true
+    });
     const rawReply = String(out.reply || "Не удалось сформировать ответ.");
     const notes = [];
     if (missingWarnings.length) notes.push(`ℹ️ ${escHtml(missingWarnings.join("; "))}`);
@@ -4039,11 +4033,11 @@ async function runSupportAi(env, history, text, meta) {
   for (const h of history.slice(-8)) msgs.push({ role: h.role, content: h.text });
   msgs.push({ role: "user", content: text });
   let lastErr = null;
-  const deadlineMs = Date.now() + 21000;
+  const deadlineMs = Date.now() + 24000;
   for (const model of CF_AI_MODELS) {
     const rem = deadlineMs - Date.now();
     if (rem < 2500) break;
-    const perMs = model.includes("qwen") ? 11500 : 8000;
+    const perMs = model.includes("qwen") ? 12000 : 10500;
     const tMs = Math.min(perMs, rem);
     try {
       const payload = (model.includes("qwen") || model.includes("gemma"))

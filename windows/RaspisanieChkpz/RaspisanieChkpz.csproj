@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>schedule-chkpz-windows</AssemblyName>
+    <RootNamespace>RaspisanieChkpz</RootNamespace>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <Version>3.3.0</Version>
+    <AssemblyVersion>3.3.0.63</AssemblyVersion>
+    <FileVersion>3.3.0.63</FileVersion>
+    <Product>Расписание ЧКПЗ · ЮУрГУ</Product>
+    <Company>ЧКПЗ · ЮУрГУ</Company>
+    <Description>Настольное приложение «Расписание ЧКПЗ · ЮУрГУ» для Windows с прямым входом в Сетевой город и Эл. ЮУрГУ без VPN</Description>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\app.ico" LogicalName="RaspisanieChkpz.Assets.app.ico" />
+    <EmbeddedResource Include="..\..\docs\index.html" LogicalName="RaspisanieChkpz.Web.index.html" />
+    <EmbeddedResource Include="..\..\docs\icon-512.png" LogicalName="RaspisanieChkpz.Web.icon-512.png" />
+    <EmbeddedResource Include="..\..\docs\icon-180.png" LogicalName="RaspisanieChkpz.Web.icon-180.png" />
+    <EmbeddedResource Include="..\..\docs\manifest.json" LogicalName="RaspisanieChkpz.Web.manifest.json" />
+    <EmbeddedResource Include="..\..\docs\schedule.json" LogicalName="RaspisanieChkpz.Web.schedule.json" />
+  </ItemGroup>
+
+  <Target Name="RemoveUnusedWebView2Wpf" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

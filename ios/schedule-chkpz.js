@@ -25,8 +25,8 @@ const SCRIPT_URLS = [
 ];
 const PWA_URL = "https://gester5.github.io/schedule/";
 const DEFAULT_GROUP = "182";
-const SCRIPT_VERSION = "3.2.2";
-const SCRIPT_CODE = 62;
+const SCRIPT_VERSION = "3.3.0";
+const SCRIPT_CODE = 63;
 const UPDATE_INTERVAL_MS = 12 * 60 * 60 * 1000;
 
 function safeText(val, fallback = "—") {

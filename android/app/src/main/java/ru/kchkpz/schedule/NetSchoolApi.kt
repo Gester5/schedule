@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.IOException
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
@@ -226,7 +227,11 @@ data class SgoSnapshot(
                             val ak = "${NetSchoolApi.normSubjectKey(l.subject)}|${a.dueDateIso.ifBlank { d.dateIso }}|$mt"
                             diaryAttCounts[ak] = (diaryAttCounts[ak] ?: 0) + 1
                         }
-                        val safeW = if (a.weight >= 0) a.weight else 10
+                        val safeW = when {
+                            a.weight >= 0 -> a.weight
+                            a.weight == -2 -> 0
+                            else -> 10
+                        }
                         out.add(
                             SgoMarkItem(
                                 id = a.id,
@@ -319,7 +324,11 @@ data class SgoSnapshot(
                     dateIso = o.dueDateIso,
                     markText = "•",
                     numericMark = null,
-                    weight = if (o.weight >= 0) o.weight else 10,
+                    weight = when {
+                        o.weight >= 0 -> o.weight
+                        o.weight == -2 -> 0
+                        else -> 10
+                    },
                     typeName = o.typeName.ifBlank { "Обязательная работа" },
                     typeAbbr = o.typeAbbr.ifBlank { "•" },
                     title = o.title,
@@ -494,9 +503,14 @@ object NetSchoolApi {
         16 to SgoAssignType(16, "Диагностическая контрольная работа", "ДКР")
     )
 
-    // Живая сессия в памяти (обновляется автоматически при истечении)
+    // Живая сессия в памяти (обновляется автоматически при истечении; операции сериализуются через sessionLock)
+    private val sessionLock = Any()
+    private val sessionGen = java.util.concurrent.atomic.AtomicLong(0L)
     private val cookies = LinkedHashMap<String, String>()
     @Volatile private var accessToken: String = ""
+
+    /** Мгновенная неблокирующая отмена любых фоновых операций СГО при выходе из аккаунта. */
+    fun bumpSessionGen(): Long = sessionGen.incrementAndGet()
     @Volatile private var sessionVer: String = ""
     @Volatile private var studentId: Int = -1
     @Volatile private var yearId: Int = -1
@@ -681,40 +695,122 @@ object NetSchoolApi {
         }
     }
 
+    private fun snapHasContent(snap: SgoSnapshot?): Boolean =
+        snap != null && (snap.officialSubjects.isNotEmpty() || snap.days.any { it.lessons.isNotEmpty() } || snap.overdues.isNotEmpty())
+
     fun loginAndLoadAll(
         context: Context,
         username: String,
         password: String,
         schoolId: Int,
         remember: Boolean
-    ): SgoSnapshot {
+    ): SgoSnapshot = synchronized(sessionLock) {
+        val gen = sessionGen.incrementAndGet()
         performLogin(username.trim(), password, schoolId)
+        val snap = loadFastSnapshot(context, schoolId)
+        if (sessionGen.get() != gen) throw NetSchoolAuthException("Вход отменён")
+        // Сохраняем logged_in = true ТОЛЬКО после успешного входа и загрузки базового снимка
         NetSchoolStore.saveCredentials(context, username.trim(), if (remember) password else "", schoolId, remember)
-        val snap = loadFullSnapshot(context, schoolId)
         NetSchoolStore.saveSnapshot(context, snap)
-        return snap
+        snap
     }
 
-    fun refreshWithSaved(context: Context): SgoSnapshot {
+    fun refreshWithSaved(context: Context): SgoSnapshot = synchronized(sessionLock) {
         val creds = NetSchoolStore.loadCredentials(context)
             ?: throw NetSchoolAuthException("Требуется повторный вход в Сетевой город")
-        if (accessToken.isBlank() || studentId <= 0) {
+        val existing = NetSchoolStore.loadSnapshot(context)
+        val entryGen = sessionGen.get()
+        if (accessToken.isBlank() || studentId <= 0 || yearId <= 0) {
             if (creds.password.isBlank()) {
                 throw NetSchoolAuthException("Сессия истекла — введите пароль повторно")
             }
             performLogin(creds.username, creds.password, creds.schoolId)
         }
-        return try {
-            val snap = loadFullSnapshot(context, creds.schoolId)
-            NetSchoolStore.saveSnapshot(context, snap)
-            snap
+        val loadSafe: () -> SgoSnapshot = {
+            val snap = loadFastSnapshot(context, creds.schoolId)
+            if (sessionGen.get() != entryGen) throw NetSchoolAuthException("Обновление отменено")
+            // Критическая защита: не перезаписываем сохранённые оценки пустым снимком при сбое poo.susu.ru!
+            if (snapHasContent(existing) && !snapHasContent(snap)) {
+                throw IOException("poo.susu.ru вернул пустой список предметов — сохранены прошлые оценки")
+            }
+            // Сохраняем официальные ячейки и баллы из предыдущего снимка до завершения фоновой догрузки studenttotal
+            val merged = if (existing != null && !existing.isDemo) {
+                snap.copy(
+                    officialSubjects = snap.officialSubjects.ifEmpty { existing.officialSubjects },
+                    officialOverallGpa = snap.officialOverallGpa ?: existing.officialOverallGpa,
+                    officialCells = snap.officialCells.ifEmpty { existing.officialCells },
+                    classOverallGpa = snap.classOverallGpa ?: existing.classOverallGpa,
+                    classSubjectGpas = snap.classSubjectGpas.ifEmpty { existing.classSubjectGpas }
+                )
+            } else snap
+            NetSchoolStore.saveSnapshot(context, merged)
+            merged
+        }
+        try {
+            loadSafe()
         } catch (e: NetSchoolAuthException) {
+            if (sessionGen.get() != entryGen) throw e
             if (creds.password.isNotBlank()) {
                 performLogin(creds.username, creds.password, creds.schoolId)
-                val snap = loadFullSnapshot(context, creds.schoolId)
-                NetSchoolStore.saveSnapshot(context, snap)
-                snap
+                loadSafe()
             } else throw e
+        }
+    }
+
+    /**
+     * Вторая (фоновая) фаза загрузки СГО: тяжёлый SignalR-отчёт studenttotal (точные средние, календарные даты, ОТ/ОП/УП/НП/Б),
+     * веса оценок и официальный средний балл всей группы — не держит sessionLock во время сети и проверяет sessionGen
+     * перед сохранением, чтобы не блокировать ручное обновление и не воскрешать данные после выхода.
+     */
+    fun hydrateSlowReports(context: Context, baseSnap: SgoSnapshot, schoolId: Int): SgoSnapshot? {
+        val gen = synchronized(sessionLock) {
+            if (baseSnap.isDemo || accessToken.isBlank() || studentId <= 0 || yearId <= 0) return null
+            sessionGen.get()
+        }
+        try {
+            val today = LocalDate.now()
+            val fallbackStart = when {
+                today.monthValue >= 9 -> LocalDate.of(today.year, 9, 1)
+                today.monthValue == 1 && today.dayOfMonth <= 15 -> LocalDate.of(today.year - 1, 9, 1)
+                else -> LocalDate.of(today.year, 1, 1)
+            }
+            if (sessionGen.get() != gen || accessToken.isBlank()) return null
+            val officialReport = fetchOfficialTermReport(schoolId)
+            if (sessionGen.get() != gen || accessToken.isBlank()) return null
+            val termStart = officialReport?.termStart ?: fallbackStart
+            val (hydratedDays, hydratedOverdues, weightsOk) = hydrateAssignmentWeights(
+                context,
+                baseSnap.days,
+                baseSnap.overdues
+            )
+            if (sessionGen.get() != gen || accessToken.isBlank()) return null
+            val classAvg = fetchOfficialClassAverage(
+                termStart = termStart,
+                termEnd = officialReport?.termEnd ?: today,
+                pclidHint = officialReport?.pclidVal.orEmpty()
+            )
+            synchronized(sessionLock) {
+                if (sessionGen.get() != gen || accessToken.isBlank() || !NetSchoolStore.isLoggedIn(context)) {
+                    return null
+                }
+                val upgraded = baseSnap.copy(
+                    termName = officialReport?.termName?.takeIf { it.isNotBlank() } ?: baseSnap.termName,
+                    days = hydratedDays,
+                    overdues = hydratedOverdues,
+                    weightsSynced = weightsOk,
+                    officialSubjects = officialReport?.subjects?.takeIf { it.isNotEmpty() } ?: baseSnap.officialSubjects,
+                    officialOverallGpa = officialReport?.overallGpa ?: baseSnap.officialOverallGpa,
+                    officialCells = officialReport?.cells?.takeIf { it.isNotEmpty() } ?: baseSnap.officialCells,
+                    classOverallGpa = classAvg?.overallGpa ?: baseSnap.classOverallGpa,
+                    classSubjectGpas = classAvg?.bySubject?.takeIf { it.isNotEmpty() } ?: baseSnap.classSubjectGpas,
+                    syncVersion = SgoSnapshot.CURRENT_SYNC_VERSION,
+                    updatedAt = System.currentTimeMillis()
+                )
+                NetSchoolStore.saveSnapshot(context, upgraded)
+                return upgraded
+            }
+        } catch (_: Exception) {
+            return null
         }
     }
 
@@ -787,21 +883,26 @@ object NetSchoolApi {
     }
 
     fun logout(context: Context) {
-        try {
-            if (accessToken.isNotBlank()) {
-                request("/webapi/auth/logout", "POST", body = "")
-            }
-        } catch (_: Exception) {}
-        synchronized(this) { cookies.clear() }
-        accessToken = ""
-        studentId = -1
-        yearId = -1
-        studentName = ""
-        NetSchoolStore.clearAll(context)
+        sessionGen.incrementAndGet()
+        val hadToken = accessToken.isNotBlank()
+        if (hadToken) {
+            try {
+                request("/webapi/auth/logout", "POST", body = "", readTimeoutMs = 4_000)
+            } catch (_: Exception) {}
+        }
+        synchronized(sessionLock) {
+            sessionGen.incrementAndGet()
+            synchronized(this) { cookies.clear() }
+            accessToken = ""
+            studentId = -1
+            yearId = -1
+            studentName = ""
+            NetSchoolStore.clearAll(context)
+        }
     }
 
-    private fun ensureSession(context: Context) {
-        if (accessToken.isNotBlank() && studentId > 0 && yearId > 0) return
+    private fun ensureSession(context: Context) = synchronized(sessionLock) {
+        if (accessToken.isNotBlank() && studentId > 0 && yearId > 0) return@synchronized
         val creds = NetSchoolStore.loadCredentials(context)
             ?: throw NetSchoolAuthException("Требуется вход в Сетевой город")
         if (creds.password.isBlank()) throw NetSchoolAuthException("Сессия истекла — войдите снова")
@@ -890,41 +991,41 @@ object NetSchoolApi {
             } catch (_: Exception) {}
         }
 
-        // 5. Инициализация дневника -> studentId
-        val initR = request("/webapi/student/diary/init", "GET")
-        if (initR.code == 401) throw NetSchoolAuthException("Сессия отклонена сервером")
-        if (initR.code == 200 && initR.body.isNotBlank()) {
-            val ij = JSONObject(initR.body)
+        // 5. Инициализация дневника -> studentId (поддерживаем и JSONArray, и JSONObject map)
+        fun parseInitStudents(body: String) {
+            if (body.isBlank() || !body.trim().startsWith("{")) return
+            val ij = JSONObject(body)
             val curKey = ij.optInt("currentStudentId", 0)
-            val students = ij.optJSONArray("students")
-            if (students != null && students.length() > 0) {
-                var picked: JSONObject? = null
-                for (i in 0 until students.length()) {
-                    val s = students.optJSONObject(i) ?: continue
-                    if (s.optInt("studentId", -1) == curKey) {
-                        picked = s
-                        break
-                    }
-                }
-                if (picked == null) {
-                    picked = students.optJSONObject(curKey.coerceIn(0, students.length() - 1)) ?: students.optJSONObject(0)
-                }
-                if (picked != null) {
-                    studentId = picked.optInt("studentId", -1)
-                    val nick = picked.optString("nickName", picked.optString("name", "")).trim()
-                    if (nick.isNotEmpty()) studentName = nick
+            val rawStudents = ij.opt("students")
+            val list = ArrayList<JSONObject>()
+            when (rawStudents) {
+                is JSONArray -> for (i in 0 until rawStudents.length()) rawStudents.optJSONObject(i)?.let { list.add(it) }
+                is JSONObject -> {
+                    val keys = rawStudents.keys()
+                    while (keys.hasNext()) rawStudents.optJSONObject(keys.next())?.let { list.add(it) }
                 }
             }
+            if (list.isNotEmpty()) {
+                val picked = list.firstOrNull { it.optInt("studentId", -1) == curKey }
+                    ?: list.getOrNull(curKey)
+                    ?: list.first()
+                studentId = picked.optInt("studentId", -1)
+                val nick = picked.optString("nickName", picked.optString("name", "")).trim()
+                if (nick.isNotEmpty()) studentName = nick
+            }
         }
+        val initR = request("/webapi/student/diary/init", "GET", readTimeoutMs = 12_000)
+        if (initR.code == 401 || initR.code == 302) throw NetSchoolAuthException("Сессия отклонена сервером")
+        if (initR.code == 200) try { parseInitStudents(initR.body) } catch (_: Exception) {}
 
         // 6. Текущий учебный год -> yearId + метаданные сервера для отчёта успеваемости
-        val yr = request("/webapi/years/current", "GET")
-        if (yr.code == 200 && yr.body.isNotBlank()) {
+        val yr = request("/webapi/years/current", "GET", readTimeoutMs = 10_000)
+        if (yr.code == 200 && yr.body.trim().startsWith("{")) {
             yearId = JSONObject(yr.body).optInt("id", -1)
         }
         try {
-            val ctxR = request("/webapi/context", "GET")
-            if (ctxR.code == 200 && ctxR.body.isNotBlank()) {
+            val ctxR = request("/webapi/context", "GET", readTimeoutMs = 9_000)
+            if (ctxR.code == 200 && ctxR.body.trim().startsWith("{")) {
                 val cj = JSONObject(ctxR.body)
                 if (yearId <= 0) yearId = cj.optInt("schoolYearId", cj.optInt("yearId", -1))
                 if (studentId <= 0) studentId = cj.optInt("userId", -1)
@@ -934,11 +1035,22 @@ object NetSchoolApi {
                 if (sv.isNotEmpty()) serverVersion = sv
             }
         } catch (_: Exception) {}
+        if (studentId <= 0) {
+            try {
+                val retryInit = request("/webapi/student/diary/init", "GET", readTimeoutMs = 10_000)
+                if (retryInit.code == 200) parseInitStudents(retryInit.body)
+            } catch (_: Exception) {}
+        }
         if (yearId <= 0) {
-            val yl = request("/webapi/mysettings/yearlist", "GET")
-            if (yl.code == 200 && yl.body.trim().startsWith("[")) {
-                yearId = JSONArray(yl.body).optJSONObject(0)?.optInt("id", -1) ?: -1
-            }
+            try {
+                val yl = request("/webapi/mysettings/yearlist", "GET", readTimeoutMs = 9_000)
+                if (yl.code == 200 && yl.body.trim().startsWith("[")) {
+                    yearId = JSONArray(yl.body).optJSONObject(0)?.optInt("id", -1) ?: -1
+                }
+            } catch (_: Exception) {}
+        }
+        if (studentId <= 0 || yearId <= 0) {
+            throw IOException("Сервер poo.susu.ru не вернул профиль студента — повторите вход через пару секунд")
         }
         try {
             val scR = request("/webapi/schools/$schoolId/card", "GET")
@@ -982,33 +1094,41 @@ object NetSchoolApi {
         val bySubject: Map<String, Double>
     )
 
-    private fun loadFullSnapshot(context: Context, schoolId: Int): SgoSnapshot {
+    /**
+     * Быстрая фаза 1: загружает дневник, долги, объявления и почту за 2–6 секунд с жёсткими лимитами,
+     * чтобы экран «Сетевой» открывался сразу, а тяжёлые SignalR-отчёты и веса догружались в фоне.
+     */
+    private fun loadFastSnapshot(context: Context, schoolId: Int): SgoSnapshot {
         val today = LocalDate.now()
-        // 0. Получаем официальный «Отчет об успеваемости и посещаемости ученика» (studenttotal) —
-        // отсюда берём точные границы текущего полугодия/четверти и 100% точные средние и итоговые оценки с poo.susu.ru
-        val officialReport = fetchOfficialTermReport(schoolId)
-
-        val fallbackStart = when {
+        val termStart = when {
             today.monthValue >= 9 -> LocalDate.of(today.year, 9, 1)
-            today.monthValue == 1 && today.dayOfMonth <= 10 -> LocalDate.of(today.year - 1, 9, 1)
+            today.monthValue == 1 && today.dayOfMonth <= 15 -> LocalDate.of(today.year - 1, 9, 1)
             else -> LocalDate.of(today.year, 1, 1)
         }
-        val termStart = officialReport?.termStart ?: fallbackStart
         val termEnd = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)).plusDays(7)
 
         val mergedDays = LinkedHashMap<String, SgoDay>()
         val inlineOverdues = ArrayList<SgoOverdue>()
-        var termName = officialReport?.termName ?: ""
+        var termName = ""
         var className = ""
 
-        // 1. Пробуем загрузить весь семестр одним быстрым запросом
-        val bulk = fetchDiaryRange(termStart, termEnd)
-        if (termName.isBlank() && bulk.termName.isNotBlank()) termName = bulk.termName
+        // 1. Пробуем загрузить весь семестр одним быстрым запросом (12с); если таймаут — берём свежие недели
+        var usedFallback = false
+        val bulk = try {
+            fetchDiaryRange(termStart, termEnd, readTimeoutMs = 12_000)
+        } catch (e: NetSchoolAuthException) {
+            throw e
+        } catch (_: Exception) {
+            usedFallback = true
+            val thisMon = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            fetchDiaryRange(thisMon.minusWeeks(2), thisMon.plusDays(6), readTimeoutMs = 10_000)
+        }
+        if (bulk.termName.isNotBlank()) termName = bulk.termName
         if (bulk.className.isNotBlank()) className = bulk.className
         for (d in bulk.days) mergedDays[d.dateIso] = d
         inlineOverdues.addAll(bulk.inlineOverdues)
 
-        // 2. Если сервер ограничил диапазон 1 неделей, догружаем весь семестр (до 22 недель)
+        // 2. Если сервер ограничил диапазон или сработал 3-недельный fallback — быстро догружаем прошлые недели (лимит 18с + emptyStreak >= 3)
         val spanDays = if (bulk.days.size >= 2) {
             try {
                 val minD = LocalDate.parse(bulk.days.minOf { it.dateIso })
@@ -1017,47 +1137,68 @@ object NetSchoolApi {
             } catch (_: Exception) { 0L }
         } else 0L
 
-        if (spanDays <= 10L) {
+        if (usedFallback || spanDays <= 14L || mergedDays.values.none { it.lessons.isNotEmpty() }) {
             val thisMon = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            for (wOffset in 1 downTo -22) {
+            val crawlDeadline = System.currentTimeMillis() + 18_000L
+            var emptyStreak = 0
+            for (wOffset in 1 downTo -16) {
+                if (System.currentTimeMillis() >= crawlDeadline) break
                 val ws = thisMon.plusWeeks(wOffset.toLong())
                 if (ws.isBefore(termStart.minusDays(6))) break
+                val wsIso = ws.format(DateTimeFormatter.ISO_LOCAL_DATE)
+                val weIso = ws.plusDays(6).format(DateTimeFormatter.ISO_LOCAL_DATE)
+                if (mergedDays.values.any { it.dateIso in wsIso..weIso && it.lessons.isNotEmpty() }) {
+                    emptyStreak = 0
+                    continue
+                }
                 try {
-                    val wr = fetchDiaryRange(ws, ws.plusDays(6))
+                    val wr = fetchDiaryRange(ws, ws.plusDays(6), readTimeoutMs = 8_500)
                     if (termName.isBlank() && wr.termName.isNotBlank()) termName = wr.termName
                     if (className.isBlank() && wr.className.isNotBlank()) className = wr.className
+                    val hasL = wr.days.any { it.lessons.isNotEmpty() }
                     for (d in wr.days) mergedDays[d.dateIso] = d
                     inlineOverdues.addAll(wr.inlineOverdues)
-                } catch (_: Exception) {}
+                    emptyStreak = if (hasL) 0 else emptyStreak + 1
+                } catch (e: NetSchoolAuthException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyStreak++
+                }
+                if (emptyStreak >= 3 && mergedDays.values.any { it.lessons.isNotEmpty() }) break
             }
         }
 
-        // 3. Долги (pastMandatory) — объединяем inline и отдельный эндпоинт без дублей
+        // 3. Долги (pastMandatory) + применение ТОЛЬКО уже закэшированных весов (сохраняя -1/-2 для фоновой догрузки!)
         val rawOverdues = LinkedHashMap<String, SgoOverdue>()
         for (o in inlineOverdues + fetchOverdues(termStart, termEnd)) {
             val k = if (o.id > 0L) "id:${o.id}" else "${o.subject.lowercase()}|${o.dueDateIso}|${o.title}"
             if (!rawOverdues.containsKey(k)) rawOverdues[k] = o
         }
 
-        // 4. Подгружаем реальные веса (10 / 20 / 30 / 40 / 50; вес 0 сохраняем как 0) из /assigns/{id}
-        val (hydratedDays, hydratedOverdues, weightsOk) = hydrateAssignmentWeights(
-            context,
-            mergedDays.values.sortedBy { it.dateIso },
-            rawOverdues.values.toList()
-        )
+        val weightCache = NetSchoolStore.loadWeightCache(context)
+        val fastDays = mergedDays.values.sortedBy { it.dateIso }.map { d ->
+            d.copy(lessons = d.lessons.map { l ->
+                l.copy(assignments = l.assignments.map { a ->
+                    val w = when {
+                        a.weight > 0 -> a.weight
+                        a.id > 0L && weightCache.containsKey(a.id) -> weightCache[a.id] ?: a.weight
+                        else -> a.weight // сохраняем -1 (неизвестен) и -2 (явный 0) для hydrateAssignmentWeights!
+                    }
+                    if (w == a.weight) a else a.copy(weight = w)
+                })
+            })
+        }
+        val fastOverdues = rawOverdues.values.map { o ->
+            val w = when {
+                o.weight > 0 -> o.weight
+                o.id > 0L && weightCache.containsKey(o.id) -> weightCache[o.id] ?: o.weight
+                else -> o.weight
+            }
+            if (w == o.weight) o else o.copy(weight = w)
+        }
 
-        // 5. Объявления колледжа
         val announcements = fetchAnnouncements()
-
-        // 6. Сообщения (почта СГО, если доступна)
         val mails = fetchMails()
-
-        // 7. Официальный отчёт «Средний балл» (poo.susu.ru) — средний балл ВСЕЙ группы по каждому предмету и общий
-        val classAvg = fetchOfficialClassAverage(
-            termStart = termStart,
-            termEnd = officialReport?.termEnd ?: today,
-            pclidHint = officialReport?.pclidVal.orEmpty()
-        )
 
         return SgoSnapshot(
             studentName = studentName.ifBlank { "Студент" },
@@ -1066,17 +1207,17 @@ object NetSchoolApi {
             schoolName = schoolName.ifBlank { if (schoolId == 2) "МпК ЮУрГУ" else "Политех.отделение МпК" },
             updatedAt = System.currentTimeMillis(),
             isDemo = false,
-            days = hydratedDays,
-            overdues = hydratedOverdues,
+            days = fastDays,
+            overdues = fastOverdues,
             announcements = announcements,
             mails = mails,
-            weightsSynced = weightsOk,
-            officialSubjects = officialReport?.subjects ?: emptyList(),
+            weightsSynced = false,
+            officialSubjects = emptyList(),
             syncVersion = SgoSnapshot.CURRENT_SYNC_VERSION,
-            officialOverallGpa = officialReport?.overallGpa,
-            classOverallGpa = classAvg?.overallGpa,
-            classSubjectGpas = classAvg?.bySubject ?: emptyMap(),
-            officialCells = officialReport?.cells ?: emptyList()
+            officialOverallGpa = null,
+            classOverallGpa = null,
+            classSubjectGpas = emptyMap(),
+            officialCells = emptyList()
         )
     }
 
@@ -2454,12 +2595,15 @@ object NetSchoolApi {
         val inlineOverdues: List<SgoOverdue>
     )
 
-    private fun fetchDiaryRange(start: LocalDate, end: LocalDate): DiaryRangeResult {
+    private fun fetchDiaryRange(start: LocalDate, end: LocalDate, readTimeoutMs: Int = 15_000): DiaryRangeResult {
         val qs = "studentId=$studentId&yearId=$yearId&weekStart=${start.format(DateTimeFormatter.ISO_LOCAL_DATE)}&weekEnd=${end.format(DateTimeFormatter.ISO_LOCAL_DATE)}&withLaAssigns=true&withPastMandatory=true"
-        val r = request("/webapi/student/diary?$qs", "GET")
-        if (r.code == 401) throw NetSchoolAuthException("Сессия истекла")
-        if (r.code != 200 || r.body.isBlank()) return DiaryRangeResult("", "", emptyList(), emptyList())
-        val j = JSONObject(r.body)
+        val r = request("/webapi/student/diary?$qs", "GET", readTimeoutMs = readTimeoutMs)
+        if (r.code == 401 || r.code == 302 || r.code == 403) throw NetSchoolAuthException("Сессия истекла (HTTP ${r.code})")
+        if (r.code in 500..599) throw IOException("Сервер poo.susu.ru временно недоступен (HTTP ${r.code})")
+        val trimmed = r.body.trim()
+        if (r.code != 200 || trimmed.isBlank()) throw IOException("Пустой ответ от poo.susu.ru (HTTP ${r.code})")
+        if (!trimmed.startsWith("{")) throw NetSchoolAuthException("Сессия Сетевого города истекла")
+        val j = JSONObject(trimmed)
         val termName = j.optString("termName", "").trim()
         val className = j.optString("className", "").trim()
 

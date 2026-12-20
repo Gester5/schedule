@@ -18,10 +18,38 @@ on:
 permissions:
   contents: write
 jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Publish single-file Windows app
+        shell: pwsh
+        run: |
+          $gradle = Get-Content -Raw android/app/build.gradle.kts
+          $ver = [regex]::Match($gradle, 'versionName\s*=\s*"([^"]+)"').Groups[1].Value
+          $code = [regex]::Match($gradle, 'versionCode\s*=\s*(\d+)').Groups[1].Value
+          if (-not $ver -or -not $code) { throw "Failed to parse version from build.gradle.kts" }
+          Write-Host "Building Windows single-file app v$ver (code $code)"
+          dotnet publish windows/RaspisanieChkpz/RaspisanieChkpz.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:Version=$ver -p:AssemblyVersion="$ver.$code" -p:FileVersion="$ver.$code" -o windows/RaspisanieChkpz/publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path windows/RaspisanieChkpz/publish/schedule-chkpz-windows.exe)) { throw "schedule-chkpz-windows.exe not produced!" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schedule-windows-exe
+          path: windows/RaspisanieChkpz/publish/schedule-chkpz-windows.exe
+
   build:
+    needs: [build-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: schedule-windows-exe
+          path: .
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -65,6 +93,7 @@ jobs:
               "versionCode": int(os.environ["CODE"]),
               "versionName": os.environ["VER"],
               "apkUrl": "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk",
+              "winUrl": "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz-windows.exe",
               "notes": os.environ.get("INPUT_NOTES", "").strip()
           }
           with open("version.json", "w", encoding="utf-8") as f:
@@ -90,9 +119,11 @@ jobs:
 
           **Android:** скачайте файл **`schedule-chkpz.apk`** ниже и установите на телефон. Приложение само уведомляет о новых версиях при запуске!
 
+          **Windows (10/11, ПК):** скачайте портативный файл **`schedule-chkpz-windows.exe`** ниже и запустите (установка не требуется; работает прямой вход в Сетевой город и Эл. ЮУрГУ без VPN, иконка в системном трее и уведомления о заменах).
+
           **iPhone (iOS, бесплатно, без ПК и без Safari):**
           - Установка в 1 клик на экран «Домой» (полноэкранное приложение с офлайн-режимом): https://gester5.github.io/schedule/schedule-chkpz.mobileconfig
-          - Веб-приложение / PWA: https://gester5.github.io/schedule/
+          - Веб-приложение / PWA: https://gester5.github.io/schedule/ (зеркало без VPN: https://chkpz-schedule.netlify.app/)
           - Виджет на главный экран и экран блокировки (через бесплатное приложение **Scriptable**): скачайте или скопируйте **`schedule-chkpz.js`** ниже.
           EOF
           )
@@ -101,7 +132,11 @@ jobs:
           else
             NOTES="$INSTR"
           fi
-          ASSETS=(schedule-chkpz.apk version.json)
+          if [ ! -f schedule-chkpz-windows.exe ]; then
+            echo "ERROR: schedule-chkpz-windows.exe artifact is missing!" >&2
+            exit 1
+          fi
+          ASSETS=(schedule-chkpz.apk schedule-chkpz-windows.exe version.json)
           if [ -f ios/schedule-chkpz.js ]; then
             cp ios/schedule-chkpz.js schedule-chkpz.js
             ASSETS+=(schedule-chkpz.js)

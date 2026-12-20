@@ -64,7 +64,8 @@ class NetSchoolUi(
     private val onLoginSubmit: (username: String, password: String, schoolId: Int, remember: Boolean) -> Unit,
     private val onStartDemo: () -> Unit,
     private val onExitDemoOrLogout: () -> Unit,
-    private val onSelectWeek: (LocalDate) -> Unit
+    private val onSelectWeek: (LocalDate) -> Unit,
+    private val onRefresh: () -> Unit = {}
 ) {
     private val density = act.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).toInt()
@@ -264,7 +265,7 @@ class NetSchoolUi(
                             doOutput = true
                             setRequestProperty("Content-Type", "application/json; charset=utf-8")
                             setRequestProperty("Accept", "application/json")
-                            setRequestProperty("User-Agent", "chkpz-schedule-android/3.2.2")
+                            setRequestProperty("User-Agent", "chkpz-schedule-android/3.3.0")
                         }
                         conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                         val code = conn.responseCode
@@ -1082,16 +1083,22 @@ class NetSchoolUi(
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        headRow.addView(TextView(act).apply {
-            text = "Тап → калькулятор"
-            textSize = 11.5f
-            setTextColor(pal.accent)
-        })
+        if (!snap.isDemo) {
+            headRow.addView(TextView(act).apply {
+                text = "Обновить"
+                textSize = 11.5f
+                setTextColor(pal.accent)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                background = pal.ripple(pal.box(pal.badgeBg, pal.borderSoft, 99f, density))
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                setOnClickListener { haptic(it); onRefresh() }
+            })
+        }
         root.addView(headRow, lpMatchWrap(bottom = dp(8)))
 
         val subjBenchViews = HashMap<String, Pair<Double, TextView>>()
         if (summaries.isEmpty()) {
-            root.addView(buildEmptyBox("Оценок за этот семестр пока нет"), lpMatchWrap())
+            root.addView(buildEmptyBox("Оценок за этот семестр пока нет", showRefreshBtn = !snap.isDemo), lpMatchWrap())
         } else {
             val contentW = UiKit.contentWidthDp(act)
             if (contentW >= UiKit.WIDE_BREAKPOINT_DP) {
@@ -1748,7 +1755,7 @@ class NetSchoolUi(
             .sortedBy { it.dateIso }
 
         if (daysInWeek.isEmpty()) {
-            root.addView(buildEmptyBox("За эту неделю в Сетевом городе занятий и заданий нет"), lpMatchWrap())
+            root.addView(buildEmptyBox("За эту неделю в Сетевом городе занятий и заданий нет", showRefreshBtn = !snap.isDemo), lpMatchWrap())
             return root
         }
 
@@ -2350,6 +2357,28 @@ class NetSchoolUi(
         return row
     }
 
-    private fun buildEmptyBox(msg: String): View =
-        UiKit.buildEmptyState(act, pal, cardFill, R.drawable.ic_graduation, msg, "Потяните вниз для обновления данных СГО")
+    private fun buildEmptyBox(msg: String, showRefreshBtn: Boolean = false): View {
+        val box = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = pal.box(cardFill, pal.border, 16f, density)
+            setPadding(dp(16), dp(18), dp(16), dp(16))
+        }
+        val sub = if (showRefreshBtn) "Нажмите «Обновить» или потяните экран вниз" else ""
+        box.addView(UiKit.buildEmptyState(act, pal, Color.TRANSPARENT, R.drawable.ic_graduation, msg, sub), lpMatchWrap())
+        if (showRefreshBtn) {
+            val btn = TextView(act).apply {
+                text = "Обновить Сетевой город"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(pal.onAccent)
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                background = pal.ripple(pal.grad(12f, density))
+                setPadding(dp(18), dp(10), dp(18), dp(10))
+                setOnClickListener { haptic(it); onRefresh() }
+            }
+            box.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        }
+        return box
+    }
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = "chkpz-schedule-v3.2.2";
+const CACHE_NAME = "chkpz-schedule-v3.3.0";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -31,12 +31,18 @@ self.addEventListener("fetch", event => {
 
   const url = new URL(req.url);
 
-  // Никогда не перехватываем скачивание .mobileconfig, schedule-chkpz.js, schedule.json и внешних PDF/APK:
-  // schedule.json загружается напрямую по цепочке зеркал в index.html с проверкой свежести и резервом в localStorage,
-  // поэтому кэширование в SW не должно подменять живую проверку зеркал устаревшим ответом HTTP 200.
+  // Никогда не перехватываем API-маршруты (/sgo/, /ai/, /health, /tg/, /support/), скачивания и schedule.json:
+  // на зеркале Netlify они живут на том же origin, и SW-кэш с ignoreSearch сломал бы запросы дневника СГО и ИИ.
   if (
+    url.pathname.startsWith("/sgo/") ||
+    url.pathname.startsWith("/ai/") ||
+    url.pathname.startsWith("/tg/") ||
+    url.pathname.startsWith("/support/") ||
+    url.pathname === "/health" ||
     url.pathname.endsWith(".mobileconfig") ||
     url.pathname.endsWith(".apk") ||
+    url.pathname.endsWith(".exe") ||
+    url.pathname.endsWith(".zip") ||
     url.pathname.endsWith(".pdf") ||
     url.pathname.endsWith("schedule-chkpz.js") ||
     url.pathname.endsWith("/schedule.json") ||

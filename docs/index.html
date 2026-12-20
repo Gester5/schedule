@@ -2556,7 +2556,9 @@ const DATA_MIRRORS = [
   "./schedule.json",
   "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/schedule.json"
 ];
-const IOS_SCRIPT_URL = "./schedule-chkpz.js";
+const IOS_SCRIPT_URL = (typeof window !== "undefined" && window.__WIN_DESKTOP__)
+  ? "https://gester5.github.io/schedule/schedule-chkpz.js"
+  : "./schedule-chkpz.js";
 const IOS_SCRIPT_FALLBACK = "https://cdn.jsdelivr.net/gh/Gester5/schedule@main/ios/schedule-chkpz.js";
 let iosScriptCache = "";
 async function loadIosScriptCode() {
@@ -2575,6 +2577,7 @@ async function loadIosScriptCode() {
   throw new Error("Не удалось загрузить скрипт");
 }
 const APK_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz.apk";
+const WIN_EXE_URL = "https://github.com/Gester5/schedule/releases/latest/download/schedule-chkpz-windows.exe";
 // Основной прокси-мост (Netlify Edge -> Cloudflare Worker, работает в РФ без VPN).
 const DEFAULT_SGO_PROXY = "https://chkpz-schedule.netlify.app";
 const LEGACY_WORKERS_PROXY_RE = /^https?:\/\/chkpz-schedule-worker\.chkpz-schedule\.workers\.dev\/?$/i;
@@ -2747,8 +2750,37 @@ if (savedLegacyProxy && LEGACY_WORKERS_PROXY_RE.test(savedLegacyProxy)) {
   localStorage.setItem("chkpz_sgo_proxy", DEFAULT_SGO_PROXY);
 }
 function getSgoProxyUrl() {
+  if (typeof window !== "undefined" && window.__WIN_LOCAL_BRIDGE__) {
+    return String(window.__WIN_LOCAL_BRIDGE__).replace(/\/+$/, "");
+  }
   const raw = (localStorage.getItem("chkpz_sgo_proxy") || DEFAULT_SGO_PROXY || "").trim().replace(/\/+$/, "");
   return LEGACY_WORKERS_PROXY_RE.test(raw) ? DEFAULT_SGO_PROXY : raw;
+}
+function sgoSaveSnapSafe(snap) {
+  if (!snap) return;
+  try {
+    localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(snap));
+    return;
+  } catch (_) {}
+  // iOS Safari 5MB quota fallback: сохраняем компактную копию без тяжёлых текстов объявлений/комментариев
+  try {
+    const slim = {
+      ...snap,
+      announcements: (snap.announcements || []).slice(0, 6).map(a => ({ ...a, content: String(a.content || "").slice(0, 220) })),
+      mails: (snap.mails || []).slice(0, 5),
+      days: (snap.days || []).map(d => ({
+        dateIso: d.dateIso,
+        lessons: (d.lessons || []).map(l => ({
+          ...l,
+          assignments: (l.assignments || []).map(a => ({ ...a, comment: "" }))
+        }))
+      }))
+    };
+    localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(slim));
+  } catch (_) {}
+}
+function sgoSaveCredsSafe(creds) {
+  try { localStorage.setItem("chkpz_sgo_creds", JSON.stringify(creds)); } catch (_) {}
 }
 let savedSgoSnap = null;
 try {
@@ -2880,9 +2912,15 @@ let state = {
   aiRecText: "",
   aiModelPref: (() => {
     const raw = localStorage.getItem("chkpz_ai_model") || "";
+    if (!localStorage.getItem("chkpz_ai_model_m33")) {
+      const migrated = (raw === "llama33" || raw === "gemma4") ? raw : "gemma4";
+      localStorage.setItem("chkpz_ai_model", migrated);
+      localStorage.setItem("chkpz_ai_model_m33", "1");
+      return migrated;
+    }
     if (!["qwen38", "llama33", "gemma4"].includes(raw)) {
-      localStorage.setItem("chkpz_ai_model", "qwen38");
-      return "qwen38";
+      localStorage.setItem("chkpz_ai_model", "gemma4");
+      return "gemma4";
     }
     return raw;
   })(),
@@ -2969,7 +3007,26 @@ function applyTheme() {
   const themeHex = isDefaultSnowLight() ? "#EFF6FF" : (isDefaultDarkStyle() ? "#000000" : (state.light ? "#F5F5F4" : "#0B0B0D"));
   document.getElementById("metaTheme").setAttribute("content", themeHex);
   syncTelegramTheme(themeHex);
+  syncWindowsHostState(themeHex);
   applyBgPhoto();
+}
+
+function syncWindowsHostState(hex) {
+  try {
+    if (typeof window !== "undefined" && window.__WIN_DESKTOP__) {
+      document.body.classList.add("win-desktop");
+    }
+    const wv = window.chrome && window.chrome.webview;
+    if (wv && typeof wv.postMessage === "function") {
+      wv.postMessage(JSON.stringify({
+        type: "state",
+        light: !!state.light,
+        hex: hex || "",
+        group: state.group || "182",
+        version: APP_WEB_VERSION
+      }));
+    }
+  } catch (_) {}
 }
 
 function syncTelegramTheme(hex) {
@@ -3394,7 +3451,10 @@ async function fetchSchedule() {
   let loaded = null;
   let fallback = null;
   let fallbackUpd = "";
-  for (const base of DATA_MIRRORS) {
+  const mirrors = (typeof window !== "undefined" && window.__WIN_LOCAL_BRIDGE__)
+    ? [`${String(window.__WIN_LOCAL_BRIDGE__).replace(/\/+$/, "")}/schedule.json`, ...DATA_MIRRORS]
+    : DATA_MIRRORS;
+  for (const base of mirrors) {
     try {
       const ctrl = new AbortController();
       const tmr = setTimeout(() => ctrl.abort(), 7000);
@@ -3414,8 +3474,8 @@ async function fetchSchedule() {
     state.data = loaded;
     state.updatedAt = Date.now();
     state.warn = null;
-    localStorage.setItem("chkpz_json", JSON.stringify(loaded));
-    localStorage.setItem("chkpz_ts", String(state.updatedAt));
+    try { localStorage.setItem("chkpz_json", JSON.stringify(loaded)); } catch (_) {}
+    try { localStorage.setItem("chkpz_ts", String(state.updatedAt)); } catch (_) {}
     mergeWeekHistory(loaded);
   } else if (!state.data) {
     state.warn = "Нет подключения к сети";
@@ -3739,14 +3799,18 @@ function renderBells(anim) {
 function renderWidgetTab(anim) {
   const isStandalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   const isTg = !!(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData);
+  const isWinDesktop = !!(typeof window !== "undefined" && window.__WIN_DESKTOP__);
+  const mobileCfgHref = isWinDesktop ? "https://gester5.github.io/schedule/schedule-chkpz.mobileconfig" : "./schedule-chkpz.mobileconfig";
+  const mobileCfgAttrs = isWinDesktop ? ' target="_blank" rel="noopener"' : "";
+  const iosJsHref = isWinDesktop ? "https://gester5.github.io/schedule/schedule-chkpz.js" : "./schedule-chkpz.js";
   return `<div class="pane${anim ? " anim" : ""}">
     <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.dl}</span> Приложение на iPhone (без ПК и Safari)</h3>
       ${isStandalone
         ? `<p>Вы уже открыли <b>«Расписание ЧКПЗ»</b> как отдельное полноэкранное приложение с экрана «Домой» — без панелей Safari, с офлайн-кэшем и автообновлением.</p>
-           <a class="btn-ghost" href="./schedule-chkpz.mobileconfig">${IC.dl}<span>Скачать профиль (.mobileconfig) ещё раз</span></a>`
+           <a class="btn-ghost" href="${mobileCfgHref}"${mobileCfgAttrs}>${IC.dl}<span>Скачать профиль (.mobileconfig) ещё раз</span></a>`
         : `<p>Устанавливает отдельную иконку прямо на рабочий стол iPhone — открывается <b>на весь экран без адресной строки Safari</b>, работает <b>офлайн</b>, без компьютера и без переподписей каждые 7 дней.</p>
-           <a class="btn-primary" href="./schedule-chkpz.mobileconfig">${IC.dl}<span>Установить на iPhone (.mobileconfig)</span></a>
+           <a class="btn-primary" href="${mobileCfgHref}"${mobileCfgAttrs}>${IC.dl}<span>Установить на iPhone (.mobileconfig)</span></a>
            <ol style="margin-top:12px">
              <li>Нажмите кнопку выше → выберите <b>«Загрузить»</b> (или <b>«Разрешить»</b>) и откройте скачанный файл в загрузках Safari (стрелка вниз в адресной строке).</li>
              <li>Откройте <b>Настройки</b> → сверху нажмите <b>«Профиль загружен»</b> → <b>«Установить»</b> (введите код-пароль iPhone).</li>
@@ -3765,14 +3829,23 @@ function renderWidgetTab(anim) {
         <li>Добавьте виджет <b>Scriptable</b> на экран «Домой» → <b>Изменить виджет</b> → выберите скрипт. В поле <i>Parameter</i> можно указать группу и опции (например: <code>182</code>, <code>285 завтра</code>, <code>182 светлая</code>).</li>
       </ol>
       <button class="btn-primary" id="btnCopyIos">${IC.copy}<span id="copyLbl">Скопировать скрипт для Scriptable</span></button>
-      <a class="btn-ghost" href="./schedule-chkpz.js" target="_blank" rel="noopener">${IC.dl}<span>Открыть / скачать schedule-chkpz.js</span></a>
+      <a class="btn-ghost" href="${iosJsHref}" target="_blank" rel="noopener">${IC.dl}<span>Открыть / скачать schedule-chkpz.js</span></a>
       <a class="btn-ghost" href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Открыть Scriptable в App Store</a>
     </div>
 
     <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.dl}</span> Приложение для Android (APK)</h3>
       <p>Нативное приложение для Android с живым адаптивным виджетом (от 4×3 до 4×1), уведомлениями о заменах, напоминаниями до пары и проверкой обновлений.</p>
-      <a class="btn-primary" href="${APK_URL}">${IC.dl}<span>Скачать APK для Android</span></a>
+      <a class="btn-primary" href="${APK_URL}" target="_blank" rel="noopener">${IC.dl}<span>Скачать APK для Android</span></a>
+    </div>
+
+    <div class="panel">
+      <h3><span style="color:var(--accent);display:flex">${IC.dl}</span> Приложение для Windows (ПК)</h3>
+      ${isWinDesktop
+        ? `<p>Вы уже используете нативное приложение для <b>Windows v${esc(APP_WEB_VERSION)}</b> с прямым подключением к Сетевому городу и Эл. ЮУрГУ без VPN, иконкой в системном трее и уведомлениями о заменах.</p>
+           <a class="btn-ghost" href="https://github.com/Gester5/schedule/releases/latest" target="_blank" rel="noopener">${IC.dl}<span>Страница релизов на GitHub</span></a>`
+        : `<p>Нативное десктопное приложение для Windows 10/11: прямой вход в Сетевой город и Эл. ЮУрГУ без VPN, иконка в системном трее с таймером до пары, уведомления об изменениях расписания и офлайн-работа. Один портативный <code>.exe</code> без установки.</p>
+           <a class="btn-primary" href="${WIN_EXE_URL}" target="_blank" rel="noopener">${IC.dl}<span>Скачать для Windows (.exe)</span></a>`}
     </div>
   </div>`;
 }
@@ -3780,7 +3853,7 @@ function renderWidgetTab(anim) {
 // =========================================================================
 // ПОДДЕРЖКА (в Настройках): ИИ отвечает сразу, сложные вопросы — лично разработчику
 // =========================================================================
-const APP_WEB_VERSION = "3.2.2";
+const APP_WEB_VERSION = "3.3.0";
 
 // Хелперы flutter-ui-essentials: безопасные пустые значения и локализованное форматирование чисел/дат
 const UI_NUM_FMT = typeof Intl !== "undefined" ? new Intl.NumberFormat("ru-RU") : null;
@@ -3847,6 +3920,7 @@ function supportDevId() {
   return id;
 }
 function supportPlatform() {
+  if (typeof window !== "undefined" && window.__WIN_DESKTOP__) return "windows-desktop";
   if (tgHasInitData()) return "telegram-miniapp";
   return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ? "pwa" : "web";
 }
@@ -4619,29 +4693,36 @@ async function sgoCheckBridge(proxy, timeoutMs = 5500) {
 async function sgoFetchResilient(url, init, opts = {}) {
   const maxAttempts = opts.maxAttempts || 3;
   const timeouts = opts.timeouts || [8000, 11000, 14000];
+  const extSignal = opts.signal || null;
   let lastErr = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (extSignal && extSignal.aborted) throw new DOMException("Aborted", "AbortError");
     if (attempt > 1 && opts.onProgress) {
       opts.onProgress(`Подключаемся к poo.susu.ru… (${attempt}/${maxAttempts})`);
     }
     const ctrl = new AbortController();
     const tMs = timeouts[Math.min(attempt - 1, timeouts.length - 1)];
     const timer = setTimeout(() => ctrl.abort(), tMs);
+    const onExtAbort = () => ctrl.abort();
+    if (extSignal) extSignal.addEventListener("abort", onExtAbort, { once: true });
     try {
       const res = await fetch(url, { ...init, signal: ctrl.signal });
-      // Читаем тело ПОД активным таймером, чтобы зависший стрим в Telegram WebView не вешал вход навечно!
+      // Читаем тело ПОД активным таймером, чтобы зависший стрим в iOS Safari / Telegram WebView не вешал вход навечно!
       const bodyText = await res.text();
       clearTimeout(timer);
+      if (extSignal) extSignal.removeEventListener("abort", onExtAbort);
       if ((res.status === 502 || res.status === 504) && attempt < maxAttempts) {
-        await new Promise(r => setTimeout(r, attempt * 350));
+        await new Promise(r => setTimeout(r, attempt * 900));
         continue;
       }
       return { status: res.status, ok: res.ok, headers: res.headers, text: async () => bodyText };
     } catch (e) {
       clearTimeout(timer);
+      if (extSignal) extSignal.removeEventListener("abort", onExtAbort);
       lastErr = e;
+      if (extSignal && extSignal.aborted) throw e;
       if (attempt < maxAttempts) {
-        await new Promise(r => setTimeout(r, attempt * 300));
+        await new Promise(r => setTimeout(r, attempt * 900));
       }
     }
   }
@@ -4683,9 +4764,15 @@ async function sgoRequest(path, opts = {}) {
       body: method === "POST" ? (opts.body ?? "") : undefined
     }, {
       maxAttempts: opts.maxAttempts || 3,
-      timeouts: opts.timeoutMs ? [opts.timeoutMs, opts.timeoutMs + 3000, opts.timeoutMs + 6000] : [10000, 14000, 18000]
+      timeouts: opts.timeoutMs ? [opts.timeoutMs, opts.timeoutMs + 3000, opts.timeoutMs + 6000] : [10000, 14000, 18000],
+      signal: opts.signal || null
     });
   } catch (e) {
+    if (opts.signal && opts.signal.aborted) {
+      const ce = new Error("Запрос отменён");
+      ce.isCancelled = true;
+      throw ce;
+    }
     const err = new Error(sgoBridgeUnreachableMsg(proxy, e && e.name === "AbortError"));
     err.isBridgeError = true;
     throw err;
@@ -4984,7 +5071,7 @@ function sgoParseDiaryObject(j) {
   return { termName: String(j.termName || "").trim(), className: String(j.className || "").trim(), days, inlineOverdues };
 }
 
-async function sgoTryFullSync(username, password, schoolId, onProgress) {
+async function sgoTryFullSync(username, password, schoolId, onProgress, extSignal = null) {
   const un = String(username || "").trim();
   const pwRaw = String(password || "");
   if (!un || !pwRaw) throw new Error("Введите логин и пароль");
@@ -5008,10 +5095,16 @@ async function sgoTryFullSync(username, password, schoolId, onProgress) {
       })
     }, {
       maxAttempts: 2,
-      timeouts: [18000, 22000],
-      onProgress
+      timeouts: [19000, 21000],
+      onProgress,
+      signal: extSignal
     });
   } catch (e) {
+    if (extSignal && extSignal.aborted) {
+      const cancelErr = new Error("Вход отменён");
+      cancelErr.isCancelled = true;
+      throw cancelErr;
+    }
     const err = new Error(sgoBridgeUnreachableMsg(proxy, e && e.name === "AbortError"));
     err.isBridgeError = true;
     throw err;
@@ -5055,40 +5148,6 @@ async function sgoTryFullSync(username, password, schoolId, onProgress) {
   let className = bulk.className || "";
   const extraInlineOverdues = [...bulk.inlineOverdues];
 
-  // Защита от пустых предметов / урезанного 1-недельного ответа poo.susu.ru (например в понедельник):
-  // если дней нет или диапазон <= 10 дней — догружаем прошлые недели семестра по живой сессии.
-  let spanDays = 0;
-  const initSorted = [...merged.values()].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
-  if (initSorted.length >= 2) {
-    spanDays = Math.round((parseIso(initSorted[initSorted.length - 1].dateIso) - parseIso(initSorted[0].dateIso)) / 86400000);
-  }
-  const hasAnyLesson = initSorted.some(d => (d.lessons || []).length > 0);
-  if ((!hasAnyLesson || spanDays <= 10) && sgoSession.at && sgoSession.studentId > 0 && sgoSession.yearId > 0) {
-    if (onProgress) onProgress("Догружаем расписание и оценки по неделям…");
-    const mon = mondayOf(new Date());
-    const nowDt = new Date();
-    const fallFallback = (nowDt.getMonth() >= 8) ? `${nowDt.getFullYear()}-09-01`
-      : (nowDt.getMonth() === 0 && nowDt.getDate() <= 15 ? `${nowDt.getFullYear() - 1}-09-01` : `${nowDt.getFullYear()}-01-01`);
-    const tStartStr = j.termStart || fallFallback;
-    const tStartDt = parseIso(tStartStr);
-    let emptyStreak = 0;
-    for (let wOff = 1; wOff >= -18; wOff--) {
-      const ws = new Date(mon); ws.setDate(mon.getDate() + wOff * 7);
-      if (ws < new Date(tStartDt.getTime() - 6 * 86400000)) break;
-      const we = new Date(ws); we.setDate(ws.getDate() + 6);
-      try {
-        const wr = await sgoFetchDiaryRange(iso(ws), iso(we));
-        if (!termName && wr.termName) termName = wr.termName;
-        if (!className && wr.className) className = wr.className;
-        const gotLessons = wr.days.some(d => (d.lessons || []).length > 0);
-        for (const d of wr.days) merged.set(d.dateIso, d);
-        extraInlineOverdues.push(...wr.inlineOverdues);
-        emptyStreak = gotLessons ? 0 : emptyStreak + 1;
-        if (emptyStreak >= 4 && merged.size > 0) break;
-      } catch (_) {}
-    }
-  }
-
   const rawOverdues = new Map();
   const extraOv = Array.isArray(j.overduesJson) ? j.overduesJson.map((o, i) => sgoParseOverdueObj(o, i)).filter(Boolean) : [];
   for (const o of [...extraInlineOverdues, ...extraOv]) {
@@ -5098,43 +5157,9 @@ async function sgoTryFullSync(username, password, schoolId, onProgress) {
   const days = [...merged.values()].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
   const overdues = [...rawOverdues.values()];
 
-  // Если сервер вернул абсолютно пустой ответ (ни предметов в отчёте, ни уроков в дневнике, ни долгов) —
-  // возвращаем null, чтобы вход переключился на классический канал, а обновление не затёрло сохранённые оценки!
-  const finalHasLessons = days.some(d => (d.lessons || []).length > 0);
-  if (!finalHasLessons && !officialSubjects.length && !overdues.length) {
-    return null;
-  }
-
-  // Батчевая загрузка весов за 1 запрос вместо 30!
+  // Применяем уже закэшированные веса мгновенно; недостающие веса, полный отчёт studenttotal и прошлые недели
+  // догружаем НЕБЛОКИРУЮЩИМ фоном после открытия экрана — вход на iOS занимает 3–6с вместо 3–5 минут!
   const cache = sgoLoadWeightCache();
-  const missingIds = [];
-  const seenW = new Set();
-  for (const d of days) for (const l of d.lessons) for (const a of l.assignments) {
-    if (a.id > 0 && a.weight <= 0 && (a.numericMark !== null || a.isDuty || !!a.markText) && cache[a.id] === undefined && !seenW.has(a.id)) {
-      seenW.add(a.id); missingIds.push(a.id);
-    }
-  }
-  for (const o of overdues) {
-    if (o.id > 0 && o.weight <= 0 && cache[o.id] === undefined && !seenW.has(o.id)) {
-      seenW.add(o.id); missingIds.push(o.id);
-    }
-  }
-  if (missingIds.length && sgoSession.at && sgoSession.studentId > 0) {
-    if (onProgress) onProgress(`Загружаем веса оценок (${missingIds.length})…`);
-    try {
-      const wr = await sgoFetchResilient(`${proxy}/sgo/weights-batch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({ cookies: sgoSession.cookies, at: sgoSession.at, studentId: sgoSession.studentId, assignIds: missingIds.slice(0, 32) })
-      }, { maxAttempts: 2, timeouts: [10000, 14000] });
-      const wj = wr.ok ? sgoSafeJson(await wr.text()) : null;
-      if (wj && wj.weights && typeof wj.weights === "object") {
-        let dirty = false;
-        for (const [k, v] of Object.entries(wj.weights)) { cache[k] = Number(v); dirty = true; }
-        if (dirty) sgoSaveWeightCache(cache);
-      }
-    } catch (_) {}
-  }
   const resolveW = (id, w) => w > 0 ? w : (id > 0 && cache[id] !== undefined ? cache[id] : (w === -2 ? 0 : 10));
   for (const d of days) for (const l of d.lessons) for (const a of l.assignments) a.weight = resolveW(a.id, a.weight);
   for (const o of overdues) o.weight = resolveW(o.id, o.weight);
@@ -5160,6 +5185,8 @@ async function sgoTryFullSync(username, password, schoolId, onProgress) {
     : null;
   const classSubjectGpas = (j.classSubjectGpas && typeof j.classSubjectGpas === "object") ? j.classSubjectGpas : {};
 
+  // Даже если в первые 6с пришли только долги или пустая текущая неделя (понедельник/каникулы),
+  // НЕ вешаем UI: при валидной сессии возвращаем снимок сразу и запускаем фоновую догрузку отчёта + прошлых недель.
   return {
     syncVersion: 5,
     isDemo: false,
@@ -5176,61 +5203,249 @@ async function sgoTryFullSync(username, password, schoolId, onProgress) {
     officialOverallGpa,
     officialCells,
     classOverallGpa,
-    classSubjectGpas
+    classSubjectGpas,
+    diaryTruncated: Boolean(j.diaryTruncated)
   };
 }
 
-let sgoOfficialBgBusy = false;
-async function sgoHydrateOfficialReportBg() {
-  if (sgoOfficialBgBusy) return;
+let sgoHydrateGen = 0;
+let sgoHydrateAbortCtrl = null;
+async function sgoHydrateOfficialReportBg(forceOfficial = false) {
   if (!state.sgoSnap || state.sgoSnap.isDemo) return;
-  if (Array.isArray(state.sgoSnap.officialCells) && state.sgoSnap.officialCells.length > 0) return;
   if (!sgoSession.at || sgoSession.studentId <= 0 || sgoSession.yearId <= 0) return;
   const proxy = getSgoProxyUrl();
   if (!proxy) return;
-  sgoOfficialBgBusy = true;
+
+  // Отменяем предыдущую фоновую догрузку (при ручном обновлении или смене аккаунта), чтобы новый запрос никогда не терялся!
+  if (sgoHydrateAbortCtrl) {
+    try { sgoHydrateAbortCtrl.abort(); } catch (_) {}
+  }
+  const myGen = ++sgoHydrateGen;
+  const myCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  sgoHydrateAbortCtrl = myCtrl;
+  state.sgoHydrating = true;
+  if (state.section === 1) render({ animate: false, keepScroll: true });
+
   const reqAt = sgoSession.at;
   const reqSid = sgoSession.studentId;
   const targetSnap = state.sgoSnap;
-  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), 20000) : null;
+  const stillSame = () => myGen === sgoHydrateGen && !(myCtrl && myCtrl.signal.aborted) && sgoSession.at === reqAt && sgoSession.studentId === reqSid && state.sgoSnap === targetSnap && !targetSnap.isDemo;
+  const linkTimedSignal = ms => {
+    const c = typeof AbortController !== "undefined" ? new AbortController() : null;
+    if (!c) return { signal: undefined, cleanup: () => {} };
+    const t = setTimeout(() => c.abort(), ms);
+    const onParent = () => c.abort();
+    if (myCtrl) myCtrl.signal.addEventListener("abort", onParent, { once: true });
+    return {
+      signal: c.signal,
+      cleanup: () => { clearTimeout(t); if (myCtrl) myCtrl.signal.removeEventListener("abort", onParent); }
+    };
+  };
+
   try {
-    const r = await fetch(`${proxy}/sgo/official-report`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      signal: ctrl ? ctrl.signal : undefined,
-      body: JSON.stringify({
-        cookies: sgoSession.cookies, at: sgoSession.at, ver: sgoSession.ver,
-        studentId: sgoSession.studentId, yearId: sgoSession.yearId,
-        schoolName: sgoSession.schoolName, schoolFullName: sgoSession.schoolFullName,
-        serverDateFormat: sgoSession.serverDateFormat, serverVersion: sgoSession.serverVersion,
-        pclid: sgoSession.pclid || ""
-      })
-    });
-    const j = r.ok ? await r.json().catch(() => null) : null;
-    // Проверяем, что пользователь не вышел и не переключился на другой аккаунт/снимок за время запроса
-    if (sgoSession.at !== reqAt || sgoSession.studentId !== reqSid || state.sgoSnap !== targetSnap) return;
-    if (j && j.ok && j.officialHtml && state.sgoSnap && !state.sgoSnap.isDemo) {
-      if (j.cookies && typeof j.cookies === "object") sgoSession.cookies = Object.assign({}, sgoSession.cookies, j.cookies);
-      if (j.pclid) sgoSession.pclid = j.pclid;
-      if (j.termStart) sgoSession.termStart = j.termStart;
-      const offSubjs = sgoParseOfficialHtml(j.officialHtml);
-      const offGpa = sgoParseOfficialOverallGpa(j.officialHtml);
-      const offCells = sgoParseOfficialCells(j.officialHtml, j.termStart || sgoSession.termStart || "", j.termEnd || "");
-      if (offSubjs.length) state.sgoSnap.officialSubjects = offSubjs;
-      if (offGpa !== null) state.sgoSnap.officialOverallGpa = offGpa;
-      if (offCells.length) state.sgoSnap.officialCells = offCells;
-      if (j.officialTermName && (!state.sgoSnap.termName || state.sgoSnap.termName === "Текущий период")) {
-        state.sgoSnap.termName = j.officialTermName;
+    // Шаг 1 (фоновый, последовательно без коллизии IIS SessionState): полный официальный отчёт studenttotal (даты + ОТ/ОП/УП/НП/Б + точный ср. балл)
+    if (forceOfficial || !(Array.isArray(targetSnap.officialCells) && targetSnap.officialCells.length > 0)) {
+      const { signal, cleanup } = linkTimedSignal(22000);
+      try {
+        const r = await fetch(`${proxy}/sgo/official-report`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          signal,
+          body: JSON.stringify({
+            cookies: sgoSession.cookies, at: sgoSession.at, ver: sgoSession.ver,
+            studentId: sgoSession.studentId, yearId: sgoSession.yearId,
+            schoolName: sgoSession.schoolName, schoolFullName: sgoSession.schoolFullName,
+            serverDateFormat: sgoSession.serverDateFormat, serverVersion: sgoSession.serverVersion,
+            pclid: sgoSession.pclid || ""
+          })
+        });
+        const j = r.ok ? await r.json().catch(() => null) : null;
+        if (!stillSame()) return;
+        if (j && j.ok && j.officialHtml) {
+          if (j.cookies && typeof j.cookies === "object") sgoSession.cookies = Object.assign({}, sgoSession.cookies, j.cookies);
+          if (j.pclid) sgoSession.pclid = j.pclid;
+          if (j.termStart) sgoSession.termStart = j.termStart;
+          const offSubjs = sgoParseOfficialHtml(j.officialHtml);
+          const offGpa = sgoParseOfficialOverallGpa(j.officialHtml);
+          const offCells = sgoParseOfficialCells(j.officialHtml, j.termStart || sgoSession.termStart || "", j.termEnd || "");
+          if (offSubjs.length) targetSnap.officialSubjects = offSubjs;
+          if (offGpa !== null) targetSnap.officialOverallGpa = offGpa;
+          if (offCells.length) targetSnap.officialCells = offCells;
+          if (j.officialTermName && (!targetSnap.termName || targetSnap.termName === "Текущий период")) {
+            targetSnap.termName = j.officialTermName;
+          }
+          targetSnap.syncVersion = 5;
+          sgoSaveSnapSafe(targetSnap);
+          if (state.section === 1) render({ animate: false, keepScroll: true });
+        }
+      } catch (_) {
+      } finally {
+        cleanup();
       }
-      state.sgoSnap.syncVersion = 5;
-      try { localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(state.sgoSnap)); } catch (_) {}
-      if (state.section === 1) render({ animate: false, keepScroll: true });
+    }
+    if (!stillSame()) return;
+
+    // Шаг 2 (фоновый): если сервер сработал через 3-недельный fallback (diaryTruncated) или охвачено <= 14 дней,
+    // мягко догружаем прошлые недели семестра в фоне (по 1 запросу, без ретраев по 42с и с жёстким лимитом 25с).
+    const sortedDays = (targetSnap.days || []).slice().sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+    const spanDays = sortedDays.length >= 2
+      ? Math.round((parseIso(sortedDays[sortedDays.length - 1].dateIso) - parseIso(sortedDays[0].dateIso)) / 86400000)
+      : 0;
+    const hasAnyLesson = sortedDays.some(d => (d.lessons || []).length > 0);
+    if (targetSnap.diaryTruncated || !hasAnyLesson || spanDays <= 14) {
+      const merged = new Map();
+      for (const d of (targetSnap.days || [])) merged.set(d.dateIso, d);
+      const mergedOverdues = new Map();
+      for (const o of (targetSnap.overdues || [])) {
+        const k = o.id > 0 ? `id:${o.id}` : `${String(o.subject || "").toLowerCase()}|${o.dueDateIso}|${o.title}`;
+        mergedOverdues.set(k, o);
+      }
+      const mon = mondayOf(new Date());
+      const nowDt = new Date();
+      const fallFallback = (nowDt.getMonth() >= 8) ? `${nowDt.getFullYear()}-09-01`
+        : (nowDt.getMonth() === 0 && nowDt.getDate() <= 15 ? `${nowDt.getFullYear() - 1}-09-01` : `${nowDt.getFullYear()}-01-01`);
+      const tStartDt = parseIso(sgoSession.termStart || fallFallback);
+      const bgDeadline = Date.now() + 25000;
+      let emptyStreak = 0;
+      let addedNew = false;
+      for (let wOff = 1; wOff >= -16 && Date.now() < bgDeadline; wOff--) {
+        if (!stillSame()) return;
+        const ws = new Date(mon); ws.setDate(mon.getDate() + wOff * 7);
+        if (ws < new Date(tStartDt.getTime() - 6 * 86400000)) break;
+        const we = new Date(ws); we.setDate(ws.getDate() + 6);
+        const wsIso = iso(ws), weIso = iso(we);
+        // Пропускаем недели, по которым уже есть уроки
+        const alreadyHave = [...merged.values()].some(d => d.dateIso >= wsIso && d.dateIso <= weIso && (d.lessons || []).length > 0);
+        if (alreadyHave) { emptyStreak = 0; continue; }
+        try {
+          const r = await sgoRequest(
+            `/webapi/student/diary?studentId=${sgoSession.studentId}&yearId=${sgoSession.yearId}&weekStart=${wsIso}&weekEnd=${weIso}&withLaAssigns=true&withPastMandatory=true`,
+            { maxAttempts: 1, timeoutMs: 8500, signal: myCtrl ? myCtrl.signal : null }
+          );
+          if (!stillSame()) return;
+          const wr = r.code === 200 ? sgoParseDiaryObject(sgoSafeJson(r.body)) : { days: [], inlineOverdues: [] };
+          const gotLessons = wr.days.some(d => (d.lessons || []).length > 0);
+          if (gotLessons) {
+            for (const d of wr.days) merged.set(d.dateIso, d);
+            for (const o of (wr.inlineOverdues || [])) {
+              const k = o.id > 0 ? `id:${o.id}` : `${String(o.subject || "").toLowerCase()}|${o.dueDateIso}|${o.title}`;
+              if (!mergedOverdues.has(k)) mergedOverdues.set(k, o);
+            }
+            if (!targetSnap.className && wr.className) targetSnap.className = wr.className;
+            if ((!targetSnap.termName || targetSnap.termName === "Текущий период") && wr.termName) targetSnap.termName = wr.termName;
+            addedNew = true;
+            emptyStreak = 0;
+          } else {
+            emptyStreak++;
+          }
+        } catch (_) {
+          if (!stillSame()) return;
+          // Важно: ошибки/таймауты тоже считаем в emptyStreak, чтобы не молотить пустые недели бесконечно!
+          emptyStreak++;
+        }
+        if (emptyStreak >= 3 && [...merged.values()].some(d => (d.lessons || []).length > 0)) break;
+      }
+      targetSnap.diaryTruncated = false;
+      if (addedNew && stillSame()) {
+        const cache = sgoLoadWeightCache();
+        const resolveW = (id, w) => w > 0 ? w : (id > 0 && cache[id] !== undefined ? cache[id] : (w === -2 ? 0 : 10));
+        const newDays = [...merged.values()].sort((a, b) => a.dateIso.localeCompare(b.dateIso));
+        for (const d of newDays) for (const l of (d.lessons || [])) for (const a of (l.assignments || [])) a.weight = resolveW(a.id, a.weight);
+        targetSnap.days = newDays;
+        targetSnap.overdues = [...mergedOverdues.values()].map(o => ({ ...o, weight: resolveW(o.id, o.weight) }));
+        sgoSaveSnapSafe(targetSnap);
+        if (state.section === 1) render({ animate: false, keepScroll: true });
+      }
+    }
+    if (!stillSame()) return;
+
+    // Шаг 3 (фоновый): догружаем реальные веса оценок за 1 батч-запрос (макс. 11с)
+    const cache = sgoLoadWeightCache();
+    const missingIds = [];
+    const seenW = new Set();
+    for (const d of (targetSnap.days || [])) for (const l of (d.lessons || [])) for (const a of (l.assignments || [])) {
+      if (a.id > 0 && (a.numericMark !== null || a.isDuty || !!a.markText) && cache[a.id] === undefined && !seenW.has(a.id)) {
+        seenW.add(a.id); missingIds.push(a.id);
+      }
+    }
+    for (const o of (targetSnap.overdues || [])) {
+      if (o.id > 0 && cache[o.id] === undefined && !seenW.has(o.id)) {
+        seenW.add(o.id); missingIds.push(o.id);
+      }
+    }
+    if (missingIds.length) {
+      const { signal, cleanup } = linkTimedSignal(11000);
+      try {
+        const wr = await fetch(`${proxy}/sgo/weights-batch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          signal,
+          body: JSON.stringify({ cookies: sgoSession.cookies, at: sgoSession.at, studentId: sgoSession.studentId, assignIds: missingIds.slice(0, 32) })
+        });
+        const wj = wr.ok ? await wr.json().catch(() => null) : null;
+        if (stillSame() && wj && wj.weights && typeof wj.weights === "object") {
+          let dirty = false;
+          for (const [k, v] of Object.entries(wj.weights)) { cache[k] = Number(v); dirty = true; }
+          if (dirty) {
+            sgoSaveWeightCache(cache);
+            for (const d of (targetSnap.days || [])) for (const l of (d.lessons || [])) for (const a of (l.assignments || [])) {
+              if (a.id > 0 && cache[a.id] !== undefined) a.weight = cache[a.id];
+            }
+            for (const o of (targetSnap.overdues || [])) {
+              if (o.id > 0 && cache[o.id] !== undefined) o.weight = cache[o.id];
+            }
+            sgoSaveSnapSafe(targetSnap);
+            if (state.section === 1) render({ animate: false, keepScroll: true });
+          }
+        }
+      } catch (_) {
+      } finally {
+        cleanup();
+      }
+    }
+    if (!stillSame()) return;
+
+    // Шаг 4 (последовательно ПОСЛЕ studenttotal и весов — без коллизии IIS SessionState): средний балл всей группы
+    if (forceOfficial || (targetSnap.classOverallGpa == null && !Object.keys(targetSnap.classSubjectGpas || {}).length)) {
+      const { signal, cleanup } = linkTimedSignal(16000);
+      try {
+        const cr = await fetch(`${proxy}/sgo/class-average`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          signal,
+          body: JSON.stringify({
+            cookies: sgoSession.cookies, at: sgoSession.at, ver: sgoSession.ver,
+            studentId: sgoSession.studentId, yearId: sgoSession.yearId,
+            schoolName: sgoSession.schoolName, schoolFullName: sgoSession.schoolFullName,
+            serverDateFormat: sgoSession.serverDateFormat, serverVersion: sgoSession.serverVersion,
+            termStart: sgoSession.termStart || "", termEnd: iso(new Date()), pclid: sgoSession.pclid || ""
+          })
+        });
+        const cj = cr.ok ? await cr.json().catch(() => null) : null;
+        if (stillSame() && cj && cj.ok && cj.isOfficialClass) {
+          if (cj.cookies && typeof cj.cookies === "object") sgoSession.cookies = Object.assign({}, sgoSession.cookies, cj.cookies);
+          targetSnap.classOverallGpa = typeof cj.classOverallGpa === "number" ? cj.classOverallGpa : null;
+          targetSnap.classSubjectGpas = (cj.classSubjectGpas && typeof cj.classSubjectGpas === "object") ? cj.classSubjectGpas : {};
+          sgoSaveSnapSafe(targetSnap);
+          const officialBench = sgoOfficialBenchFromSnap(targetSnap);
+          if (officialBench) {
+            state.sgoGroupBench = Object.assign({}, officialBench, { ts: Date.now() });
+            try { localStorage.setItem("chkpz_sgo_bench_v1", JSON.stringify(state.sgoGroupBench)); } catch (_) {}
+          }
+          if (state.section === 1 && (state.sgoTab === 0 || state.sgoTab === 2)) render({ animate: false, keepScroll: true });
+        }
+      } catch (_) {
+      } finally {
+        cleanup();
+      }
     }
   } catch (_) {
   } finally {
-    if (timer) clearTimeout(timer);
-    sgoOfficialBgBusy = false;
+    if (myGen === sgoHydrateGen) {
+      state.sgoHydrating = false;
+      if (sgoHydrateAbortCtrl === myCtrl) sgoHydrateAbortCtrl = null;
+      if (state.section === 1) render({ animate: false, keepScroll: true });
+    }
   }
 }
 
@@ -5738,17 +5953,28 @@ async function sgoLoadFullSnapshot(schoolId, onProgress) {
   }
   if (spanDays <= 10) {
     const tStartDt = parseIso(termStartIso);
-    for (let wOff = 1; wOff >= -20; wOff--) {
+    const crawlDeadline = Date.now() + 24000;
+    let emptyStreak = 0;
+    for (let wOff = 1; wOff >= -16 && Date.now() < crawlDeadline; wOff--) {
       const ws = new Date(mon); ws.setDate(mon.getDate() + wOff * 7);
       if (ws < new Date(tStartDt.getTime() - 6 * 86400000)) break;
       const we = new Date(ws); we.setDate(ws.getDate() + 6);
       try {
-        const wr = await sgoFetchDiaryRange(iso(ws), iso(we));
+        const r = await sgoRequest(
+          `/webapi/student/diary?studentId=${sgoSession.studentId}&yearId=${sgoSession.yearId}&weekStart=${iso(ws)}&weekEnd=${iso(we)}&withLaAssigns=true&withPastMandatory=true`,
+          { maxAttempts: 1, timeoutMs: 8500 }
+        );
+        const wr = r.code === 200 ? sgoParseDiaryObject(sgoSafeJson(r.body)) : { days: [], inlineOverdues: [] };
         if (!termName && wr.termName) termName = wr.termName;
         if (!className && wr.className) className = wr.className;
+        const gotLessons = wr.days.some(d => (d.lessons || []).length > 0);
         for (const d of wr.days) merged.set(d.dateIso, d);
         inlineOverdues.push(...wr.inlineOverdues);
-      } catch (_) {}
+        emptyStreak = gotLessons ? 0 : emptyStreak + 1;
+      } catch (_) {
+        emptyStreak++;
+      }
+      if (emptyStreak >= 3 && merged.size > 0) break;
     }
   }
 
@@ -5799,21 +6025,28 @@ async function sgoLoadFullSnapshot(schoolId, onProgress) {
   try {
     const proxy = getSgoProxyUrl();
     if (proxy && sgoSession.at && sgoSession.studentId > 0 && sgoSession.yearId > 0) {
-      const cr = await fetch(`${proxy}/sgo/class-average`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({
-          cookies: sgoSession.cookies, at: sgoSession.at, ver: sgoSession.ver,
-          studentId: sgoSession.studentId, yearId: sgoSession.yearId,
-          schoolName: sgoSession.schoolName, schoolFullName: sgoSession.schoolFullName,
-          serverDateFormat: sgoSession.serverDateFormat, serverVersion: sgoSession.serverVersion,
-          termStart: termStartIso, termEnd: iso(now), pclid: sgoSession.pclid || ""
-        })
-      });
-      const cj = cr.ok ? await cr.json().catch(() => null) : null;
-      if (cj && cj.ok && cj.isOfficialClass) {
-        if (typeof cj.classOverallGpa === "number") classOverallGpa = cj.classOverallGpa;
-        if (cj.classSubjectGpas && typeof cj.classSubjectGpas === "object") classSubjectGpas = cj.classSubjectGpas;
+      const cCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const cTimer = cCtrl ? setTimeout(() => cCtrl.abort(), 14000) : null;
+      try {
+        const cr = await fetch(`${proxy}/sgo/class-average`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          signal: cCtrl ? cCtrl.signal : undefined,
+          body: JSON.stringify({
+            cookies: sgoSession.cookies, at: sgoSession.at, ver: sgoSession.ver,
+            studentId: sgoSession.studentId, yearId: sgoSession.yearId,
+            schoolName: sgoSession.schoolName, schoolFullName: sgoSession.schoolFullName,
+            serverDateFormat: sgoSession.serverDateFormat, serverVersion: sgoSession.serverVersion,
+            termStart: termStartIso, termEnd: iso(now), pclid: sgoSession.pclid || ""
+          })
+        });
+        const cj = cr.ok ? await cr.json().catch(() => null) : null;
+        if (cj && cj.ok && cj.isOfficialClass) {
+          if (typeof cj.classOverallGpa === "number") classOverallGpa = cj.classOverallGpa;
+          if (cj.classSubjectGpas && typeof cj.classSubjectGpas === "object") classSubjectGpas = cj.classSubjectGpas;
+        }
+      } finally {
+        if (cTimer) clearTimeout(cTimer);
       }
     }
   } catch (_) {}
@@ -6131,8 +6364,19 @@ function renderSgoLogin(anim) {
       <button type="submit" class="btn-primary" id="sgoSubmitBtn" style="margin-top:2px" ${state.sgoBusy ? "disabled" : ""}>
         ${state.sgoBusy ? esc(state.sgoBusyMsg || "Вход и загрузка…") : "Войти в Сетевой город"}
       </button>
+      ${state.sgoBusy ? `<button type="button" class="btn-ghost" id="sgoCancelLoginBtn" style="margin-top:8px">Отменить</button>` : ""}
       </form>
 
+      ${(typeof window !== "undefined" && window.__WIN_DESKTOP__) ? `
+      <div class="sgo-proxy-card">
+        <div class="sgo-proxy-head" style="cursor:default">
+          <span>
+            <i class="sgo-status-dot" style="background:#22C55E"></i>
+            <b>Прямое подключение:</b> напрямую с ПК (без VPN)
+          </span>
+          <span style="color:var(--muted);font-size:11px">Windows</span>
+        </div>
+      </div>` : `
       <div class="sgo-proxy-card">
         <div class="sgo-proxy-head" id="sgoProxyToggle">
           <span>
@@ -6154,7 +6398,7 @@ function renderSgoLogin(anim) {
             ${isCustomProxy ? `<button type="button" class="btn-ghost" id="sgoProxyResetBtn" style="margin-top:6px;padding:8px;font-size:12px">Сбросить на стандартный мост</button>` : ""}
             ${state.sgoProxyMsg ? `<div style="margin-top:7px;font-size:11.5px;color:var(--text2);line-height:1.4">${esc(state.sgoProxyMsg)}</div>` : ""}
           </div>` : ""}
-      </div>
+      </div>`}
     </div>
 
     <div class="tile-grid" style="margin-bottom:12px">
@@ -6308,7 +6552,7 @@ async function sgoSyncGroupBenchmark(snap, model) {
   }
   const baseSig = `${grp}|${model.gpa.toFixed(2)}|${(model.subjects || []).length}`;
   if (sgoBenchInFlightKey === baseSig) return;
-  const canTryLiveOfficial = !localOfficial && !state.sgoGroupBench?.isOfficialClass && Boolean(sgoSession.at && sgoSession.studentId > 0 && sgoSession.yearId > 0);
+  const canTryLiveOfficial = !state.sgoHydrating && !localOfficial && !state.sgoGroupBench?.isOfficialClass && Boolean(sgoSession.at && sgoSession.studentId > 0 && sgoSession.yearId > 0);
   if (!canTryLiveOfficial && state.sgoGroupBench && !state.sgoGroupBench.isDemo && state.sgoGroupBench.sig === baseSig && (Date.now() - Number(state.sgoGroupBench.ts || 0)) < 15 * 60 * 1000) {
     return;
   }
@@ -6318,10 +6562,13 @@ async function sgoSyncGroupBenchmark(snap, model) {
   try {
     // Если в снимке ещё нет официального среднего всей группы, но есть живая сессия СГО — догружаем в фоне
     if (canTryLiveOfficial) {
+      const caCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const caTimer = caCtrl ? setTimeout(() => caCtrl.abort(), 16000) : null;
       try {
         const cr = await fetch(`${proxy}/sgo/class-average`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          signal: caCtrl ? caCtrl.signal : undefined,
           body: JSON.stringify({
             cookies: sgoSession.cookies, at: sgoSession.at, ver: sgoSession.ver,
             studentId: sgoSession.studentId, yearId: sgoSession.yearId,
@@ -6331,19 +6578,22 @@ async function sgoSyncGroupBenchmark(snap, model) {
           })
         });
         const cj = cr.ok ? await cr.json().catch(() => null) : null;
-        if (cj && cj.ok && cj.isOfficialClass && state.sgoSnap && !state.sgoSnap.isDemo) {
+        if (cj && cj.ok && cj.isOfficialClass && state.sgoSnap === snap && !snap.isDemo) {
           if (cj.cookies && typeof cj.cookies === "object") sgoSession.cookies = Object.assign({}, sgoSession.cookies, cj.cookies);
-          state.sgoSnap.classOverallGpa = typeof cj.classOverallGpa === "number" ? cj.classOverallGpa : null;
-          state.sgoSnap.classSubjectGpas = (cj.classSubjectGpas && typeof cj.classSubjectGpas === "object") ? cj.classSubjectGpas : {};
-          try { localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(state.sgoSnap)); } catch (_) {}
-          localOfficial = sgoOfficialBenchFromSnap(state.sgoSnap);
+          snap.classOverallGpa = typeof cj.classOverallGpa === "number" ? cj.classOverallGpa : null;
+          snap.classSubjectGpas = (cj.classSubjectGpas && typeof cj.classSubjectGpas === "object") ? cj.classSubjectGpas : {};
+          sgoSaveSnapSafe(snap);
+          localOfficial = sgoOfficialBenchFromSnap(snap);
           if (localOfficial) {
             state.sgoGroupBench = Object.assign({}, localOfficial, { sig: baseSig, ts: Date.now() });
             try { localStorage.setItem("chkpz_sgo_bench_v1", JSON.stringify(state.sgoGroupBench)); } catch (_) {}
             if (state.section === 1 && (state.sgoTab === 0 || state.sgoTab === 2)) render({ animate: false, keepScroll: true });
           }
         }
-      } catch (_) {}
+      } catch (_) {
+      } finally {
+        if (caTimer) clearTimeout(caTimer);
+      }
     }
 
     const idSeed = `chkpz-sgo-bench-v1|${grp.toLowerCase()}|${String(snap.studentName || (savedSgoCreds && savedSgoCreds.username) || supportDevId()).trim().toLowerCase()}`;
@@ -6353,12 +6603,20 @@ async function sgoSyncGroupBenchmark(snap, model) {
       if (s.weightedAvg !== null) subjects[sgoNormBenchSubj(s.subject)] = Number(s.weightedAvg.toFixed(2));
     }
     const bodyObj = { group: grp, studentHash, overallAvg: Number(model.gpa.toFixed(2)), subjects };
-    const r = await fetch(`${proxy}/sgo/group-benchmark`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(bodyObj)
-    });
-    const j = await r.json().catch(() => null);
+    const gbCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const gbTimer = gbCtrl ? setTimeout(() => gbCtrl.abort(), 10000) : null;
+    let r, j;
+    try {
+      r = await fetch(`${proxy}/sgo/group-benchmark`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: gbCtrl ? gbCtrl.signal : undefined,
+        body: JSON.stringify(bodyObj)
+      });
+      j = await r.json().catch(() => null);
+    } finally {
+      if (gbTimer) clearTimeout(gbTimer);
+    }
     if (r.ok && j && j.ok) {
       const curSnap = state.sgoSnap;
       const curGrp = curSnap ? String((curSnap.className || "").match(/\d{2,4}[а-яa-z]?/i)?.[0] || state.group || "").trim() : "";
@@ -6482,6 +6740,13 @@ function renderSgoGrades(anim) {
     </div>`;
 
   if (!subjects.length) {
+    if (state.sgoHydrating && !snap.isDemo) {
+      html += `<div class="panel" style="text-align:center;padding:22px 16px">
+        <div style="font-size:14px;font-weight:600;margin-bottom:6px">Догружаем оценки и официальный отчёт…</div>
+        <div style="font-size:12.5px;color:var(--muted);line-height:1.45">Вход выполнен! Получаем предметы и оценки с poo.susu.ru, подождите несколько секунд.</div>
+      </div></div>`;
+      return html;
+    }
     html += `<div class="panel" style="text-align:center;padding:22px 16px">
       <div style="font-size:14px;font-weight:600;margin-bottom:6px">Предметы не загрузились</div>
       <div style="font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:14px">Сервер poo.susu.ru вернул пустой список (часто бывает при перегрузке или в начале новой недели). Нажмите кнопку ниже — мы перезагрузим оценки.</div>
@@ -7729,7 +7994,21 @@ async function openSgoAssignDetail(assignId, fallbackSubj, fallbackTitle) {
   }
 }
 
+let sgoLoginAbortCtrl = null;
+let sgoLoginGen = 0;
+function cancelWebSgoLogin() {
+  sgoLoginGen++;
+  if (sgoLoginAbortCtrl) {
+    try { sgoLoginAbortCtrl.abort(); } catch (_) {}
+    sgoLoginAbortCtrl = null;
+  }
+  state.sgoBusy = false;
+  state.sgoBusyMsg = "";
+  render({ animate: false });
+}
+
 async function performWebSgoLogin(un, pw, scid, remember) {
+  if (state.sgoBusy) return;
   state.sgoDraftUser = un;
   state.sgoDraftPass = pw;
   state.sgoDraftRem = !!remember;
@@ -7739,53 +8018,69 @@ async function performWebSgoLogin(un, pw, scid, remember) {
     render({ animate: false });
     return;
   }
+  const myGen = ++sgoLoginGen;
+  const myCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  sgoLoginAbortCtrl = myCtrl;
+  const loginSignal = myCtrl ? myCtrl.signal : null;
   state.sgoBusy = true;
   state.sgoError = "";
-  state.sgoBusyMsg = "Проверяем связь с мостом…";
+  state.sgoBusyMsg = "Входим в Сетевой город…";
   render({ animate: false });
+  const isCurrent = () => myGen === sgoLoginGen && !(loginSignal && loginSignal.aborted);
   const setProg = msg => {
+    if (!isCurrent()) return;
     state.sgoBusyMsg = msg;
     const btn = document.getElementById("sgoSubmitBtn");
     if (btn) btn.textContent = msg;
   };
   try {
-    await sgoCheckBridge(getSgoProxyUrl(), 4500);
     let snap = null;
     try {
-      snap = await sgoTryFullSync(un, pw, scid, setProg);
+      snap = await sgoTryFullSync(un, pw, scid, setProg, loginSignal);
     } catch (fastErr) {
-      if (fastErr && (fastErr.isAuthError || fastErr.isBridgeError)) throw fastErr;
+      if (fastErr && (fastErr.isAuthError || fastErr.isBridgeError || fastErr.isCancelled)) throw fastErr;
       snap = null;
     }
+    if (!isCurrent()) return;
     const creds = { username: un.trim(), password: remember ? pw : "", schoolId: scid, remember: !!remember };
     if (!snap) {
       await sgoPerformLogin(un, pw, scid, setProg);
-      savedSgoCreds = creds;
-      localStorage.setItem("chkpz_sgo_creds", JSON.stringify(creds));
+      if (!isCurrent()) return;
       snap = await sgoLoadFullSnapshot(scid, setProg);
-    } else {
-      savedSgoCreds = creds;
-      localStorage.setItem("chkpz_sgo_creds", JSON.stringify(creds));
+      if (!isCurrent()) return;
     }
+    savedSgoCreds = creds;
+    sgoSaveCredsSafe(creds);
     state.sgoSnap = snap;
     state.sgoExtraWeeks = {};
     state.sgoDiaryWeek = iso(mondayOf(new Date()));
     state.sgoTab = 0;
     state.sgoProxyMsg = "";
-    localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(snap));
-    toast("Оценки загружены");
+    sgoSaveSnapSafe(snap);
+    const hasInitialContent = Boolean(
+      (snap.officialSubjects && snap.officialSubjects.length) ||
+      (snap.days && snap.days.some(d => (d.lessons || []).length > 0))
+    );
+    toast(hasInitialContent ? "Оценки загружены" : "Вход выполнен · догружаем оценки…");
     tgSyncProfileToBot(true);
-    if (!(snap.officialCells && snap.officialCells.length)) sgoHydrateOfficialReportBg();
+    sgoHydrateOfficialReportBg();
   } catch (e) {
-    state.sgoError = String(e && e.message || e || "Не удалось войти");
-    if (e && e.isBridgeError) {
-      state.sgoProxyOpen = true;
+    if (!isCurrent() || (e && e.isCancelled)) {
+      if (myGen === sgoLoginGen) state.sgoError = "";
+    } else {
+      state.sgoError = String(e && e.message || e || "Не удалось войти");
+      if (e && e.isBridgeError) {
+        state.sgoProxyOpen = true;
+      }
     }
   } finally {
-    state.sgoBusy = false;
-    state.sgoBusyMsg = "";
-    document.querySelectorAll("#sgoSegBar button").forEach(x => x.classList.toggle("on", Number(x.dataset.sgotab) === state.sgoTab));
-    render({ animate: !!state.sgoSnap });
+    if (myGen === sgoLoginGen) {
+      if (sgoLoginAbortCtrl === myCtrl) sgoLoginAbortCtrl = null;
+      state.sgoBusy = false;
+      state.sgoBusyMsg = "";
+      document.querySelectorAll("#sgoSegBar button").forEach(x => x.classList.toggle("on", Number(x.dataset.sgotab) === state.sgoTab));
+      render({ animate: !!state.sgoSnap });
+    }
   }
 }
 
@@ -7804,13 +8099,25 @@ async function refreshWebSgo() {
     if (savedSgoCreds && savedSgoCreds.username && savedSgoCreds.password) {
       try {
         const fastSnap = await sgoTryFullSync(savedSgoCreds.username, savedSgoCreds.password, scid, null);
+        if (state.sgoSnap !== prevSnap) return;
         if (fastSnap && (snapHasContent(fastSnap) || !hadContent)) {
+          // Сохраняем прошлые официальные ячейки, баллы и ленту до завершения фоновой догрузки, чтобы таблицы не «моргали» пустотой
+          if (!fastSnap.officialSubjects.length && prevSnap.officialSubjects?.length) fastSnap.officialSubjects = prevSnap.officialSubjects;
+          if (fastSnap.officialOverallGpa === null && prevSnap.officialOverallGpa != null) fastSnap.officialOverallGpa = prevSnap.officialOverallGpa;
+          if (!fastSnap.officialCells.length && prevSnap.officialCells?.length) fastSnap.officialCells = prevSnap.officialCells;
+          if (fastSnap.classOverallGpa == null && prevSnap.classOverallGpa != null) fastSnap.classOverallGpa = prevSnap.classOverallGpa;
+          if (!Object.keys(fastSnap.classSubjectGpas || {}).length && prevSnap.classSubjectGpas && Object.keys(prevSnap.classSubjectGpas).length) {
+            fastSnap.classSubjectGpas = prevSnap.classSubjectGpas;
+          }
+          if (!fastSnap.announcements.length && prevSnap.announcements?.length) fastSnap.announcements = prevSnap.announcements;
+          if (!fastSnap.mails.length && prevSnap.mails?.length) fastSnap.mails = prevSnap.mails;
           state.sgoSnap = fastSnap;
           state.sgoExtraWeeks = {};
-          localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(fastSnap));
+          sgoSaveSnapSafe(fastSnap);
           toast("Данные СГО обновлены");
           tgSyncProfileToBot(true);
-          if (!(fastSnap.officialCells && fastSnap.officialCells.length)) sgoHydrateOfficialReportBg();
+          // Запускаем фоновую догрузку свежего studenttotal, прошлых недель, весов и среднего группы
+          sgoHydrateOfficialReportBg(true);
           return;
         }
       } catch (eFast) {
@@ -7819,15 +8126,16 @@ async function refreshWebSgo() {
     }
     const doLoad = async () => {
       const snap = await sgoLoadFullSnapshot(scid);
+      if (state.sgoSnap !== prevSnap) return;
       if (hadContent && !snapHasContent(snap)) {
         throw new Error("poo.susu.ru вернул пустой список предметов — сохранены прошлые данные");
       }
       state.sgoSnap = snap;
       state.sgoExtraWeeks = {};
-      localStorage.setItem("chkpz_sgo_snap_v2", JSON.stringify(snap));
+      sgoSaveSnapSafe(snap);
       toast("Данные СГО обновлены");
       tgSyncProfileToBot(true);
-      if (!(snap.officialCells && snap.officialCells.length)) sgoHydrateOfficialReportBg();
+      sgoHydrateOfficialReportBg(true);
     };
     if (!sgoSession.at || sgoSession.studentId <= 0) {
       if (!savedSgoCreds || !savedSgoCreds.username || !savedSgoCreds.password) {
@@ -7856,6 +8164,11 @@ async function refreshWebSgo() {
 }
 
 function logoutWebSgo() {
+  sgoLoginGen++;
+  sgoHydrateGen++;
+  if (sgoLoginAbortCtrl) { try { sgoLoginAbortCtrl.abort(); } catch (_) {} sgoLoginAbortCtrl = null; }
+  if (sgoHydrateAbortCtrl) { try { sgoHydrateAbortCtrl.abort(); } catch (_) {} sgoHydrateAbortCtrl = null; }
+  state.sgoHydrating = false;
   if (sgoSession.at) sgoRequest("/webapi/auth/logout", { method: "POST", body: "" }).catch(() => {});
   sgoSession.cookies = {}; sgoSession.at = ""; sgoSession.studentId = -1; sgoSession.yearId = -1; sgoSession.pclid = ""; sgoSession.termStart = "";
   state.sgoSnap = null; state.sgoExtraWeeks = {}; state.sgoError = ""; state.sgoTab = 0;
@@ -9323,7 +9636,7 @@ async function sendAiMessage(text, opts = {}) {
 
   try {
     const ctx = buildAiContext();
-    const modelPref = state.aiModelPref || "qwen38";
+    const modelPref = state.aiModelPref || "gemma4";
     const activeLbl = aiActiveModelLabel();
     const apiKey = (state.aiApiKey || "").trim();
     const baseHistory = state.aiMessages.slice(-12)
@@ -9411,7 +9724,7 @@ async function sendAiMessage(text, opts = {}) {
         if (one) compactImgs.push(one);
         else throw new Error("Pollinations HTTP 413: Фото слишком большое для бесплатного резерва (лимит 16 000 символов без VPN)");
       }
-      const models = compactImgs.length ? ["openai", "openai-fast"] : ["openai-fast", "openai"];
+      const models = compactImgs.length ? ["openai"] : ["openai-fast"];
       const tryOne = async (mName, imgs) => {
         const ctrl = new AbortController();
         const tmr = setTimeout(() => ctrl.abort(), imgs.length ? 24000 : 14000);
@@ -9444,31 +9757,10 @@ async function sendAiMessage(text, opts = {}) {
       };
       for (const mName of models) {
         try { return await tryOne(mName, compactImgs); } catch (err) {
-          lastE = err;
           if (extSignal && extSignal.aborted) throw err;
-          if (/402|413|free limit|rate limit|too long/i.test(String(err && err.message || ""))) throw err;
-        }
-      }
-      if (!compactImgs.length && !(extSignal && extSignal.aborted)) {
-        const ctrl = new AbortController();
-        const tmr = setTimeout(() => ctrl.abort(), 14000);
-        const onExtAbort = () => ctrl.abort();
-        if (extSignal) extSignal.addEventListener("abort", onExtAbort, { once: true });
-        try {
-          const qShort = enrichedLastContent.slice(0, 1200);
-          const sysShort = getSysPrompt().slice(0, 1600);
-          const u = `https://text.pollinations.ai/${encodeURIComponent(qShort)}?model=openai-fast&private=true&seed=${Date.now() % 9999}&system=${encodeURIComponent(sysShort)}`;
-          const r = await fetch(u, { signal: ctrl.signal });
-          const raw = await r.text();
-          if (!r.ok) throw new Error(`Pollinations GET HTTP ${r.status}`);
-          const cleaned = cleanClientAiReply(raw);
-          if (!cleaned) throw new Error("Пустой ответ нейросети");
-          return { reply: cleaned, modelLabel: "Резерв ИИ" };
-        } catch (err3) {
-          lastE = err3;
-        } finally {
-          clearTimeout(tmr);
-          if (extSignal) extSignal.removeEventListener("abort", onExtAbort);
+          if (/401|402|403|413|free limit|rate limit|too long/i.test(String(err && err.message || ""))) throw err;
+          // Не перезаписываем реальную ошибку Worker ошибкой Pollinations
+          if (!lastE) lastE = err;
         }
       }
       throw lastE || new Error("Pollinations unavailable");
@@ -9477,29 +9769,9 @@ async function sendAiMessage(text, opts = {}) {
     const tryWorkerChat = async (extSignal) => {
       if (!proxy) throw new Error("No worker proxy");
       if (!audioAtt && Date.now() < aiWorkerBlockedUntil) throw new Error("Worker cooldown");
-      // Быстрая проверка доступности сервера-моста (Netlify -> Cloudflare AI, работает без VPN)
-      if (Date.now() >= aiWorkerOkUntil) {
-        const pCtrl = new AbortController();
-        const pTmr = setTimeout(() => pCtrl.abort(), 4500);
-        try {
-          const hr = await fetch(`${proxy}/health`, { method: "GET", cache: "no-store", signal: pCtrl.signal });
-          if (hr.ok) {
-            aiWorkerOkUntil = Date.now() + 180_000;
-            aiWorkerBlockedUntil = 0;
-          } else {
-            throw new Error(`Worker health HTTP ${hr.status}`);
-          }
-        } catch (probeErr) {
-          aiWorkerBlockedUntil = Date.now() + 45_000;
-          lastE = probeErr;
-          throw probeErr;
-        } finally {
-          clearTimeout(pTmr);
-        }
-      }
       const t0 = Date.now();
       const ctrl = new AbortController();
-      const tmr = setTimeout(() => ctrl.abort(), (imageUrls.length || audioAtt) ? 36000 : 28000);
+      const tmr = setTimeout(() => ctrl.abort(), (imageUrls.length || audioAtt) ? 40000 : 36000);
       const onExtAbort = () => ctrl.abort();
       if (extSignal) {
         if (extSignal.aborted) { clearTimeout(tmr); throw new Error("Aborted"); }
@@ -9536,8 +9808,8 @@ async function sendAiMessage(text, opts = {}) {
       } catch (err) {
         const em = String(err && err.message || err || "");
         const elapsed = Date.now() - t0;
-        if (!(extSignal && extSignal.aborted) && elapsed < 6000 && /failed to fetch|network|load failed/i.test(em)) {
-          aiWorkerBlockedUntil = Date.now() + 60_000;
+        if (!(extSignal && extSignal.aborted) && elapsed < 5000 && /failed to fetch|network|load failed/i.test(em)) {
+          aiWorkerBlockedUntil = Date.now() + 45_000;
           aiWorkerOkUntil = 0;
         }
         lastE = err;
@@ -9587,24 +9859,31 @@ async function sendAiMessage(text, opts = {}) {
       }
     }
 
-    // Tier 2 -> Tier 3: Сначала полноценный Cloudflare Worker AI (Qwen 3.8 27B / Llama 3.3 70B / Gemma 4 Vision),
-    // и только если Worker недоступен — резервный Pollinations (без подмены модели!).
+    // Tier 2 -> Tier 3: Cloudflare Worker AI (Gemma 4 26B / Llama 3.3 70B / Qwen 3.8 27B).
+    // В резервный Pollinations ходим ТОЛЬКО если Worker реально недоступен по сети, и никогда не затираем ошибку Worker кодом 402!
     if (!replyData) {
       if (audioAtt) {
-        try { replyData = await tryWorkerChat(); } catch (_) {}
+        try { replyData = await tryWorkerChat(); } catch (err) { lastE = err; }
         if (!replyData) {
           const audioOnly = Boolean(!rawQ && !imageUrls.length && !hasFiles);
           if (audioOnly) {
             throw new Error("Сервер распознавания голоса временно недоступен — используйте голосовой ввод или напишите текст.");
           }
-          try { replyData = await tryPollinationsFast(); } catch (_) {}
         }
       } else {
+        let workerNetFail = false;
         if (proxy && Date.now() >= aiWorkerBlockedUntil) {
-          try { replyData = await tryWorkerChat(); } catch (err) { lastE = err; }
+          try {
+            replyData = await tryWorkerChat();
+          } catch (err) {
+            lastE = err;
+            workerNetFail = /failed to fetch|network|load failed/i.test(String(err && err.message || ""));
+          }
+        } else {
+          workerNetFail = true;
         }
-        if (!replyData) {
-          try { replyData = await tryPollinationsFast(); } catch (err) { lastE = err; }
+        if (!replyData && workerNetFail) {
+          try { replyData = await tryPollinationsFast(); } catch (_) {}
         }
       }
     }
@@ -9625,6 +9904,8 @@ async function sendAiMessage(text, opts = {}) {
       state.aiError = "Запрос или фото слишком большие — попробуйте сократить текст или отправить фото поменьше.";
     } else if (/abort|timed out|timeout/i.test(msg)) {
       state.aiError = "Нейросеть перегружена и долго отвечает — нажмите отправить ещё раз или выберите другую модель";
+    } else if (/upstream bridge|empty reply|worker http 50[234]|http 50[234]/i.test(msg)) {
+      state.aiError = "Сервер ИИ временно занят — повторите запрос через пару секунд или выберите другую модель";
     } else {
       state.aiError = msg || "Не удалось получить ответ от нейросети — попробуйте ещё раз";
     }
@@ -9638,7 +9919,10 @@ async function sendAiMessage(text, opts = {}) {
 // =========================================================================
 // ЭЛЕКТРОННЫЙ ЮУрГУ (НАТИВНАЯ ИНТЕГРАЦИЯ · MOODLE MOBILE REST API · БЕЗ IFRAME)
 // =========================================================================
-const EDU_BASE_URL = "https://edu.susu.ru";
+const EDU_WEB_URL = "https://edu.susu.ru";
+const EDU_BASE_URL = (typeof window !== "undefined" && window.__WIN_LOCAL_BRIDGE__)
+  ? `${String(window.__WIN_LOCAL_BRIDGE__).replace(/\/+$/, "")}/edu`
+  : EDU_WEB_URL;
 const EDU_TOKEN_URL = `${EDU_BASE_URL}/login/token.php`;
 const EDU_REST_URL = `${EDU_BASE_URL}/webservice/rest/server.php?moodlewsrestformat=json`;
 
@@ -10492,7 +10776,7 @@ function openEduAssignmentModal(assignId) {
     ${a.intro ? `<div style="font-size:13.5px;color:var(--text2);line-height:1.5;white-space:pre-line;margin-bottom:12px">${esc(a.intro)}</div>` : ""}
     ${(a.files || []).length ? `<div class="edu-sec-hd" style="margin-top:0">Прикреплённые файлы</div>${a.files.map(eduFileRowHtml).join("")}` : ""}
     <button type="button" class="btn-primary" id="eduModalAiBtn" style="margin-top:8px">${IC.spark}<span>Разобрать и помочь выполнить в ИИ</span></button>
-    ${a.cmId ? `<a class="btn-ghost" href="${EDU_BASE_URL}/mod/assign/view.php?id=${a.cmId}" target="_blank" rel="noopener" style="margin-top:8px;color:var(--muted)">Открыть задание в браузере ↗</a>` : ""}
+    ${a.cmId ? `<a class="btn-ghost" href="${EDU_WEB_URL}/mod/assign/view.php?id=${a.cmId}" target="_blank" rel="noopener" style="margin-top:8px;color:var(--muted)">Открыть задание в браузере ↗</a>` : ""}
   `;
   document.getElementById("eduModalAiBtn")?.addEventListener("click", () => {
     eduSendToAi(`Помоги выполнить задание «${a.name}» по курсу «${a.courseName}» из Электронного ЮУрГУ.${a.intro ? `\nУсловие:\n${a.intro.slice(0, 900)}` : ""}`);
@@ -10533,7 +10817,7 @@ function openEduQuizModal(quizId) {
     </div>
     ${q.intro ? `<div style="font-size:13.5px;color:var(--text2);line-height:1.5;white-space:pre-line;margin-bottom:12px">${esc(q.intro)}</div>` : ""}
     <button type="button" class="btn-primary" id="eduModalAiBtn" style="margin-top:6px">${IC.spark}<span>Подготовиться к тесту с ИИ</span></button>
-    ${q.cmId ? `<a class="btn-ghost" href="${EDU_BASE_URL}/mod/quiz/view.php?id=${q.cmId}" target="_blank" rel="noopener" style="margin-top:8px;color:var(--muted)">Пройти тест в браузере ↗</a>` : ""}
+    ${q.cmId ? `<a class="btn-ghost" href="${EDU_WEB_URL}/mod/quiz/view.php?id=${q.cmId}" target="_blank" rel="noopener" style="margin-top:8px;color:var(--muted)">Пройти тест в браузере ↗</a>` : ""}
   `;
   document.getElementById("eduModalAiBtn")?.addEventListener("click", () => {
     eduSendToAi(`Помоги быстро подготовиться к тесту «${q.name}» по курсу «${q.courseName}» из Электронного ЮУрГУ: дай краткую шпаргалку, ключевые формулы и 5 тренировочных вопросов с ответами.`);
@@ -10889,6 +11173,8 @@ function render(opts = {}) {
       performWebSgoLogin(un, pw, state.sgoSchool, rem);
     };
     if (sgoForm) sgoForm.addEventListener("submit", e => { e.preventDefault(); submitSgoForm(); });
+    const sgoCancelBtn = document.getElementById("sgoCancelLoginBtn");
+    if (sgoCancelBtn) sgoCancelBtn.addEventListener("click", () => cancelWebSgoLogin());
     if (uInp) uInp.addEventListener("keydown", e => { if (e.key === "Enter" && pwInp) { e.preventDefault(); pwInp.focus(); } });
     const proxyToggle = document.getElementById("sgoProxyToggle");
     if (proxyToggle) proxyToggle.addEventListener("click", () => { syncSgoDraft(); state.sgoProxyOpen = !state.sgoProxyOpen; render({ animate: false }); });
@@ -11274,6 +11560,7 @@ function openGroupModal(isOnboarding = false) {
     state.openLesson = null;
     localStorage.setItem("chkpz_group", state.group);
     localStorage.setItem("chkpz_group_picked", "1");
+    syncWindowsHostState();
     isGroupOnboardingOpen = false;
     closeModal("modalBg");
     updateHeader(); render();
@@ -12106,6 +12393,7 @@ function initTelegramApp() {
           state.group = decodedGrp;
           localStorage.setItem("chkpz_group", state.group);
           localStorage.setItem("chkpz_group_picked", "1");
+          syncWindowsHostState();
         }
         render({ animate: false });
       }
@@ -12130,7 +12418,7 @@ function loadTelegramSdkIfNeeded() {
   document.head.appendChild(s);
 }
 loadTelegramSdkIfNeeded();
-if ("serviceWorker" in navigator) {
+if ("serviceWorker" in navigator && !(typeof window !== "undefined" && window.__WIN_DESKTOP__)) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(reg => {
       document.addEventListener("visibilitychange", () => {
@@ -12528,6 +12816,24 @@ if (state.section === 1 && state.sgoSnap && !state.sgoSnap.isDemo && Number(stat
     savedSgoCreds && savedSgoCreds.password && !state.sgoBusy && !window._sgoAutoV5Tried) {
   window._sgoAutoV5Tried = true;
   setTimeout(() => { if (state.section === 1 && !state.sgoBusy) refreshWebSgo(); }, 350);
+}
+// Клавиатурные сочетания и синхронизация с Windows-оболочкой (WebView2)
+if (typeof window !== "undefined" && window.__WIN_DESKTOP__) {
+  document.body.classList.add("win-desktop");
+  window.addEventListener("keydown", e => {
+    if (e.key === "F5" || ((e.ctrlKey || e.metaKey) && (e.code === "KeyR" || e.key.toLowerCase() === "r"))) {
+      e.preventDefault();
+      if (state.section === 1 && state.sgoSnap && !state.sgoSnap.isDemo) refreshWebSgo();
+      else if (state.section === 3 && state.eduSnap && !state.eduSnap.isDemo) refreshWebEdu();
+      else fetchSchedule();
+    } else if (e.altKey && !e.ctrlKey && !e.metaKey) {
+      const map = { "1": 0, "2": 1, "3": 3, "4": 2, "5": 4 };
+      if (map[e.key] !== undefined && typeof switchSectionWeb === "function") {
+        e.preventDefault();
+        switchSectionWeb(map[e.key]);
+      }
+    }
+  });
 }
 </script>
 </body>

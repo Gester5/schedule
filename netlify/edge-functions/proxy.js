@@ -79,6 +79,11 @@ export default async (request, context) => {
     init.body = await request.arrayBuffer();
   }
 
+  const ctrl = new AbortController();
+  const timeoutMs = url.pathname.startsWith("/ai/") ? 38000 : 34000;
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  init.signal = ctrl.signal;
+
   try {
     const upstream = await fetch(`${UPSTREAM}${url.pathname}${url.search}`, init);
     if (url.pathname === "/schedule.json" && !upstream.ok && context && typeof context.next === "function") {
@@ -107,14 +112,17 @@ export default async (request, context) => {
         return new Response(staticRes.body, { status: staticRes.status, headers: fbHeaders });
       } catch (_) {}
     }
+    const isAbort = err && err.name === "AbortError";
     return new Response(JSON.stringify({
       ok: false,
-      error: "Upstream bridge temporarily unavailable",
+      error: isAbort ? "Upstream bridge timeout" : "Upstream bridge temporarily unavailable",
       detail: String(err && err.message || err)
     }), {
-      status: 502,
+      status: isAbort ? 504 : 502,
       headers: { "Content-Type": "application/json; charset=utf-8", ...cors }
     });
+  } finally {
+    clearTimeout(timer);
   }
 };
 
