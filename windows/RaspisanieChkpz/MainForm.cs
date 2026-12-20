@@ -23,15 +23,17 @@ public sealed class MainForm : Form
     private Uri _bridgeOriginUri = new("http://127.0.0.1/");
     private bool _reallyExiting;
     private bool _startHidden;
+    private FormWindowState _lastNonMinimizedState;
     private int _cleanedUp;
 
     public MainForm(AppSettings settings, bool startHidden)
     {
         _settings = settings;
         _startHidden = startHidden;
+        _lastNonMinimizedState = settings.WindowMaximized ? FormWindowState.Maximized : FormWindowState.Normal;
 
         Text = "Расписание ЧКПЗ · ЮУрГУ";
-        MinimumSize = new Size(420, 560);
+        MinimumSize = new Size(400, 540);
         BackColor = _settings.LightTheme ? Color.FromArgb(245, 245, 244) : Color.Black;
 
         _appIcon = LoadEmbeddedIcon();
@@ -143,6 +145,16 @@ public sealed class MainForm : Form
             }
         };
         FormClosing += OnFormClosing;
+        ResizeEnd += (_, _) => SaveWindowBounds();
+        SizeChanged += (_, _) =>
+        {
+            if (!_startHidden && WindowState != FormWindowState.Minimized)
+            {
+                var prev = _lastNonMinimizedState;
+                _lastNonMinimizedState = WindowState;
+                if (prev != WindowState) SaveWindowBounds();
+            }
+        };
     }
 
     private void OnSessionEnding(object? sender, SessionEndingEventArgs e)
@@ -171,7 +183,7 @@ public sealed class MainForm : Form
     private void RestoreWindowBounds()
     {
         StartPosition = FormStartPosition.CenterScreen;
-        Size = new Size(Math.Clamp(_settings.WindowW, 420, 2200), Math.Clamp(_settings.WindowH, 560, 1400));
+        Size = new Size(Math.Clamp(_settings.WindowW, 400, 2200), Math.Clamp(_settings.WindowH, 540, 1400));
         if (_settings.WindowX.HasValue && _settings.WindowY.HasValue)
         {
             var rect = new Rectangle(_settings.WindowX.Value, _settings.WindowY.Value, Size.Width, Size.Height);
@@ -192,7 +204,7 @@ public sealed class MainForm : Form
         try
         {
             var bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-            if (bounds.Width >= 420 && bounds.Height >= 560)
+            if (bounds.Width >= 400 && bounds.Height >= 540)
             {
                 _settings.WindowX = bounds.X;
                 _settings.WindowY = bounds.Y;
@@ -201,7 +213,10 @@ public sealed class MainForm : Form
             }
             if (!_startHidden)
             {
-                _settings.WindowMaximized = WindowState == FormWindowState.Maximized;
+                var effectiveState = WindowState == FormWindowState.Minimized
+                    ? _lastNonMinimizedState
+                    : WindowState;
+                _settings.WindowMaximized = effectiveState == FormWindowState.Maximized;
             }
             _settings.Save();
         }

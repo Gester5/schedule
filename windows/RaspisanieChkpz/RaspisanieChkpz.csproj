@@ -9,9 +9,9 @@
     <AssemblyName>schedule-chkpz-windows</AssemblyName>
     <RootNamespace>RaspisanieChkpz</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>3.3.0</Version>
-    <AssemblyVersion>3.3.0.63</AssemblyVersion>
-    <FileVersion>3.3.0.63</FileVersion>
+    <Version>3.3.1</Version>
+    <AssemblyVersion>3.3.1.64</AssemblyVersion>
+    <FileVersion>3.3.1.64</FileVersion>
     <Product>Расписание ЧКПЗ · ЮУрГУ</Product>
     <Company>ЧКПЗ · ЮУрГУ</Company>
     <Description>Настольное приложение «Расписание ЧКПЗ · ЮУрГУ» для Windows с прямым входом в Сетевой город и Эл. ЮУрГУ без VPN</Description>

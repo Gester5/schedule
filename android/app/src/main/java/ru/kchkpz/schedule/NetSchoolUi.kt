@@ -265,7 +265,7 @@ class NetSchoolUi(
                             doOutput = true
                             setRequestProperty("Content-Type", "application/json; charset=utf-8")
                             setRequestProperty("Accept", "application/json")
-                            setRequestProperty("User-Agent", "chkpz-schedule-android/3.3.0")
+                            setRequestProperty("User-Agent", "chkpz-schedule-android/3.3.1")
                         }
                         conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                         val code = conn.responseCode

@@ -6,8 +6,8 @@ namespace RaspisanieChkpz;
 
 public sealed class AppSettings
 {
-    private const string FallbackVersion = "3.3.0";
-    private const int FallbackVersionCode = 63;
+    private const string FallbackVersion = "3.3.1";
+    private const int FallbackVersionCode = 64;
 
     public static string AppVersion { get; } = ResolveVersion().ver;
     public static int AppVersionCode { get; } = ResolveVersion().code;
@@ -79,8 +79,8 @@ public sealed class AppSettings
                 if (parsed != null)
                 {
                     if (string.IsNullOrWhiteSpace(parsed.Group)) parsed.Group = "182";
-                    if (parsed.WindowW < 420) parsed.WindowW = 1080;
-                    if (parsed.WindowH < 520) parsed.WindowH = 780;
+                    if (parsed.WindowW < 400) parsed.WindowW = 1080;
+                    if (parsed.WindowH < 540) parsed.WindowH = 780;
                     return parsed;
                 }
             }

@@ -83,8 +83,25 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   ::selection { background: var(--accent-soft); color: var(--text); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .seg button:focus-visible,
+  .sub-seg button:focus-visible,
+  .bottom-dock button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .seg button.on:focus-visible,
+  .sub-seg button.on:focus-visible,
+  .bottom-dock button.on:focus-visible {
+    outline: 2px solid var(--bg);
+    outline-offset: -3px;
+  }
+  body.is-resizing *, body.is-resizing *::before, body.is-resizing *::after {
+    transition: none !important;
+  }
   html {
     margin: 0; padding: 0; min-height: 100%;
+    overflow-x: hidden;
+    overflow-x: clip;
     background: var(--bg);
     scrollbar-gutter: stable;
     scrollbar-width: thin;
@@ -98,6 +115,8 @@
   body {
     margin: 0; padding: 0;
     min-height: 100vh; min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-x: clip;
     color: var(--text);
     font-family: var(--font-ui);
     -webkit-font-smoothing: antialiased;
@@ -155,6 +174,7 @@
     display: grid; grid-template-columns: 0.88fr 1.02fr 0.96fr 1.18fr; gap: 2px;
     background: var(--raised); border: 1px solid var(--border-soft);
     border-radius: 12px; padding: 3px; margin-bottom: 12px;
+    overflow: hidden;
   }
   .seg button {
     display: flex; align-items: center; justify-content: center; gap: 4px;
@@ -190,8 +210,7 @@
   @keyframes bellsSlideL { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
   @keyframes bellsSlideR { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
   @keyframes dockPop {
-    0% { transform: scale(.89); }
-    60% { transform: scale(1.03); }
+    0% { transform: scale(.96); }
     100% { transform: scale(1); }
   }
   @keyframes modalSpring {
@@ -978,6 +997,7 @@
     border: 1.2px solid rgba(255, 255, 255, 0.45);
     border-radius: 22px;
     padding: 3px;
+    overflow: hidden;
   }
   body.myschool-style .seg button,
   body.myschool-style .sub-seg button { border-radius: 19px; color: rgba(255, 255, 255, 0.68); }
@@ -1631,9 +1651,9 @@
     pointer-events: none;
   }
   .ai-composer-inner {
-    max-width: 480px;
+    max-width: 540px;
     margin: 0 auto;
-    padding: 6px 16px 10px;
+    padding: 6px var(--page-px) 10px;
     display: flex; flex-direction: column; gap: 6px;
     position: relative;
     pointer-events: auto;
@@ -2052,10 +2072,19 @@
     box-shadow: inset 3px 0 0 var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.72), var(--card-shadow, 0 1px 3px rgba(15, 23, 42, 0.05));
   }
   .panel .preset-row {
-    margin-inline: -16px;
-    padding-inline: 16px;
-    scroll-padding-inline: 16px;
+    margin-inline: 0;
+    padding-inline: 0;
   }
+  .settings-stack, .settings-cols, .settings-col, .widget-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .settings-stack > .panel,
+  .settings-col > .panel,
+  .widget-grid > .panel { margin-bottom: 0; min-width: 0; }
+  .card, .panel, .sgo-subj, .edu-card, .tile-btn { min-width: 0; }
   .sgo-marks-row { padding-bottom: 2px; }
   .switch-row { min-height: 44px; }
   .btn-primary, .btn-ghost, .mode-btn { min-height: 42px; }
@@ -2129,10 +2158,10 @@
       color: var(--text); text-align: center;
     }
     .rail-brand .rb-mark {
-      width: 38px; height: 38px; border-radius: 12px;
-      background: var(--primary-bg); color: var(--primary-fg);
-      display: grid; place-items: center;
-      font: 700 13px/1 var(--font-display); letter-spacing: -0.04em;
+      width: 38px; height: 38px; border-radius: 11px;
+      object-fit: cover; display: block; flex-shrink: 0;
+      border: 1px solid var(--border-soft);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .28);
     }
     .rail-brand .rb-name { display: none; font: 700 14px/1.15 var(--font-display); letter-spacing: -0.02em; }
     .rail-brand .rb-sub { display: none; font-size: 11px; color: var(--muted); }
@@ -2146,11 +2175,16 @@
     }
     .bottom-dock button:hover:not(.on) { background: var(--raised); color: var(--text); }
     .dock-badge { top: 8px; left: calc(50% + 9px); }
-    .seg { max-width: 540px; }
+    .seg { max-width: 560px; }
+    #sgoSegBar, #eduSegBar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .toast { left: calc(50% + var(--rail-w) / 2); bottom: 24px; }
+    .modal-bg { padding-left: calc(16px + var(--rail-w)); }
+    .modal-bg.sheet { align-items: center; padding: 16px 16px 16px calc(16px + var(--rail-w)); }
+    .modal { max-height: min(86dvh, 760px); }
     .days, .sgo-recent { margin-inline: 0; padding-inline: 2px; scroll-padding-inline: 2px; }
     .cards {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
       gap: 10px;
       align-items: start;
     }
@@ -2161,7 +2195,7 @@
     body.myschool-style .sgo-ledger,
     body.has-live-bg .sgo-ledger {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
       background: transparent;
       border: 0;
       border-radius: 0;
@@ -2176,19 +2210,11 @@
       box-shadow: var(--card-shadow);
     }
     .sgo-subj:last-child { border-bottom: 1px solid var(--border); }
-    .ai-prompts { grid-template-columns: repeat(3, 1fr); }
-    .tile-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-    .settings-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
-      align-items: start;
-    }
-    .settings-grid > .panel { margin-bottom: 0; }
-    .settings-grid > .panel:first-child { grid-column: 1 / -1; }
+    .ai-prompts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .edu-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
       gap: 10px;
       align-items: stretch;
     }
@@ -2200,6 +2226,38 @@
       border-top: 0;
       border-right: 1px solid var(--border);
       box-shadow: none;
+    }
+  }
+
+  @media (min-width: 860px) {
+    .widget-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      align-items: stretch;
+    }
+    .widget-grid > .panel {
+      display: flex;
+      flex-direction: column;
+    }
+    .widget-grid .widget-actions {
+      margin-top: auto;
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .widget-grid .widget-actions > * {
+      margin-top: 0;
+    }
+  }
+
+  @media (min-width: 960px) {
+    .settings-cols {
+      display: grid;
+      grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+      gap: 12px;
+      align-items: start;
     }
   }
 
@@ -2350,7 +2408,7 @@
 <!-- Нижняя стеклянная панель навигации (на >= 768px превращается в боковой Navigation Rail / Sidebar) -->
 <div class="bottom-dock-wrap">
   <div class="rail-brand" aria-hidden="true">
-    <div class="rb-mark">ЧК</div>
+    <img class="rb-mark" src="./icon-180.png" alt="Расписание ЧКПЗ" width="38" height="38">
     <div class="rb-text">
       <div class="rb-name">Расписание ЧКПЗ</div>
       <div class="rb-sub">Колледж ЮУрГУ</div>
@@ -3803,12 +3861,12 @@ function renderWidgetTab(anim) {
   const mobileCfgHref = isWinDesktop ? "https://gester5.github.io/schedule/schedule-chkpz.mobileconfig" : "./schedule-chkpz.mobileconfig";
   const mobileCfgAttrs = isWinDesktop ? ' target="_blank" rel="noopener"' : "";
   const iosJsHref = isWinDesktop ? "https://gester5.github.io/schedule/schedule-chkpz.js" : "./schedule-chkpz.js";
-  return `<div class="pane${anim ? " anim" : ""}">
+  return `<div class="pane${anim ? " anim" : ""}"><div class="widget-grid">
     <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.dl}</span> Приложение на iPhone (без ПК и Safari)</h3>
       ${isStandalone
         ? `<p>Вы уже открыли <b>«Расписание ЧКПЗ»</b> как отдельное полноэкранное приложение с экрана «Домой» — без панелей Safari, с офлайн-кэшем и автообновлением.</p>
-           <a class="btn-ghost" href="${mobileCfgHref}"${mobileCfgAttrs}>${IC.dl}<span>Скачать профиль (.mobileconfig) ещё раз</span></a>`
+           <div class="widget-actions"><a class="btn-ghost" href="${mobileCfgHref}"${mobileCfgAttrs}>${IC.dl}<span>Скачать профиль (.mobileconfig) ещё раз</span></a></div>`
         : `<p>Устанавливает отдельную иконку прямо на рабочий стол iPhone — открывается <b>на весь экран без адресной строки Safari</b>, работает <b>офлайн</b>, без компьютера и без переподписей каждые 7 дней.</p>
            <a class="btn-primary" href="${mobileCfgHref}"${mobileCfgAttrs}>${IC.dl}<span>Установить на iPhone (.mobileconfig)</span></a>
            <ol style="margin-top:12px">
@@ -3828,32 +3886,36 @@ function renderWidgetTab(anim) {
         <li>Откройте Scriptable → <b>+</b> → вставьте код → назовите <b>«Расписание ЧКПЗ»</b> и запустите 1 раз.</li>
         <li>Добавьте виджет <b>Scriptable</b> на экран «Домой» → <b>Изменить виджет</b> → выберите скрипт. В поле <i>Parameter</i> можно указать группу и опции (например: <code>182</code>, <code>285 завтра</code>, <code>182 светлая</code>).</li>
       </ol>
-      <button class="btn-primary" id="btnCopyIos">${IC.copy}<span id="copyLbl">Скопировать скрипт для Scriptable</span></button>
-      <a class="btn-ghost" href="${iosJsHref}" target="_blank" rel="noopener">${IC.dl}<span>Открыть / скачать schedule-chkpz.js</span></a>
-      <a class="btn-ghost" href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Открыть Scriptable в App Store</a>
+      <div class="widget-actions">
+        <button class="btn-primary" id="btnCopyIos">${IC.copy}<span id="copyLbl">Скопировать скрипт для Scriptable</span></button>
+        <a class="btn-ghost" href="${iosJsHref}" target="_blank" rel="noopener">${IC.dl}<span>Открыть / скачать schedule-chkpz.js</span></a>
+        <a class="btn-ghost" href="https://apps.apple.com/app/scriptable/id1405459188" target="_blank" rel="noopener">Открыть Scriptable в App Store</a>
+      </div>
     </div>
 
     <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.dl}</span> Приложение для Android (APK)</h3>
       <p>Нативное приложение для Android с живым адаптивным виджетом (от 4×3 до 4×1), уведомлениями о заменах, напоминаниями до пары и проверкой обновлений.</p>
-      <a class="btn-primary" href="${APK_URL}" target="_blank" rel="noopener">${IC.dl}<span>Скачать APK для Android</span></a>
+      <div class="widget-actions">
+        <a class="btn-primary" href="${APK_URL}" target="_blank" rel="noopener">${IC.dl}<span>Скачать APK для Android</span></a>
+      </div>
     </div>
 
     <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.dl}</span> Приложение для Windows (ПК)</h3>
       ${isWinDesktop
         ? `<p>Вы уже используете нативное приложение для <b>Windows v${esc(APP_WEB_VERSION)}</b> с прямым подключением к Сетевому городу и Эл. ЮУрГУ без VPN, иконкой в системном трее и уведомлениями о заменах.</p>
-           <a class="btn-ghost" href="https://github.com/Gester5/schedule/releases/latest" target="_blank" rel="noopener">${IC.dl}<span>Страница релизов на GitHub</span></a>`
+           <div class="widget-actions"><a class="btn-ghost" href="https://github.com/Gester5/schedule/releases/latest" target="_blank" rel="noopener">${IC.dl}<span>Страница релизов на GitHub</span></a></div>`
         : `<p>Нативное десктопное приложение для Windows 10/11: прямой вход в Сетевой город и Эл. ЮУрГУ без VPN, иконка в системном трее с таймером до пары, уведомления об изменениях расписания и офлайн-работа. Один портативный <code>.exe</code> без установки.</p>
-           <a class="btn-primary" href="${WIN_EXE_URL}" target="_blank" rel="noopener">${IC.dl}<span>Скачать для Windows (.exe)</span></a>`}
+           <div class="widget-actions"><a class="btn-primary" href="${WIN_EXE_URL}" target="_blank" rel="noopener">${IC.dl}<span>Скачать для Windows (.exe)</span></a></div>`}
     </div>
-  </div>`;
+  </div></div>`;
 }
 
 // =========================================================================
 // ПОДДЕРЖКА (в Настройках): ИИ отвечает сразу, сложные вопросы — лично разработчику
 // =========================================================================
-const APP_WEB_VERSION = "3.3.0";
+const APP_WEB_VERSION = "3.3.1";
 
 // Хелперы flutter-ui-essentials: безопасные пустые значения и локализованное форматирование чисел/дат
 const UI_NUM_FMT = typeof Intl !== "undefined" ? new Intl.NumberFormat("ru-RU") : null;
@@ -4283,8 +4345,10 @@ function renderSettingsTab(anim) {
     ? `Днём (7:00–20:00) светлая, вечером тёмная · сейчас ${state.light ? "светлая" : "тёмная"}`
     : "";
   return `<div class="pane${anim ? " anim" : ""}">
-    <div class="settings-grid">
+    <div class="settings-stack">
     ${renderSupportPanel()}
+    <div class="settings-cols">
+    <div class="settings-col">
     <div class="panel">
       <h3><span style="color:var(--accent);display:flex">${IC.spark}</span> Оформление</h3>
       <div style="font-size:12.5px;color:var(--muted);margin-bottom:7px">Готовые стили</div>
@@ -4355,7 +4419,9 @@ function renderSettingsTab(anim) {
         </div>
       </div>
     </div>
+    </div>
 
+    <div class="settings-col">
     ${renderAppLockSettingsPanel()}
 
     ${tgHasInitData() ? `<div class="panel">
@@ -4395,6 +4461,8 @@ function renderSettingsTab(anim) {
           <span style="display:block;font-size:11.5px;color:var(--muted);margin-top:2px">г. Челябинск, ул. Электростальская, 47а</span>
         </span>
       </button>
+    </div>
+    </div>
     </div>
     </div>
   </div>`;
@@ -12155,7 +12223,7 @@ document.addEventListener("click", e => {
     if (pop && !pop.contains(e.target) && (!btn || !btn.contains(e.target))) setAiAttachPopover(false);
   }
 });
-if (window.visualViewport) {
+if (window.visualViewport && !(typeof window !== "undefined" && window.__WIN_DESKTOP__)) {
   const syncKbOffset = () => {
     const vv = window.visualViewport;
     const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
@@ -12164,6 +12232,13 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener("resize", syncKbOffset);
   window.visualViewport.addEventListener("scroll", syncKbOffset);
 }
+// Плавное изменение размера окна на ПК без рывков анимаций и повторного срабатывания dockPop
+let __resizeTmr = 0;
+window.addEventListener("resize", () => {
+  document.body.classList.add("is-resizing");
+  clearTimeout(__resizeTmr);
+  __resizeTmr = setTimeout(() => document.body.classList.remove("is-resizing"), 140);
+}, { passive: true });
 document.getElementById("aiTextAttachSaveBtn").addEventListener("click", () => {
   const ta = document.getElementById("aiTextAttachInp");
   const txt = ta ? ta.value.trim() : "";
